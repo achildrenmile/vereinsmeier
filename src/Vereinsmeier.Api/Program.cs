@@ -234,10 +234,12 @@ inventory.MapGet("/checks-due", async (InventoryService s, int? days, Cancellati
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
     new { firstBroken = await AuditChain.FirstBrokenAsync(db, ct) }).RequireAuthorization(Policies.FinanceRead);
 
-if (app.Configuration.GetValue<bool>("Db:EnsureCreated"))
+// VM_ROLE=migrate applies database migrations and exits (Kubernetes init container / job).
+if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))
 {
     using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.MigrateAsync();
+    if (role == "migrate") return;
 }
 
 app.Run();

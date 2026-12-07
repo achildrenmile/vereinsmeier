@@ -126,3 +126,17 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal(first.Id, await AuditChain.FirstBrokenAsync(db));
     }
 }
+
+[Trait("Category", "Integration")]
+public class MigrationTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+{
+    [Fact]
+    public async Task Migrations_apply_and_match_the_model()
+    {
+        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "m" + Guid.NewGuid().ToString("N") };
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention().Options);
+        await db.Database.MigrateAsync();
+        Assert.False(db.Database.HasPendingModelChanges(), "Model changed without a migration: run dotnet ef migrations add");
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+    }
+}

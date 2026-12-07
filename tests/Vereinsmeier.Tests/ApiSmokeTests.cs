@@ -1,0 +1,84 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Vereinsmeier.Tests;
+
+/// <summary>Test authentication: header "X-Test-Roles: praesident,kassier" authenticates with these roles.</summary>
+public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!Request.Headers.TryGetValue("X-Test-Roles", out var roles)) return Task.FromResult(AuthenticateResult.NoResult());
+        var id = new ClaimsIdentity("test", "preferred_username", "role");
+        id.AddClaim(new Claim("preferred_username", "tester"));
+        foreach (var r in roles.ToString().Split(',')) id.AddClaim(new Claim("role", r));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(id), "test")));
+    }
+}
+
+[Trait("Category", "Integration")]
+public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+{
+    private WebApplicationFactory<Program> Factory()
+    {
+        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "a" + Guid.NewGuid().ToString("N") };
+        return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+            b.UseSetting("VM_ROLE", "api");
+            b.UseSetting("Db:MigrateOnStart", "true");
+            b.UseSetting("Club:Iban", "AT611904300234573201");
+            b.ConfigureServices(s => s.AddAuthentication(o =>
+            {
+                o.DefaultAuthenticateScheme = "test";
+                o.DefaultChallengeScheme = "test";
+            }).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("test", _ => { }));
+        });
+    }
+
+    [Fact]
+    public async Task Health_public_application_and_role_protection()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/healthz")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/members")).StatusCode);
+
+        var apply = await http.PostAsJsonAsync("/api/applications", new
+        {
+            firstName = "Anna", lastName = "Musterfrau", email = "anna@example.org", feeCategory = "single", privacyConsent = true,
+        });
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+
+        var bad = await http.PostAsJsonAsync("/api/applications", new { firstName = "X", lastName = "Y", email = "x@example.org", feeCategory = "single", privacyConsent = false });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.StatusCode);
+        Assert.Contains("Datenschutz", await bad.Content.ReadAsStringAsync());
+
+        var member = new HttpRequestMessage(HttpMethod.Get, "/api/members");
+        member.Headers.Add("X-Test-Roles", "mitglied");
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(member)).StatusCode);
+
+        var praes = new HttpRequestMessage(HttpMethod.Get, "/api/members");
+        praes.Headers.Add("X-Test-Roles", "praesident");
+        var list = await http.SendAsync(praes);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Contains("Musterfrau", await list.Content.ReadAsStringAsync());
+
+        var auditor = new HttpRequestMessage(HttpMethod.Get, "/api/cash/years/2026/report");
+        auditor.Headers.Add("X-Test-Roles", "rechnungspruefer");
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(auditor)).StatusCode);
+        var auditorWrite = new HttpRequestMessage(HttpMethod.Post, "/api/cash/entries") { Content = JsonContent.Create(new { }) };
+        auditorWrite.Headers.Add("X-Test-Roles", "rechnungspruefer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(auditorWrite)).StatusCode);
+    }
+}
