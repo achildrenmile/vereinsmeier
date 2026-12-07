@@ -17,6 +17,9 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<CashAccount> CashAccounts => Set<CashAccount>();
     public DbSet<CashEntry> CashEntries => Set<CashEntry>();
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
+    public DbSet<Meeting> Meetings => Set<Meeting>();
+    public DbSet<Motion> Motions => Set<Motion>();
+    public DbSet<SentMail> SentMails => Set<SentMail>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -73,6 +76,9 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(x => x.Amount).HasPrecision(12, 2);
         });
         b.Entity<FiscalYear>(e => e.HasIndex(f => f.Year).IsUnique());
+        b.Entity<Meeting>(e => e.Property(m => m.Body).HasConversion<string>());
+        b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
+        b.Entity<SentMail>(e => e.HasIndex(m => m.RelatedId));
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

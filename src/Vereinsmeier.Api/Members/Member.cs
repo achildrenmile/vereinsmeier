@@ -26,6 +26,9 @@ public sealed class Member : IAudited
     public MemberStatus Status { get; set; } = MemberStatus.Applied;
     public string FeeCategory { get; set; } = "single";
 
+    /// <summary>Function in the Präsidium (e.g. "Präsident", "Kassier"); null for everyone else.</summary>
+    public string? PraesidiumFunction { get; set; }
+
     /// <summary>Members of one family share a household; only the household head is charged.</summary>
     public Guid? HouseholdHeadId { get; set; }
 

@@ -1,0 +1,179 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+
+namespace Vereinsmeier.Api.Governance;
+
+public sealed record MeetingInput(ResolutionBody Body, DateTimeOffset StartsAt, string? Location, string? OnlineLink, List<string> Agenda);
+
+public sealed record MeetingResolutionInput(string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes, bool RequiresAllPraesidium);
+
+public sealed class GovernanceService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, IMailSender mail, ILogger<GovernanceService> log)
+{
+    private ClubOptions Club => club.Value;
+
+    public async Task<Meeting> CreateAsync(MeetingInput input, CancellationToken ct = default)
+    {
+        if (input.StartsAt <= clock.GetUtcNow()) throw new DomainException("Der Termin muss in der Zukunft liegen.");
+        if (input.Agenda.Count == 0 || input.Agenda.Any(string.IsNullOrWhiteSpace)) throw new DomainException("Die Tagesordnung braucht mindestens einen Punkt.");
+        if (string.IsNullOrWhiteSpace(input.Location) && string.IsNullOrWhiteSpace(input.OnlineLink))
+            throw new DomainException("Ort oder Online-Link ist Pflicht.");
+        var m = new Meeting { Body = input.Body, StartsAt = input.StartsAt, Location = input.Location, OnlineLink = input.OnlineLink, Agenda = input.Agenda };
+        db.Meetings.Add(m);
+        await db.SaveChangesAsync(ct);
+        return m;
+    }
+
+    /// <summary>Who is invited: GA = all active members incl. supporting members; Präsidium = members with a Präsidium function.</summary>
+    public async Task<List<Member>> InviteesAsync(Meeting m, CancellationToken ct = default)
+    {
+        var active = db.Members.Where(x => x.Status == MemberStatus.Active);
+        return m.Body == ResolutionBody.GeneralAssembly
+            ? await active.OrderBy(x => x.Number).ToListAsync(ct)
+            : await active.Where(x => x.PraesidiumFunction != null).OrderBy(x => x.Number).ToListAsync(ct);
+    }
+
+    /// <summary>Sends the invitation by email. A GA invitation must go out at least the configured notice period before.</summary>
+    public async Task<Meeting> InviteAsync(Guid meetingId, CancellationToken ct = default)
+    {
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        if (m.InvitationSentAt is not null) throw new DomainException("Die Einladung wurde bereits verschickt.");
+        var now = clock.GetUtcNow();
+        if (m.Body == ResolutionBody.GeneralAssembly && m.StartsAt - now < TimeSpan.FromDays(Club.GeneralAssemblyNoticeDays))
+            throw new DomainException($"Die Einladung zur Generalversammlung muss mindestens {Club.GeneralAssemblyNoticeDays} Tage vorher verschickt werden.");
+
+        var invitees = await InviteesAsync(m, ct);
+        if (invitees.Count == 0) throw new DomainException("Es gibt niemanden einzuladen.");
+        var subject = m.Body == ResolutionBody.GeneralAssembly
+            ? $"Einladung zur Generalversammlung {Club.Name} am {D(m.StartsAt, "dd.MM.yyyy")}"
+            : $"Einladung zur Präsidiumssitzung am {D(m.StartsAt, "dd.MM.yyyy")}";
+        var body = InvitationText(m);
+
+        foreach (var member in invitees)
+            await SendLoggedAsync(member.Email, subject, $"Liebe/r {member.FirstName},\n\n{body}", "invitation", m.Id, ct);
+
+        m.InvitationSentAt = now;
+        m.InvitedCount = invitees.Count;
+        await db.SaveChangesAsync(ct);
+        return m;
+    }
+
+    public string InvitationText(Meeting m)
+    {
+        var lines = new List<string>
+        {
+            $"hiermit laden wir zur {(m.Body == ResolutionBody.GeneralAssembly ? "Generalversammlung" : "Präsidiumssitzung")} ein.",
+            "",
+            $"Termin: {D(m.StartsAt, "dddd, dd.MM.yyyy, HH:mm")} Uhr",
+        };
+        if (!string.IsNullOrWhiteSpace(m.Location)) lines.Add($"Ort: {m.Location}");
+        if (!string.IsNullOrWhiteSpace(m.OnlineLink)) lines.Add($"Online: {m.OnlineLink}");
+        lines.Add("");
+        lines.Add("Tagesordnung:");
+        lines.AddRange(m.Agenda.Select((a, i) => $"{i + 1}. {a}"));
+        if (m.Body == ResolutionBody.GeneralAssembly)
+        {
+            lines.Add("");
+            lines.Add($"Anträge an die Generalversammlung bitte bis spätestens {D(MotionDeadline(m), "dd.MM.yyyy")} schriftlich (auch per E-Mail) an das Präsidium.");
+        }
+        lines.Add("");
+        lines.Add($"Mit freundlichen Grüßen\nDas Präsidium von {Club.Name}");
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>End of the day (Vienna time) that lies the configured number of days before the meeting.</summary>
+    public DateTimeOffset MotionDeadline(Meeting m)
+    {
+        var endLocal = Local(m.StartsAt).Date.AddDays(1 - Club.MotionDeadlineDays).AddTicks(-1);
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(endLocal, DateTimeKind.Unspecified), Vienna));
+    }
+
+    /// <summary>Motions to the GA are accepted until the end of the deadline day.</summary>
+    public async Task<Motion> SubmitMotionAsync(Guid meetingId, Guid? memberId, string title, string text, CancellationToken ct = default)
+    {
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        if (m.Body != ResolutionBody.GeneralAssembly) throw new DomainException("Anträge gibt es nur zur Generalversammlung.");
+        if (string.IsNullOrWhiteSpace(title)) throw new DomainException("Titel ist Pflicht.");
+        var now = clock.GetUtcNow();
+        if (now > MotionDeadline(m)) throw new DomainException("Die Antragsfrist ist abgelaufen.");
+        var motion = new Motion { MeetingId = m.Id, MemberId = memberId, Title = title.Trim(), Text = text, SubmittedAt = now };
+        db.Motions.Add(motion);
+        await db.SaveChangesAsync(ct);
+        return motion;
+    }
+
+    public async Task<Meeting> SetAttendanceAsync(Guid meetingId, List<Guid> presentMemberIds, CancellationToken ct = default)
+    {
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        var invitees = (await InviteesAsync(m, ct)).Select(x => x.Id).ToHashSet();
+        if (presentMemberIds.Any(id => !invitees.Contains(id))) throw new DomainException("Anwesend können nur eingeladene Mitglieder sein.");
+        m.PresentMemberIds = presentMemberIds.Distinct().ToList();
+        await db.SaveChangesAsync(ct);
+        return m;
+    }
+
+    /// <summary>
+    /// Records a resolution in a meeting. Präsidium: invitation sent and quorum present; business with Präsidium members
+    /// needs all of them in favour. GA: only ordinary members present may vote.
+    /// </summary>
+    public async Task<Resolution> ResolveAsync(Guid meetingId, MeetingResolutionInput input, ResolutionService resolutions, CancellationToken ct = default)
+    {
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
+        var votes = input.Yes + input.No + input.Abstain;
+
+        if (m.Body == ResolutionBody.Praesidium)
+        {
+            var praesidium = await InviteesAsync(m, ct);
+            if (!Voting.HasQuorum(m.InvitationSentAt is not null, present.Count, Club.PraesidiumQuorum))
+                throw new DomainException($"Nicht beschlussfähig: alle müssen eingeladen und mindestens {Club.PraesidiumQuorum} anwesend sein.");
+            if (votes > present.Count) throw new DomainException("Mehr Stimmen als Anwesende.");
+            if (input.RequiresAllPraesidium && input.Yes != praesidium.Count)
+                throw new DomainException("Dieser Beschluss braucht die Zustimmung aller Präsidiumsmitglieder.");
+        }
+        else
+        {
+            var eligible = present.Count(x => x.Type == MemberType.Ordinary);
+            if (votes > eligible) throw new DomainException($"Mehr Stimmen als stimmberechtigte (ordentliche) Mitglieder anwesend ({eligible}).");
+        }
+
+        var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes), ct);
+        r.MeetingId = m.Id;
+        await db.SaveChangesAsync(ct);
+        return r;
+    }
+
+    public async Task<Meeting> CloseAsync(Guid meetingId, string minutes, CancellationToken ct = default)
+    {
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist bereits abgeschlossen.");
+        if (string.IsNullOrWhiteSpace(minutes)) throw new DomainException("Das Protokoll fehlt.");
+        m.Minutes = minutes;
+        m.ClosedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        return m;
+    }
+
+    private async Task SendLoggedAsync(string to, string subject, string body, string kind, Guid related, CancellationToken ct)
+    {
+        var entry = new SentMail { At = clock.GetUtcNow(), To = to, Subject = subject, Kind = kind, RelatedId = related };
+        try { await mail.SendAsync(to, subject, body, ct: ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Mail to a member failed");
+            entry.Error = ex.Message;
+        }
+        db.SentMails.Add(entry);
+    }
+
+    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+
+    private static DateTime Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Vienna).DateTime;
+
+    private static string D(DateTimeOffset t, string format) => Local(t).ToString(format, De);
+}

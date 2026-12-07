@@ -29,6 +29,7 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>();
+builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>();
 builder.Services.AddScoped<CashService>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
@@ -98,6 +99,24 @@ resolutions.MapGet("/", async (VereinsDb db, CancellationToken ct) =>
     (await db.Resolutions.OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
 resolutions.MapPost("/", async (ResolutionInput input, ResolutionService s, CancellationToken ct) =>
     ResolutionDto.From(await s.RecordAsync(input, ct)));
+
+// Meetings
+var meetings = api.MapGroup("/meetings").RequireAuthorization(Policies.Praesidium);
+meetings.MapGet("/", async (VereinsDb db, CancellationToken ct) => await db.Meetings.OrderByDescending(m => m.StartsAt).ToListAsync(ct));
+meetings.MapPost("/", async (MeetingInput input, GovernanceService s, CancellationToken ct) => await s.CreateAsync(input, ct));
+meetings.MapGet("/{id:guid}/invitation-preview", async (Guid id, VereinsDb db, GovernanceService s, CancellationToken ct) =>
+    await db.Meetings.FindAsync([id], ct) is { } m
+        ? Results.Ok(new { text = s.InvitationText(m), invitees = (await s.InviteesAsync(m, ct)).Count })
+        : Results.NotFound());
+meetings.MapPost("/{id:guid}/invite", async (Guid id, GovernanceService s, CancellationToken ct) => await s.InviteAsync(id, ct));
+meetings.MapPut("/{id:guid}/attendance", async (Guid id, List<Guid> present, GovernanceService s, CancellationToken ct) => await s.SetAttendanceAsync(id, present, ct));
+meetings.MapPost("/{id:guid}/resolutions", async (Guid id, MeetingResolutionInput input, GovernanceService s, ResolutionService r, CancellationToken ct) =>
+    ResolutionDto.From(await s.ResolveAsync(id, input, r, ct)));
+meetings.MapPost("/{id:guid}/motions", async (Guid id, MotionInput input, GovernanceService s, CancellationToken ct) =>
+    await s.SubmitMotionAsync(id, input.MemberId, input.Title, input.Text, ct));
+meetings.MapGet("/{id:guid}/motions", async (Guid id, VereinsDb db, CancellationToken ct) =>
+    await db.Motions.Where(m => m.MeetingId == id).OrderBy(m => m.SubmittedAt).ToListAsync(ct));
+meetings.MapPost("/{id:guid}/close", async (Guid id, CloseMeetingInput input, GovernanceService s, CancellationToken ct) => await s.CloseAsync(id, input.Minutes, ct));
 
 // Fees
 var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
@@ -189,6 +208,8 @@ public sealed record ResolutionRef(Guid ResolutionId);
 public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId);
 public sealed record FeeRunInput(DateOnly DueDate);
 public sealed record AssignInput(Guid ClaimId);
+public sealed record MotionInput(Guid? MemberId, string Title, string Text);
+public sealed record CloseMeetingInput(string Minutes);
 public sealed record CategorizeInput(string Category, Guid? ReceiptId);
 
 public sealed record MemberDto(Guid Id, int? Number, string FirstName, string LastName, string Email, string? CallSign,

@@ -20,6 +20,7 @@ public sealed class Resolution : IAudited
     public int Abstain { get; set; }
     public bool CastingVoteUsed { get; set; }
     public ResolutionOutcome Outcome { get; set; }
+    public Guid? MeetingId { get; set; }
 
     /// <summary>Register label, e.g. "P-2026-003".</summary>
     public string Label => $"{(Body == ResolutionBody.Praesidium ? "P" : "GV")}-{Date.Year}-{Number:000}";
