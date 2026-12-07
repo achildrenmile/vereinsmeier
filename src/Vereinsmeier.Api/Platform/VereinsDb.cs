@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Receipts;
 
@@ -20,6 +21,9 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Meeting> Meetings => Set<Meeting>();
     public DbSet<Motion> Motions => Set<Motion>();
     public DbSet<SentMail> SentMails => Set<SentMail>();
+    public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<MaintenanceRecord> MaintenanceRecords => Set<MaintenanceRecord>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -79,6 +83,20 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         b.Entity<Meeting>(e => e.Property(m => m.Body).HasConversion<string>());
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
         b.Entity<SentMail>(e => e.HasIndex(m => m.RelatedId));
+        b.Entity<InventoryItem>(e =>
+        {
+            e.HasIndex(i => i.Number).IsUnique();
+            e.Property(i => i.Condition).HasConversion<string>();
+            e.Property(i => i.Value).HasPrecision(12, 2);
+            e.Ignore(i => i.Label);
+        });
+        b.Entity<Loan>(e =>
+        {
+            e.HasIndex(l => new { l.ItemId, l.ReturnedOn });
+            e.HasIndex(l => l.ItemId).IsUnique().HasFilter("returned_on IS NULL");
+            e.Property(l => l.ReturnCondition).HasConversion<string>();
+        });
+        b.Entity<MaintenanceRecord>(e => e.HasIndex(r => r.ItemId));
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

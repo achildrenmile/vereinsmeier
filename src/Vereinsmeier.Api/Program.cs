@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Receipts;
@@ -32,6 +33,7 @@ builder.Services.AddScoped<ResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>();
 builder.Services.AddScoped<CashService>();
+builder.Services.AddScoped<InventoryService>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
 builder.Services.AddScoped<IMailSender, SmtpMailSender>();
@@ -190,6 +192,30 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
+
+// Inventory
+var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
+inventory.MapGet("/", async (VereinsDb db, CancellationToken ct) => await db.InventoryItems.OrderBy(i => i.Number).ToListAsync(ct));
+inventory.MapPost("/", async (ItemInput input, InventoryService s, CancellationToken ct) => await s.AddAsync(input, ct));
+inventory.MapGet("/{id:guid}", async (Guid id, VereinsDb db, CancellationToken ct) =>
+    await db.InventoryItems.FindAsync([id], ct) is { } item
+        ? Results.Ok(new
+        {
+            item,
+            loans = await db.Loans.Where(l => l.ItemId == id).OrderByDescending(l => l.LentOn).ToListAsync(ct),
+            maintenance = await db.MaintenanceRecords.Where(r => r.ItemId == id).OrderByDescending(r => r.Date).ToListAsync(ct),
+        })
+        : Results.NotFound());
+inventory.MapPost("/{id:guid}/lend", async (Guid id, LoanInput input, InventoryService s, CancellationToken ct) => await s.LendAsync(id, input, ct));
+inventory.MapPost("/{id:guid}/return", async (Guid id, ReturnInput input, InventoryService s, CancellationToken ct) => await s.ReturnAsync(id, input, ct));
+inventory.MapPost("/{id:guid}/maintenance", async (Guid id, MaintenanceInput input, InventoryService s, CancellationToken ct) =>
+    await s.RecordMaintenanceAsync(id, input, ct));
+inventory.MapGet("/{id:guid}/label.png", async (Guid id, VereinsDb db, IConfiguration cfg, CancellationToken ct) =>
+    await db.InventoryItems.FindAsync([id], ct) is { } item
+        ? Results.File(InventoryService.LabelQr(cfg["PublicUrl"] ?? "http://localhost:5173", item), "image/png")
+        : Results.NotFound());
+inventory.MapGet("/overdue", async (InventoryService s, CancellationToken ct) => await s.OverdueAsync(ct));
+inventory.MapGet("/checks-due", async (InventoryService s, int? days, CancellationToken ct) => await s.ChecksDueAsync(days ?? 30, ct));
 
 // Audit
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
