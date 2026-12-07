@@ -1,0 +1,45 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+
+/** Loads data on mount and on reload(); returns [data, error, reload]. */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []): [T | null, string | null, () => void] {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const run = useCallback(load, deps)
+  useEffect(() => {
+    let alive = true
+    run().then(d => alive && (setData(d), setError(null))).catch(e => alive && setError(String(e.message ?? e)))
+    return () => { alive = false }
+  }, [run, tick])
+  return [data, error, () => setTick(t => t + 1)]
+}
+
+/** Runs an action, shows its error, then calls done(). */
+export function useAction(done?: () => void): [(fn: () => Promise<unknown>) => Promise<void>, string | null, boolean] {
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(null)
+    try { await fn(); done?.() } catch (e) { setError(String((e as Error).message ?? e)) } finally { setBusy(false) }
+  }
+  return [run, error, busy]
+}
+
+export const ErrorBox = ({ error }: { error: string | null }) => (error ? <div className="error">{error}</div> : null)
+
+export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
+  <label className="field"><span>{label}</span>{children}</label>
+)
+
+export const Card = ({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) => (
+  <section className="card">
+    {(title || actions) && <header><h2>{title}</h2><div>{actions}</div></header>}
+    {children}
+  </section>
+)
+
+export const Badge = ({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'ok' | 'warn' | 'bad' | 'neutral' }) => (
+  <span className={`badge ${tone}`}>{children}</span>
+)

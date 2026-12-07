@@ -81,6 +81,16 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
         r.BankTransactionId = input.BankTransactionId;
         r.Status = ReceiptStatus.Confirmed;
         r.ConfirmedBy = actor.Name;
+
+        // Link the receipt to the cash book line of that bank transaction and take over the category.
+        if (input.BankTransactionId is { } bankId
+            && await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == bankId, ct) is { } entry
+            && !await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct))
+        {
+            entry.ReceiptId = r.Id;
+            if (entry.Category == Cash.CashCategories.Uncategorized && !string.IsNullOrWhiteSpace(input.Category))
+                entry.Category = input.Category.Trim();
+        }
         await db.SaveChangesAsync(ct);
         return r;
     }

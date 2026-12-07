@@ -9,7 +9,9 @@ services:
     ports: ["5433:5432"]
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
-    command: start-dev
+    command: start-dev --import-realm
+    volumes:
+      - ./realm-musterverein.json:/opt/keycloak/data/import/realm-musterverein.json:ro
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only

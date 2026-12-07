@@ -1,0 +1,31 @@
+import { api, eur } from '../api'
+import { isFinance, isPraesidium } from '../auth'
+import { Card, useLoad } from '../ui'
+
+type Member = { status: string; type: string }
+type Claim = { status: string; amount: number; paidAmount: number; year: number }
+
+export default function Dashboard({ roles }: { roles: string[] }) {
+  const year = new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear()
+  const [members] = useLoad(() => (isPraesidium(roles) ? api.get<Member[]>('/api/members') : Promise.resolve([])), [roles.join()])
+  const [claims] = useLoad(() => (isFinance(roles) ? api.get<Claim[]>(`/api/fees/claims?year=${year}`) : Promise.resolve([])), [roles.join()])
+  const [receipts] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/receipts?status=Pending') : Promise.resolve([])), [roles.join()])
+  const [unmatched] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/fees/bank-transactions/unmatched') : Promise.resolve([])), [roles.join()])
+
+  const active = members?.filter(m => m.status === 'Active') ?? []
+  const open = claims?.filter(c => c.status === 'Open') ?? []
+  return (
+    <div className="tiles">
+      {isPraesidium(roles) && <>
+        <Card title="Mitglieder"><p className="big">{active.length}</p><p className="muted">{active.filter(m => m.type === 'Ordinary').length} ordentlich, {active.filter(m => m.type === 'Supporting').length} Förder</p></Card>
+        <Card title="Offene Anträge"><p className="big">{members?.filter(m => m.status === 'Applied').length ?? '–'}</p></Card>
+      </>}
+      {isFinance(roles) && <>
+        <Card title={`Beiträge ${year} offen`}><p className="big">{open.length}</p><p className="muted">{eur(open.reduce((s, c) => s + c.amount - c.paidAmount, 0))}</p></Card>
+        <Card title="Belege zu prüfen"><p className="big">{receipts?.length ?? '–'}</p></Card>
+        <Card title="Zahlungen ohne Zuordnung"><p className="big">{unmatched?.length ?? '–'}</p></Card>
+      </>}
+      {!isPraesidium(roles) && !isFinance(roles) && <Card title="Willkommen"><p>Du bist angemeldet. Der Mitgliederbereich folgt.</p></Card>}
+    </div>
+  )
+}

@@ -77,13 +77,22 @@ public static class FeeNoticePdf
         if (!string.IsNullOrWhiteSpace(club.Bic)) Row("BIC", club.Bic);
         Row("Verwendungszweck", claim.Reference, true);
 
-        var payload = EpcQr.Payload(club.Name, club.Iban, club.Bic, claim.Outstanding, $"Mitgliedsbeitrag {claim.Year} {claim.Reference}");
-        var png = EpcQr.Png(payload, 8);
-        var qr = section.AddParagraph();
-        qr.Format.SpaceBefore = Unit.FromCentimeter(0.8);
-        var img = qr.AddImage("base64:" + Convert.ToBase64String(png));
-        img.Width = Unit.FromCentimeter(4);
-        section.AddParagraph("QR-Code mit der Banking-App scannen (\"Zahlschein scannen\").").Format.Font.Size = 8.5;
+        if (claim.Outstanding > 0)
+        {
+            var payload = EpcQr.Payload(club.Name, club.Iban, club.Bic, claim.Outstanding, $"Mitgliedsbeitrag {claim.Year} {claim.Reference}");
+            var bmp = EpcQr.Bmp(payload, 8);
+            var qr = section.AddParagraph();
+            qr.Format.SpaceBefore = Unit.FromCentimeter(0.8);
+            var img = qr.AddImage("base64:" + Convert.ToBase64String(bmp));
+            img.Width = Unit.FromCentimeter(4);
+            section.AddParagraph("QR-Code mit der Banking-App scannen (\"Zahlschein scannen\").").Format.Font.Size = 8.5;
+        }
+        else
+        {
+            var paid = section.AddParagraph("Dieser Beitrag ist bereits bezahlt. Danke!");
+            paid.Format.SpaceBefore = Unit.FromCentimeter(0.8);
+            paid.Format.Font.Bold = true;
+        }
 
         var bye = section.AddParagraph($"Vielen Dank!\nDas Präsidium von {club.Name}");
         bye.Format.SpaceBefore = Unit.FromCentimeter(1);

@@ -1,0 +1,5 @@
+{
+  "clubName": "Musterverein",
+  "authority": "http://localhost:8180/realms/musterverein",
+  "clientId": "vereinsmeier-web"
+}

@@ -1,0 +1,89 @@
+import { useState } from 'react'
+import { api, date, eur, openFile } from '../api'
+import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+
+type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null }
+type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string }
+type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
+
+export default function Fees() {
+  const [year, setYear] = useState(new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear())
+  const [due, setDue] = useState('')
+  const [preview, setPreview] = useState<PreviewLine[] | null>(null)
+  const [claims, error, reload] = useLoad(() => api.get<Claim[]>(`/api/fees/claims?year=${year}`), [year])
+  const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
+  const [suggestions] = useLoad(() => api.get<Claim[]>('/api/fees/termination-suggestions'))
+  const [msg, setMsg] = useState<string | null>(null)
+  const [run, actionError, busy] = useAction(() => { reload(); reloadTx() })
+  const open = (claims ?? []).filter(c => c.status === 'Open')
+
+  return (
+    <>
+      <Card title={`Beitragslauf ${year}`} actions={<input type="number" className="short" value={year} onChange={e => setYear(+e.target.value)} />}>
+        <div className="row">
+          <Field label="Zahlungsziel"><input type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>
+          <button className="secondary" disabled={!due || busy} onClick={() => run(async () => setPreview(await api.get<PreviewLine[]>(`/api/fees/runs/${year}/preview?dueDate=${due}`)))}>Vorschau</button>
+        </div>
+        {preview && <>
+          <p>{preview.length} Mitglieder, davon {preview.filter(p => p.amount > 0).length} mit Beitrag, Summe {eur(preview.reduce((s, p) => s + p.amount, 0))}.</p>
+          <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Forderungen angelegt.`); setPreview(null) })}>Forderungen anlegen</button>
+        </>}
+        {open.some(c => !c.notifiedOn) && <button disabled={busy} onClick={() => run(async () => {
+          const r = await api.post<{ sent: number; failed: number; withoutEmail: number }>(`/api/fees/runs/${year}/notify`)
+          setMsg(`${r.sent} Vorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
+        })}>Vorschreibungen per E-Mail senden ({open.filter(c => !c.notifiedOn).length})</button>}
+        {msg && <p className="ok">{msg}</p>}
+        <ErrorBox error={actionError ?? error} />
+      </Card>
+
+      <Card title="Kontoauszug importieren (CAMT.053)">
+        <input type="file" accept=".xml" onChange={e => {
+          const file = e.target.files?.[0]
+          if (!file) return
+          const fd = new FormData(); fd.append('file', file)
+          run(async () => {
+            const r = await api.post<{ read: number; new: number; duplicates: number; matched: number; unmatched: number }>('/api/fees/bank-import/camt053', fd)
+            setMsg(`${r.read} Buchungen gelesen, ${r.new} neu, ${r.duplicates} schon bekannt, ${r.matched} Beiträge zugeordnet, ${r.unmatched} Gutschriften offen.`)
+          })
+          e.target.value = ''
+        }} />
+      </Card>
+
+      {(unmatched ?? []).length > 0 && <Card title="Gutschriften ohne Zuordnung">
+        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} onDone={() => { reload(); reloadTx() }} />)}</tbody></table>
+      </Card>}
+
+      {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand (§ 9)">
+        <p className="muted">Nur ein Vorschlag. Beendet wird erst mit Präsidiumsbeschluss unter „Mitglieder“.</p>
+        <ul>{suggestions!.map(c => <li key={c.id}>{c.reference}: {eur(c.amount - c.paidAmount)} offen seit {date(c.dueDate)}</li>)}</ul>
+      </Card>}
+
+      <Card title={`Forderungen ${year}`}>
+        <table>
+          <thead><tr><th>Referenz</th><th>Betrag</th><th>Status</th><th></th></tr></thead>
+          <tbody>{(claims ?? []).map(c => (
+            <tr key={c.id}><td>{c.reference}</td><td>{eur(c.amount)}</td>
+              <td>{c.status === 'Paid' ? <Badge tone="ok">bezahlt</Badge> : c.dunningLevel > 0 ? <Badge tone="bad">Mahnstufe {c.dunningLevel}</Badge> : <Badge tone="warn">offen</Badge>}</td>
+              <td><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button></td></tr>
+          ))}</tbody>
+        </table>
+      </Card>
+    </>
+  )
+}
+
+function TxRow({ t, claims, onDone }: { t: Tx; claims: Claim[]; onDone: () => void }) {
+  const [claimId, setClaimId] = useState('')
+  const [run, error, busy] = useAction(onDone)
+  return (
+    <tr>
+      <td>{date(t.bookingDate)}</td><td>{eur(t.amount)}</td><td>{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span></td>
+      <td>
+        <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
+          {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}</select>
+        <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
+        <ErrorBox error={error} />
+      </td>
+    </tr>
+  )
+}

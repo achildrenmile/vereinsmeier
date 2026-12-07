@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react'
+import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import type { User } from 'oidc-client-ts'
+import { isFinance, isFinanceRead, isPraesidium, roles, userManager } from './auth'
+import { getConfig } from './config'
+import Dashboard from './pages/Dashboard'
+import Members from './pages/Members'
+import Application from './pages/Application'
+import Resolutions from './pages/Resolutions'
+import Meetings from './pages/Meetings'
+import Fees from './pages/Fees'
+import Cash from './pages/Cash'
+import Receipts from './pages/Receipts'
+import Inventory from './pages/Inventory'
+
+function Callback({ onUser }: { onUser: (u: User) => void }) {
+  const nav = useNavigate()
+  useEffect(() => {
+    userManager().signinRedirectCallback().then(u => { onUser(u); nav('/', { replace: true }) }).catch(() => nav('/', { replace: true }))
+  }, [nav, onUser])
+  return <p className="center">Anmeldung …</p>
+}
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null)
+  const [ready, setReady] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const club = getConfig().clubName
+
+  useEffect(() => {
+    userManager().getUser().then(u => { setUser(u && !u.expired ? u : null); setReady(true) })
+    const onLoaded = (u: User) => setUser(u)
+    userManager().events.addUserLoaded(onLoaded)
+    return () => userManager().events.removeUserLoaded(onLoaded)
+  }, [])
+
+  const r = roles(user)
+  const path = location.pathname
+
+  if (path === '/antrag') return <Application club={club} />
+  if (path === '/callback') return <Callback onUser={setUser} />
+  if (!ready) return null
+  if (!user)
+    return (
+      <div className="login">
+        <h1>{club}</h1>
+        <p>Vereinsverwaltung</p>
+        <button onClick={() => userManager().signinRedirect()}>Anmelden</button>
+        <p className="muted"><a href="/antrag">Mitgliedsantrag stellen</a></p>
+      </div>
+    )
+
+  const links: [string, string, boolean][] = [
+    ['/', 'Übersicht', true],
+    ['/mitglieder', 'Mitglieder', isPraesidium(r)],
+    ['/beitraege', 'Beiträge', isFinance(r)],
+    ['/belege', 'Belege', isFinance(r)],
+    ['/kassa', 'Kassa', isFinanceRead(r)],
+    ['/sitzungen', 'Sitzungen', isPraesidium(r)],
+    ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
+    ['/inventar', 'Inventar', isPraesidium(r)],
+  ]
+
+  return (
+    <div className="shell">
+      <header className="top">
+        <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menü">☰</button>
+        <strong>{club}</strong>
+        <span className="spacer" />
+        <span className="muted user">{user.profile.name ?? user.profile.preferred_username}</span>
+        <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
+      </header>
+      <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
+        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+      </nav>
+      <main>
+        <Routes>
+          <Route path="/" element={<Dashboard roles={r} />} />
+          <Route path="/mitglieder" element={<Members />} />
+          <Route path="/beitraege" element={<Fees />} />
+          <Route path="/belege" element={<Receipts />} />
+          <Route path="/kassa" element={<Cash canWrite={isFinance(r)} canClose={isPraesidium(r)} />} />
+          <Route path="/sitzungen" element={<Meetings />} />
+          <Route path="/beschluesse" element={<Resolutions />} />
+          <Route path="/inventar" element={<Inventory />} />
+          <Route path="/inventar/:id" element={<Inventory />} />
+        </Routes>
+      </main>
+    </div>
+  )
+}

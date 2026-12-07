@@ -19,7 +19,12 @@ public class FeeNoticePdfTests
         var c = new FeeClaim { Year = 2027, Amount = 30m, DueDate = new DateOnly(2026, 12, 11), Reference = "MV-2027-0001" };
         var pdf = FeeNoticePdf.Render(club, m, c, new DateOnly(2026, 12, 7), null);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+        if (Environment.GetEnvironmentVariable("VM_DEBUG_PDF") is { } path) File.WriteAllBytes(path, pdf);
         Assert.True(pdf.Length > 10_000);
+        // The QR code must be embedded as an image, not as MigraDoc's "invalid image" placeholder.
+        var text = System.Text.Encoding.Latin1.GetString(pdf);
+        Assert.Matches(@"/Subtype\s*/Image", text);
+        Assert.DoesNotContain("no valid type", text);
         var reminder = FeeNoticePdf.Render(club, m, c, new DateOnly(2026, 12, 25), club.DunningLevels[0]);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(reminder, 0, 4));
     }

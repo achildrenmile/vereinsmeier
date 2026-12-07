@@ -55,17 +55,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         o.Authority = builder.Configuration["Auth:Authority"];
         o.Audience = builder.Configuration["Auth:Audience"];
         o.MapInboundClaims = false;
+        o.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
         o.TokenValidationParameters.RoleClaimType = "role";
         o.TokenValidationParameters.NameClaimType = "preferred_username";
     });
 builder.Services.AddTransient<IClaimsTransformation, KeycloakRoleClaims>();
 builder.Services.AddAuthorization(Policies.Add);
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
 var app = builder.Build();
 
 app.UseExceptionHandler(e => e.Run(async ctx =>
 {
     var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+    if (ex is BadHttpRequestException bad)
+    {
+        ctx.Response.StatusCode = bad.StatusCode;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
+        return;
+    }
     if (ex is DomainException)
     {
         ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
@@ -144,6 +152,7 @@ fees.MapGet("/claims/{id:guid}/qr.png", async (Guid id, VereinsDb db, IOptions<C
 {
     var c = await db.FeeClaims.FindAsync([id], ct);
     if (c is null) return Results.NotFound();
+    if (c.Outstanding <= 0) return Results.UnprocessableEntity(new { error = "Der Beitrag ist bereits bezahlt." });
     var payload = EpcQr.Payload(club.Value.Name, club.Value.Iban, club.Value.Bic, c.Outstanding, $"Mitgliedsbeitrag {c.Year} {c.Reference}");
     return Results.File(EpcQr.Png(payload), "image/png");
 });

@@ -101,6 +101,18 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(CashCategories.Fees, entries[1].Category);
         Assert.Equal(claim.Id, entries[1].FeeClaimId);
         await Assert.ThrowsAsync<DomainException>(() => cash.CloseAsync(2026));
+
+        // Confirming a receipt for the debit categorises the cash line and links the receipt.
+        var debit = await db.BankTransactions.SingleAsync(t => t.Amount < 0);
+        var store = new LocalFileStore(Directory.CreateTempSubdirectory("vm-cash").FullName);
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.Zero));
+        var receipts = new Vereinsmeier.Api.Receipts.ReceiptService(db, store, clock, new SystemActor());
+        var ingest = await receipts.IngestAsync(new("bank.pdf", "application/pdf", [1, 2, 3, 4]), Vereinsmeier.Api.Receipts.ReceiptSource.Upload, "kassier", "Bank 12,50");
+        Assert.Equal(debit.Id, ingest.Receipt!.SuggestedBankTransactionId);
+        await receipts.ConfirmAsync(ingest.Receipt.Id, new(new DateOnly(2026, 12, 9), 12.5m, "Bank", "Bankspesen", debit.Id));
+        var line = await db.CashEntries.SingleAsync(e => e.BankTransactionId == debit.Id);
+        Assert.Equal("Bankspesen", line.Category);
+        Assert.Equal(ingest.Receipt.Id, line.ReceiptId);
     }
 
     [Fact]

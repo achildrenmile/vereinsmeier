@@ -35,6 +35,14 @@ public static class EpcQr
         return payload;
     }
 
+    /// <summary>BMP for PDF embedding: PDFsharp's core importer rejects QRCoder's indexed PNGs.</summary>
+    public static byte[] Bmp(string payload, int pixelsPerModule = 8)
+    {
+        using var gen = new QRCodeGenerator();
+        using var data = gen.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M, forceUtf8: true);
+        return new BitmapByteQRCode(data).GetGraphic(pixelsPerModule);
+    }
+
     public static byte[] Png(string payload, int pixelsPerModule = 6)
     {
         using var gen = new QRCodeGenerator();
