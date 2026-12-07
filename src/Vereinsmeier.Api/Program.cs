@@ -1,0 +1,141 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.Configure<ClubOptions>(builder.Configuration.GetSection("Club"));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentActor, HttpActor>();
+builder.Services.AddScoped<AuditInterceptor>();
+builder.Services.AddDbContext<VereinsDb>((sp, o) => o
+    .UseNpgsql(builder.Configuration.GetConnectionString("Db"))
+    .UseSnakeCaseNamingConvention()
+    .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+builder.Services.AddScoped<MemberService>();
+builder.Services.AddScoped<ResolutionService>();
+builder.Services.AddScoped<FeeService>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.Authority = builder.Configuration["Auth:Authority"];
+        o.Audience = builder.Configuration["Auth:Audience"];
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters.RoleClaimType = "role";
+        o.TokenValidationParameters.NameClaimType = "preferred_username";
+    });
+builder.Services.AddTransient<IClaimsTransformation, KeycloakRoleClaims>();
+builder.Services.AddAuthorization(Policies.Add);
+
+var app = builder.Build();
+
+app.UseExceptionHandler(e => e.Run(async ctx =>
+{
+    var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+    if (ex is DomainException)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+        await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
+        return;
+    }
+    ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
+}));
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
+
+var api = app.MapGroup("/api");
+
+// Members
+api.MapPost("/applications", async (ApplicationInput input, MemberService s, CancellationToken ct) =>
+    Results.Created("", MemberDto.From(await s.ApplyAsync(input, ct)))).AllowAnonymous();
+
+var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);
+members.MapGet("/", async (VereinsDb db, MemberStatus? status, CancellationToken ct) =>
+    (await db.Members.Where(m => status == null || m.Status == status)
+        .OrderBy(m => m.Number).ThenBy(m => m.LastName).ToListAsync(ct)).Select(MemberDto.From));
+members.MapGet("/{id:guid}", async (Guid id, VereinsDb db, CancellationToken ct) =>
+    await db.Members.FindAsync([id], ct) is { } m ? Results.Ok(MemberDto.From(m)) : Results.NotFound());
+members.MapPost("/{id:guid}/admit", async (Guid id, AdmitInput input, MemberService s, CancellationToken ct) =>
+    MemberDto.From(await s.AdmitAsync(id, input.ResolutionId, input.Type, ct)));
+members.MapPost("/{id:guid}/reject", async (Guid id, ResolutionRef input, MemberService s, CancellationToken ct) =>
+    MemberDto.From(await s.RejectAsync(id, input.ResolutionId, ct)));
+members.MapPost("/{id:guid}/exit", async (Guid id, ExitInput input, MemberService s, CancellationToken ct) =>
+    MemberDto.From(await s.ExitAsync(id, input.Reason, input.Date, input.ResolutionId, ct)));
+
+// Resolutions
+var resolutions = api.MapGroup("/resolutions").RequireAuthorization(Policies.Praesidium);
+resolutions.MapGet("/", async (VereinsDb db, CancellationToken ct) =>
+    (await db.Resolutions.OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
+resolutions.MapPost("/", async (ResolutionInput input, ResolutionService s, CancellationToken ct) =>
+    ResolutionDto.From(await s.RecordAsync(input, ct)));
+
+// Fees
+var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
+fees.MapGet("/runs/{year:int}/preview", (int year, DateOnly dueDate, FeeService s, CancellationToken ct) => s.PreviewAsync(year, dueDate, ct));
+fees.MapPost("/runs/{year:int}", async (int year, FeeRunInput input, FeeService s, CancellationToken ct) =>
+    new { created = (await s.CreateRunAsync(year, input.DueDate, ct)).Count });
+fees.MapGet("/claims", async (VereinsDb db, int? year, CancellationToken ct) =>
+    await db.FeeClaims.Where(c => year == null || c.Year == year).OrderBy(c => c.Reference).ToListAsync(ct));
+fees.MapGet("/claims/{id:guid}/qr.png", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, CancellationToken ct) =>
+{
+    var c = await db.FeeClaims.FindAsync([id], ct);
+    if (c is null) return Results.NotFound();
+    var payload = EpcQr.Payload(club.Value.Name, club.Value.Iban, club.Value.Bic, c.Outstanding, $"Mitgliedsbeitrag {c.Year} {c.Reference}");
+    return Results.File(EpcQr.Png(payload), "image/png");
+});
+fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, CancellationToken ct) =>
+{
+    await using var stream = file.OpenReadStream();
+    return await s.ImportAsync(Camt053.Parse(stream), ct);
+}).DisableAntiforgery();
+fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
+    await db.BankTransactions.Where(t => t.Amount > 0 && t.MatchedClaimId == null && !t.Ignored).OrderBy(t => t.BookingDate).ToListAsync(ct));
+fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput input, FeeService s, CancellationToken ct) =>
+{
+    await s.AssignAsync(id, input.ClaimId, ct);
+    return Results.NoContent();
+});
+fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
+    await s.TerminationSuggestionsAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct));
+
+// Audit
+api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
+    new { firstBroken = await AuditChain.FirstBrokenAsync(db, ct) }).RequireAuthorization(Policies.FinanceRead);
+
+if (app.Configuration.GetValue<bool>("Db:EnsureCreated"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.EnsureCreatedAsync();
+}
+
+app.Run();
+
+public sealed record AdmitInput(Guid ResolutionId, MemberType Type);
+public sealed record ResolutionRef(Guid ResolutionId);
+public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId);
+public sealed record FeeRunInput(DateOnly DueDate);
+public sealed record AssignInput(Guid ClaimId);
+
+public sealed record MemberDto(Guid Id, int? Number, string FirstName, string LastName, string Email, string? CallSign,
+    string Type, string Status, string FeeCategory, DateOnly AppliedOn, DateOnly? EntryDate, DateOnly? ExitDate)
+{
+    public static MemberDto From(Member m) => new(m.Id, m.Number, m.FirstName, m.LastName, m.Email, m.CallSign,
+        m.Type.ToString(), m.Status.ToString(), m.FeeCategory, m.AppliedOn, m.EntryDate, m.ExitDate);
+}
+
+public sealed record ResolutionDto(Guid Id, string Label, string Body, DateOnly Date, string Title, int Yes, int No, int Abstain, string Outcome, bool CastingVoteUsed)
+{
+    public static ResolutionDto From(Resolution r) => new(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Yes, r.No, r.Abstain, r.Outcome.ToString(), r.CastingVoteUsed);
+}
+
+public partial class Program;

@@ -1,0 +1,55 @@
+using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Members;
+
+namespace Vereinsmeier.Api.Platform;
+
+public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(options)
+{
+    public DbSet<Member> Members => Set<Member>();
+    public DbSet<Resolution> Resolutions => Set<Resolution>();
+    public DbSet<FeeClaim> FeeClaims => Set<FeeClaim>();
+    public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        b.Entity<Member>(e =>
+        {
+            e.HasIndex(m => m.Number).IsUnique();
+            e.HasIndex(m => m.Email);
+            e.Property(m => m.Type).HasConversion<string>();
+            e.Property(m => m.Status).HasConversion<string>();
+            e.Property(m => m.ExitReason).HasConversion<string>();
+            e.Ignore(m => m.FullName);
+        });
+        b.Entity<Resolution>(e =>
+        {
+            e.HasIndex(r => new { r.Body, r.Date, r.Number }).IsUnique();
+            e.Property(r => r.Body).HasConversion<string>();
+            e.Property(r => r.Outcome).HasConversion<string>();
+            e.Ignore(r => r.Label);
+        });
+        b.Entity<FeeClaim>(e =>
+        {
+            e.HasIndex(c => new { c.MemberId, c.Year }).IsUnique();
+            e.HasIndex(c => c.Reference).IsUnique();
+            e.Property(c => c.Status).HasConversion<string>();
+            e.Property(c => c.Amount).HasPrecision(10, 2);
+            e.Property(c => c.PaidAmount).HasPrecision(10, 2);
+            e.Ignore(c => c.Outstanding);
+        });
+        b.Entity<BankTransaction>(e =>
+        {
+            e.HasIndex(t => t.ExternalId).IsUnique();
+            e.Property(t => t.Amount).HasPrecision(12, 2);
+        });
+        b.Entity<AuditEntry>(e =>
+        {
+            e.HasIndex(a => new { a.Entity, a.EntityId });
+            // text, not jsonb: jsonb normalises the JSON and would break the hash chain.
+            e.Property(a => a.Changes).HasColumnType("text");
+        });
+    }
+}
