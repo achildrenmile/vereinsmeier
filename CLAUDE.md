@@ -7,3 +7,4 @@
 - Every change to personal or financial data writes an audit entry (`Platform/Audit`).
 - Build: `dotnet build` (warnings are errors), `dotnet test`, `cd frontend && npm run build`.
 - Small, imperative commits.
+- Dependencies must be MIT-compatible. PDFsharp/MigraDoc stays on 6.2.x (6.5 is AGPL-3.0-only).

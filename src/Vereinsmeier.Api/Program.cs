@@ -34,6 +34,7 @@ builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>();
 builder.Services.AddScoped<CashService>();
 builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
 builder.Services.AddScoped<IMailSender, SmtpMailSender>();
@@ -43,7 +44,10 @@ builder.Services.AddSingleton<ReceiptMailbox>();
 // VM_ROLE: "api" serves HTTP only, "worker" runs background jobs, "all" (default, for development) does both.
 var role = builder.Configuration["VM_ROLE"] ?? "all";
 if (role is "worker" or "all")
+{
     builder.Services.AddHostedService<ReceiptMailboxWorker>();
+    builder.Services.AddHostedService<DailyJobWorker>();
+}
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -125,6 +129,15 @@ var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
 fees.MapGet("/runs/{year:int}/preview", (int year, DateOnly dueDate, FeeService s, CancellationToken ct) => s.PreviewAsync(year, dueDate, ct));
 fees.MapPost("/runs/{year:int}", async (int year, FeeRunInput input, FeeService s, CancellationToken ct) =>
     new { created = (await s.CreateRunAsync(year, input.DueDate, ct)).Count });
+fees.MapPost("/runs/{year:int}/notify", async (int year, FeeNotifier n, CancellationToken ct) => await n.SendNoticesAsync(year, ct));
+fees.MapGet("/claims/{id:guid}/notice.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
+{
+    var c = await db.FeeClaims.FindAsync([id], ct);
+    var m = c is null ? null : await db.Members.FindAsync([c.MemberId], ct);
+    if (c is null || m is null) return Results.NotFound();
+    var pdf = Vereinsmeier.Api.Documents.FeeNoticePdf.Render(club.Value, m, c, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), null);
+    return Results.File(pdf, "application/pdf", $"Beitrag-{c.Year}-{c.Reference}.pdf");
+});
 fees.MapGet("/claims", async (VereinsDb db, int? year, CancellationToken ct) =>
     await db.FeeClaims.Where(c => year == null || c.Year == year).OrderBy(c => c.Reference).ToListAsync(ct));
 fees.MapGet("/claims/{id:guid}/qr.png", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, CancellationToken ct) =>
