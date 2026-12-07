@@ -10,6 +10,8 @@ public sealed class ClubOptions
     public int PraesidiumQuorum { get; set; } = 3;
     public int GeneralAssemblyNoticeDays { get; set; } = 14;
     public int MotionDeadlineDays { get; set; } = 3;
+    /// <summary>Expenses above this amount need approval by a second person (four-eyes principle).</summary>
+    public decimal ApprovalThreshold { get; set; } = 100m;
     public List<FeeCategoryOption> FeeCategories { get; set; } =
     [
         new() { Key = "single", Label = "Einzel", Amount = 30m },

@@ -1,0 +1,114 @@
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Cash;
+using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+
+namespace Vereinsmeier.Tests;
+
+public sealed class SwitchableActor(string name) : ICurrentActor
+{
+    public string Name { get; set; } = name;
+}
+
+[Trait("Category", "Integration")]
+public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+{
+    private static readonly ClubOptions Club = new() { Name = "Musterverein", Iban = "AT611904300234573201", ApprovalThreshold = 100m };
+
+    private async Task<(VereinsDb Db, CashService Cash, SwitchableActor Actor, CashAccount Bank, CashAccount Box)> SetupAsync()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        var actor = new SwitchableActor("kassier");
+        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "c" + Guid.NewGuid().ToString("N") };
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+            .AddInterceptors(new AuditInterceptor(actor, clock)).Options);
+        await db.Database.EnsureCreatedAsync();
+        var bank = new CashAccount { Name = "Girokonto", Kind = AccountKind.Bank, OpeningBalance = 500m, OpeningDate = new DateOnly(2026, 1, 1), IsMainBank = true };
+        var box = new CashAccount { Name = "Handkassa", Kind = AccountKind.Cash, OpeningBalance = 50m, OpeningDate = new DateOnly(2026, 1, 1) };
+        db.CashAccounts.AddRange(bank, box);
+        await db.SaveChangesAsync();
+        return (db, new CashService(db, actor, clock, Options.Create(Club)), actor, bank, box);
+    }
+
+    [Fact]
+    public async Task Large_expense_needs_a_second_person()
+    {
+        var (_, cash, actor, bank, _) = await SetupAsync();
+        var small = await cash.AddAsync(new(bank.Id, new DateOnly(2026, 3, 1), -40m, "Material", "Baumarkt", "Kabel", null));
+        Assert.Equal(EntryStatus.Approved, small.Status);
+
+        var big = await cash.AddAsync(new(bank.Id, new DateOnly(2026, 3, 2), -250m, "Ausrüstung", "Funkhandel", "Antenne", null));
+        Assert.Equal(EntryStatus.Draft, big.Status);
+        await Assert.ThrowsAsync<DomainException>(() => cash.ApproveAsync(big.Id));
+
+        actor.Name = "praesident";
+        var approved = await cash.ApproveAsync(big.Id);
+        Assert.Equal(EntryStatus.Approved, approved.Status);
+        Assert.Equal("praesident", approved.ApprovedBy);
+    }
+
+    [Fact]
+    public async Task Report_balances_and_closing_lock_the_year()
+    {
+        var (db, cash, actor, bank, box) = await SetupAsync();
+        await cash.AddAsync(new(box.Id, new DateOnly(2026, 6, 1), 20m, "Spenden", null, "Spendenbox", null));
+        await cash.AddAsync(new(bank.Id, new DateOnly(2026, 6, 2), -30m, "Material", "Baumarkt", "Kabel", null));
+        var draft = await cash.AddAsync(new(bank.Id, new DateOnly(2026, 6, 3), -150m, "Ausrüstung", null, "Netzteil", null));
+
+        var report = await cash.ReportAsync(2026);
+        Assert.Equal(20m, report.Income);
+        Assert.Equal(30m, report.Expense);
+        Assert.Equal(1, report.Drafts);
+        Assert.Equal(470m, report.Accounts.Single(a => a.Name == "Girokonto").Closing);
+        Assert.Equal(70m, report.Accounts.Single(a => a.Name == "Handkassa").Closing);
+        Assert.Equal(2, report.WithoutReceipt);
+
+        await Assert.ThrowsAsync<DomainException>(() => cash.CloseAsync(2026));
+        actor.Name = "praesident";
+        await cash.ApproveAsync(draft.Id);
+        await cash.CloseAsync(2026);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            cash.AddAsync(new(bank.Id, new DateOnly(2026, 12, 31), -5m, "Material", null, "nachträglich", null)));
+        var next = await cash.ReportAsync(2027);
+        Assert.Equal(320m, next.Accounts.Single(a => a.Name == "Girokonto").Opening);
+
+        var csv = Encoding.UTF8.GetString(await cash.ExportCsvAsync(2026));
+        Assert.Contains("01.06.2026;Handkassa;20,00;Spenden", csv);
+        Assert.Equal(4, csv.Trim().Split('\n').Length);
+    }
+
+    [Fact]
+    public async Task Bank_import_books_fee_payments_and_leaves_the_rest_uncategorized()
+    {
+        var (db, cash, _, bank, _) = await SetupAsync();
+        var claim = new FeeClaim { MemberId = Guid.NewGuid(), Year = 2027, Amount = 30m, Reference = "MV-2027-0001", Category = "single" };
+        db.FeeClaims.Add(claim);
+        await db.SaveChangesAsync();
+        var fees = new FeeService(db, Options.Create(Club), cash);
+
+        await fees.ImportAsync([
+            new BankTransaction { ExternalId = "a", BookingDate = new DateOnly(2026, 12, 9), Amount = 30m, RemittanceInfo = "MV-2027-0001" },
+            new BankTransaction { ExternalId = "b", BookingDate = new DateOnly(2026, 12, 9), Amount = -12.5m, CounterpartyName = "Bank", RemittanceInfo = "Kontoführung" },
+        ]);
+
+        var entries = await db.CashEntries.Where(e => e.AccountId == bank.Id).OrderBy(e => e.Amount).ToListAsync();
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(CashCategories.Uncategorized, entries[0].Category);
+        Assert.Equal(CashCategories.Fees, entries[1].Category);
+        Assert.Equal(claim.Id, entries[1].FeeClaimId);
+        await Assert.ThrowsAsync<DomainException>(() => cash.CloseAsync(2026));
+    }
+
+    [Fact]
+    public void Formula_injection_in_csv_is_defused()
+    {
+        // Covered indirectly: values starting with '=' get a leading apostrophe.
+        var m = typeof(CashService).GetMethod("Csv", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        Assert.Equal("'=HYPERLINK(1)", m.Invoke(null, ["=HYPERLINK(1)"]));
+        Assert.Equal("\"a;b\"", m.Invoke(null, ["a;b"]));
+    }
+}

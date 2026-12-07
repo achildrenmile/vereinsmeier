@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
@@ -10,7 +11,14 @@ using Vereinsmeier.Api.Receipts;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.Configure<ClubOptions>(builder.Configuration.GetSection("Club"));
+builder.Services.Configure<ClubOptions>(o =>
+{
+    // Binding appends to lists that have defaults; configured lists replace the defaults instead.
+    var section = builder.Configuration.GetSection("Club");
+    section.Bind(o);
+    if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
+    if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
+});
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActor, HttpActor>();
@@ -22,6 +30,7 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
 builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>();
 builder.Services.AddScoped<FeeService>();
+builder.Services.AddScoped<CashService>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
 builder.Services.AddScoped<IMailSender, SmtpMailSender>();
@@ -139,6 +148,30 @@ receipts.MapGet("/{id:guid}/file", async (Guid id, VereinsDb db, IFileStore stor
 receipts.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmInput input, ReceiptService s, CancellationToken ct) => await s.ConfirmAsync(id, input, ct));
 receipts.MapPost("/{id:guid}/reject", async (Guid id, ReceiptService s, CancellationToken ct) => await s.RejectAsync(id, ct));
 
+// Cash book
+var cash = api.MapGroup("/cash").RequireAuthorization(Policies.Finance);
+var cashRead = api.MapGroup("/cash").RequireAuthorization(Policies.FinanceRead);
+cashRead.MapGet("/accounts", async (VereinsDb db, CancellationToken ct) => await db.CashAccounts.OrderBy(a => a.Name).ToListAsync(ct));
+cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationToken ct) =>
+{
+    var a = new CashAccount { Name = input.Name, Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
+    if (a.IsMainBank && await db.CashAccounts.AnyAsync(x => x.IsMainBank, ct)) throw new DomainException("Es gibt bereits ein Hauptbankkonto.");
+    db.CashAccounts.Add(a);
+    await db.SaveChangesAsync(ct);
+    return a;
+});
+cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
+    await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct));
+cash.MapPost("/entries", async (EntryInput input, CashService s, CancellationToken ct) => await s.AddAsync(input, ct));
+cash.MapPost("/entries/{id:guid}/approve", async (Guid id, CashService s, CancellationToken ct) => await s.ApproveAsync(id, ct));
+cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, CashService s, CancellationToken ct) =>
+    await s.CategorizeAsync(id, input.Category, input.ReceiptId, ct));
+cashRead.MapGet("/years/{year:int}/report", async (int year, CashService s, CancellationToken ct) => await s.ReportAsync(year, ct));
+cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, CancellationToken ct) =>
+    Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
+cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
+    .RequireAuthorization(Policies.Praesidium);
+
 // Audit
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
     new { firstBroken = await AuditChain.FirstBrokenAsync(db, ct) }).RequireAuthorization(Policies.FinanceRead);
@@ -156,6 +189,7 @@ public sealed record ResolutionRef(Guid ResolutionId);
 public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId);
 public sealed record FeeRunInput(DateOnly DueDate);
 public sealed record AssignInput(Guid ClaimId);
+public sealed record CategorizeInput(string Category, Guid? ReceiptId);
 
 public sealed record MemberDto(Guid Id, int? Number, string FirstName, string LastName, string Email, string? CallSign,
     string Type, string Status, string FeeCategory, DateOnly AppliedOn, DateOnly? EntryDate, DateOnly? ExitDate)

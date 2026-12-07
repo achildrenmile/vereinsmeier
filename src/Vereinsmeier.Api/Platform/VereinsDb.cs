@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
@@ -13,6 +14,9 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<FeeClaim> FeeClaims => Set<FeeClaim>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
+    public DbSet<CashAccount> CashAccounts => Set<CashAccount>();
+    public DbSet<CashEntry> CashEntries => Set<CashEntry>();
+    public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -56,6 +60,19 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(r => r.SuggestedAmount).HasPrecision(12, 2);
             e.Property(r => r.Amount).HasPrecision(12, 2);
         });
+        b.Entity<CashAccount>(e =>
+        {
+            e.Property(a => a.Kind).HasConversion<string>();
+            e.Property(a => a.OpeningBalance).HasPrecision(12, 2);
+        });
+        b.Entity<CashEntry>(e =>
+        {
+            e.HasIndex(x => new { x.AccountId, x.Date });
+            e.HasIndex(x => x.BankTransactionId).IsUnique();
+            e.Property(x => x.Status).HasConversion<string>();
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+        });
+        b.Entity<FiscalYear>(e => e.HasIndex(f => f.Year).IsUnique());
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

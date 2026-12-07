@@ -50,7 +50,7 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         var (db, clock) = await NewDbAsync();
         var members = new MemberService(db, clock, Options.Create(Club));
         var resolutions = new ResolutionService(db, clock);
-        var fees = new FeeService(db, Options.Create(Club));
+        var fees = new FeeService(db, Options.Create(Club), new Vereinsmeier.Api.Cash.CashService(db, new SystemActor(), clock, Options.Create(Club)));
 
         var anna = await members.ApplyAsync(Application("Musterfrau", "Anna@Example.org"));
         Assert.Equal(MemberStatus.Applied, anna.Status);

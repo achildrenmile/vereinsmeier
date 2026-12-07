@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
@@ -9,7 +10,7 @@ public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string N
 
 public sealed record ImportResult(int Read, int New, int Duplicates, int Matched, int Unmatched);
 
-public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options)
+public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, CashService cash)
 {
     private ClubOptions Club => options.Value;
 
@@ -54,6 +55,7 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options)
         var members = await db.Members.Where(m => memberIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
         var matches = PaymentMatcher.Match(fresh, open, members);
         matches.ForEach(PaymentMatcher.Apply);
+        await cash.BookBankTransactionsAsync(fresh, ct);
         await db.SaveChangesAsync(ct);
 
         var credits = fresh.Count(t => t.Amount > 0);
@@ -68,6 +70,11 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options)
         if (tx.MatchedClaimId is not null) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (tx.Amount <= 0) throw new DomainException("Nur Gutschriften können zugeordnet werden.");
         PaymentMatcher.Apply(new MatchResult(tx, claim, MatchKind.Reference));
+        if (await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry)
+        {
+            entry.Category = CashCategories.Fees;
+            entry.FeeClaimId = claim.Id;
+        }
         await db.SaveChangesAsync(ct);
     }
 
