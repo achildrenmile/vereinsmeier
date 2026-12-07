@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Receipts;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -11,6 +12,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Resolution> Resolutions => Set<Resolution>();
     public DbSet<FeeClaim> FeeClaims => Set<FeeClaim>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
+    public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -44,6 +46,15 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         {
             e.HasIndex(t => t.ExternalId).IsUnique();
             e.Property(t => t.Amount).HasPrecision(12, 2);
+        });
+        b.Entity<Receipt>(e =>
+        {
+            e.HasIndex(r => r.Sha256).IsUnique();
+            e.HasIndex(r => r.BankTransactionId);
+            e.Property(r => r.Source).HasConversion<string>();
+            e.Property(r => r.Status).HasConversion<string>();
+            e.Property(r => r.SuggestedAmount).HasPrecision(12, 2);
+            e.Property(r => r.Amount).HasPrecision(12, 2);
         });
         b.Entity<AuditEntry>(e =>
         {

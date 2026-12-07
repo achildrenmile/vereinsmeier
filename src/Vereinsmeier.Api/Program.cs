@@ -6,6 +6,7 @@ using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Receipts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +22,16 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
 builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>();
 builder.Services.AddScoped<FeeService>();
+builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
+builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
+builder.Services.AddScoped<IMailSender, SmtpMailSender>();
+builder.Services.AddScoped<ReceiptService>();
+builder.Services.AddSingleton<ReceiptMailbox>();
+
+// VM_ROLE: "api" serves HTTP only, "worker" runs background jobs, "all" (default, for development) does both.
+var role = builder.Configuration["VM_ROLE"] ?? "all";
+if (role is "worker" or "all")
+    builder.Services.AddHostedService<ReceiptMailboxWorker>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -107,6 +118,26 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
 });
 fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
     await s.TerminationSuggestionsAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct));
+
+// Receipts
+var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
+receipts.MapGet("/", async (VereinsDb db, ReceiptStatus? status, CancellationToken ct) =>
+    await db.Receipts.Where(r => status == null || r.Status == status).OrderByDescending(r => r.ReceivedAt).ToListAsync(ct));
+receipts.MapPost("/", async (IFormFile file, string? note, ReceiptService s, ICurrentActor actor, CancellationToken ct) =>
+{
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms, ct);
+    var r = await s.IngestAsync(new IncomingFile(file.FileName, file.ContentType, ms.ToArray()), ReceiptSource.Upload, actor.Name, note, ct);
+    return r.Rejected is not null ? Results.UnprocessableEntity(new { error = r.Rejected }) : Results.Ok(new { r.Receipt, r.Duplicate });
+}).DisableAntiforgery();
+receipts.MapGet("/{id:guid}/file", async (Guid id, VereinsDb db, IFileStore store, CancellationToken ct) =>
+{
+    var r = await db.Receipts.FindAsync([id], ct);
+    if (r is null || await store.OpenAsync(r.StorageKey, ct) is not { } stream) return Results.NotFound();
+    return Results.File(stream, r.ContentType, r.FiledName is null ? r.OriginalFileName : Path.GetFileName(r.FiledName));
+});
+receipts.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmInput input, ReceiptService s, CancellationToken ct) => await s.ConfirmAsync(id, input, ct));
+receipts.MapPost("/{id:guid}/reject", async (Guid id, ReceiptService s, CancellationToken ct) => await s.RejectAsync(id, ct));
 
 // Audit
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
