@@ -8,3 +8,6 @@ dist/
 .env
 *.local.json
 TestResults/
+
+# dotnet-ef in the Linux container can create literal "bin\\Debug" folders
+*\\Debug/
