@@ -2,10 +2,8 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Vereinsmeier.slnx ./
-COPY src/Vereinsmeier.Api/Vereinsmeier.Api.csproj src/Vereinsmeier.Api/
-RUN dotnet restore src/Vereinsmeier.Api/Vereinsmeier.Api.csproj
 COPY src/ src/
-RUN dotnet publish src/Vereinsmeier.Api/Vereinsmeier.Api.csproj -c Release -o /app --no-restore
+RUN dotnet publish src/Vereinsmeier.Api/Vereinsmeier.Api.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
 WORKDIR /app
