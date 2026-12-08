@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,9 @@ builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
+builder.Services.AddDataProtection()
+    .SetApplicationName("vereinsmeier")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier"), "keys")));
 builder.Services.AddScoped<IMailSender, SmtpMailSender>();
 builder.Services.AddScoped<ReceiptService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
