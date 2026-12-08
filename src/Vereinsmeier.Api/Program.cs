@@ -62,7 +62,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         }
         o.Audience = builder.Configuration["Auth:Audience"];
         o.MapInboundClaims = false;
-        o.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        // Internal metadata over plain HTTP inside the cluster needs Auth:RequireHttpsMetadata=false.
+        o.RequireHttpsMetadata = builder.Configuration.GetValue("Auth:RequireHttpsMetadata", !builder.Environment.IsDevelopment());
         o.TokenValidationParameters.RoleClaimType = "role";
         o.TokenValidationParameters.NameClaimType = "preferred_username";
     });
