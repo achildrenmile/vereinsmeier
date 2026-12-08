@@ -23,6 +23,27 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm audit --audit-level=high
+  images:
+    # Both production images must build and have no fixable HIGH/CRITICAL findings.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t vereinsmeier-api:ci .
+      - run: docker build -t vereinsmeier-web:ci frontend
+      - name: Trivy
+        run: |
+          for i in vereinsmeier-api:ci vereinsmeier-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 \
+              image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$i"
+          done
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        with: { fail-on-severity: high }
   secret-scan:
     runs-on: ubuntu-latest
     steps:

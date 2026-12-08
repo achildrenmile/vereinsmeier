@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      # PDFsharp 6.5+ is AGPL-3.0-only; this project is MIT (see CLAUDE.md).
+      - dependency-name: PDFsharp-MigraDoc
+        versions: [">=6.3"]
+      # Stay on the .NET 10 line until we move deliberately.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql.*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directories: [/, /frontend]
+    schedule: { interval: weekly }

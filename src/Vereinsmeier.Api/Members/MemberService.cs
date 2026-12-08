@@ -8,7 +8,7 @@ public sealed class DomainException(string message) : Exception(message);
 
 public sealed record ApplicationInput(
     string FirstName, string LastName, string Email, string? Phone, string? CallSign, DateOnly? BirthDate,
-    string? Street, string? PostalCode, string? City, string FeeCategory, bool PrivacyConsent, Guid? HouseholdHeadId);
+    string? Street, string? PostalCode, string? City, string FeeCategory, bool PrivacyConsent, Guid? HouseholdHeadId, string? Website = null);
 
 public sealed class MemberService(VereinsDb db, TimeProvider clock, Microsoft.Extensions.Options.IOptions<ClubOptions> club)
 {

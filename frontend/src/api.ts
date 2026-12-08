@@ -17,7 +17,10 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     await userManager().signinRedirect()
     throw new ApiError('Nicht angemeldet')
   }
-  if (res.status === 403) throw new ApiError('Keine Berechtigung')
+  if (res.status === 403) {
+    const err = await res.json().catch(() => null)
+    throw new ApiError(err?.code === 'mfa_required' ? err.error : 'Keine Berechtigung')
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => null)
     throw new ApiError(err?.error ?? `Fehler ${res.status}`)

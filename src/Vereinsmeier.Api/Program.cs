@@ -53,6 +53,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
     {
         o.Authority = builder.Configuration["Auth:Authority"];
+        // In the cluster the API reads the signing keys from the internal Keycloak service;
+        // the issuer in the tokens stays the public URL (Authority).
+        if (builder.Configuration["Auth:MetadataAddress"] is { Length: > 0 } metadata)
+        {
+            o.MetadataAddress = metadata;
+            o.TokenValidationParameters.ValidIssuer = builder.Configuration["Auth:Authority"];
+        }
         o.Audience = builder.Configuration["Auth:Audience"];
         o.MapInboundClaims = false;
         o.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
@@ -61,6 +68,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddTransient<IClaimsTransformation, KeycloakRoleClaims>();
 builder.Services.AddAuthorization(Policies.Add);
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, MfaHandler>();
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, MfaResultHandler>();
+RateLimits.Add(builder.Services, builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
 var app = builder.Build();
@@ -83,7 +93,21 @@ app.UseExceptionHandler(e => e.Run(async ctx =>
     ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
     await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
 }));
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        var h = ctx.Response.Headers;
+        h.XContentTypeOptions = "nosniff";
+        h["Referrer-Policy"] = "no-referrer";
+        h.XFrameOptions = "DENY";
+        if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
@@ -92,7 +116,11 @@ var api = app.MapGroup("/api");
 
 // Members
 api.MapPost("/applications", async (ApplicationInput input, MemberService s, CancellationToken ct) =>
-    Results.Created("", MemberDto.From(await s.ApplyAsync(input, ct)))).AllowAnonymous();
+    // Honeypot: the hidden "website" field is only filled in by bots; answer as if saved.
+    !string.IsNullOrEmpty(input.Website)
+        ? Results.Created("", new { })
+        : Results.Created("", MemberDto.From(await s.ApplyAsync(input, ct))))
+    .AllowAnonymous().RequireRateLimiting(RateLimits.Applications);
 
 var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);
 members.MapGet("/", async (VereinsDb db, MemberStatus? status, CancellationToken ct) =>

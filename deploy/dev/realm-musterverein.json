@@ -4,8 +4,24 @@
   "registrationAllowed": false,
   "roles": {
     "realm": [
-      { "name": "praesident" }, { "name": "vizepraesident" }, { "name": "kassier" },
-      { "name": "rechnungspruefer" }, { "name": "mitglied" }, { "name": "admin" }
+      {
+        "name": "praesident"
+      },
+      {
+        "name": "vizepraesident"
+      },
+      {
+        "name": "kassier"
+      },
+      {
+        "name": "rechnungspruefer"
+      },
+      {
+        "name": "mitglied"
+      },
+      {
+        "name": "admin"
+      }
     ]
   },
   "clients": [
@@ -14,37 +30,85 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "redirectUris": ["http://localhost:5173/*"],
-      "webOrigins": ["http://localhost:5173"],
-      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "http://localhost:5173/*" },
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
       "protocolMappers": [
         {
           "name": "audience-api",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
-          "config": { "included.custom.audience": "vereinsmeier-api", "access.token.claim": "true", "id.token.claim": "false" }
+          "config": {
+            "included.custom.audience": "vereinsmeier-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
         }
       ]
     }
   ],
   "users": [
     {
-      "username": "praesident", "email": "praesident@example.org", "firstName": "Paula", "lastName": "Präsident",
-      "enabled": true, "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "dev-only", "temporary": false }],
-      "realmRoles": ["praesident"]
+      "username": "praesident",
+      "email": "praesident@example.org",
+      "firstName": "Paula",
+      "lastName": "Präsident",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "praesident"
+      ]
     },
     {
-      "username": "kassier", "email": "kassier@example.org", "firstName": "Karl", "lastName": "Kassier",
-      "enabled": true, "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "dev-only", "temporary": false }],
-      "realmRoles": ["kassier", "vizepraesident"]
+      "username": "kassier",
+      "email": "kassier@example.org",
+      "firstName": "Karl",
+      "lastName": "Kassier",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "kassier",
+        "vizepraesident"
+      ]
     },
     {
-      "username": "pruefer", "email": "pruefer@example.org", "firstName": "Rita", "lastName": "Prüfer",
-      "enabled": true, "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "dev-only", "temporary": false }],
-      "realmRoles": ["rechnungspruefer"]
+      "username": "pruefer",
+      "email": "pruefer@example.org",
+      "firstName": "Rita",
+      "lastName": "Prüfer",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "rechnungspruefer"
+      ]
     }
   ]
 }

@@ -21,6 +21,8 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
         var id = new ClaimsIdentity("test", "preferred_username", "role");
         id.AddClaim(new Claim("preferred_username", "tester"));
         foreach (var r in roles.ToString().Split(',')) id.AddClaim(new Claim("role", r));
+        if (Request.Headers.TryGetValue("X-Test-Amr", out var amr))
+            foreach (var a in amr.ToString().Split(',')) id.AddClaim(new Claim("amr", a));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(id), "test")));
     }
 }
@@ -28,6 +30,14 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
 [Trait("Category", "Integration")]
 public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
+    private static HttpRequestMessage As(HttpMethod m, string url, string roles, string? amr = "pwd,otp")
+    {
+        var r = new HttpRequestMessage(m, url);
+        r.Headers.Add("X-Test-Roles", roles);
+        if (amr is not null) r.Headers.Add("X-Test-Amr", amr);
+        return r;
+    }
+
     private WebApplicationFactory<Program> Factory()
     {
         var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "a" + Guid.NewGuid().ToString("N") };
@@ -37,6 +47,7 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             b.UseSetting("VM_ROLE", "api");
             b.UseSetting("Db:MigrateOnStart", "true");
             b.UseSetting("Club:Iban", "AT611904300234573201");
+            b.UseSetting("Auth:RequireMfa", "true");
             b.ConfigureServices(s => s.AddAuthentication(o =>
             {
                 o.DefaultAuthenticateScheme = "test";
@@ -68,17 +79,51 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         member.Headers.Add("X-Test-Roles", "mitglied");
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(member)).StatusCode);
 
-        var praes = new HttpRequestMessage(HttpMethod.Get, "/api/members");
-        praes.Headers.Add("X-Test-Roles", "praesident");
-        var list = await http.SendAsync(praes);
+        var list = await http.SendAsync(As(HttpMethod.Get, "/api/members", "praesident"));
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         Assert.Contains("Musterfrau", await list.Content.ReadAsStringAsync());
 
-        var auditor = new HttpRequestMessage(HttpMethod.Get, "/api/cash/years/2026/report");
-        auditor.Headers.Add("X-Test-Roles", "rechnungspruefer");
-        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(auditor)).StatusCode);
-        var auditorWrite = new HttpRequestMessage(HttpMethod.Post, "/api/cash/entries") { Content = JsonContent.Create(new { }) };
-        auditorWrite.Headers.Add("X-Test-Roles", "rechnungspruefer");
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/cash/years/2026/report", "rechnungspruefer"))).StatusCode);
+        var auditorWrite = As(HttpMethod.Post, "/api/cash/entries", "rechnungspruefer");
+        auditorWrite.Content = JsonContent.Create(new { });
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(auditorWrite)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Privileged_roles_need_a_second_factor()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+
+        var pwdOnly = await http.SendAsync(As(HttpMethod.Get, "/api/members", "praesident", amr: "pwd"));
+        Assert.Equal(HttpStatusCode.Forbidden, pwdOnly.StatusCode);
+        Assert.Contains("mfa_required", await pwdOnly.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, "/api/fees/claims?year=2027", "kassier", amr: null))).StatusCode);
+
+        var withOtp = await http.SendAsync(As(HttpMethod.Get, "/api/members", "praesident"));
+        Assert.Equal(HttpStatusCode.OK, withOtp.StatusCode);
+        Assert.Equal("nosniff", withOtp.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("no-store", withOtp.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task Application_form_is_rate_limited_and_has_a_honeypot()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+        object App(int i, string? website = null) => new
+        {
+            firstName = "Bot", lastName = "Test" + i, email = $"t{i}@example.org", feeCategory = "single", privacyConsent = true, website,
+        };
+
+        var trap = await http.PostAsJsonAsync("/api/applications", App(0, "https://spam.example"));
+        Assert.Equal(HttpStatusCode.Created, trap.StatusCode);
+        var list = await http.SendAsync(As(HttpMethod.Get, "/api/members", "praesident"));
+        Assert.DoesNotContain("Test0", await list.Content.ReadAsStringAsync());
+
+        // Limit 5 per IP and hour; the honeypot request above counts as well.
+        for (var i = 1; i <= 4; i++)
+            Assert.Equal(HttpStatusCode.Created, (await http.PostAsJsonAsync("/api/applications", App(i))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await http.PostAsJsonAsync("/api/applications", App(5))).StatusCode);
     }
 }

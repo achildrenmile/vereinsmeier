@@ -22,9 +22,10 @@ public static class Policies
 
     public static void Add(Microsoft.AspNetCore.Authorization.AuthorizationOptions o)
     {
-        o.AddPolicy(Praesidium, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident));
-        o.AddPolicy(Finance, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier));
-        o.AddPolicy(FinanceRead, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier, Roles.Rechnungspruefer));
+        var mfa = new MfaRequirement();
+        o.AddPolicy(Praesidium, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident).AddRequirements(mfa));
+        o.AddPolicy(Finance, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier).AddRequirements(mfa));
+        o.AddPolicy(FinanceRead, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier, Roles.Rechnungspruefer).AddRequirements(mfa));
     }
 }
 

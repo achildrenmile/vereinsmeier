@@ -3,7 +3,7 @@ import { ErrorBox, Field } from '../ui'
 
 /** Public membership application (no login). */
 export default function Application({ club }: { club: string }) {
-  const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '', callSign: '', birthDate: '', street: '', postalCode: '', city: '', feeCategory: 'single', privacyConsent: false })
+  const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '', callSign: '', birthDate: '', street: '', postalCode: '', city: '', feeCategory: 'single', privacyConsent: false, website: '' })
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -23,6 +23,9 @@ export default function Application({ club }: { club: string }) {
   if (done) return <div className="login"><h1>Danke!</h1><p>Dein Antrag ist eingegangen. Über die Aufnahme entscheidet das Präsidium, du bekommst dann eine E-Mail.</p></div>
   return (
     <form className="narrow card" onSubmit={submit}>
+      {/* Honeypot for bots: hidden from people and screen readers. */}
+      <input type="text" name="website" value={f.website} onChange={set('website')} tabIndex={-1} autoComplete="off" aria-hidden="true"
+        style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }} />
       <h1>Mitgliedsantrag {club}</h1>
       <div className="grid2">
         <Field label="Vorname *"><input required value={f.firstName} onChange={set('firstName')} /></Field>
