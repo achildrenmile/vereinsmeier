@@ -17,7 +17,7 @@ jobs:
           - { language: javascript-typescript, build-mode: none }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         if: matrix.language == 'csharp'
         with: { global-json-file: global.json }
       - uses: github/codeql-action/init@v3
