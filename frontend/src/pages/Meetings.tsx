@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../api'
 import type { Member } from './Members'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import { MeetingRecord, MeetingResolutionForm } from '../governance/MeetingExtras'
 
 type Meeting = { id: string; body: string; startsAt: string; location: string | null; onlineLink: string | null; agenda: string[]; invitationSentAt: string | null; invitedCount: number; presentMemberIds: string[]; closedAt: string | null }
 
@@ -49,9 +50,8 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
   const [preview] = useLoad(() => api.get<{ text: string; invitees: number }>(`/api/meetings/${m.id}/invitation-preview`))
   const [members] = useLoad(() => api.get<Member[]>('/api/members?status=Active'))
   const [present, setPresent] = useState<string[]>(m.presentMemberIds)
-  const [r, setR] = useState({ title: '', yes: 0, no: 0, abstain: 0, all: false })
-  const [minutes, setMinutes] = useState('')
-  const [run, error, busy] = useAction()
+  const [version, setVersion] = useState(0)
+  const [run, error, busy] = useAction(() => setVersion(v => v + 1))
   const toggle = (id: string) => setPresent(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
 
   return (
@@ -67,23 +67,9 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
           <label key={x.id} className="check"><input type="checkbox" checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
             {x.firstName} {x.lastName} <span className="muted">{x.type === 'Ordinary' ? 'ordentlich' : 'Förder'}</span></label>))}</div>
         <button className="secondary" disabled={busy} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
-        <h3>Beschluss</h3>
-        <Field label="Titel"><input value={r.title} onChange={e => setR({ ...r, title: e.target.value })} /></Field>
-        <div className="grid3">
-          <Field label="Ja"><input type="number" min={0} value={r.yes} onChange={e => setR({ ...r, yes: +e.target.value })} /></Field>
-          <Field label="Nein"><input type="number" min={0} value={r.no} onChange={e => setR({ ...r, no: +e.target.value })} /></Field>
-          <Field label="Enthaltung"><input type="number" min={0} value={r.abstain} onChange={e => setR({ ...r, abstain: +e.target.value })} /></Field>
-        </div>
-        {m.body === 'Praesidium' && <label className="check"><input type="checkbox" checked={r.all} onChange={e => setR({ ...r, all: e.target.checked })} />
-          Geschäft mit einem Präsidiumsmitglied (Zustimmung aller nötig)</label>}
-        <button disabled={busy || !r.title} onClick={() => run(async () => {
-          await api.post(`/api/meetings/${m.id}/resolutions`, { title: r.title, text: '', yes: r.yes, no: r.no, abstain: r.abstain, chairVotedYes: null, requiresAllPraesidium: r.all })
-          setR({ title: '', yes: 0, no: 0, abstain: 0, all: false })
-        })}>Beschluss speichern</button>
-        <h3>Protokoll und Abschluss</h3>
-        <textarea rows={8} value={minutes} onChange={e => setMinutes(e.target.value)} />
-        <button className="secondary" disabled={busy || !minutes} onClick={() => run(async () => { await api.post(`/api/meetings/${m.id}/close`, { minutes }); onDone() })}>Sitzung abschließen</button>
+        <MeetingResolutionForm meetingId={m.id} body={m.body} onSaved={() => setVersion(v => v + 1)} />
       </>}
+      {m.invitationSentAt && <MeetingRecord meetingId={m.id} version={version} onClosed={onDone} />}
       <ErrorBox error={error} />
     </Card>
   )
