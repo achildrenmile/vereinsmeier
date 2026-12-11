@@ -39,6 +39,10 @@ public sealed class ClubOptions
     public string ExpulsionClause { get; set; } = "§ 9.5";
     /// <summary>Column mappings for bank CSV exports; empty means the built-in defaults (BankCsvFormat.Defaults).</summary>
     public List<Fees.BankCsvFormat> BankCsvFormats { get; set; } = [];
+    /// <summary>Months after exit (or rejection) after which personal data is anonymised (GDPR storage limitation).</summary>
+    public int PersonalDataRetentionMonths { get; set; } = 12;
+    /// <summary>Years financial records are kept unchanged after the end of their calendar year (BAO § 132: 7).</summary>
+    public int FinancialRetentionYears { get; set; } = 7;
 }
 
 public sealed class FeeCategoryOption

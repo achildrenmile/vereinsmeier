@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { api, eur } from '../api'
 import { isFinance, isPraesidium } from '../auth'
 import { Card, useLoad } from '../ui'
@@ -25,7 +26,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
         <Card title="Belege zu prüfen"><p className="big">{receipts?.length ?? '–'}</p></Card>
         <Card title="Zahlungen ohne Zuordnung"><p className="big">{unmatched?.length ?? '–'}</p></Card>
       </>}
-      {!isPraesidium(roles) && !isFinance(roles) && <Card title="Willkommen"><p>Du bist angemeldet. Der Mitgliederbereich folgt.</p></Card>}
+      {!isPraesidium(roles) && !isFinance(roles) && <Card title="Willkommen"><p>Du bist angemeldet. Deine Daten, Beiträge und Ausleihen findest du unter <Link to="/mein-bereich">Mein Bereich</Link>.</p></Card>}
     </div>
   )
 }

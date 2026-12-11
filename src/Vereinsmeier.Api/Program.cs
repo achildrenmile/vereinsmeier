@@ -44,6 +44,9 @@ builder.Services.AddDataProtection()
 builder.Services.AddScoped<IMailSender, SmtpMailSender>();
 builder.Services.AddScoped<ReceiptService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
+builder.Services.AddScoped<AccountLinkService>();
+builder.Services.AddScoped<SelfService>();
+builder.Services.AddScoped<RetentionService>();
 
 // VM_ROLE: "api" serves HTTP only, "worker" runs background jobs, "all" (default, for development) does both.
 var role = builder.Configuration["VM_ROLE"] ?? "all";
@@ -51,6 +54,7 @@ if (role is "worker" or "all")
 {
     builder.Services.AddHostedService<ReceiptMailboxWorker>();
     builder.Services.AddHostedService<DailyJobWorker>();
+    builder.Services.AddHostedService<RetentionWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 
@@ -75,6 +79,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddTransient<IClaimsTransformation, KeycloakRoleClaims>();
 builder.Services.AddAuthorization(Policies.Add);
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, MfaHandler>();
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, LinkedMemberHandler>();
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, MfaResultHandler>();
 RateLimits.Add(builder.Services, builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
@@ -274,6 +279,9 @@ inventory.MapGet("/{id:guid}/label.png", async (Guid id, VereinsDb db, IConfigur
         : Results.NotFound());
 inventory.MapGet("/overdue", async (InventoryService s, CancellationToken ct) => await s.OverdueAsync(ct));
 inventory.MapGet("/checks-due", async (InventoryService s, int? days, CancellationToken ct) => await s.ChecksDueAsync(days ?? 30, ct));
+
+// Self-service, account links, retention (UC-M-06, UC-M-07)
+api.MapSelfService();
 
 // Audit
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>

@@ -42,6 +42,8 @@ public sealed class Member : IAudited
     public DateOnly? ExitDate { get; set; }
     public ExitReason? ExitReason { get; set; }
     public Guid? ExitResolutionId { get; set; }
+    /// <summary>Set when personal data was removed after the retention period (UC-M-07).</summary>
+    public DateTimeOffset? AnonymisedAt { get; set; }
 
     public string FullName => $"{FirstName} {LastName}";
 }
