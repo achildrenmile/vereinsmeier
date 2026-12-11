@@ -90,6 +90,34 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Member_lifecycle_endpoints_are_Praesidium_only()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+        var id = Guid.NewGuid();
+        HttpRequestMessage TypeChange(string roles)
+        {
+            var r = As(HttpMethod.Post, $"/api/members/{id}/type", roles);
+            r.Content = JsonContent.Create(new { type = "Ordinary", resolutionId = Guid.NewGuid() });
+            return r;
+        }
+
+        foreach (var roles in new[] { "kassier", "mitglied", "rechnungspruefer" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, $"/api/members/{id}/lifecycle", roles))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, $"/api/members/{id}/termination-letter.pdf", roles))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(TypeChange(roles))).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"/api/members/{id}/lifecycle")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(As(HttpMethod.Get, $"/api/members/{id}/lifecycle", "praesident"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(As(HttpMethod.Get, $"/api/members/{id}/termination-letter.pdf", "vizepraesident"))).StatusCode);
+        var change = await http.SendAsync(TypeChange("praesident"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, change.StatusCode);
+        Assert.Contains("nicht gefunden", await change.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Privileged_roles_need_a_second_factor()
     {
         await using var f = Factory();
