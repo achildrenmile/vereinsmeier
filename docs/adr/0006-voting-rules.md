@@ -1,4 +1,4 @@
-# ADR 0005: Voting rules for Präsidium resolutions
+# ADR 0006: Voting rules for Präsidium resolutions
 
 Status: accepted (2026-12-11)
 

@@ -582,6 +582,135 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("fee_payments", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Governance.CircularResolution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<Guid>>("CashEntryIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("cash_entry_ids");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.PrimitiveCollection<List<Guid>>("ConflictedMemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("conflicted_member_ids");
+
+                    b.Property<DateTimeOffset>("Deadline")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deadline");
+
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("text")
+                        .HasColumnName("failure_reason");
+
+                    b.PrimitiveCollection<List<Guid>>("MemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("member_ids");
+
+                    b.PrimitiveCollection<List<Guid>>("PraesidiumMemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("praesidium_member_ids");
+
+                    b.Property<bool>("RequiresAllPraesidium")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_all_praesidium");
+
+                    b.Property<Guid?>("ResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolution_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("started_by");
+
+                    b.Property<Guid>("StartedByMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("started_by_member_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_circular_resolutions");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_circular_resolutions_status");
+
+                    b.ToTable("circular_resolutions", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Governance.CircularVote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Choice")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("choice");
+
+                    b.Property<Guid>("CircularId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("circular_id");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_circular_votes");
+
+                    b.HasIndex("CircularId", "MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_circular_votes_circular_id_member_id");
+
+                    b.ToTable("circular_votes", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Governance.Meeting", b =>
                 {
                     b.Property<Guid>("Id")
@@ -692,9 +821,23 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body");
 
+                    b.PrimitiveCollection<List<Guid>>("CashEntryIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("cash_entry_ids");
+
                     b.Property<bool>("CastingVoteUsed")
                         .HasColumnType("boolean")
                         .HasColumnName("casting_vote_used");
+
+                    b.Property<Guid?>("CircularId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("circular_id");
+
+                    b.PrimitiveCollection<List<Guid>>("ConflictedMemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("conflicted_member_ids");
 
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
@@ -703,6 +846,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<Guid?>("MeetingId")
                         .HasColumnType("uuid")
                         .HasColumnName("meeting_id");
+
+                    b.PrimitiveCollection<List<Guid>>("MemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("member_ids");
 
                     b.Property<int>("No")
                         .HasColumnType("integer")
@@ -716,6 +864,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("outcome");
+
+                    b.Property<bool>("RequiresAllPraesidium")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_all_praesidium");
 
                     b.Property<string>("Text")
                         .IsRequired()
