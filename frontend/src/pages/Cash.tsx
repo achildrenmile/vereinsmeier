@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, date, eur, openFile, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import YearEnd from './YearEnd'
 
 type Account = { id: string; name: string; kind: string; isMainBank: boolean }
 type Entry = { id: string; accountId: string; date: string; amount: number; category: string; counterparty: string | null; text: string; status: string; createdBy: string; receiptId: string | null }
@@ -35,6 +36,8 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
         </>}
         <ErrorBox error={actionError ?? error} />
       </Card>
+
+      {report && <YearEnd year={year} canWrite={canWrite} closed={report.closed} onChange={reloadReport} />}
 
       {canWrite && (accounts ?? []).length > 0 && <Card title="Buchung erfassen">
         <div className="grid2">

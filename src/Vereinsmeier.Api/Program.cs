@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,7 @@ builder.Services.Configure<ClubOptions>(o =>
     if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
     if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
 });
+builder.Services.AddClubSettings();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActor, HttpActor>();
@@ -33,13 +35,24 @@ builder.Services.AddScoped<ResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>();
 builder.Services.AddScoped<CashService>();
+builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
-builder.Services.AddScoped<IMailSender, SmtpMailSender>();
+builder.Services.AddDataProtection()
+    .SetApplicationName("vereinsmeier")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier"), "keys")));
+builder.Services.AddScoped<IMailSender, OutboxMailSender>();
+builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
+builder.Services.AddScoped<MailOutbox>();
 builder.Services.AddScoped<ReceiptService>();
+builder.Services.AddReceiptOcr(builder.Configuration);
+builder.Services.AddScoped<InventoryPhotoService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
+builder.Services.AddScoped<AccountLinkService>();
+builder.Services.AddScoped<SelfService>();
+builder.Services.AddScoped<RetentionService>();
 
 // VM_ROLE: "api" serves HTTP only, "worker" runs background jobs, "all" (default, for development) does both.
 var role = builder.Configuration["VM_ROLE"] ?? "all";
@@ -47,7 +60,10 @@ if (role is "worker" or "all")
 {
     builder.Services.AddHostedService<ReceiptMailboxWorker>();
     builder.Services.AddHostedService<DailyJobWorker>();
+    builder.Services.AddHostedService<RetentionWorker>();
+    builder.Services.AddHostedService<MailOutboxWorker>();
 }
+builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -70,6 +86,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddTransient<IClaimsTransformation, KeycloakRoleClaims>();
 builder.Services.AddAuthorization(Policies.Add);
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, MfaHandler>();
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, LinkedMemberHandler>();
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, MfaResultHandler>();
 RateLimits.Add(builder.Services, builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
@@ -114,6 +131,8 @@ app.UseAuthorization();
 app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api");
+api.MapMemberLifecycle();
+api.MapGovernance();
 
 // Members
 api.MapPost("/applications", async (ApplicationInput input, MemberService s, CancellationToken ct) =>
@@ -185,10 +204,15 @@ fees.MapGet("/claims/{id:guid}/qr.png", async (Guid id, VereinsDb db, IOptions<C
     var payload = EpcQr.Payload(club.Value.Name, club.Value.Iban, club.Value.Bic, c.Outstanding, $"Mitgliedsbeitrag {c.Year} {c.Reference}");
     return Results.File(EpcQr.Png(payload), "image/png");
 });
-fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, CancellationToken ct) =>
+fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEndService y, CancellationToken ct) =>
 {
-    await using var stream = file.OpenReadStream();
-    return await s.ImportAsync(Camt053.Parse(stream), ct);
+    using var stream = new MemoryStream();
+    await file.CopyToAsync(stream, ct);
+    stream.Position = 0;
+    var result = await s.ImportAsync(Camt053.Parse(stream), ct);
+    stream.Position = 0;
+    await y.RecordStatementBalancesAsync(Camt053.ParseClosingBalances(stream), ct);
+    return result;
 }).DisableAntiforgery();
 fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
     await db.BankTransactions.Where(t => t.Amount > 0 && t.MatchedClaimId == null && !t.Ignored).OrderBy(t => t.BookingDate).ToListAsync(ct));
@@ -199,6 +223,7 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
 });
 fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
     await s.TerminationSuggestionsAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct));
+api.MapPaymentEndpoints();
 
 // Receipts
 var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
@@ -243,6 +268,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
+api.MapCashAudit();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
@@ -265,8 +291,13 @@ inventory.MapGet("/{id:guid}/label.png", async (Guid id, VereinsDb db, IConfigur
     await db.InventoryItems.FindAsync([id], ct) is { } item
         ? Results.File(InventoryService.LabelQr(cfg["PublicUrl"] ?? "http://localhost:5173", item), "image/png")
         : Results.NotFound());
+inventory.MapInventoryPhotos();
 inventory.MapGet("/overdue", async (InventoryService s, CancellationToken ct) => await s.OverdueAsync(ct));
 inventory.MapGet("/checks-due", async (InventoryService s, int? days, CancellationToken ct) => await s.ChecksDueAsync(days ?? 30, ct));
+
+// Self-service, account links, retention (UC-M-06, UC-M-07)
+api.MapSelfService();
+api.MapSettings();
 
 // Audit
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>

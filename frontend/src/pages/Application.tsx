@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ErrorBox, Field } from '../ui'
+import { getConfig } from '../config'
+import { ErrorBox, Field, LegalLinks, Logo } from '../ui'
 
 /** Public membership application (no login). */
 export default function Application({ club }: { club: string }) {
@@ -20,13 +21,15 @@ export default function Application({ club }: { club: string }) {
     else setError((await res.json().catch(() => null))?.error ?? 'Antrag konnte nicht gesendet werden.')
   }
 
-  if (done) return <div className="login"><h1>Danke!</h1><p>Dein Antrag ist eingegangen. Über die Aufnahme entscheidet das Präsidium, du bekommst dann eine E-Mail.</p></div>
+  const privacyUrl = getConfig().privacyUrl
+  if (done) return <div className="login"><Logo className="logo-big" /><h1>Danke!</h1><p>Dein Antrag ist eingegangen. Über die Aufnahme entscheidet das Präsidium, du bekommst dann eine E-Mail.</p><LegalLinks /></div>
   return (
+    <>
     <form className="narrow card" onSubmit={submit}>
       {/* Honeypot for bots: hidden from people and screen readers. */}
       <input type="text" name="website" value={f.website} onChange={set('website')} tabIndex={-1} autoComplete="off" aria-hidden="true"
         style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }} />
-      <h1>Mitgliedsantrag {club}</h1>
+      <div className="form-head"><Logo /><h1>Mitgliedsantrag {club}</h1></div>
       <div className="grid2">
         <Field label="Vorname *"><input required value={f.firstName} onChange={set('firstName')} /></Field>
         <Field label="Nachname *"><input required value={f.lastName} onChange={set('lastName')} /></Field>
@@ -51,9 +54,11 @@ export default function Application({ club }: { club: string }) {
         </select>
       </Field>
       <label className="check"><input type="checkbox" checked={f.privacyConsent} onChange={set('privacyConsent')} />
-        Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten für die Mitgliederverwaltung zu. *</label>
+        <span>Ich habe die {privacyUrl ? <a href={privacyUrl} target="_blank" rel="noopener">Datenschutzerklärung</a> : 'Datenschutzerklärung'} gelesen und stimme der Verarbeitung meiner Daten für die Mitgliederverwaltung zu. *</span></label>
       <ErrorBox error={error} />
       <button type="submit">Antrag senden</button>
     </form>
+    <LegalLinks />
+    </>
   )
 }

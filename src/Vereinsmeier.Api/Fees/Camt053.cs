@@ -5,6 +5,9 @@ using System.Xml.Linq;
 
 namespace Vereinsmeier.Api.Fees;
 
+/// <summary>Booked balance of a bank statement at the end of a day.</summary>
+public sealed record StatementBalance(string? Iban, DateOnly Date, decimal Amount);
+
 /// <summary>Reads booked entries from an ISO 20022 camt.053 bank statement (any 001.xx version).</summary>
 public static class Camt053
 {
@@ -56,6 +59,27 @@ public static class Camt053
                     CounterpartyIban = iban?.Trim(),
                     RemittanceInfo = string.IsNullOrWhiteSpace(remittance) ? null : remittance.Trim(),
                 });
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Reads the closing booked balance (CLBD) of each statement in the file.</summary>
+    public static List<StatementBalance> ParseClosingBalances(Stream xml)
+    {
+        var doc = XDocument.Load(xml, LoadOptions.None);
+        var result = new List<StatementBalance>();
+        foreach (var stmt in Desc(doc.Root!, "Stmt"))
+        {
+            var iban = Desc(Child(stmt, "Acct") ?? stmt, "IBAN").FirstOrDefault()?.Value.Trim();
+            foreach (var bal in stmt.Elements().Where(e => e.Name.LocalName == "Bal"))
+            {
+                var code = Desc(bal, "Cd").FirstOrDefault()?.Value.Trim();
+                if (code != "CLBD") continue;
+                var amount = Amount(Child(bal, "Amt")) ?? throw new FormatException("Balance without amount.");
+                var date = Date(Child(bal, "Dt")) ?? throw new FormatException("Balance without date.");
+                var sign = Child(bal, "CdtDbtInd")?.Value == "DBIT" ? -1m : 1m;
+                result.Add(new StatementBalance(iban, date, sign * amount));
             }
         }
         return result;

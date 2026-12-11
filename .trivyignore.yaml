@@ -1,0 +1,11 @@
+# Accepted findings for the image scan. Every entry needs a reason and an expiry date;
+# after the expiry Trivy reports the finding again.
+vulnerabilities:
+  - id: CVE-2026-136270
+    paths: []
+    statement: >-
+      glibc privilege escalation in AT_SECURE (setuid/setgid) programs via OUTPUT_CHARSET.
+      The chiseled runtime image contains no setuid/setgid binaries and the app runs as
+      non-root user 1654, so it is not exploitable here. Remove once the
+      mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra image ships libc6 >= 2.39-0ubuntu8.13.
+    expired_at: 2027-01-15

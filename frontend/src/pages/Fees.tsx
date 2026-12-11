@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { api, date, eur, openFile } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import CsvImport from '../components/CsvImport'
+import PaymentForm from '../components/PaymentForm'
 
 type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null }
 type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string }
+type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
 type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
 
 export default function Fees() {
@@ -12,8 +15,10 @@ export default function Fees() {
   const [preview, setPreview] = useState<PreviewLine[] | null>(null)
   const [claims, error, reload] = useLoad(() => api.get<Claim[]>(`/api/fees/claims?year=${year}`), [year])
   const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
+  const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
   const [suggestions] = useLoad(() => api.get<Claim[]>('/api/fees/termination-suggestions'))
   const [msg, setMsg] = useState<string | null>(null)
+  const [paying, setPaying] = useState<string | null>(null)
   const [run, actionError, busy] = useAction(() => { reload(); reloadTx() })
   const open = (claims ?? []).filter(c => c.status === 'Open')
 
@@ -49,8 +54,12 @@ export default function Fees() {
         }} />
       </Card>
 
+      <Card title="Kontoauszug importieren (CSV)">
+        <CsvImport onDone={() => { reload(); reloadTx() }} />
+      </Card>
+
       {(unmatched ?? []).length > 0 && <Card title="Gutschriften ohne Zuordnung">
-        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} onDone={() => { reload(); reloadTx() }} />)}</tbody></table>
+        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked() }} />)}</tbody></table>
       </Card>}
 
       {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand (§ 9)">
@@ -62,9 +71,13 @@ export default function Fees() {
         <table>
           <thead><tr><th>Referenz</th><th>Betrag</th><th>Status</th><th></th></tr></thead>
           <tbody>{(claims ?? []).map(c => (
-            <tr key={c.id}><td>{c.reference}</td><td>{eur(c.amount)}</td>
-              <td>{c.status === 'Paid' ? <Badge tone="ok">bezahlt</Badge> : c.dunningLevel > 0 ? <Badge tone="bad">Mahnstufe {c.dunningLevel}</Badge> : <Badge tone="warn">offen</Badge>}</td>
-              <td><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button></td></tr>
+            <Fragment key={c.id}>
+            <tr><td>{c.reference}</td><td>{eur(c.amount)}{c.status === 'Open' && c.paidAmount > 0 && <><br /><span className="muted">offen {eur(c.amount - c.paidAmount)}</span></>}</td>
+              <td>{c.status === 'Paid' ? <Badge tone="ok">bezahlt</Badge> : c.dunningLevel > 0 ? <Badge tone="bad">Mahnstufe {c.dunningLevel}</Badge> : <Badge tone="warn">{c.paidAmount > 0 ? 'teilweise bezahlt' : 'offen'}</Badge>}</td>
+              <td><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
+                {c.status === 'Open' && <button className="link" onClick={() => setPaying(paying === c.id ? null : c.id)}>Zahlung erfassen</button>}</td></tr>
+            {paying === c.id && <tr><td colSpan={4} style={{ whiteSpace: "normal" }}><PaymentForm claim={c} onCancel={() => setPaying(null)} onDone={() => { setPaying(null); reload(); reloadUnlinked() }} /></td></tr>}
+            </Fragment>
           ))}</tbody>
         </table>
       </Card>
@@ -72,7 +85,7 @@ export default function Fees() {
   )
 }
 
-function TxRow({ t, claims, onDone }: { t: Tx; claims: Claim[]; onDone: () => void }) {
+function TxRow({ t, claims, payments, refOf, onDone }: { t: Tx; claims: Claim[]; payments: ManualPayment[]; refOf: (claimId: string) => string; onDone: () => void }) {
   const [claimId, setClaimId] = useState('')
   const [run, error, busy] = useAction(onDone)
   return (
@@ -80,8 +93,13 @@ function TxRow({ t, claims, onDone }: { t: Tx; claims: Claim[]; onDone: () => vo
       <td>{date(t.bookingDate)}</td><td>{eur(t.amount)}</td><td>{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span></td>
       <td>
         <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
-          {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}</select>
-        <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
+          {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
+          {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
+            {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
+          </optgroup>}</select>
+        <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
+          ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
+          : api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
         <ErrorBox error={error} />
       </td>
     </tr>
