@@ -34,6 +34,7 @@ builder.Services.AddScoped<ResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>();
 builder.Services.AddScoped<CashService>();
+builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
@@ -196,10 +197,15 @@ fees.MapGet("/claims/{id:guid}/qr.png", async (Guid id, VereinsDb db, IOptions<C
     var payload = EpcQr.Payload(club.Value.Name, club.Value.Iban, club.Value.Bic, c.Outstanding, $"Mitgliedsbeitrag {c.Year} {c.Reference}");
     return Results.File(EpcQr.Png(payload), "image/png");
 });
-fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, CancellationToken ct) =>
+fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEndService y, CancellationToken ct) =>
 {
-    await using var stream = file.OpenReadStream();
-    return await s.ImportAsync(Camt053.Parse(stream), ct);
+    using var stream = new MemoryStream();
+    await file.CopyToAsync(stream, ct);
+    stream.Position = 0;
+    var result = await s.ImportAsync(Camt053.Parse(stream), ct);
+    stream.Position = 0;
+    await y.RecordStatementBalancesAsync(Camt053.ParseClosingBalances(stream), ct);
+    return result;
 }).DisableAntiforgery();
 fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
     await db.BankTransactions.Where(t => t.Amount > 0 && t.MatchedClaimId == null && !t.Ignored).OrderBy(t => t.BookingDate).ToListAsync(ct));
@@ -255,6 +261,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
+api.MapCashAudit();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
