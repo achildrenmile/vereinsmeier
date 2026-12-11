@@ -11,7 +11,10 @@ using Microsoft.Extensions.Options;
 
 namespace Vereinsmeier.Tests;
 
-/// <summary>Test authentication: header "X-Test-Roles: praesident,kassier" authenticates with these roles.</summary>
+/// <summary>
+/// Test authentication: header "X-Test-Roles: praesident,kassier" authenticates with these roles.
+/// Optional "X-Test-Sub" (account id and username), "X-Test-Email" and "X-Test-Email-Verified" add the identity claims.
+/// </summary>
 public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e)
     : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)
 {
@@ -19,7 +22,11 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
     {
         if (!Request.Headers.TryGetValue("X-Test-Roles", out var roles)) return Task.FromResult(AuthenticateResult.NoResult());
         var id = new ClaimsIdentity("test", "preferred_username", "role");
-        id.AddClaim(new Claim("preferred_username", "tester"));
+        var sub = Request.Headers["X-Test-Sub"].FirstOrDefault();
+        id.AddClaim(new Claim("preferred_username", sub ?? "tester"));
+        if (sub is not null) id.AddClaim(new Claim("sub", sub));
+        if (Request.Headers["X-Test-Email"].FirstOrDefault() is { } email) id.AddClaim(new Claim("email", email));
+        if (Request.Headers["X-Test-Email-Verified"].FirstOrDefault() is { } verified) id.AddClaim(new Claim("email_verified", verified));
         foreach (var r in roles.ToString().Split(',')) id.AddClaim(new Claim("role", r));
         if (Request.Headers.TryGetValue("X-Test-Amr", out var amr))
             foreach (var a in amr.ToString().Split(',')) id.AddClaim(new Claim("amr", a));
@@ -159,6 +166,34 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         }
         Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/fees/bank-import/csv-formats", "kassier"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, "/api/fees/claims/" + claim + "/payments", "rechnungspruefer"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Self_service_and_retention_role_protection()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/me/export")).StatusCode);
+
+        var unlinked = As(HttpMethod.Get, "/api/me", "mitglied", amr: null);
+        unlinked.Headers.Add("X-Test-Sub", "nobody");
+        var status = await http.SendAsync(unlinked);
+        Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+        Assert.Contains("\"link\":null", await status.Content.ReadAsStringAsync());
+        foreach (var url in new[] { "/api/me/claims", "/api/me/loans", "/api/me/export" })
+        {
+            var r = As(HttpMethod.Get, url, "mitglied", amr: null);
+            r.Headers.Add("X-Test-Sub", "nobody");
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(r)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, "/api/account-links/pending", "mitglied"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, "/api/retention/preview", "kassier"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, "/api/retention/preview", "praesident", amr: "pwd"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/retention/preview", "praesident"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/account-links/pending", "vizepraesident"))).StatusCode);
     }
 
     [Fact]
