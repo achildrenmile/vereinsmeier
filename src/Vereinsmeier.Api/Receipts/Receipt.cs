@@ -27,6 +27,10 @@ public sealed class Receipt : IAudited
     public decimal? SuggestedAmount { get; set; }
     public string? SuggestedSupplier { get; set; }
     public Guid? SuggestedBankTransactionId { get; set; }
+    /// <summary>The suggested value was recognised by OCR on the file (not given in subject or note).</summary>
+    public bool SuggestedDateByOcr { get; set; }
+    public bool SuggestedAmountByOcr { get; set; }
+    public bool SuggestedSupplierByOcr { get; set; }
 
     // Confirmed by a human
     public DateOnly? Date { get; set; }

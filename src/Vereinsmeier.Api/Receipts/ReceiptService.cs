@@ -11,7 +11,7 @@ public sealed record IngestResult(Receipt? Receipt, bool Duplicate, string? Reje
 
 public sealed record ConfirmInput(DateOnly Date, decimal Amount, string Supplier, string? Category, Guid? BankTransactionId);
 
-public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider clock, ICurrentActor actor)
+public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider clock, ICurrentActor actor, IReceiptOcr? ocr = null)
 {
     public const long MaxSize = 20 * 1024 * 1024;
 
@@ -33,7 +33,12 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
         var key = $"inbox/{now:yyyy-MM}/{hash}{(ext.Length is > 0 and <= 6 ? ext : ".bin")}";
         await store.SaveAsync(key, new MemoryStream(file.Content), ct);
 
-        var s = ReceiptRules.FromText(note, today);
+        // Values the sender gave in subject or note win; OCR only fills the gaps.
+        var given = ReceiptRules.FromText(note, today);
+        var recognised = new Suggestion(null, null, null);
+        if (ocr is not null && (given.Date is null || given.Amount is null || given.Supplier is null))
+            recognised = ReceiptRules.FromOcrText(await ocr.ReadTextAsync(file, ct), today);
+        var s = new Suggestion(given.Date ?? recognised.Date, given.Amount ?? recognised.Amount, given.Supplier ?? recognised.Supplier);
         var debits = await db.BankTransactions.Where(t => t.Amount < 0).ToListAsync(ct);
         var bank = ReceiptRules.MatchBankLine(debits, s.Date ?? today, s.Amount);
 
@@ -43,6 +48,9 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
             StorageKey = key, Source = source, Sender = sender?.ToLowerInvariant(), Note = note, ReceivedAt = now,
             SuggestedDate = s.Date ?? bank?.BookingDate, SuggestedAmount = s.Amount,
             SuggestedSupplier = s.Supplier ?? bank?.CounterpartyName, SuggestedBankTransactionId = bank?.Id,
+            SuggestedDateByOcr = given.Date is null && recognised.Date is not null,
+            SuggestedAmountByOcr = given.Amount is null && recognised.Amount is not null,
+            SuggestedSupplierByOcr = given.Supplier is null && recognised.Supplier is not null,
         };
         db.Receipts.Add(receipt);
         await db.SaveChangesAsync(ct);

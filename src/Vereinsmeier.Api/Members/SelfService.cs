@@ -1,0 +1,153 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Platform;
+
+namespace Vereinsmeier.Api.Members;
+
+/// <summary>The signed-in account has a confirmed link to a member record that is not anonymised.</summary>
+public sealed class LinkedMemberRequirement : IAuthorizationRequirement;
+
+/// <summary>Resolves the linked member once per request and keeps it in HttpContext.Items for the endpoints.</summary>
+public sealed class LinkedMemberHandler : AuthorizationHandler<LinkedMemberRequirement>
+{
+    private const string ItemKey = "vm.linked-member";
+
+    protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, LinkedMemberRequirement requirement)
+    {
+        if (context.Resource is not HttpContext http || AccountIdentity.From(context.User) is not { } who) return;
+        var db = http.RequestServices.GetRequiredService<VereinsDb>();
+        var link = await db.AccountLinks.AsNoTracking()
+            .FirstOrDefaultAsync(l => l.Subject == who.Subject && l.Status == LinkStatus.Confirmed, http.RequestAborted);
+        if (link?.MemberId is not { } memberId) return;
+        var member = await db.Members.FindAsync([memberId], http.RequestAborted);
+        if (member is null || member.AnonymisedAt is not null) return;
+        http.Items[ItemKey] = member;
+        context.Succeed(requirement);
+    }
+
+    /// <summary>The member resolved by the policy; only call from endpoints that require <see cref="Policies.LinkedMember"/>.</summary>
+    public static Member Member(HttpContext http) =>
+        http.Items[ItemKey] as Member ?? throw new InvalidOperationException("Endpoint without the linked-member policy.");
+}
+
+public sealed record ContactInput(string? Phone, string? Street, string? PostalCode, string? City);
+
+public sealed record MyDataDto(Guid Id, int? Number, string FirstName, string LastName, string Email, string? Phone, string? CallSign,
+    DateOnly? BirthDate, string? Street, string? PostalCode, string? City, string Type, string Status, string FeeCategory,
+    DateOnly AppliedOn, DateOnly? EntryDate, DateOnly? ExitDate, DateTimeOffset? PrivacyConsentAt, string? RequestedEmail)
+{
+    public static MyDataDto From(Member m, AccountLink? link) => new(m.Id, m.Number, m.FirstName, m.LastName, m.Email, m.Phone, m.CallSign,
+        m.BirthDate, m.Street, m.PostalCode, m.City, m.Type.ToString(), m.Status.ToString(), m.FeeCategory,
+        m.AppliedOn, m.EntryDate, m.ExitDate, m.PrivacyConsentAt, link?.RequestedEmail);
+}
+
+public sealed record MyClaimDto(Guid Id, int Year, string Category, decimal Amount, decimal PaidAmount, decimal Outstanding,
+    DateOnly DueDate, string Reference, string Status, int DunningLevel);
+
+public sealed record MyLoanDto(Guid Id, string Item, string Label, DateOnly LentOn, DateOnly DueOn, DateOnly? ReturnedOn, bool Overdue);
+
+/// <summary>UC-M-06: what a linked member may see and change about themselves. Every query is scoped to that member.</summary>
+public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club)
+{
+    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+
+    /// <summary>Phone and postal address are corrected directly (audited); email goes through <see cref="AccountLinkService.RequestEmailChangeAsync"/>.</summary>
+    public async Task<Member> UpdateContactAsync(Member member, ContactInput input, CancellationToken ct = default)
+    {
+        static string? Clean(string? s, int max, string label) =>
+            string.IsNullOrWhiteSpace(s) ? null
+            : s.Trim().Length > max ? throw new DomainException($"{label} ist zu lang.")
+            : s.Trim();
+        var phone = Clean(input.Phone, 40, "Telefon");
+        if (phone is not null && !phone.All(c => char.IsDigit(c) || c is '+' or ' ' or '/' or '-' or '(' or ')'))
+            throw new DomainException("Die Telefonnummer enthält ungültige Zeichen.");
+        member.Phone = phone;
+        member.Street = Clean(input.Street, 200, "Straße");
+        member.PostalCode = Clean(input.PostalCode, 10, "PLZ");
+        member.City = Clean(input.City, 100, "Ort");
+        await db.SaveChangesAsync(ct);
+        return member;
+    }
+
+    public async Task<List<MyClaimDto>> ClaimsAsync(Member member, CancellationToken ct = default) =>
+        (await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == member.Id).OrderByDescending(c => c.Year).ToListAsync(ct))
+        .Select(c => new MyClaimDto(c.Id, c.Year, c.Category, c.Amount, c.PaidAmount, c.Outstanding, c.DueDate, c.Reference, c.Status.ToString(), c.DunningLevel))
+        .ToList();
+
+    public async Task<FeeClaim?> ClaimAsync(Member member, Guid claimId, CancellationToken ct = default) =>
+        await db.FeeClaims.AsNoTracking().FirstOrDefaultAsync(c => c.Id == claimId && c.MemberId == member.Id, ct);
+
+    public async Task<List<MyLoanDto>> LoansAsync(Member member, CancellationToken ct = default)
+    {
+        var today = Today;
+        return (await (from l in db.Loans.AsNoTracking()
+                       join i in db.InventoryItems.AsNoTracking() on l.ItemId equals i.Id
+                       where l.MemberId == member.Id
+                       orderby l.LentOn descending
+                       select new { l, i }).ToListAsync(ct))
+            .Select(x => new MyLoanDto(x.l.Id, x.i.Name, x.i.Label, x.l.LentOn, x.l.DueOn, x.l.ReturnedOn, x.l.ReturnedOn == null && x.l.DueOn < today))
+            .ToList();
+    }
+
+    /// <summary>GDPR Art. 15/20: everything stored about the member, as one JSON document.</summary>
+    public async Task<object> ExportAsync(Member member, CancellationToken ct = default)
+    {
+        var claims = await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Year).ToListAsync(ct);
+        var claimIds = claims.Select(c => c.Id).ToList();
+        var loans = await LoansAsync(member, ct);
+        var loanIds = loans.Select(l => l.Id).ToList();
+        var links = await db.AccountLinks.AsNoTracking().Where(l => l.MemberId == member.Id).ToListAsync(ct);
+        var entityIds = new List<Guid> { member.Id };
+        entityIds.AddRange(claimIds);
+        entityIds.AddRange(loanIds);
+        entityIds.AddRange(links.Select(l => l.Id));
+
+        var bank = await db.BankTransactions.AsNoTracking()
+            .Where(t => t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value)).OrderBy(t => t.BookingDate).ToListAsync(ct);
+        var bookings = await db.CashEntries.AsNoTracking()
+            .Where(e => e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value)).OrderBy(e => e.Date).ToListAsync(ct);
+        var related = new List<Guid>(entityIds);
+        var email = member.Email;
+        var mails = await db.SentMails.AsNoTracking()
+            .Where(m => (email != "" && m.To == email) || (m.RelatedId != null && related.Contains(m.RelatedId.Value)))
+            .OrderBy(m => m.At).ToListAsync(ct);
+        var history = await db.AuditEntries.AsNoTracking()
+            .Where(a => entityIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
+        var motions = await db.Motions.AsNoTracking().Where(m => m.MemberId == member.Id).OrderBy(m => m.SubmittedAt).ToListAsync(ct);
+        var memberId = member.Id;
+        var meetings = await db.Meetings.AsNoTracking().Where(m => m.PresentMemberIds.Contains(memberId)).OrderBy(m => m.StartsAt)
+            .ToListAsync(ct);
+
+        return new
+        {
+            exportedAt = clock.GetUtcNow(),
+            controller = club.Value.Name,
+            member = new
+            {
+                member.Id, member.Number, member.FirstName, member.LastName, member.Email, member.Phone, member.CallSign, member.BirthDate,
+                member.Street, member.PostalCode, member.City, Type = member.Type.ToString(), Status = member.Status.ToString(), member.FeeCategory,
+                member.PraesidiumFunction, member.HouseholdHeadId, member.ExemptionProofUntil, member.AppliedOn, member.EntryDate,
+                member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
+            },
+            consents = new { privacyPolicy = member.PrivacyConsentAt },
+            accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
+            feeClaims = claims.Select(c => new
+            {
+                c.Id, c.Year, c.Category, c.Amount, c.PaidAmount, c.Outstanding, c.DueDate, c.Reference, Status = c.Status.ToString(),
+                c.NotifiedOn, c.DunningLevel, c.LastDunningOn, c.DunningPaused,
+            }),
+            payments = new
+            {
+                bankTransactions = bank.Select(t => new { t.BookingDate, t.Amount, t.CounterpartyName, t.CounterpartyIban, t.RemittanceInfo, t.MatchedClaimId }),
+                bookings = bookings.Select(e => new { e.Date, e.Amount, e.Category, e.Counterparty, e.Text, e.FeeClaimId }),
+            },
+            loans,
+            motions = motions.Select(m => new { m.MeetingId, m.Title, m.Text, m.SubmittedAt }),
+            meetingsAttended = meetings.Select(m => new { m.Id, Body = m.Body.ToString(), m.StartsAt, m.Location }),
+            sentMails = mails.Select(m => new { m.At, m.To, m.Subject, m.Kind, failed = m.Error != null }),
+            history = history.Select(a => new { a.At, a.Actor, a.Entity, a.Action, changes = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(a.Changes) }),
+        };
+    }
+}

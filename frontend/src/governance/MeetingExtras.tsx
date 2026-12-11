@@ -1,0 +1,87 @@
+import { useState } from 'react'
+import { api, date, openFile } from '../api'
+import { Badge, ErrorBox, Field, useAction, useLoad } from '../ui'
+import { ConflictPicker } from './shared'
+import { outcomeText, type ResolutionDetail } from './model'
+
+type Motion = { id: string; title: string; text: string; submittedAt: string }
+type MeetingDetail = {
+  meeting: { id: string; body: string; minutes: string | null; closedAt: string | null }
+  motionDeadline: string | null
+  present: { id: string; name: string; type: string; function: string | null }[]
+  resolutions: ResolutionDetail[]
+  motions: Motion[]
+}
+
+/** Resolution in a meeting with conflicts of interest and the Präsident's casting vote on a tie. */
+export function MeetingResolutionForm({ meetingId, body, onSaved }: { meetingId: string; body: string; onSaved: () => void }) {
+  const empty = { title: '', text: '', yes: 0, no: 0, abstain: 0, all: false, chair: '', conflicted: [] as string[] }
+  const [r, setR] = useState(empty)
+  const [run, error, busy] = useAction(() => { setR(empty); onSaved() })
+  const tie = r.yes === r.no && r.yes > 0
+  const praesidium = body === 'Praesidium'
+  return (
+    <>
+      <h3>Beschluss</h3>
+      <Field label="Titel"><input value={r.title} onChange={e => setR({ ...r, title: e.target.value })} /></Field>
+      <Field label="Wortlaut"><textarea rows={3} value={r.text} onChange={e => setR({ ...r, text: e.target.value })} /></Field>
+      <div className="grid3">
+        <Field label="Ja"><input type="number" min={0} value={r.yes} onChange={e => setR({ ...r, yes: +e.target.value })} /></Field>
+        <Field label="Nein"><input type="number" min={0} value={r.no} onChange={e => setR({ ...r, no: +e.target.value })} /></Field>
+        <Field label="Enthaltung"><input type="number" min={0} value={r.abstain} onChange={e => setR({ ...r, abstain: +e.target.value })} /></Field>
+      </div>
+      {tie && <Field label="Stimme des Präsidenten (Dirimierung; entfällt, wenn er befangen ist)">
+        <select value={r.chair} onChange={e => setR({ ...r, chair: e.target.value })}>
+          <option value="">–</option><option value="yes">Ja</option><option value="no">Nein</option></select></Field>}
+      {praesidium && <>
+        <label className="check"><input type="checkbox" checked={r.all} onChange={e => setR({ ...r, all: e.target.checked })} />
+          Geschäft mit einem Präsidiumsmitglied (§ 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
+        <ConflictPicker value={r.conflicted} onChange={ids => setR({ ...r, conflicted: ids })} />
+      </>}
+      {!praesidium && <p className="muted">Stimmberechtigt sind nur anwesende ordentliche Mitglieder.</p>}
+      <ErrorBox error={error} />
+      <button disabled={busy || !r.title} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/resolutions`, {
+        title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
+        chairVotedYes: tie && r.chair ? r.chair === 'yes' : null, requiresAllPraesidium: r.all, conflictedMemberIds: r.conflicted,
+      }))}>Beschluss speichern</button>
+    </>
+  )
+}
+
+/** Attendance list, motions, resolutions of the meeting, minutes draft and PDF (UC-B-01, UC-B-04). */
+export function MeetingRecord({ meetingId, version, onClosed }: { meetingId: string; version: number; onClosed: () => void }) {
+  const [d, loadError, reload] = useLoad(() => api.get<MeetingDetail>(`/api/meetings/${meetingId}/detail`), [meetingId, version])
+  const [minutes, setMinutes] = useState<string | null>(null)
+  const [run, error, busy] = useAction(reload)
+  if (!d) return <ErrorBox error={loadError} />
+  const closed = d.meeting.closedAt != null
+  const text = minutes ?? d.meeting.minutes ?? ''
+  const ga = d.meeting.body === 'GeneralAssembly'
+
+  return (
+    <>
+      <h3>Anwesenheitsliste ({d.present.length}{ga && `, davon ${d.present.filter(p => p.type === 'Ordinary').length} stimmberechtigt`})</h3>
+      {d.present.length === 0 ? <p className="muted">Noch niemand erfasst.</p> :
+        <p>{d.present.map(p => p.name + (ga && p.type !== 'Ordinary' ? ' (Förder)' : '')).join(', ')}</p>}
+      {ga && <>
+        <h3>Anträge</h3>
+        {d.motionDeadline && <p className="muted">Antragsfrist bis {new Date(d.motionDeadline).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+        {d.motions.length === 0 ? <p className="muted">Keine Anträge eingelangt.</p> :
+          <ul>{d.motions.map(m => <li key={m.id}><b>{m.title}</b> <span className="muted">({date(m.submittedAt)})</span>{m.text && <div>{m.text}</div>}</li>)}</ul>}
+      </>}
+      <h3>Beschlüsse dieser Sitzung</h3>
+      {d.resolutions.length === 0 ? <p className="muted">Noch keine.</p> :
+        <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
+          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}</span></li>)}</ul>}
+      <h3>Protokoll</h3>
+      {closed ? <p className="pre">{d.meeting.minutes}</p> :
+        <textarea rows={8} value={text} onChange={e => setMinutes(e.target.value)} />}
+      <ErrorBox error={error} />
+      <div className="row">
+        {!closed && <button className="secondary" disabled={busy} onClick={() => run(() => api.put(`/api/meetings/${meetingId}/minutes`, { minutes: text }))}>Entwurf speichern</button>}
+        <button className="secondary" disabled={busy} onClick={() => run(() => openFile(`/api/meetings/${meetingId}/minutes.pdf`))}>Protokoll als PDF</button>
+        {!closed && <button disabled={busy || !text.trim()} onClick={() => run(async () => { await api.post(`/api/meetings/${meetingId}/close`, { minutes: text }); onClosed() })}>Sitzung abschließen</button>}
+      </div>
+    </>
+  )
+}

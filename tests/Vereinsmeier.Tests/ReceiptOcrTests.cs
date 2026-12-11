@@ -1,0 +1,256 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Documents;
+using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Receipts;
+
+namespace Vereinsmeier.Tests;
+
+/// <summary>Parsing rules on invented OCR output of Austrian receipts.</summary>
+public class ReceiptOcrRuleTests
+{
+    private static readonly DateOnly Received = new(2026, 12, 7);
+
+    [Fact]
+    public void Hardware_store_receipt()
+    {
+        const string text = """
+            Baumarkt Muster GmbH
+            Industriestraße 5
+            9500 Villach
+            UID: ATU00000000
+            Rechnung Nr. 4711
+            Datum: 03.12.2026 14:32
+            Schrauben 4x40          3,49
+            Kabelbinder             9,41
+            SUMME EUR              12,90
+            BAR EUR                20,00
+            RÜCKGELD EUR            7,10
+            MwSt 20% 2,15
+            """;
+        var s = ReceiptRules.FromOcrText(text, Received);
+        Assert.Equal(new DateOnly(2026, 12, 3), s.Date);
+        Assert.Equal(12.90m, s.Amount);
+        Assert.Equal("Baumarkt Muster GmbH", s.Supplier);
+    }
+
+    [Fact]
+    public void Supermarket_with_total_on_next_line_and_short_year()
+    {
+        const string text = """
+            *** Lebensmittel Beispiel ***
+            Filiale 123
+            Hauptplatz 1, 9800 Spittal
+            Milch                   1,29
+            Brot                    2,49
+            Zwischensumme           3,78
+            Summe
+            3,78
+            Bankomat                3,78
+            28.11.26 09:15
+            """;
+        var s = ReceiptRules.FromOcrText(text, Received);
+        Assert.Equal(new DateOnly(2026, 11, 28), s.Date);
+        Assert.Equal(3.78m, s.Amount);
+        Assert.Equal("Lebensmittel Beispiel", s.Supplier);
+    }
+
+    [Fact]
+    public void Invoice_with_thousands_and_tax_lines()
+    {
+        const string text = """
+            Elektro Beispiel KG
+            Rechnung
+            Lieferung 10.10.2026
+            Rechnungsdatum 15.10.2026
+            Netto 1.028,75
+            USt 20 % 205,75
+            Gesamtbetrag EUR 1.234,50
+            """;
+        var s = ReceiptRules.FromOcrText(text, Received);
+        Assert.Equal(new DateOnly(2026, 10, 15), s.Date);
+        Assert.Equal(1234.50m, s.Amount);
+        Assert.Equal("Elektro Beispiel KG", s.Supplier);
+    }
+
+    [Fact]
+    public void Without_total_keyword_the_currency_line_counts()
+    {
+        const string text = "Tankstelle Beispiel\nDiesel 35,20 l\nEUR 58.40\n02.12.2026";
+        var s = ReceiptRules.FromOcrText(text, Received);
+        Assert.Equal(58.40m, s.Amount);
+        Assert.Equal(new DateOnly(2026, 12, 2), s.Date);
+        Assert.Equal("Tankstelle Beispiel", s.Supplier);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("~~ ## 12 ##\n|||\n24.12.2027\n1999-01-01")]
+    public void Noise_future_dates_and_empty_text_give_nothing(string? text)
+    {
+        var s = ReceiptRules.FromOcrText(text, Received);
+        Assert.Null(s.Date);
+        Assert.Null(s.Amount);
+        Assert.Null(s.Supplier);
+    }
+
+    [Fact]
+    public void Dates_are_not_amounts() =>
+        Assert.Null(ReceiptRules.FromOcrText("Summe 12.03.2026", Received).Amount);
+}
+
+public class TesseractReceiptOcrTests
+{
+    private static TesseractReceiptOcr Ocr(ReceiptOcrOptions o) => new(Options.Create(o), NullLogger<TesseractReceiptOcr>.Instance);
+
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+
+    /// <summary>A stand-in for the tesseract binary: a shell script.</summary>
+    private static string Script(string body)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("vm-ocr").FullName, "fake-tesseract");
+        File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
+    }
+
+    [Fact]
+    public async Task Disabled_by_default()
+    {
+        Assert.Null(await Ocr(new ReceiptOcrOptions()).ReadTextAsync(new IncomingFile("a.png", "image/png", Png)));
+    }
+
+    [Fact]
+    public async Task Runs_the_command_with_languages_and_cleans_up_the_temp_file()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var tmp = Directory.CreateTempSubdirectory("vm-ocr-tmp").FullName;
+        var cmd = Script("""test -f "$1" && echo "file ok"; echo "$2 $3 $4 $5 $6"; echo "SUMME EUR 12,90" """);
+        var text = await Ocr(new() { Enabled = true, Command = cmd, TempPath = tmp }).ReadTextAsync(new IncomingFile("a.png", "image/png", Png));
+        Assert.NotNull(text);
+        Assert.Contains("file ok", text);
+        Assert.Contains("stdout -l deu+eng --psm 4", text);
+        Assert.Equal(12.90m, ReceiptRules.FromOcrText(text, new DateOnly(2026, 12, 7)).Amount);
+        Assert.Empty(Directory.GetFiles(tmp));
+    }
+
+    [Fact]
+    public async Task Times_out_and_returns_null()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var cmd = Script("sleep 20; echo late");
+        var started = DateTime.UtcNow;
+        var text = await Ocr(new() { Enabled = true, Command = cmd, TimeoutSeconds = 1 }).ReadTextAsync(new IncomingFile("a.png", "image/png", Png));
+        Assert.Null(text);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Failing_or_missing_command_returns_null()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Assert.Null(await Ocr(new() { Enabled = true, Command = Script("echo broken >&2; exit 1") }).ReadTextAsync(new IncomingFile("a.png", "image/png", Png)));
+        Assert.Null(await Ocr(new() { Enabled = true, Command = "/nonexistent/tesseract" }).ReadTextAsync(new IncomingFile("a.png", "image/png", Png)));
+    }
+
+    [Fact]
+    public async Task Heic_is_skipped()
+    {
+        byte[] heic = [0, 0, 0, 24, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c', 0, 0, 0, 0];
+        var cmd = OperatingSystem.IsWindows() ? "x" : Script("echo should-not-run");
+        Assert.Null(await Ocr(new() { Enabled = true, Command = cmd }).ReadTextAsync(new IncomingFile("a.heic", "image/heic", heic)));
+    }
+
+    [Fact]
+    public async Task Pdf_with_text_layer_needs_no_tesseract()
+    {
+        var club = new ClubOptions { Name = "Musterverein", Iban = "AT611904300234573201" };
+        var pdf = FeeNoticePdf.Render(club, new Member { FirstName = "Anna", LastName = "Musterfrau" },
+            new FeeClaim { Year = 2027, Amount = 30m, DueDate = new DateOnly(2026, 12, 11), Reference = "MV-2027-0001" }, new DateOnly(2026, 12, 7), null);
+        var text = await Ocr(new() { Enabled = true, Command = "/nonexistent/tesseract" }).ReadTextAsync(new IncomingFile("r.pdf", "application/pdf", pdf));
+        Assert.NotNull(text);
+        Assert.Contains("Mitgliedsbeitrag 2027", text);
+        Assert.Contains("Musterverein", text);
+    }
+}
+
+/// <summary>Fake OCR for ingest tests.</summary>
+public sealed class FakeOcr(string? text) : IReceiptOcr
+{
+    public int Calls { get; private set; }
+
+    public Task<string?> ReadTextAsync(IncomingFile file, CancellationToken ct = default)
+    {
+        Calls++;
+        return Task.FromResult(text);
+    }
+}
+
+[Trait("Category", "Integration")]
+public class ReceiptOcrIngestTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+{
+    private const string OcrText = "Baumarkt Muster GmbH\nDatum 03.12.2026\nSUMME EUR 12,90";
+
+    private async Task<VereinsDb> NewDbAsync(TimeProvider clock)
+    {
+        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "o" + Guid.NewGuid().ToString("N") };
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+            .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
+        await db.Database.EnsureCreatedAsync();
+        return db;
+    }
+
+    private static IncomingFile Photo(int seed)
+    {
+        var bytes = new byte[2000];
+        new Random(seed).NextBytes(bytes);
+        bytes[0] = 0xFF; bytes[1] = 0xD8; bytes[2] = 0xFF;
+        return new IncomingFile("IMG.jpg", "image/jpeg", bytes);
+    }
+
+    [Fact]
+    public async Task Ocr_fills_gaps_but_never_overrides_the_sender()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        await using var db = await NewDbAsync(clock);
+        var store = new LocalFileStore(Directory.CreateTempSubdirectory("vm-ocr-store").FullName);
+        db.BankTransactions.Add(new BankTransaction { ExternalId = "x1", Amount = -12.90m, BookingDate = new DateOnly(2026, 12, 4), CounterpartyName = "BAUMARKT" });
+        await db.SaveChangesAsync();
+        var ocr = new FakeOcr(OcrText);
+        var service = new ReceiptService(db, store, clock, new SystemActor(), ocr);
+
+        // Only a supplier in the subject: amount and date come from OCR, supplier stays the sender's.
+        var a = (await service.IngestAsync(Photo(1), ReceiptSource.Mail, "kassier@example.org", "Vereinsheim Material")).Receipt!;
+        Assert.Equal("Vereinsheim Material", a.SuggestedSupplier);
+        Assert.False(a.SuggestedSupplierByOcr);
+        Assert.Equal(12.90m, a.SuggestedAmount);
+        Assert.True(a.SuggestedAmountByOcr);
+        Assert.Equal(new DateOnly(2026, 12, 3), a.SuggestedDate);
+        Assert.True(a.SuggestedDateByOcr);
+        Assert.NotNull(a.SuggestedBankTransactionId); // OCR amount finds the bank line
+        Assert.Equal(ReceiptStatus.Pending, a.Status);  // still waits for the Kassier
+
+        // Amount in the subject wins over the recognised one.
+        var b = (await service.IngestAsync(Photo(2), ReceiptSource.Upload, "kassier", "9,99")).Receipt!;
+        Assert.Equal(9.99m, b.SuggestedAmount);
+        Assert.False(b.SuggestedAmountByOcr);
+        Assert.Equal("Baumarkt Muster GmbH", b.SuggestedSupplier);
+        Assert.True(b.SuggestedSupplierByOcr);
+
+        // Everything given: no OCR run at all.
+        var calls = ocr.Calls;
+        var c = (await service.IngestAsync(Photo(3), ReceiptSource.Upload, "kassier", "Baumarkt 12,90 3.12.2026")).Receipt!;
+        Assert.Equal(calls, ocr.Calls);
+        Assert.False(c.SuggestedDateByOcr || c.SuggestedAmountByOcr || c.SuggestedSupplierByOcr);
+
+        // OCR without result changes nothing.
+        var none = new ReceiptService(db, store, clock, new SystemActor(), new FakeOcr(null));
+        var d = (await none.IngestAsync(Photo(4), ReceiptSource.Upload, "kassier", null)).Receipt!;
+        Assert.Null(d.SuggestedAmount);
+        Assert.False(d.SuggestedAmountByOcr);
+    }
+}

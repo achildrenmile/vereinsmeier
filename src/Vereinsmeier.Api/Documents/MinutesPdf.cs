@@ -1,0 +1,99 @@
+using System.Globalization;
+using MigraDoc.DocumentObjectModel;
+using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+
+namespace Vereinsmeier.Api.Documents;
+
+/// <summary>Minutes of a Präsidium meeting or general assembly (UC-B-01, UC-B-04): attendance, agenda, motions, resolutions, minutes text.</summary>
+public static class MinutesPdf
+{
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
+
+    public static byte[] Render(ClubOptions club, Meeting m, IReadOnlyList<Member> present, IReadOnlyList<Motion> motions,
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn)
+    {
+        var ga = m.Body == ResolutionBody.GeneralAssembly;
+        var kind = ga ? "Generalversammlung" : "Präsidiumssitzung";
+        var (doc, section) = ResolutionPdf.NewDocument(club, $"Protokoll {kind}");
+        var starts = TimeZoneInfo.ConvertTime(m.StartsAt, Vienna);
+        ResolutionPdf.Heading(section, $"Protokoll der {kind} am {starts.ToString("dd.MM.yyyy", De)}");
+
+        var facts = section.AddParagraph();
+        facts.AddText($"Beginn: {starts.ToString("dddd, dd.MM.yyyy, HH:mm", De)} Uhr");
+        if (!string.IsNullOrWhiteSpace(m.Location)) { facts.AddLineBreak(); facts.AddText($"Ort: {m.Location}"); }
+        if (!string.IsNullOrWhiteSpace(m.OnlineLink)) { facts.AddLineBreak(); facts.AddText("Online-Teilnahme möglich"); }
+        if (m.InvitationSentAt is { } inv)
+        {
+            facts.AddLineBreak();
+            facts.AddText($"Einladung versandt am {TimeZoneInfo.ConvertTime(inv, Vienna).ToString("dd.MM.yyyy", De)} an {m.InvitedCount} Personen");
+        }
+        facts.Format.SpaceAfter = Unit.FromPoint(8);
+
+        Sub(section, $"Anwesenheitsliste ({present.Count})");
+        var t = section.AddTable();
+        t.Borders.Bottom.Width = 0.5;
+        t.AddColumn(Unit.FromCentimeter(1.6));
+        t.AddColumn(Unit.FromCentimeter(7));
+        t.AddColumn(Unit.FromCentimeter(4.5));
+        if (ga) t.AddColumn(Unit.FromCentimeter(3.5));
+        foreach (var p in present.OrderBy(p => p.Number))
+        {
+            var row = t.AddRow();
+            row.Cells[0].AddParagraph(p.Number?.ToString(De) ?? "");
+            row.Cells[1].AddParagraph(p.FullName);
+            row.Cells[2].AddParagraph(p.PraesidiumFunction ?? (p.Type == MemberType.Ordinary ? "ordentliches Mitglied" : "Fördermitglied"));
+            if (ga) row.Cells[3].AddParagraph(p.Type == MemberType.Ordinary ? "stimmberechtigt" : "nicht stimmberechtigt");
+        }
+        if (ga)
+            section.AddParagraph($"Stimmberechtigt (ordentliche Mitglieder) anwesend: {present.Count(p => p.Type == MemberType.Ordinary)}").Format.SpaceBefore = Unit.FromPoint(4);
+
+        Sub(section, "Tagesordnung");
+        for (var i = 0; i < m.Agenda.Count; i++) section.AddParagraph($"{i + 1}. {m.Agenda[i]}");
+
+        if (motions.Count > 0)
+        {
+            Sub(section, "Eingelangte Anträge");
+            foreach (var mo in motions)
+            {
+                section.AddParagraph($"{mo.Title} (eingelangt {TimeZoneInfo.ConvertTime(mo.SubmittedAt, Vienna).ToString("dd.MM.yyyy", De)})").Format.Font.Bold = true;
+                if (!string.IsNullOrWhiteSpace(mo.Text)) section.AddParagraph(mo.Text);
+            }
+        }
+
+        Sub(section, "Beschlüsse");
+        if (resolutions.Count == 0) section.AddParagraph("Keine Beschlüsse.");
+        foreach (var r in resolutions)
+        {
+            var p = section.AddParagraph($"{r.Label}: {r.Title} – {ResolutionPdf.OutcomeText(r.Outcome)} (Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}"
+                + (r.CastingVoteUsed ? ", Dirimierung" : "") + (r.ConflictedMemberIds.Count > 0 ? $", {r.ConflictedMemberIds.Count} befangen" : "") + ")");
+            p.Format.SpaceAfter = Unit.FromPoint(3);
+            if (!string.IsNullOrWhiteSpace(r.Text)) section.AddParagraph(r.Text).Format.LeftIndent = Unit.FromCentimeter(0.6);
+        }
+
+        Sub(section, "Protokoll");
+        if (string.IsNullOrWhiteSpace(m.Minutes)) section.AddParagraph("(noch kein Protokolltext)").Format.Font.Italic = true;
+        else foreach (var line in m.Minutes.Replace("\r", "").Split('\n')) section.AddParagraph(line);
+
+        var sign = section.AddParagraph("\n\n______________________________          ______________________________\nVorsitz                                                               Protokoll");
+        sign.Format.SpaceBefore = Unit.FromCentimeter(1);
+        sign.Format.Font.Size = 9;
+        var foot = section.AddParagraph(m.ClosedAt is { } closed
+            ? $"Sitzung abgeschlossen am {TimeZoneInfo.ConvertTime(closed, Vienna).ToString("dd.MM.yyyy", De)}. Ausdruck vom {printedOn.ToString("dd.MM.yyyy", De)}."
+            : $"Entwurf – Sitzung noch nicht abgeschlossen. Ausdruck vom {printedOn.ToString("dd.MM.yyyy", De)}.");
+        foot.Format.SpaceBefore = Unit.FromCentimeter(0.6);
+        foot.Format.Font.Size = 8;
+        return ResolutionPdf.Save(doc);
+    }
+
+    private static void Sub(Section s, string text)
+    {
+        var p = s.AddParagraph(text);
+        p.Format.Font.Bold = true;
+        p.Format.Font.Size = 11;
+        p.Format.SpaceBefore = Unit.FromPoint(12);
+        p.Format.SpaceAfter = Unit.FromPoint(4);
+    }
+}

@@ -76,6 +76,7 @@ public sealed class AuditInterceptor(ICurrentActor actor, TimeProvider clock) : 
 
         foreach (var entry in changed)
         {
+            var redact = AuditRedaction.Take(entry.Entity);
             var audit = new AuditEntry
             {
                 // Postgres stores microseconds; truncate so the hash verifies after a round trip.
@@ -83,8 +84,8 @@ public sealed class AuditInterceptor(ICurrentActor actor, TimeProvider clock) : 
                 Actor = actor.Name,
                 Entity = entry.Entity.GetType().Name,
                 EntityId = ((IAudited)entry.Entity).Id,
-                Action = entry.State.ToString(),
-                Changes = JsonSerializer.Serialize(Diff(entry)),
+                Action = redact && entry.State == EntityState.Modified ? AuditRedaction.Action : entry.State.ToString(),
+                Changes = JsonSerializer.Serialize(Diff(entry, redact)),
                 PreviousHash = previous,
             };
             audit.Hash = AuditEntry.ComputeHash(audit);
@@ -96,7 +97,7 @@ public sealed class AuditInterceptor(ICurrentActor actor, TimeProvider clock) : 
     private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset t) =>
         new(t.UtcTicks - t.UtcTicks % 10, TimeSpan.Zero);
 
-    private static Dictionary<string, object?[]> Diff(EntityEntry entry)
+    private static Dictionary<string, object?[]> Diff(EntityEntry entry, bool redact)
     {
         var result = new Dictionary<string, object?[]>();
         foreach (var p in entry.Properties)
@@ -108,16 +109,31 @@ public sealed class AuditInterceptor(ICurrentActor actor, TimeProvider clock) : 
                     result[p.Metadata.Name] = [null, p.CurrentValue];
                     break;
                 case EntityState.Deleted:
-                    result[p.Metadata.Name] = [p.OriginalValue, null];
+                    result[p.Metadata.Name] = [redact ? AuditRedaction.Placeholder : p.OriginalValue, null];
                     break;
                 default:
                     if (p.IsModified && !Equals(p.OriginalValue, p.CurrentValue))
-                        result[p.Metadata.Name] = [p.OriginalValue, p.CurrentValue];
+                        result[p.Metadata.Name] = [redact ? AuditRedaction.Placeholder : p.OriginalValue, p.CurrentValue];
                     break;
             }
         }
         return result;
     }
+}
+
+/// <summary>
+/// Marks an entity whose next audit entry must not repeat the old values (GDPR anonymisation):
+/// the entry records which fields changed, but not what they contained.
+/// </summary>
+public static class AuditRedaction
+{
+    public const string Action = "Anonymised";
+    public const string Placeholder = "redacted";
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> Marked = new();
+
+    public static void Mark(object entity) => Marked.AddOrUpdate(entity, Placeholder);
+
+    internal static bool Take(object entity) => Marked.Remove(entity);
 }
 
 public static class AuditChain

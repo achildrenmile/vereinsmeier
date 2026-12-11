@@ -121,13 +121,15 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
             await db.FiscalYears.AnyAsync(f => f.Year == year, ct));
     }
 
-    /// <summary>Closing locks the year. Not possible with drafts or uncategorized entries.</summary>
+    /// <summary>Closing locks the year. Not possible with drafts, uncategorized entries or an open balance check.</summary>
     public async Task<FiscalYear> CloseAsync(int year, CancellationToken ct = default)
     {
         await EnsureOpenAsync(year, ct);
         var report = await ReportAsync(year, ct);
         if (report.Drafts > 0) throw new DomainException($"{report.Drafts} Buchung(en) warten noch auf Freigabe.");
         if (report.Uncategorized > 0) throw new DomainException($"{report.Uncategorized} Buchung(en) haben keine Kategorie.");
+        var blockers = BalanceCheck.Blockers(year, await new YearEndService(db, actor, clock).BalanceCheckAsync(year, ct));
+        if (blockers.Count > 0) throw new DomainException("Kontoabgleich offen: " + string.Join(" ", blockers));
         var fy = new FiscalYear { Year = year, ClosedAt = clock.GetUtcNow(), ClosedBy = actor.Name };
         db.FiscalYears.Add(fy);
         await db.SaveChangesAsync(ct);

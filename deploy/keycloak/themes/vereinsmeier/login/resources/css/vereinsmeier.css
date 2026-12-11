@@ -1,0 +1,55 @@
+/* Maps the club colours (--club-* from club/club.css) onto PatternFly 5 and the login layout. */
+:root, :root.pf-v5-theme-dark {
+  --pf-v5-global--primary-color--100: var(--club-brand);
+  --pf-v5-global--primary-color--200: var(--club-brand-dark);
+  --pf-v5-global--link--Color: var(--club-brand);
+  --pf-v5-global--link--Color--hover: var(--club-brand-dark);
+  --pf-v5-global--FontFamily--text: var(--club-font);
+  --pf-v5-global--FontFamily--heading: var(--club-font);
+  --pf-v5-global--active-color--100: var(--club-brand);
+}
+/* PatternFly sets component variables on the component itself, so they are overridden there. */
+.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--club-brand);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--club-brand-dark);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--club-brand-dark);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--club-brand-dark);
+  --pf-v5-c-button--m-primary--Color: var(--club-brand-ink);
+}
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--club-brand);
+  --pf-v5-c-form-control--hover--after--BorderBottomColor: var(--club-brand);
+}
+.login-pf body, body#keycloak-bg {
+  background: var(--club-bg);
+  font-family: var(--club-font);
+}
+#kc-header { padding-top: 2rem; }
+#kc-header-wrapper {
+  color: var(--club-ink) !important;
+  font-family: var(--club-font);
+  font-weight: 700;
+  letter-spacing: .04em;
+  display: flex; flex-direction: column; align-items: center; gap: .8rem;
+}
+#kc-header-wrapper::before {
+  content: "";
+  display: var(--club-logo-display);
+  width: 7rem; height: 7rem;
+  background: var(--club-logo) center / contain no-repeat;
+}
+.pf-v5-c-login__main {
+  border-top: 4px solid var(--club-accent);
+  border-radius: 10px;
+}
+#vm-legal {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.2rem;
+  padding: 1rem; font-size: .85rem;
+}
+#vm-legal a { color: var(--club-muted); text-decoration: underline; }
+@media (max-width: 600px) {
+  #kc-header { padding-top: 1rem; }
+  #kc-header-wrapper { font-size: 22px; }
+  #kc-header-wrapper::before { width: 5rem; height: 5rem; }
+  .pf-v5-c-login__main { border-radius: 0; }
+}

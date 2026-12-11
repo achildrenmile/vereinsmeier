@@ -110,7 +110,9 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
         services.AddDbContext<VereinsDb>((sp, o) => o.UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
             .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
         services.AddSingleton<IFileStore>(new LocalFileStore(root));
-        services.AddScoped<IMailSender, SmtpMailSender>();
+        services.AddScoped<IMailSender, OutboxMailSender>();
+        services.AddSingleton<IMailTransport, SmtpMailTransport>();
+        services.AddScoped<MailOutbox>();
         services.AddScoped<ReceiptService>();
         services.AddSingleton<ReceiptMailbox>();
         await using var sp = services.BuildServiceProvider();
@@ -129,6 +131,16 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
         Assert.Equal(1, run.Receipts);
         Assert.Equal(1, run.Duplicates);
         Assert.Equal(1, run.Ignored);
+
+        // Replies are queued in the outbox and delivered by the worker.
+        Assert.Equal(0, await CountAsync("kassier@club.example"));
+        await using (var scope = sp.CreateAsyncScope())
+        {
+            var sent = await scope.ServiceProvider.GetRequiredService<MailOutbox>().ProcessDueAsync();
+            Assert.Equal(2, sent.Sent);
+            var db = scope.ServiceProvider.GetRequiredService<VereinsDb>();
+            Assert.Equal(2, await db.SentMails.CountAsync(m => m.To == "kassier@club.example" && m.Error == null));
+        }
 
         await using (var scope = sp.CreateAsyncScope())
         {
