@@ -7,7 +7,15 @@ public sealed class ClubOptions
     public string Iban { get; set; } = "";
     public string? Bic { get; set; }
     public string ReferencePrefix { get; set; } = "MV";
+    /// <summary>Logo for PDF documents: path to a mounted PNG or JPEG file (square, at least 1024 px). Empty: no logo.</summary>
+    public string? LogoPath { get; set; }
+    /// <summary>Primary colour for PDF documents as hex, e.g. "#1d4ed8". Empty or invalid: neutral dark grey.</summary>
+    public string? PrimaryColor { get; set; }
     public int PraesidiumQuorum { get; set; } = 3;
+    /// <summary>Präsidium function whose vote decides a tie (casting vote).</summary>
+    public string ChairFunction { get; set; } = "Präsident";
+    /// <summary>Rule for circular resolutions in writing (Umlaufbeschluss).</summary>
+    public CircularResolutionOptions CircularResolution { get; set; } = new();
     public int GeneralAssemblyNoticeDays { get; set; } = 14;
     public int MotionDeadlineDays { get; set; } = 3;
     /// <summary>Expenses above this amount need approval by a second person (four-eyes principle).</summary>
@@ -26,6 +34,25 @@ public sealed class ClubOptions
     ];
     /// <summary>Arrears after which termination is suggested (statutes: 2 months).</summary>
     public int TerminationSuggestionMonths { get; set; } = 2;
+
+    /// <summary>Recipients of new-application notices. Empty: all active members with a Präsidium function.</summary>
+    public List<string> ApplicationNotificationEmails { get; set; } = [];
+    /// <summary>Recipients of expiring exemption proof warnings. Empty: active members whose Präsidium function is "Kassier".</summary>
+    public List<string> KassierEmails { get; set; } = [];
+    /// <summary>Days before an exemption proof expires that the Kassier is warned.</summary>
+    public int ExemptionProofWarningDays { get; set; } = 30;
+    /// <summary>Statutes clause for termination because of arrears, quoted in the termination letter.</summary>
+    public string ArrearsTerminationClause { get; set; } = "§ 9.4";
+    /// <summary>Statutes clause for expulsion by the Präsidium, quoted in the termination letter.</summary>
+    public string ExpulsionClause { get; set; } = "§ 9.5";
+    /// <summary>Column mappings for bank CSV exports; empty means the built-in defaults (BankCsvFormat.Defaults).</summary>
+    public List<Fees.BankCsvFormat> BankCsvFormats { get; set; } = [];
+    /// <summary>Months after exit (or rejection) after which personal data is anonymised (GDPR storage limitation).</summary>
+    public int PersonalDataRetentionMonths { get; set; } = 12;
+    /// <summary>Years financial records are kept unchanged after the end of their calendar year (BAO § 132: 7).</summary>
+    public int FinancialRetentionYears { get; set; } = 7;
+    /// <summary>Texts of the fee and reminder mails; see <see cref="MailTemplate"/> for the placeholders.</summary>
+    public MailTemplateOptions MailTemplates { get; set; } = new();
 }
 
 public sealed class FeeCategoryOption
@@ -46,4 +73,40 @@ public sealed class DunningLevelOption
     public int Level { get; set; }
     public int DaysAfterDue { get; set; }
     public string Label { get; set; } = "";
+    /// <summary>Own mail text for this level; empty: <see cref="MailTemplateOptions.DunningBody"/>.</summary>
+    public string? Text { get; set; }
+}
+
+/// <summary>Mail texts with placeholders such as {vorname}; defaults are the standard texts.</summary>
+public sealed class MailTemplateOptions
+{
+    public string FeeNoticeSubject { get; set; } = "Mitgliedsbeitrag {jahr} – {verein}";
+    public string FeeNoticeBody { get; set; } =
+        "Liebe/r {vorname},\n\nanbei die Vorschreibung für den Mitgliedsbeitrag {jahr}: {betrag} €, fällig bis {faellig}."
+        + "\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\n"
+        + "Im PDF ist ein QR-Code, den du mit deiner Banking-App scannen kannst.\n"
+        + "\nDanke!\nDas Präsidium von {verein}";
+    public string DunningSubject { get; set; } = "{stufe}: Mitgliedsbeitrag {jahr} – {verein}";
+    public string DunningBody { get; set; } =
+        "Liebe/r {vorname},\n\nfür den Mitgliedsbeitrag {jahr} ({betrag} €, fällig am {faellig}) haben wir noch keinen Zahlungseingang gefunden."
+        + "\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\n"
+        + "Im PDF ist ein QR-Code, den du mit deiner Banking-App scannen kannst.\n"
+        + "Falls du schon bezahlt hast, ist diese Nachricht gegenstandslos.\n"
+        + "\nDanke!\nDas Präsidium von {verein}";
+    public string LoanReminderSubject { get; set; } = "Rückgabe: {gegenstand} ({inventarnummer})";
+    public string LoanReminderBody { get; set; } =
+        "Liebe/r {vorname},\n\ndu hast \"{gegenstand}\" ({inventarnummer}) am {ausgeliehen} ausgeliehen. "
+        + "Vereinbart war die Rückgabe bis {rueckgabe}. Bitte bring den Gegenstand zurück oder melde dich, wenn du ihn länger brauchst.\n\n"
+        + "Danke!\nDas Präsidium von {verein}";
+}
+
+public sealed class CircularResolutionOptions
+{
+    /// <summary>All Präsidium members without a conflict must take part (abstaining counts as taking part).
+    /// If false, the Präsidium quorum applies to the number of members who voted.</summary>
+    public bool RequireAllToTakePart { get; set; } = true;
+    /// <summary>All votes cast must be yes. If false, a simple majority decides (tie: casting vote of the chair).</summary>
+    public bool RequireUnanimity { get; set; }
+    /// <summary>Default deadline proposed in the UI.</summary>
+    public int DefaultDeadlineDays { get; set; } = 7;
 }

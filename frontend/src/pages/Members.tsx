@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, date } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import MemberLifecycle from './MemberLifecycle'
 
 export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string; entryDate: string | null; exitDate: string | null }
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
@@ -90,6 +91,7 @@ function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Reso
           reason: exitReason, date: exitDate, resolutionId: exitReason === 'Arrears' || exitReason === 'Expelled' ? resolutionId : null,
         }))}>Beenden</button>
       </>}
+      {(m.status === 'Active' || m.status === 'Left') && <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} />}
       <ErrorBox error={error} />
     </Card>
   )

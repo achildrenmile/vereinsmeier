@@ -22,6 +22,12 @@ public sealed class InventoryItem : IAudited
     public Guid? ResponsibleMemberId { get; set; }
     public string? Notes { get; set; }
     public DateOnly? NextCheckDue { get; set; }
+    /// <summary>Item photo in the file store (UC-I-01); see InventoryPhotoService.</summary>
+    public string? PhotoKey { get; set; }
+    public string? PhotoContentType { get; set; }
+    /// <summary>Small JPEG/PNG/WebP preview made by the browser; missing if the browser cannot decode the photo (HEIC).</summary>
+    public string? ThumbnailKey { get; set; }
+    public DateTimeOffset? PhotoUpdatedAt { get; set; }
 
     public string Label => $"INV-{Number:0000}";
 }

@@ -19,6 +19,10 @@ public static class Policies
     public const string Praesidium = "praesidium";
     public const string Finance = "finance";
     public const string FinanceRead = "finance-read";
+    /// <summary>Signed-in account with a confirmed link to a member record (self-service).</summary>
+    public const string LinkedMember = "linked-member";
+    /// <summary>Writing audit findings and the audit report: auditors only.</summary>
+    public const string Audit = "audit";
 
     public static void Add(Microsoft.AspNetCore.Authorization.AuthorizationOptions o)
     {
@@ -26,6 +30,8 @@ public static class Policies
         o.AddPolicy(Praesidium, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident).AddRequirements(mfa));
         o.AddPolicy(Finance, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier).AddRequirements(mfa));
         o.AddPolicy(FinanceRead, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier, Roles.Rechnungspruefer).AddRequirements(mfa));
+        o.AddPolicy(LinkedMember, p => p.RequireAuthenticatedUser().AddRequirements(new Members.LinkedMemberRequirement()));
+        o.AddPolicy(Audit, p => p.RequireRole(Roles.Rechnungspruefer).AddRequirements(mfa));
     }
 }
 

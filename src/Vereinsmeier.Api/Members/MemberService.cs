@@ -10,7 +10,8 @@ public sealed record ApplicationInput(
     string FirstName, string LastName, string Email, string? Phone, string? CallSign, DateOnly? BirthDate,
     string? Street, string? PostalCode, string? City, string FeeCategory, bool PrivacyConsent, Guid? HouseholdHeadId, string? Website = null);
 
-public sealed class MemberService(VereinsDb db, TimeProvider clock, Microsoft.Extensions.Options.IOptions<ClubOptions> club)
+/// <param name="notifier">Sends the application notice and the welcome mail; optional so the rules can run without mail.</param>
+public sealed class MemberService(VereinsDb db, TimeProvider clock, Microsoft.Extensions.Options.IOptions<ClubOptions> club, MemberNotifier? notifier = null)
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
@@ -37,6 +38,7 @@ public sealed class MemberService(VereinsDb db, TimeProvider clock, Microsoft.Ex
         };
         db.Members.Add(member);
         await db.SaveChangesAsync(ct);
+        if (notifier is not null) await notifier.ApplicationReceivedAsync(member, ct);
         return member;
     }
 
@@ -55,6 +57,7 @@ public sealed class MemberService(VereinsDb db, TimeProvider clock, Microsoft.Ex
         member.EntryDate = resolution.Date;
         member.AdmissionResolutionId = resolution.Id;
         await db.SaveChangesAsync(ct);
+        if (notifier is not null) await notifier.WelcomeAsync(member, ct);
         return member;
     }
 
@@ -76,6 +79,8 @@ public sealed class MemberService(VereinsDb db, TimeProvider clock, Microsoft.Ex
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur aktive Mitglieder können austreten.");
         if (reason is ExitReason.Arrears or ExitReason.Expelled && resolutionId is null)
             throw new DomainException("Ein Ausschluss oder eine Beendigung wegen Rückstand braucht einen Beschluss.");
+        if (resolutionId is not null)
+            MemberLifecycleRules.RequireAdoptedPraesidiumResolution(await db.Resolutions.FindAsync([resolutionId.Value], ct), "Die Beendigung");
         member.Status = MemberStatus.Left;
         member.ExitReason = reason;
         member.ExitDate = date;

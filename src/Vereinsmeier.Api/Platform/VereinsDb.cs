@@ -14,17 +14,34 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Resolution> Resolutions => Set<Resolution>();
     public DbSet<FeeClaim> FeeClaims => Set<FeeClaim>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
+    public DbSet<FeePayment> FeePayments => Set<FeePayment>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<CashAccount> CashAccounts => Set<CashAccount>();
     public DbSet<CashEntry> CashEntries => Set<CashEntry>();
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
+    public DbSet<BankStatementBalance> BankStatementBalances => Set<BankStatementBalance>();
+    public DbSet<YearEndBalance> YearEndBalances => Set<YearEndBalance>();
+    public DbSet<AuditFinding> AuditFindings => Set<AuditFinding>();
+    public DbSet<AuditReport> AuditReports => Set<AuditReport>();
     public DbSet<Meeting> Meetings => Set<Meeting>();
     public DbSet<Motion> Motions => Set<Motion>();
     public DbSet<SentMail> SentMails => Set<SentMail>();
+    public DbSet<CircularResolution> CircularResolutions => Set<CircularResolution>();
+    public DbSet<CircularVote> CircularVotes => Set<CircularVote>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<MaintenanceRecord> MaintenanceRecords => Set<MaintenanceRecord>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<MemberTypeChange> MemberTypeChanges => Set<MemberTypeChange>();
+    public DbSet<AccountLink> AccountLinks => Set<AccountLink>();
+    public DbSet<OutboxMail> OutboxMails => Set<OutboxMail>();
+    public DbSet<ClubSettings> ClubSettings => Set<ClubSettings>();
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        MailOutbox.LinkSentMails(this);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -58,6 +75,13 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasIndex(t => t.ExternalId).IsUnique();
             e.Property(t => t.Amount).HasPrecision(12, 2);
         });
+        b.Entity<FeePayment>(e =>
+        {
+            e.HasIndex(p => p.ClaimId);
+            e.HasIndex(p => p.BankTransactionId).IsUnique();
+            e.Property(p => p.Kind).HasConversion<string>();
+            e.Property(p => p.Amount).HasPrecision(10, 2);
+        });
         b.Entity<Receipt>(e =>
         {
             e.HasIndex(r => r.Sha256).IsUnique();
@@ -80,9 +104,62 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(x => x.Amount).HasPrecision(12, 2);
         });
         b.Entity<FiscalYear>(e => e.HasIndex(f => f.Year).IsUnique());
+        b.Entity<BankStatementBalance>(e =>
+        {
+            e.HasIndex(x => new { x.AccountId, x.Date }).IsUnique();
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+        });
+        b.Entity<YearEndBalance>(e =>
+        {
+            e.HasIndex(x => new { x.Year, x.AccountId }).IsUnique();
+            e.Property(x => x.Source).HasConversion<string>();
+            e.Property(x => x.StatementBalance).HasPrecision(12, 2);
+            e.Property(x => x.AcknowledgedDifference).HasPrecision(12, 2);
+        });
+        b.Entity<AuditFinding>(e =>
+        {
+            e.HasIndex(x => x.Year);
+            e.Property(x => x.Status).HasConversion<string>();
+        });
+        b.Entity<AuditReport>(e =>
+        {
+            e.HasIndex(x => x.Year).IsUnique();
+            e.Property(x => x.Recommendation).HasConversion<string>();
+        });
         b.Entity<Meeting>(e => e.Property(m => m.Body).HasConversion<string>());
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
-        b.Entity<SentMail>(e => e.HasIndex(m => m.RelatedId));
+        b.Entity<CircularResolution>(e =>
+        {
+            e.Property(c => c.Status).HasConversion<string>();
+            e.Ignore(c => c.EligibleMemberIds);
+            e.HasIndex(c => c.Status);
+            // Postgres xmin as row version: two evaluations of the same circular cannot both succeed.
+            e.Property<uint>("Version").IsRowVersion();
+        });
+        b.Entity<CircularVote>(e =>
+        {
+            e.HasIndex(v => new { v.CircularId, v.MemberId }).IsUnique();
+            e.Property(v => v.Choice).HasConversion<string>();
+        });
+        b.Entity<SentMail>(e =>
+        {
+            e.HasIndex(m => m.RelatedId);
+            e.HasIndex(m => m.OutboxMailId);
+        });
+        b.Entity<OutboxMail>(e =>
+        {
+            e.HasIndex(m => new { m.Status, m.NextAttemptAt });
+            e.Property(m => m.Status).HasConversion<string>();
+            e.HasMany(m => m.Attachments).WithOne().HasForeignKey(a => a.OutboxMailId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<OutboxAttachment>().ToTable("outbox_attachments");
+        b.Entity<ClubSettings>(e =>
+        {
+            e.Property(s => s.ApprovalThreshold).HasPrecision(12, 2);
+            e.Property(s => s.FeeCategories).HasColumnType("text");
+            e.Property(s => s.DunningLevels).HasColumnType("text");
+            e.Property(s => s.MailTemplates).HasColumnType("text");
+        });
         b.Entity<InventoryItem>(e =>
         {
             e.HasIndex(i => i.Number).IsUnique();
@@ -97,6 +174,18 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(l => l.ReturnCondition).HasConversion<string>();
         });
         b.Entity<MaintenanceRecord>(e => e.HasIndex(r => r.ItemId));
+        b.Entity<MemberTypeChange>(e =>
+        {
+            e.HasIndex(c => c.MemberId);
+            e.Property(c => c.From).HasConversion<string>();
+            e.Property(c => c.To).HasConversion<string>();
+        });
+        b.Entity<AccountLink>(e =>
+        {
+            e.HasIndex(l => l.Subject).IsUnique();
+            e.HasIndex(l => l.MemberId).IsUnique().HasFilter("status = 'Confirmed'");
+            e.Property(l => l.Status).HasConversion<string>();
+        });
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

@@ -1,11 +1,11 @@
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # The entrypoint renders templates with envsubst (only variables that are set).
 # Output goes to /tmp so the root filesystem can stay read-only.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \

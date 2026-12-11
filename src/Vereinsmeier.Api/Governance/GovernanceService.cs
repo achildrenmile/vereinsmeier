@@ -8,9 +8,10 @@ namespace Vereinsmeier.Api.Governance;
 
 public sealed record MeetingInput(ResolutionBody Body, DateTimeOffset StartsAt, string? Location, string? OnlineLink, List<string> Agenda);
 
-public sealed record MeetingResolutionInput(string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes, bool RequiresAllPraesidium);
+public sealed record MeetingResolutionInput(string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes, bool RequiresAllPraesidium,
+    List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null);
 
-public sealed class GovernanceService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, IMailSender mail, ILogger<GovernanceService> log)
+public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, IMailSender mail, ILogger<GovernanceService> log)
 {
     private ClubOptions Club => club.Value;
 
@@ -118,33 +119,57 @@ public sealed class GovernanceService(VereinsDb db, TimeProvider clock, IOptions
     /// <summary>
     /// Records a resolution in a meeting. Präsidium: invitation sent and quorum present; business with Präsidium members
     /// needs all of them in favour. GA: only ordinary members present may vote.
+    /// Members with a conflict of interest do not vote and do not count for quorum and majority.
     /// </summary>
     public async Task<Resolution> ResolveAsync(Guid meetingId, MeetingResolutionInput input, ResolutionService resolutions, CancellationToken ct = default)
     {
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
         var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
+        var presentEligible = present.Where(x => !conflicted.Contains(x.Id)).ToList();
         var votes = input.Yes + input.No + input.Abstain;
 
         if (m.Body == ResolutionBody.Praesidium)
         {
             var praesidium = await InviteesAsync(m, ct);
-            if (!Voting.HasQuorum(m.InvitationSentAt is not null, present.Count, Club.PraesidiumQuorum))
-                throw new DomainException($"Nicht beschlussfähig: alle müssen eingeladen und mindestens {Club.PraesidiumQuorum} anwesend sein.");
-            if (votes > present.Count) throw new DomainException("Mehr Stimmen als Anwesende.");
-            if (input.RequiresAllPraesidium && input.Yes != praesidium.Count)
-                throw new DomainException("Dieser Beschluss braucht die Zustimmung aller Präsidiumsmitglieder.");
+            if (conflicted.Any(id => praesidium.All(p => p.Id != id))) throw new DomainException("Befangen können nur Präsidiumsmitglieder sein.");
+            var eligible = praesidium.Count - conflicted.Count;
+            if (eligible == 0) throw new DomainException("Alle Präsidiumsmitglieder sind befangen – das Präsidium kann nicht beschließen.");
+            var required = Voting.RequiredPresent(Club.PraesidiumQuorum, praesidium.Count, eligible);
+            if (!Voting.HasQuorum(m.InvitationSentAt is not null, presentEligible.Count, required))
+                throw new DomainException(conflicted.Count == 0
+                    ? $"Nicht beschlussfähig: alle müssen eingeladen und mindestens {required} anwesend sein."
+                    : $"Nicht beschlussfähig: alle müssen eingeladen und mindestens {required} nicht befangene Mitglieder anwesend sein.");
+            if (votes > presentEligible.Count) throw new DomainException(conflicted.Count == 0
+                ? "Mehr Stimmen als Anwesende."
+                : "Mehr Stimmen als nicht befangene Anwesende.");
+            if (input.RequiresAllPraesidium && input.Yes != eligible)
+                throw new DomainException(conflicted.Count == 0
+                    ? "Dieser Beschluss braucht die Zustimmung aller Präsidiumsmitglieder."
+                    : "Dieser Beschluss braucht die Zustimmung aller nicht befangenen Präsidiumsmitglieder.");
         }
         else
         {
-            var eligible = present.Count(x => x.Type == MemberType.Ordinary);
+            var eligible = presentEligible.Count(x => x.Type == MemberType.Ordinary);
             if (votes > eligible) throw new DomainException($"Mehr Stimmen als stimmberechtigte (ordentliche) Mitglieder anwesend ({eligible}).");
         }
 
-        var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes), ct);
+        var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,
+            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds), ct);
         r.MeetingId = m.Id;
         await db.SaveChangesAsync(ct);
         return r;
+    }
+
+    /// <summary>Saves the minutes text as a draft while the meeting is open.</summary>
+    public async Task<Meeting> SaveMinutesAsync(Guid meetingId, string minutes, CancellationToken ct = default)
+    {
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen; das Protokoll kann nicht mehr geändert werden.");
+        m.Minutes = minutes;
+        await db.SaveChangesAsync(ct);
+        return m;
     }
 
     public async Task<Meeting> CloseAsync(Guid meetingId, string minutes, CancellationToken ct = default)

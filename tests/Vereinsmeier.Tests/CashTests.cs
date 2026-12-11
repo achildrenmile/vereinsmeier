@@ -69,6 +69,7 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await Assert.ThrowsAsync<DomainException>(() => cash.CloseAsync(2026));
         actor.Name = "praesident";
         await cash.ApproveAsync(draft.Id);
+        await new YearEndService(db, actor, TimeProvider.System).RecordAsync(2026, bank.Id, new(320m, false));
         await cash.CloseAsync(2026);
 
         await Assert.ThrowsAsync<DomainException>(() =>

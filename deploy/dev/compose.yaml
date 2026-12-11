@@ -12,6 +12,7 @@ services:
     command: start-dev --import-realm
     volumes:
       - ./realm-musterverein.json:/opt/keycloak/data/import/realm-musterverein.json:ro
+      - ../keycloak/themes/vereinsmeier:/opt/keycloak/themes/vereinsmeier:ro
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { getConfig, logoUrl } from './config'
 
 /** Loads data on mount and on reload(); returns [data, error, reload]. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []): [T | null, string | null, () => void] {
@@ -43,3 +44,21 @@ export const Card = ({ title, children, actions }: { title?: string; children: R
 export const Badge = ({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'ok' | 'warn' | 'bad' | 'neutral' }) => (
   <span className={`badge ${tone}`}>{children}</span>
 )
+
+/** The club logo from the configuration; renders nothing if none is set. */
+export const Logo = ({ className }: { className?: string }) => {
+  const src = logoUrl()
+  return src ? <img className={className ?? 'logo'} src={src} alt="" /> : null
+}
+
+/** Imprint and privacy links, shown on every page (also without login). */
+export const LegalLinks = () => {
+  const { imprintUrl, privacyUrl } = getConfig()
+  if (!imprintUrl && !privacyUrl) return null
+  return (
+    <footer className="legal">
+      {imprintUrl && <a href={imprintUrl} target="_blank" rel="noopener">Impressum</a>}
+      {privacyUrl && <a href={privacyUrl} target="_blank" rel="noopener">Datenschutz</a>}
+    </footer>
+  )
+}
