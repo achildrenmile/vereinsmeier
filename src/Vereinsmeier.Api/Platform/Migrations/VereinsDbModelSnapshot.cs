@@ -760,6 +760,44 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("members", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Members.MemberTypeChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("From")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("from");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<Guid>("ResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolution_id");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_member_type_changes");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_member_type_changes_member_id");
+
+                    b.ToTable("member_type_changes", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Platform.AuditEntry", b =>
                 {
                     b.Property<long>("Id")

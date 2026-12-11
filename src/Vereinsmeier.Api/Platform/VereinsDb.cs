@@ -25,6 +25,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<MaintenanceRecord> MaintenanceRecords => Set<MaintenanceRecord>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<MemberTypeChange> MemberTypeChanges => Set<MemberTypeChange>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -97,6 +98,12 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(l => l.ReturnCondition).HasConversion<string>();
         });
         b.Entity<MaintenanceRecord>(e => e.HasIndex(r => r.ItemId));
+        b.Entity<MemberTypeChange>(e =>
+        {
+            e.HasIndex(c => c.MemberId);
+            e.Property(c => c.From).HasConversion<string>();
+            e.Property(c => c.To).HasConversion<string>();
+        });
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });
