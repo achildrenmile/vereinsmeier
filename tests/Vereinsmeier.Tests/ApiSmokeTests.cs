@@ -118,6 +118,50 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Payment_endpoints_are_for_finance_roles_only()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+        var claim = Guid.NewGuid();
+
+        HttpRequestMessage Pay(string roles)
+        {
+            var r = As(HttpMethod.Post, $"/api/fees/claims/{claim}/payments", roles);
+            r.Content = JsonContent.Create(new { kind = "Cash", date = "2026-12-01", amount = 30m });
+            return r;
+        }
+        HttpRequestMessage Upload(string roles)
+        {
+            var r = As(HttpMethod.Post, "/api/fees/bank-import/csv/preview", roles);
+            var form = new MultipartFormDataContent
+            {
+                { new ByteArrayContent("Buchungsdatum;Betrag\n01.12.2026;30,00\n"u8.ToArray()), "file", "auszug.csv" },
+                { new StringContent("""{"dateColumn":"Buchungsdatum","amountColumn":"Betrag","encoding":"utf-8"}"""), "format" },
+            };
+            r.Content = form;
+            return r;
+        }
+
+        foreach (var role in new[] { "mitglied", "rechnungspruefer" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Pay(role))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Upload(role))).StatusCode);
+        }
+        foreach (var role in new[] { "kassier", "praesident", "vizepraesident" })
+        {
+            // Allowed; the unknown claim is a domain error, not an authorization failure.
+            var pay = await http.SendAsync(Pay(role));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, pay.StatusCode);
+            Assert.Contains("Forderung nicht gefunden", await pay.Content.ReadAsStringAsync());
+            var preview = await http.SendAsync(Upload(role));
+            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+            Assert.Contains("\"total\":1", await preview.Content.ReadAsStringAsync());
+        }
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/fees/bank-import/csv-formats", "kassier"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, "/api/fees/claims/" + claim + "/payments", "rechnungspruefer"))).StatusCode);
+    }
+
+    [Fact]
     public async Task Privileged_roles_need_a_second_factor()
     {
         await using var f = Factory();
