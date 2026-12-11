@@ -37,6 +37,8 @@ public sealed class ClubOptions
     public string ArrearsTerminationClause { get; set; } = "§ 9.4";
     /// <summary>Statutes clause for expulsion by the Präsidium, quoted in the termination letter.</summary>
     public string ExpulsionClause { get; set; } = "§ 9.5";
+    /// <summary>Column mappings for bank CSV exports; empty means the built-in defaults (BankCsvFormat.Defaults).</summary>
+    public List<Fees.BankCsvFormat> BankCsvFormats { get; set; } = [];
 }
 
 public sealed class FeeCategoryOption
