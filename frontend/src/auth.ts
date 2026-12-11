@@ -34,3 +34,4 @@ export function roles(user: User | null): string[] {
 export const isPraesidium = (r: string[]) => r.includes('praesident') || r.includes('vizepraesident')
 export const isFinance = (r: string[]) => isPraesidium(r) || r.includes('kassier')
 export const isFinanceRead = (r: string[]) => isFinance(r) || r.includes('rechnungspruefer')
+export const isMember = (r: string[]) => r.includes('mitglied')

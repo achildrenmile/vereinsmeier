@@ -2,6 +2,11 @@
   "realm": "musterverein",
   "enabled": true,
   "registrationAllowed": false,
+  "loginTheme": "vereinsmeier",
+  "emailTheme": "vereinsmeier",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["de"],
+  "defaultLocale": "de",
   "roles": {
     "realm": [
       {
