@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, date, eur, openFile, today } from '../api'
 import { userManager } from '../auth'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
-type Receipt = { id: string; originalFileName: string; contentType: string; source: string; sender: string | null; note: string | null; receivedAt: string; status: string; suggestedDate: string | null; suggestedAmount: number | null; suggestedSupplier: string | null; suggestedBankTransactionId: string | null; date: string | null; amount: number | null; supplier: string | null; category: string | null; filedName: string | null }
+/** Marks a suggestion that text recognition read from the file; the Kassier checks it against the receipt. */
+const Recognized = ({ on }: { on: boolean }) => (on ? <span className="recognized" title="Aus dem Beleg gelesen, bitte prüfen">(erkannt)</span> : null)
+/** Like Field, with the "erkannt" marker in the label. */
+const SuggestionField = ({ label, ocr, children }: { label: string; ocr: boolean; children: ReactNode }) => (
+  <label className="field"><span>{label}<Recognized on={ocr} /></span>{children}</label>
+)
+
+type Receipt = { id: string; originalFileName: string; contentType: string; source: string; sender: string | null; note: string | null; receivedAt: string; status: string; suggestedDate: string | null; suggestedAmount: number | null; suggestedSupplier: string | null; suggestedBankTransactionId: string | null; suggestedDateByOcr: boolean; suggestedAmountByOcr: boolean; suggestedSupplierByOcr: boolean; date: string | null; amount: number | null; supplier: string | null; category: string | null; filedName: string | null }
 
 export default function Receipts() {
   const [status, setStatus] = useState('Pending')
@@ -60,11 +67,13 @@ function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
       {img ? <img className="receipt" src={img} alt="Beleg" /> : <button className="link" onClick={() => openFile(`/api/receipts/${r.id}/file`)}>Datei öffnen</button>}
       {r.status === 'Pending' ? <>
         <div className="grid2">
-          <Field label="Belegdatum"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
-          <Field label="Betrag"><input type="number" step="0.01" value={f.amount} onChange={e => setF({ ...f, amount: +e.target.value })} /></Field>
-          <Field label="Lieferant"><input value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })} /></Field>
+          <SuggestionField label="Belegdatum" ocr={r.suggestedDateByOcr}><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></SuggestionField>
+          <SuggestionField label="Betrag" ocr={r.suggestedAmountByOcr}><input type="number" step="0.01" value={f.amount} onChange={e => setF({ ...f, amount: +e.target.value })} /></SuggestionField>
+          <SuggestionField label="Lieferant" ocr={r.suggestedSupplierByOcr}><input value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })} /></SuggestionField>
           <Field label="Kategorie"><input value={f.category} onChange={e => setF({ ...f, category: e.target.value })} placeholder="Material" /></Field>
         </div>
+        {(r.suggestedDateByOcr || r.suggestedAmountByOcr || r.suggestedSupplierByOcr) &&
+          <p className="muted">„erkannt“ = automatisch aus dem Beleg gelesen. Bitte mit dem Beleg vergleichen und bei Bedarf korrigieren.</p>}
         {r.suggestedBankTransactionId && <p className="muted">Passende Bankbuchung gefunden, wird verknüpft.</p>}
         <div className="row">
           <button disabled={busy} onClick={() => run(() => api.post(`/api/receipts/${r.id}/confirm`, { ...f, category: f.category || null, bankTransactionId: r.suggestedBankTransactionId }))}>Bestätigen und ablegen</button>
