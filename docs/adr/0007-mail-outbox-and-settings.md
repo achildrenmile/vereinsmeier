@@ -1,4 +1,4 @@
-# ADR 0005: Mail outbox and club settings in the app
+# ADR 0007: Mail outbox and club settings in the app
 
 Status: accepted (2026-12-11)
 
