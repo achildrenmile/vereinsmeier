@@ -148,10 +148,7 @@ public static class ResolutionPdf
         section.PageSetup.LeftMargin = Unit.FromCentimeter(2);
         section.PageSetup.RightMargin = Unit.FromCentimeter(2);
         section.PageSetup.TopMargin = Unit.FromCentimeter(2);
-        var header = section.AddParagraph(club.Name);
-        header.Format.Font.Size = 14;
-        header.Format.Font.Bold = true;
-        header.Format.SpaceAfter = Unit.FromCentimeter(0.6);
+        DocumentBranding.AddHeader(section, club);
         var page = section.Footers.Primary.AddParagraph();
         page.Format.Alignment = ParagraphAlignment.Right;
         page.Format.Font.Size = 8;

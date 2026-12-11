@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Platform;
 using MigraDoc.DocumentObjectModel;
 using Vereinsmeier.Api.Cash;
 using static Vereinsmeier.Api.Documents.ReportLayout;
@@ -7,16 +8,16 @@ namespace Vereinsmeier.Api.Documents;
 /// <summary>Einnahmen-Ausgaben-Rechnung of a year as PDF: categories, accounts with opening/closing balances, balance check.</summary>
 public static class YearStatementPdf
 {
-    public static byte[] Render(string clubName, YearStatement s, IReadOnlyList<BalanceCheckLine> checks, DateTimeOffset createdAt) =>
-        ReportLayout.Render(Build(clubName, s, checks, createdAt));
+    public static byte[] Render(ClubOptions club, YearStatement s, IReadOnlyList<BalanceCheckLine> checks, DateTimeOffset createdAt) =>
+        ReportLayout.Render(Build(club, s, checks, createdAt));
 
-    public static string PlainText(string clubName, YearStatement s, IReadOnlyList<BalanceCheckLine> checks, DateTimeOffset createdAt) =>
-        ReportLayout.PlainText(Build(clubName, s, checks, createdAt));
+    public static string PlainText(ClubOptions club, YearStatement s, IReadOnlyList<BalanceCheckLine> checks, DateTimeOffset createdAt) =>
+        ReportLayout.PlainText(Build(club, s, checks, createdAt));
 
-    private static Document Build(string clubName, YearStatement s, IReadOnlyList<BalanceCheckLine> checks, DateTimeOffset createdAt)
+    private static Document Build(ClubOptions club, YearStatement s, IReadOnlyList<BalanceCheckLine> checks, DateTimeOffset createdAt)
     {
         var state = s.Closed ? "abgeschlossen" : "vorläufig, Jahr nicht abgeschlossen";
-        var (doc, section) = Create($"Einnahmen-Ausgaben-Rechnung {s.Year}", clubName,
+        var (doc, section) = Create($"Einnahmen-Ausgaben-Rechnung {s.Year}", club,
             $"Zeitraum 01.01.{s.Year} – 31.12.{s.Year} · {state} · erstellt am {createdAt.ToString("dd.MM.yyyy HH:mm", De)}");
 
         Heading(section, "Einnahmen und Ausgaben nach Kategorie");
