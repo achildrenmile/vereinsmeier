@@ -47,6 +47,7 @@ builder.Services.AddScoped<IMailSender, OutboxMailSender>();
 builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
 builder.Services.AddScoped<MailOutbox>();
 builder.Services.AddScoped<ReceiptService>();
+builder.Services.AddScoped<InventoryPhotoService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
 builder.Services.AddScoped<AccountLinkService>();
 builder.Services.AddScoped<SelfService>();
@@ -289,6 +290,7 @@ inventory.MapGet("/{id:guid}/label.png", async (Guid id, VereinsDb db, IConfigur
     await db.InventoryItems.FindAsync([id], ct) is { } item
         ? Results.File(InventoryService.LabelQr(cfg["PublicUrl"] ?? "http://localhost:5173", item), "image/png")
         : Results.NotFound());
+inventory.MapInventoryPhotos();
 inventory.MapGet("/overdue", async (InventoryService s, CancellationToken ct) => await s.OverdueAsync(ct));
 inventory.MapGet("/checks-due", async (InventoryService s, int? days, CancellationToken ct) => await s.ChecksDueAsync(days ?? 30, ct));
 
