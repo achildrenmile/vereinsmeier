@@ -26,6 +26,17 @@ public sealed class ClubOptions
     ];
     /// <summary>Arrears after which termination is suggested (statutes: 2 months).</summary>
     public int TerminationSuggestionMonths { get; set; } = 2;
+
+    /// <summary>Recipients of new-application notices. Empty: all active members with a Präsidium function.</summary>
+    public List<string> ApplicationNotificationEmails { get; set; } = [];
+    /// <summary>Recipients of expiring exemption proof warnings. Empty: active members whose Präsidium function is "Kassier".</summary>
+    public List<string> KassierEmails { get; set; } = [];
+    /// <summary>Days before an exemption proof expires that the Kassier is warned.</summary>
+    public int ExemptionProofWarningDays { get; set; } = 30;
+    /// <summary>Statutes clause for termination because of arrears, quoted in the termination letter.</summary>
+    public string ArrearsTerminationClause { get; set; } = "§ 9.4";
+    /// <summary>Statutes clause for expulsion by the Präsidium, quoted in the termination letter.</summary>
+    public string ExpulsionClause { get; set; } = "§ 9.5";
 }
 
 public sealed class FeeCategoryOption
