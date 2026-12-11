@@ -915,6 +915,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("kind");
 
+                    b.Property<Guid?>("OutboxMailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("outbox_mail_id");
+
                     b.Property<Guid?>("RelatedId")
                         .HasColumnType("uuid")
                         .HasColumnName("related_id");
@@ -931,6 +935,9 @@ namespace Vereinsmeier.Api.Platform.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_sent_mails");
+
+                    b.HasIndex("OutboxMailId")
+                        .HasDatabaseName("ix_sent_mails_outbox_mail_id");
 
                     b.HasIndex("RelatedId")
                         .HasDatabaseName("ix_sent_mails_related_id");
@@ -1371,6 +1378,172 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("audit_entries", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Platform.ClubSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("ApprovalThreshold")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("approval_threshold");
+
+                    b.Property<string>("Bic")
+                        .HasColumnType("text")
+                        .HasColumnName("bic");
+
+                    b.Property<string>("DunningLevels")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("dunning_levels");
+
+                    b.Property<string>("FeeCategories")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("fee_categories");
+
+                    b.Property<string>("Iban")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("iban");
+
+                    b.Property<string>("MailTemplates")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("mail_templates");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_club_settings");
+
+                    b.ToTable("club_settings", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxAttachment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OutboxMailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("outbox_mail_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_outbox_attachments");
+
+                    b.HasIndex("OutboxMailId")
+                        .HasDatabaseName("ix_outbox_attachments_outbox_mail_id");
+
+                    b.ToTable("outbox_attachments", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxMail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("InReplyTo")
+                        .HasColumnType("text")
+                        .HasColumnName("in_reply_to");
+
+                    b.Property<string>("Kind")
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<string>("MessageId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<Guid?>("RelatedId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("related_id");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_outbox_mails");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("ix_outbox_mails_status_next_attempt_at");
+
+                    b.ToTable("outbox_mails", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Receipts.Receipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1481,6 +1654,21 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_receipts_sha256");
 
                     b.ToTable("receipts", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxAttachment", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Platform.OutboxMail", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("OutboxMailId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_outbox_attachments_outbox_mails_outbox_mail_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxMail", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 #pragma warning restore 612, 618
         }

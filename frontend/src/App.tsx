@@ -16,6 +16,7 @@ import Inventory from './pages/Inventory'
 import MyArea from './pages/MyArea'
 import AccountLinks from './pages/AccountLinks'
 import Audit from './pages/Audit'
+import Settings from './pages/Settings'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -68,6 +69,7 @@ export default function App() {
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
     ['/inventar', 'Inventar', isPraesidium(r)],
     ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
+    ['/einstellungen', 'Einstellungen', isPraesidium(r)],
   ]
 
   return (
@@ -99,6 +101,7 @@ export default function App() {
           <Route path="/inventar/:id" element={<Inventory />} />
           <Route path="/mein-bereich" element={<MyArea />} />
           <Route path="/zugaenge" element={<AccountLinks />} />
+          <Route path="/einstellungen" element={<Settings />} />
         </Routes>
       </main>
     </div>

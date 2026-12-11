@@ -27,6 +27,20 @@ cd frontend && npm install && npm run dev
 
 Seed data is fake. Never commit real member data.
 
+### Configuration
+Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fees, dunning levels and mail texts in the app ("Einstellungen"). Mail delivery goes through an outbox sent by the worker (ADR 0007). Mail settings (environment variables use `__`, e.g. `Mail__SmtpHost`):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Mail:SmtpHost`, `Mail:SmtpPort`, `Mail:SmtpUser`, `Mail:SmtpPassword` | –, 587 | SMTP server (password as secret) |
+| `Mail:FromAddress`, `Mail:FromName` | – | Sender |
+| `Mail:HeloDomain` | domain of `FromAddress` | EHLO/HELO name |
+| `Mail:TimeoutSeconds` | 60 | Timeout per SMTP connect/command |
+| `Mail:OutboxMaxAttempts` | 8 | Attempts before a mail is marked failed |
+| `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
+| `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
+| `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
+
 ## Documentation
 - `docs/use-cases/` – use cases with acceptance criteria
 - `docs/adr/` – architecture decisions
