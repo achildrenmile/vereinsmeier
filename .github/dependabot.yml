@@ -21,3 +21,7 @@ updates:
   - package-ecosystem: docker
     directories: [/, /frontend]
     schedule: { interval: weekly }
+    ignore:
+      # Same as for NuGet: the images stay on the .NET 10 line (global.json pins SDK 10).
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
