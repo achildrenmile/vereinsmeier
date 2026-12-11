@@ -1,6 +1,5 @@
 using System.Globalization;
 using MigraDoc.DocumentObjectModel;
-using MigraDoc.Rendering;
 using PdfSharp.Fonts;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Members;
@@ -13,30 +12,10 @@ public static class FeeNoticePdf
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
 
-    static FeeNoticePdf()
-    {
-        if (GlobalFontSettings.FontResolver is not EmbeddedFonts)
-            GlobalFontSettings.FontResolver = new EmbeddedFonts();
-    }
-
     public static byte[] Render(ClubOptions club, Member member, FeeClaim claim, DateOnly date, DunningLevelOption? level)
     {
-        var doc = new Document();
-        doc.Info.Title = level is null ? $"Beitragsvorschreibung {claim.Year}" : $"{level.Label} {claim.Year}";
-        var style = doc.Styles[StyleNames.Normal]!;
-        style.Font.Name = EmbeddedFonts.Family;
-        style.Font.Size = 10.5;
-
-        var section = doc.AddSection();
-        section.PageSetup.PageFormat = PageFormat.A4;
-        section.PageSetup.LeftMargin = Unit.FromCentimeter(2.5);
-        section.PageSetup.RightMargin = Unit.FromCentimeter(2);
-        section.PageSetup.TopMargin = Unit.FromCentimeter(2);
-
-        var head = section.AddParagraph(club.Name);
-        head.Format.Font.Size = 16;
-        head.Format.Font.Bold = true;
-        head.Format.SpaceAfter = Unit.FromCentimeter(1.5);
+        var (doc, section) = DocumentBranding.NewDocument(club,
+            level is null ? $"Beitragsvorschreibung {claim.Year}" : $"{level.Label} {claim.Year}");
 
         var address = section.AddParagraph();
         address.AddText(member.FullName);
@@ -51,6 +30,7 @@ public static class FeeNoticePdf
         var title = section.AddParagraph(level is null ? $"Mitgliedsbeitrag {claim.Year}" : $"{level.Label}: Mitgliedsbeitrag {claim.Year}");
         title.Format.Font.Size = 13;
         title.Format.Font.Bold = true;
+        title.Format.Font.Color = DocumentBranding.PrimaryColor(club);
         title.Format.SpaceAfter = Unit.FromCentimeter(0.5);
 
         section.AddParagraph($"Liebe/r {member.FirstName},").Format.SpaceAfter = Unit.FromPoint(8);
@@ -97,11 +77,7 @@ public static class FeeNoticePdf
         var bye = section.AddParagraph($"Vielen Dank!\nDas Präsidium von {club.Name}");
         bye.Format.SpaceBefore = Unit.FromCentimeter(1);
 
-        var renderer = new PdfDocumentRenderer { Document = doc };
-        renderer.RenderDocument();
-        using var ms = new MemoryStream();
-        renderer.PdfDocument.Save(ms, false);
-        return ms.ToArray();
+        return DocumentBranding.Render(doc);
     }
 
     public static string FormatIban(string iban)

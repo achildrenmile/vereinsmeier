@@ -52,3 +52,15 @@ The web app reads its branding from `config.json` (mounted per club):
 
 Logo, favicon and stylesheet must be served by the web app itself (mount them under `/usr/share/nginx/html/club/`);
 the CSP allows no images or styles from other origins. Without `branding` the app uses a neutral default theme.
+
+## PDF branding
+
+PDFs (fee notice, reminders and every other document built with `DocumentBranding`) take logo and primary colour
+from the API configuration, not from `config.json`:
+
+- `Club__LogoPath`: path to the logo file mounted into the API container (read-only), e.g. `/club/logo.png`.
+  PNG with 8 bits per channel (RGB, RGBA or palette) or JPEG, ideally the same square source as for the web app.
+  16-bit PNG and SVG are not supported by the PDF library; then the PDFs fall back to the header without logo.
+- `Club__PrimaryColor`: hex colour such as `#1d4ed8` for the club name, the header rule and titles.
+
+Missing, unreadable or invalid values never break a PDF; the header then shows the club name in dark grey.
