@@ -287,6 +287,69 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("fee_claims", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Fees.FeePayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("BankTransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_transaction_id");
+
+                    b.Property<Guid?>("CashEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cash_entry_id");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date")
+                        .HasColumnName("payment_date");
+
+                    b.Property<Guid?>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fee_payments");
+
+                    b.HasIndex("BankTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_fee_payments_bank_transaction_id");
+
+                    b.HasIndex("ClaimId")
+                        .HasDatabaseName("ix_fee_payments_claim_id");
+
+                    b.ToTable("fee_payments", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Governance.Meeting", b =>
                 {
                     b.Property<Guid>("Id")

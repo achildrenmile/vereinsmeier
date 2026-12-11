@@ -205,6 +205,7 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
 });
 fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
     await s.TerminationSuggestionsAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct));
+api.MapPaymentEndpoints();
 
 // Receipts
 var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
