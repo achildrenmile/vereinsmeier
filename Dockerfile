@@ -2,6 +2,7 @@
 # Tesseract OCR (Apache-2.0) with German and English language data for receipt recognition.
 # The runtime image is chiseled (no shell, no apt), so the binary, its data and the shared libraries
 # it needs are collected here and copied over. Libraries the runtime image already has are skipped.
+# Must match the Ubuntu release of the runtime image (noble = 24.04): the libraries are copied over.
 FROM ubuntu:24.04 AS ocr
 COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra /usr/lib/ /runtime/usr/lib/
 RUN apt-get update \

@@ -25,3 +25,7 @@ updates:
       # Same as for NuGet: the images stay on the .NET 10 line (global.json pins SDK 10).
       - dependency-name: "dotnet/*"
         update-types: ["version-update:semver-major"]
+      # The OCR stage copies Tesseract and its libraries into the noble (24.04) runtime image;
+      # a newer Ubuntu would bring libraries built against a newer glibc. Move both together.
+      - dependency-name: "ubuntu"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
