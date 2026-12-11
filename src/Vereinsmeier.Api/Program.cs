@@ -52,6 +52,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<ReceiptMailboxWorker>();
     builder.Services.AddHostedService<DailyJobWorker>();
 }
+builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -118,6 +119,7 @@ app.UseAuthorization();
 app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api");
+api.MapMemberLifecycle();
 
 // Members
 api.MapPost("/applications", async (ApplicationInput input, MemberService s, CancellationToken ct) =>
