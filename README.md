@@ -8,9 +8,9 @@ Status: **early development**, not ready for real data.
 - **Members**: ordinary and supporting members, families, application → admission by resolution, fee categories with exemptions and proof expiry, exit and termination suggestions, self-service, GDPR export and deletion.
 - **Fees and dunning**: yearly fee run with PDF notice and EPC QR code ("Zahlschein-QR"), bank statement import (CAMT.053, CSV), automatic matching, configurable reminder levels.
 - **Cash book**: bank and cash accounts, income/expense statement, four-eyes approval, year-end export for auditors.
-- **Receipts**: send a photo to a receipt mailbox; the tool stores it, detects duplicates, suggests date, amount, supplier and matching bank line; a human confirms.
+- **Receipts**: send a photo to a receipt mailbox; the tool stores it, detects duplicates, suggests date, amount, supplier (from the subject or by OCR with Tesseract) and matching bank line; a human confirms.
 - **Resolutions and GA**: meetings with quorum check, resolution register, GA invitation with notice period, motions, minutes.
-- **Inventory**: items, locations, loans to members, maintenance log, QR labels.
+- **Inventory**: items with photo, locations, loans to members, maintenance log, QR labels.
 
 ## Stack
 .NET 10 (ASP.NET Core minimal APIs, EF Core, PostgreSQL), React + Vite + TypeScript, OpenID Connect (Keycloak), MailKit, PDFsharp-MigraDoc, QRCoder. One container image; API and background worker are the same binary (`VM_ROLE=api|worker`).
