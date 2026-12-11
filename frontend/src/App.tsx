@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import type { User } from 'oidc-client-ts'
-import { isFinance, isFinanceRead, isPraesidium, roles, userManager } from './auth'
+import { isFinance, isFinanceRead, isMember, isPraesidium, roles, userManager } from './auth'
 import { getConfig } from './config'
 import { LegalLinks, Logo } from './ui'
 import Dashboard from './pages/Dashboard'
@@ -13,6 +13,8 @@ import Fees from './pages/Fees'
 import Cash from './pages/Cash'
 import Receipts from './pages/Receipts'
 import Inventory from './pages/Inventory'
+import MyArea from './pages/MyArea'
+import AccountLinks from './pages/AccountLinks'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -55,6 +57,7 @@ export default function App() {
 
   const links: [string, string, boolean][] = [
     ['/', 'Übersicht', true],
+    ['/mein-bereich', 'Mein Bereich', isMember(r)],
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
     ['/beitraege', 'Beiträge', isFinance(r)],
     ['/belege', 'Belege', isFinance(r)],
@@ -62,6 +65,7 @@ export default function App() {
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
     ['/inventar', 'Inventar', isPraesidium(r)],
+    ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
   ]
 
   return (
@@ -90,6 +94,8 @@ export default function App() {
           <Route path="/beschluesse" element={<Resolutions />} />
           <Route path="/inventar" element={<Inventory />} />
           <Route path="/inventar/:id" element={<Inventory />} />
+          <Route path="/mein-bereich" element={<MyArea />} />
+          <Route path="/zugaenge" element={<AccountLinks />} />
         </Routes>
       </main>
     </div>
