@@ -1,0 +1,15 @@
+/* Neutral defaults. Replace this directory per club (mount over resources/club/) with
+   club.css, club.js and the logo. Write the logo URL as url("../club/logo.png"): it then
+   resolves correctly whichever stylesheet the browser takes as base. */
+:root {
+  --club-brand: #1e3a5f;
+  --club-brand-dark: #15293f;
+  --club-brand-ink: #fff;
+  --club-accent: #1e3a5f;
+  --club-bg: #f4f6f9;
+  --club-ink: #1c2430;
+  --club-muted: #6b7686;
+  --club-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --club-logo: none;
+  --club-logo-display: none;
+}
