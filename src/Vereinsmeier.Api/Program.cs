@@ -47,6 +47,7 @@ builder.Services.AddScoped<IMailSender, OutboxMailSender>();
 builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
 builder.Services.AddScoped<MailOutbox>();
 builder.Services.AddScoped<ReceiptService>();
+builder.Services.AddReceiptOcr(builder.Configuration);
 builder.Services.AddScoped<InventoryPhotoService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
 builder.Services.AddScoped<AccountLinkService>();
