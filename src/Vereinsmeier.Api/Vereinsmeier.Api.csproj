@@ -16,7 +16,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <!-- Stay on 6.2.x: PDFsharp 6.5 is AGPL-3.0-only, incompatible with this MIT project. -->
     <PackageReference Include="PDFsharp-MigraDoc" Version="[6.2.4,6.3)" />
