@@ -11,7 +11,7 @@ public enum OutboxStatus { Queued, Sent, Failed }
 
 /// <summary>
 /// A mail waiting for delivery or already delivered. Rows are kept after sending: together with
-/// <see cref="SentMail"/> they are the record of every mail the tool sent (ADR 0005).
+/// <see cref="SentMail"/> they are the record of every mail the tool sent (ADR 0007).
 /// </summary>
 public sealed class OutboxMail
 {

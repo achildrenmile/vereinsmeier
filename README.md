@@ -28,7 +28,7 @@ cd frontend && npm install && npm run dev
 Seed data is fake. Never commit real member data.
 
 ### Configuration
-Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fees, dunning levels and mail texts in the app ("Einstellungen"). Mail delivery goes through an outbox sent by the worker (ADR 0005). Mail settings (environment variables use `__`, e.g. `Mail__SmtpHost`):
+Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fees, dunning levels and mail texts in the app ("Einstellungen"). Mail delivery goes through an outbox sent by the worker (ADR 0007). Mail settings (environment variables use `__`, e.g. `Mail__SmtpHost`):
 
 | Key | Default | Meaning |
 |---|---|---|

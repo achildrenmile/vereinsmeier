@@ -47,7 +47,7 @@ public sealed class MailOptions
 
 /// <summary>
 /// Sends a mail. The default implementation (<see cref="OutboxMailSender"/>) only queues it in the
-/// outbox; the worker delivers it with retries (ADR 0005).
+/// outbox; the worker delivers it with retries (ADR 0007).
 /// </summary>
 public interface IMailSender
 {

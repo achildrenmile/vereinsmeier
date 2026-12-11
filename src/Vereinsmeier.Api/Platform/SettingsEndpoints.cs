@@ -5,7 +5,7 @@ namespace Vereinsmeier.Api.Platform;
 public sealed record OutboxMailDto(Guid Id, DateTimeOffset CreatedAt, string To, string Subject, string? Kind, string Status,
     int Attempts, DateTimeOffset NextAttemptAt, string? LastError, DateTimeOffset? SentAt);
 
-/// <summary>Club settings and the mail outbox. Präsidium only; the technical admin role has no access (ADR 0005).</summary>
+/// <summary>Club settings and the mail outbox. Präsidium only; the technical admin role has no access (ADR 0007).</summary>
 public static class SettingsEndpoints
 {
     public static RouteGroupBuilder MapSettings(this RouteGroupBuilder api)

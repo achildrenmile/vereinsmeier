@@ -213,7 +213,7 @@ public sealed record ClubSettingsInput(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates);
 
-/// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0005).</summary>
+/// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0007).</summary>
 public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock)
 {
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,31}$")]
