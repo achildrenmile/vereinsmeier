@@ -27,6 +27,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<MaintenanceRecord> MaintenanceRecords => Set<MaintenanceRecord>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<MemberTypeChange> MemberTypeChanges => Set<MemberTypeChange>();
+    public DbSet<AccountLink> AccountLinks => Set<AccountLink>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -111,6 +112,12 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasIndex(c => c.MemberId);
             e.Property(c => c.From).HasConversion<string>();
             e.Property(c => c.To).HasConversion<string>();
+        });
+        b.Entity<AccountLink>(e =>
+        {
+            e.HasIndex(l => l.Subject).IsUnique();
+            e.HasIndex(l => l.MemberId).IsUnique().HasFilter("status = 'Confirmed'");
+            e.Property(l => l.Status).HasConversion<string>();
         });
         b.Entity<AuditEntry>(e =>
         {
