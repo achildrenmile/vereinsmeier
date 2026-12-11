@@ -126,6 +126,7 @@ app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api");
 api.MapMemberLifecycle();
+api.MapGovernance();
 
 // Members
 api.MapPost("/applications", async (ApplicationInput input, MemberService s, CancellationToken ct) =>
