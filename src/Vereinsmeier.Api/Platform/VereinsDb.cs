@@ -19,6 +19,10 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<CashAccount> CashAccounts => Set<CashAccount>();
     public DbSet<CashEntry> CashEntries => Set<CashEntry>();
     public DbSet<FiscalYear> FiscalYears => Set<FiscalYear>();
+    public DbSet<BankStatementBalance> BankStatementBalances => Set<BankStatementBalance>();
+    public DbSet<YearEndBalance> YearEndBalances => Set<YearEndBalance>();
+    public DbSet<AuditFinding> AuditFindings => Set<AuditFinding>();
+    public DbSet<AuditReport> AuditReports => Set<AuditReport>();
     public DbSet<Meeting> Meetings => Set<Meeting>();
     public DbSet<Motion> Motions => Set<Motion>();
     public DbSet<SentMail> SentMails => Set<SentMail>();
@@ -90,6 +94,28 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(x => x.Amount).HasPrecision(12, 2);
         });
         b.Entity<FiscalYear>(e => e.HasIndex(f => f.Year).IsUnique());
+        b.Entity<BankStatementBalance>(e =>
+        {
+            e.HasIndex(x => new { x.AccountId, x.Date }).IsUnique();
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+        });
+        b.Entity<YearEndBalance>(e =>
+        {
+            e.HasIndex(x => new { x.Year, x.AccountId }).IsUnique();
+            e.Property(x => x.Source).HasConversion<string>();
+            e.Property(x => x.StatementBalance).HasPrecision(12, 2);
+            e.Property(x => x.AcknowledgedDifference).HasPrecision(12, 2);
+        });
+        b.Entity<AuditFinding>(e =>
+        {
+            e.HasIndex(x => x.Year);
+            e.Property(x => x.Status).HasConversion<string>();
+        });
+        b.Entity<AuditReport>(e =>
+        {
+            e.HasIndex(x => x.Year).IsUnique();
+            e.Property(x => x.Recommendation).HasConversion<string>();
+        });
         b.Entity<Meeting>(e => e.Property(m => m.Body).HasConversion<string>());
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
         b.Entity<SentMail>(e => e.HasIndex(m => m.RelatedId));
