@@ -51,10 +51,15 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
             var member = await db.Members.FindAsync([loan.MemberId], ct);
             var item = await db.InventoryItems.FindAsync([loan.ItemId], ct);
             if (member is null || item is null || string.IsNullOrWhiteSpace(member.Email)) { noMail++; continue; }
-            var ok = await LoggedAsync(member.Email, $"Rückgabe: {item.Name} ({item.Label})",
-                $"Liebe/r {member.FirstName},\n\ndu hast \"{item.Name}\" ({item.Label}) am {loan.LentOn.ToString("dd.MM.yyyy", De)} ausgeliehen. "
-                + $"Vereinbart war die Rückgabe bis {loan.DueOn.ToString("dd.MM.yyyy", De)}. Bitte bring den Gegenstand zurück oder melde dich, wenn du ihn länger brauchst.\n\n"
-                + $"Danke!\nDas Präsidium von {club.Value.Name}", null, "loan-reminder", loan.Id, ct);
+            var t = club.Value.MailTemplates;
+            var values = new Dictionary<string, string>
+            {
+                ["verein"] = club.Value.Name, ["vorname"] = member.FirstName, ["nachname"] = member.LastName,
+                ["gegenstand"] = item.Name, ["inventarnummer"] = item.Label,
+                ["ausgeliehen"] = loan.LentOn.ToString("dd.MM.yyyy", De), ["rueckgabe"] = loan.DueOn.ToString("dd.MM.yyyy", De),
+            };
+            var ok = await LoggedAsync(member.Email, MailTemplate.Render(t.LoanReminderSubject, values), MailTemplate.Render(t.LoanReminderBody, values),
+                null, "loan-reminder", loan.Id, ct);
             if (ok) { sent++; loan.LastReminderOn = today; } else failed++;
         }
         await db.SaveChangesAsync(ct);
@@ -66,15 +71,16 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         var member = await db.Members.FindAsync([c.MemberId], ct);
         if (member is null || string.IsNullOrWhiteSpace(member.Email)) return null;
         var pdf = FeeNoticePdf.Render(club.Value, member, c, Today, level);
-        var subject = level is null ? $"Mitgliedsbeitrag {c.Year} – {club.Value.Name}" : $"{level.Label}: Mitgliedsbeitrag {c.Year} – {club.Value.Name}";
-        var body = $"Liebe/r {member.FirstName},\n\n"
-            + (level is null
-                ? $"anbei die Vorschreibung für den Mitgliedsbeitrag {c.Year}: {c.Outstanding.ToString("0.00", De)} €, fällig bis {c.DueDate.ToString("dd.MM.yyyy", De)}."
-                : $"für den Mitgliedsbeitrag {c.Year} ({c.Outstanding.ToString("0.00", De)} €, fällig am {c.DueDate.ToString("dd.MM.yyyy", De)}) haben wir noch keinen Zahlungseingang gefunden.")
-            + $"\n\nIBAN: {FeeNoticePdf.FormatIban(club.Value.Iban)}\nVerwendungszweck: {c.Reference}\n\n"
-            + "Im PDF ist ein QR-Code, den du mit deiner Banking-App scannen kannst.\n"
-            + (level is null ? "" : "Falls du schon bezahlt hast, ist diese Nachricht gegenstandslos.\n")
-            + $"\nDanke!\nDas Präsidium von {club.Value.Name}";
+        var t = club.Value.MailTemplates;
+        var values = new Dictionary<string, string>
+        {
+            ["verein"] = club.Value.Name, ["vorname"] = member.FirstName, ["nachname"] = member.LastName,
+            ["jahr"] = c.Year.ToString(CultureInfo.InvariantCulture), ["betrag"] = c.Outstanding.ToString("0.00", De),
+            ["faellig"] = c.DueDate.ToString("dd.MM.yyyy", De), ["iban"] = FeeNoticePdf.FormatIban(club.Value.Iban),
+            ["verwendungszweck"] = c.Reference, ["stufe"] = level?.Label ?? "",
+        };
+        var subject = MailTemplate.Render(level is null ? t.FeeNoticeSubject : t.DunningSubject, values);
+        var body = MailTemplate.Render(level is null ? t.FeeNoticeBody : string.IsNullOrWhiteSpace(level.Text) ? t.DunningBody : level.Text, values);
         var file = level is null ? $"Beitrag-{c.Year}-{c.Reference}.pdf" : $"Erinnerung-{c.Year}-{c.Reference}.pdf";
         return await LoggedAsync(member.Email, subject, body, (file, pdf), level is null ? "fee-notice" : $"dunning-{level.Level}", c.Id, ct);
     }

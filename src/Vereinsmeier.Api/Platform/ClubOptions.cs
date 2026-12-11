@@ -47,6 +47,8 @@ public sealed class ClubOptions
     public int PersonalDataRetentionMonths { get; set; } = 12;
     /// <summary>Years financial records are kept unchanged after the end of their calendar year (BAO § 132: 7).</summary>
     public int FinancialRetentionYears { get; set; } = 7;
+    /// <summary>Texts of the fee and reminder mails; see <see cref="MailTemplate"/> for the placeholders.</summary>
+    public MailTemplateOptions MailTemplates { get; set; } = new();
 }
 
 public sealed class FeeCategoryOption
@@ -67,6 +69,31 @@ public sealed class DunningLevelOption
     public int Level { get; set; }
     public int DaysAfterDue { get; set; }
     public string Label { get; set; } = "";
+    /// <summary>Own mail text for this level; empty: <see cref="MailTemplateOptions.DunningBody"/>.</summary>
+    public string? Text { get; set; }
+}
+
+/// <summary>Mail texts with placeholders such as {vorname}; defaults are the standard texts.</summary>
+public sealed class MailTemplateOptions
+{
+    public string FeeNoticeSubject { get; set; } = "Mitgliedsbeitrag {jahr} – {verein}";
+    public string FeeNoticeBody { get; set; } =
+        "Liebe/r {vorname},\n\nanbei die Vorschreibung für den Mitgliedsbeitrag {jahr}: {betrag} €, fällig bis {faellig}."
+        + "\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\n"
+        + "Im PDF ist ein QR-Code, den du mit deiner Banking-App scannen kannst.\n"
+        + "\nDanke!\nDas Präsidium von {verein}";
+    public string DunningSubject { get; set; } = "{stufe}: Mitgliedsbeitrag {jahr} – {verein}";
+    public string DunningBody { get; set; } =
+        "Liebe/r {vorname},\n\nfür den Mitgliedsbeitrag {jahr} ({betrag} €, fällig am {faellig}) haben wir noch keinen Zahlungseingang gefunden."
+        + "\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\n"
+        + "Im PDF ist ein QR-Code, den du mit deiner Banking-App scannen kannst.\n"
+        + "Falls du schon bezahlt hast, ist diese Nachricht gegenstandslos.\n"
+        + "\nDanke!\nDas Präsidium von {verein}";
+    public string LoanReminderSubject { get; set; } = "Rückgabe: {gegenstand} ({inventarnummer})";
+    public string LoanReminderBody { get; set; } =
+        "Liebe/r {vorname},\n\ndu hast \"{gegenstand}\" ({inventarnummer}) am {ausgeliehen} ausgeliehen. "
+        + "Vereinbart war die Rückgabe bis {rueckgabe}. Bitte bring den Gegenstand zurück oder melde dich, wenn du ihn länger brauchst.\n\n"
+        + "Danke!\nDas Präsidium von {verein}";
 }
 
 public sealed class CircularResolutionOptions

@@ -21,6 +21,7 @@ builder.Services.Configure<ClubOptions>(o =>
     if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
     if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
 });
+builder.Services.AddClubSettings();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActor, HttpActor>();
@@ -42,7 +43,9 @@ builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configurati
 builder.Services.AddDataProtection()
     .SetApplicationName("vereinsmeier")
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier"), "keys")));
-builder.Services.AddScoped<IMailSender, SmtpMailSender>();
+builder.Services.AddScoped<IMailSender, OutboxMailSender>();
+builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
+builder.Services.AddScoped<MailOutbox>();
 builder.Services.AddScoped<ReceiptService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
 builder.Services.AddScoped<AccountLinkService>();
@@ -56,6 +59,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<ReceiptMailboxWorker>();
     builder.Services.AddHostedService<DailyJobWorker>();
     builder.Services.AddHostedService<RetentionWorker>();
+    builder.Services.AddHostedService<MailOutboxWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 
@@ -290,6 +294,7 @@ inventory.MapGet("/checks-due", async (InventoryService s, int? days, Cancellati
 
 // Self-service, account links, retention (UC-M-06, UC-M-07)
 api.MapSelfService();
+api.MapSettings();
 
 // Audit
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>

@@ -38,4 +38,6 @@ public sealed class SentMail
     public string Kind { get; set; } = "";
     public Guid? RelatedId { get; set; }
     public string? Error { get; set; }
+    /// <summary>The outbox row that delivers this mail (null for mails sent before the outbox existed).</summary>
+    public Guid? OutboxMailId { get; set; }
 }

@@ -34,6 +34,14 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<MemberTypeChange> MemberTypeChanges => Set<MemberTypeChange>();
     public DbSet<AccountLink> AccountLinks => Set<AccountLink>();
+    public DbSet<OutboxMail> OutboxMails => Set<OutboxMail>();
+    public DbSet<ClubSettings> ClubSettings => Set<ClubSettings>();
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        MailOutbox.LinkSentMails(this);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -120,7 +128,6 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         });
         b.Entity<Meeting>(e => e.Property(m => m.Body).HasConversion<string>());
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
-        b.Entity<SentMail>(e => e.HasIndex(m => m.RelatedId));
         b.Entity<CircularResolution>(e =>
         {
             e.Property(c => c.Status).HasConversion<string>();
@@ -133,6 +140,25 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         {
             e.HasIndex(v => new { v.CircularId, v.MemberId }).IsUnique();
             e.Property(v => v.Choice).HasConversion<string>();
+        });
+        b.Entity<SentMail>(e =>
+        {
+            e.HasIndex(m => m.RelatedId);
+            e.HasIndex(m => m.OutboxMailId);
+        });
+        b.Entity<OutboxMail>(e =>
+        {
+            e.HasIndex(m => new { m.Status, m.NextAttemptAt });
+            e.Property(m => m.Status).HasConversion<string>();
+            e.HasMany(m => m.Attachments).WithOne().HasForeignKey(a => a.OutboxMailId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<OutboxAttachment>().ToTable("outbox_attachments");
+        b.Entity<ClubSettings>(e =>
+        {
+            e.Property(s => s.ApprovalThreshold).HasPrecision(12, 2);
+            e.Property(s => s.FeeCategories).HasColumnType("text");
+            e.Property(s => s.DunningLevels).HasColumnType("text");
+            e.Property(s => s.MailTemplates).HasColumnType("text");
         });
         b.Entity<InventoryItem>(e =>
         {
