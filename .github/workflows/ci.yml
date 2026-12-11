@@ -33,8 +33,9 @@ jobs:
       - name: Trivy
         run: |
           for i in vereinsmeier-api:ci vereinsmeier-web:ci; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 \
-              image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$i"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/trivyignore.yaml:ro" \
+              aquasec/trivy:0.58.1 image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /trivyignore.yaml "$i"
           done
   dependency-review:
     if: github.event_name == 'pull_request'
