@@ -26,6 +26,8 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Meeting> Meetings => Set<Meeting>();
     public DbSet<Motion> Motions => Set<Motion>();
     public DbSet<SentMail> SentMails => Set<SentMail>();
+    public DbSet<CircularResolution> CircularResolutions => Set<CircularResolution>();
+    public DbSet<CircularVote> CircularVotes => Set<CircularVote>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<MaintenanceRecord> MaintenanceRecords => Set<MaintenanceRecord>();
@@ -119,6 +121,19 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         b.Entity<Meeting>(e => e.Property(m => m.Body).HasConversion<string>());
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
         b.Entity<SentMail>(e => e.HasIndex(m => m.RelatedId));
+        b.Entity<CircularResolution>(e =>
+        {
+            e.Property(c => c.Status).HasConversion<string>();
+            e.Ignore(c => c.EligibleMemberIds);
+            e.HasIndex(c => c.Status);
+            // Postgres xmin as row version: two evaluations of the same circular cannot both succeed.
+            e.Property<uint>("Version").IsRowVersion();
+        });
+        b.Entity<CircularVote>(e =>
+        {
+            e.HasIndex(v => new { v.CircularId, v.MemberId }).IsUnique();
+            e.Property(v => v.Choice).HasConversion<string>();
+        });
         b.Entity<InventoryItem>(e =>
         {
             e.HasIndex(i => i.Number).IsUnique();

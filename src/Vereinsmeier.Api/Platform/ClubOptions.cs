@@ -8,6 +8,10 @@ public sealed class ClubOptions
     public string? Bic { get; set; }
     public string ReferencePrefix { get; set; } = "MV";
     public int PraesidiumQuorum { get; set; } = 3;
+    /// <summary>Präsidium function whose vote decides a tie (casting vote).</summary>
+    public string ChairFunction { get; set; } = "Präsident";
+    /// <summary>Rule for circular resolutions in writing (Umlaufbeschluss).</summary>
+    public CircularResolutionOptions CircularResolution { get; set; } = new();
     public int GeneralAssemblyNoticeDays { get; set; } = 14;
     public int MotionDeadlineDays { get; set; } = 3;
     /// <summary>Expenses above this amount need approval by a second person (four-eyes principle).</summary>
@@ -63,4 +67,15 @@ public sealed class DunningLevelOption
     public int Level { get; set; }
     public int DaysAfterDue { get; set; }
     public string Label { get; set; } = "";
+}
+
+public sealed class CircularResolutionOptions
+{
+    /// <summary>All Präsidium members without a conflict must take part (abstaining counts as taking part).
+    /// If false, the Präsidium quorum applies to the number of members who voted.</summary>
+    public bool RequireAllToTakePart { get; set; } = true;
+    /// <summary>All votes cast must be yes. If false, a simple majority decides (tie: casting vote of the chair).</summary>
+    public bool RequireUnanimity { get; set; }
+    /// <summary>Default deadline proposed in the UI.</summary>
+    public int DefaultDeadlineDays { get; set; } = 7;
 }
