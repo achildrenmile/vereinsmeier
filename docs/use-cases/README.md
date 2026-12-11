@@ -58,6 +58,15 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 
 **UC-I-03 Maintenance** – maintenance and check log per item. MVP.
 
+### Branding and presentation
+**UC-D-01 Club branding** – Actor: admin (deployment). Colours (primary, secondary, accent, background, text), logo, favicon, font and club name come from the per-club configuration (`config.json`, mounted per deployment), never from code; one image serves every club. The fee notice PDF uses the same logo and primary colour. The logo is supplied once as SVG or as a square raster image of at least 1024 × 1024 px; header, favicon, login page and PDF use scaled versions of that one source, never a separate low-resolution copy. AC: Given a club configuration with colours and logo, When the app loads, Then header, navigation, buttons and the public application form show them; Given no branding configuration, Then a neutral default theme is used. MVP.
+
+**UC-D-02 Imprint and privacy** – every page, including the public application form and the login page, links to the club's imprint (§ 5 ECG, § 25 MedienG) and privacy information (Art. 13 GDPR). Texts or URLs come from the club configuration. The privacy information covers what the app processes (member data, fees and bank data, receipts, mail, login, retention periods), not only the club website. AC: Given a configured imprint and privacy text, Then both are reachable in one click from every page without login. MVP.
+
+**UC-D-03 Branded login** – the OIDC login (Keycloak) uses the same colours, logo and imprint/privacy links. The repo ships a generic, configurable Keycloak login theme; club assets are mounted per deployment. AC: Given the club theme is active in the realm, Then login, TOTP setup, password reset and the mails Keycloak sends show the club logo and colours. MVP.
+
+**UC-D-04 Responsive layout** – all functions work on desktop, tablet and phone (mobile-first). Navigation collapses on small screens, wide tables become cards or scroll inside their card, touch targets at least 44 px, camera upload for receipts on phones. AC: Given a viewport of 360 px, 768 px and 1280 px width, Then every page is usable without horizontal page scrolling and every action is reachable. MVP.
+
 ### Cross-cutting
 - Audit log for every change to personal or financial data (user, time, old and new value), append-only with hash chain.
 - Mails through a job queue with retry; every mail stored as sent.

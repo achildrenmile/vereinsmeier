@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import type { User } from 'oidc-client-ts'
 import { isFinance, isFinanceRead, isPraesidium, roles, userManager } from './auth'
 import { getConfig } from './config'
+import { LegalLinks, Logo } from './ui'
 import Dashboard from './pages/Dashboard'
 import Members from './pages/Members'
 import Application from './pages/Application'
@@ -43,10 +44,12 @@ export default function App() {
   if (!user)
     return (
       <div className="login">
+        <Logo className="logo-big" />
         <h1>{club}</h1>
         <p>Vereinsverwaltung</p>
         <button onClick={() => userManager().signinRedirect()}>Anmelden</button>
         <p className="muted"><a href="/antrag">Mitgliedsantrag stellen</a></p>
+        <LegalLinks />
       </div>
     )
 
@@ -64,14 +67,17 @@ export default function App() {
   return (
     <div className="shell">
       <header className="top">
-        <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menü">☰</button>
-        <strong>{club}</strong>
+        <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>☰</button>
+        <Logo />
+        <strong className="club">{club}</strong>
         <span className="spacer" />
         <span className="muted user">{user.profile.name ?? user.profile.preferred_username}</span>
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
         {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+        <span className="spacer" />
+        <LegalLinks />
       </nav>
       <main>
         <Routes>
