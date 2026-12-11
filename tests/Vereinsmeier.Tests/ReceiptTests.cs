@@ -174,7 +174,7 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
         msg.Body = bb.ToMessageBody();
         using var smtp = new SmtpClient();
         await smtp.ConnectAsync(gm.Host, gm.Smtp, SecureSocketOptions.None);
-        await smtp.SendAsync(msg);
+        await smtp.SendAsync(new MailKit.SendRequest(msg));
         await smtp.DisconnectAsync(true);
     }
 

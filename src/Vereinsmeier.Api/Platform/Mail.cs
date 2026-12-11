@@ -1,3 +1,4 @@
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
@@ -84,7 +85,7 @@ public sealed class SmtpMailTransport(IOptions<MailOptions> options, ILogger<Smt
                 await smtp.AuthenticateAsync(o.SmtpUser, o.SmtpPassword, deadline.Token);
             }
             stage = "send";
-            await smtp.SendAsync(message, deadline.Token);
+            await smtp.SendAsync(new SendRequest(message), deadline.Token);
             accepted = true;
             stage = "disconnect";
             await smtp.DisconnectAsync(true, deadline.Token);
