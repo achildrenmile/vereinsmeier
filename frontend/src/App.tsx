@@ -15,6 +15,7 @@ import Receipts from './pages/Receipts'
 import Inventory from './pages/Inventory'
 import MyArea from './pages/MyArea'
 import AccountLinks from './pages/AccountLinks'
+import Audit from './pages/Audit'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -62,6 +63,7 @@ export default function App() {
     ['/beitraege', 'Beiträge', isFinance(r)],
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
+    ['/pruefung', 'Prüfung', isFinanceRead(r)],
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
     ['/inventar', 'Inventar', isPraesidium(r)],
@@ -90,6 +92,7 @@ export default function App() {
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />
           <Route path="/kassa" element={<Cash canWrite={isFinance(r)} canClose={isPraesidium(r)} />} />
+          <Route path="/pruefung" element={<Audit canAudit={r.includes('rechnungspruefer')} canAnswer={isFinance(r)} />} />
           <Route path="/sitzungen" element={<Meetings />} />
           <Route path="/beschluesse" element={<Resolutions />} />
           <Route path="/inventar" element={<Inventory />} />
