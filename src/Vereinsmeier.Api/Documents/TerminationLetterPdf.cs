@@ -41,10 +41,7 @@ public static class TerminationLetterPdf
         section.PageSetup.RightMargin = Unit.FromCentimeter(2);
         section.PageSetup.TopMargin = Unit.FromCentimeter(2);
 
-        var head = section.AddParagraph(club.Name);
-        head.Format.Font.Size = 16;
-        head.Format.Font.Bold = true;
-        head.Format.SpaceAfter = Unit.FromCentimeter(1.5);
+        DocumentBranding.AddHeader(section, club);
 
         var address = section.AddParagraph();
         address.AddText(member.FullName);

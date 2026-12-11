@@ -104,11 +104,11 @@ public class YearStatementTests
         var s = YearStatement.Compute(2026, [Bank, Box], Entries, closed: false);
         var checks = s.Accounts.Select(a => BalanceCheck.Line(a, null, null)).ToList();
         var at = new DateTimeOffset(2027, 1, 15, 10, 0, 0, TimeSpan.Zero);
-        var pdf = YearStatementPdf.Render("Musterverein", s, checks, at);
+        var pdf = YearStatementPdf.Render(new ClubOptions { Name = "Musterverein" }, s, checks, at);
         Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
         Assert.True(pdf.Length > 2000);
 
-        var text = YearStatementPdf.PlainText("Musterverein", s, checks, at);
+        var text = YearStatementPdf.PlainText(new ClubOptions { Name = "Musterverein" }, s, checks, at);
         Assert.Contains("Einnahmen-Ausgaben-Rechnung 2026", text);
         Assert.Contains("Mitgliedsbeiträge", text);
         Assert.Contains(1370m.ToString("#,##0.00", System.Globalization.CultureInfo.GetCultureInfo("de-AT")) + " €", text);
@@ -130,10 +130,10 @@ public class YearStatementTests
             new(Guid.NewGuid(), 2026, "Beleg für Material fehlt.", null, new(new DateOnly(2026, 3, 1), -80m, "Material", "Baumarkt", "Kabel"),
                 FindingStatus.Resolved, "pruefer", DateTimeOffset.UnixEpoch, "Beleg nachgereicht.", "kassier", DateTimeOffset.UnixEpoch, "pruefer", DateTimeOffset.UnixEpoch),
         ];
-        var pdf = AuditReportPdf.Render("Musterverein", report, s, findings);
+        var pdf = AuditReportPdf.Render(new ClubOptions { Name = "Musterverein" }, report, s, findings);
         Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
 
-        var text = AuditReportPdf.PlainText("Musterverein", report, s, findings);
+        var text = AuditReportPdf.PlainText(new ClubOptions { Name = "Musterverein" }, report, s, findings);
         Assert.Contains("Prüfbericht 2026", text);
         Assert.Contains("Erika Prüferin", text);
         Assert.Contains("Beleg nachgereicht.", text);

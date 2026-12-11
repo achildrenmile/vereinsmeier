@@ -982,6 +982,18 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("number");
 
+                    b.Property<string>("PhotoContentType")
+                        .HasColumnType("text")
+                        .HasColumnName("photo_content_type");
+
+                    b.Property<string>("PhotoKey")
+                        .HasColumnType("text")
+                        .HasColumnName("photo_key");
+
+                    b.Property<DateTimeOffset?>("PhotoUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("photo_updated_at");
+
                     b.Property<DateOnly?>("PurchaseDate")
                         .HasColumnType("date")
                         .HasColumnName("purchase_date");
@@ -993,6 +1005,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<string>("SerialNumber")
                         .HasColumnType("text")
                         .HasColumnName("serial_number");
+
+                    b.Property<string>("ThumbnailKey")
+                        .HasColumnType("text")
+                        .HasColumnName("thumbnail_key");
 
                     b.Property<decimal?>("Value")
                         .HasPrecision(12, 2)
@@ -1627,6 +1643,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("suggested_amount");
 
+                    b.Property<bool>("SuggestedAmountByOcr")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suggested_amount_by_ocr");
+
                     b.Property<Guid?>("SuggestedBankTransactionId")
                         .HasColumnType("uuid")
                         .HasColumnName("suggested_bank_transaction_id");
@@ -1635,9 +1655,17 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("date")
                         .HasColumnName("suggested_date");
 
+                    b.Property<bool>("SuggestedDateByOcr")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suggested_date_by_ocr");
+
                     b.Property<string>("SuggestedSupplier")
                         .HasColumnType("text")
                         .HasColumnName("suggested_supplier");
+
+                    b.Property<bool>("SuggestedSupplierByOcr")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suggested_supplier_by_ocr");
 
                     b.Property<string>("Supplier")
                         .HasColumnType("text")

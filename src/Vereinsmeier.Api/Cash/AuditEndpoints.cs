@@ -18,7 +18,7 @@ public static class AuditEndpoints
         {
             var statement = await s.StatementAsync(year, ct);
             var checks = await s.BalanceCheckAsync(statement, ct);
-            return Results.File(YearStatementPdf.Render(club.Value.Name, statement, checks, clock.GetLocalNow()), "application/pdf",
+            return Results.File(YearStatementPdf.Render(club.Value, statement, checks, clock.GetLocalNow()), "application/pdf",
                 $"einnahmen-ausgaben-{year}.pdf");
         });
         read.MapGet("/balance-check", async (int year, YearEndService s, CancellationToken ct) => await s.BalanceCheckAsync(year, ct));
@@ -48,7 +48,7 @@ public static class AuditEndpoints
         audit.MapGet("/years/{year:int}/report.pdf", async (int year, AuditService s, YearEndService y, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await s.ReportAsync(year, ct) is not { } report) return Results.NotFound();
-            var pdf = AuditReportPdf.Render(club.Value.Name, report, await y.StatementAsync(year, ct), await s.FindingsAsync(year, ct));
+            var pdf = AuditReportPdf.Render(club.Value, report, await y.StatementAsync(year, ct), await s.FindingsAsync(year, ct));
             return Results.File(pdf, "application/pdf", $"pruefbericht-{year}.pdf");
         });
 

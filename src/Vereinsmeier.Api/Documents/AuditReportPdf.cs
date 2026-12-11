@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Platform;
 using MigraDoc.DocumentObjectModel;
 using Vereinsmeier.Api.Cash;
 using static Vereinsmeier.Api.Documents.ReportLayout;
@@ -7,19 +8,19 @@ namespace Vereinsmeier.Api.Documents;
 /// <summary>Prüfbericht of the auditors for the general assembly: result, findings and the recommendation on discharge.</summary>
 public static class AuditReportPdf
 {
-    public static byte[] Render(string clubName, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings) =>
-        ReportLayout.Render(Build(clubName, report, s, findings));
+    public static byte[] Render(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings) =>
+        ReportLayout.Render(Build(club, report, s, findings));
 
-    public static string PlainText(string clubName, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings) =>
-        ReportLayout.PlainText(Build(clubName, report, s, findings));
+    public static string PlainText(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings) =>
+        ReportLayout.PlainText(Build(club, report, s, findings));
 
     public static string RecommendationText(DischargeRecommendation r) => r == DischargeRecommendation.Recommended
         ? "Die Rechnungsprüfer empfehlen der Generalversammlung die Entlastung des Kassiers und des Präsidiums."
         : "Die Rechnungsprüfer empfehlen der Generalversammlung, die Entlastung nicht zu erteilen.";
 
-    private static Document Build(string clubName, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings)
+    private static Document Build(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings)
     {
-        var (doc, section) = Create($"Prüfbericht {report.Year}", clubName,
+        var (doc, section) = Create($"Prüfbericht {report.Year}", club,
             $"Prüfung der Finanzgebarung {report.Year} · Prüfdatum {report.Date.ToString("dd.MM.yyyy", De)}");
 
         var facts = Table(section, ("Angabe", 4.5, false), ("", 11.8, false));

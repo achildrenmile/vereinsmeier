@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Platform;
 using System.Globalization;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
@@ -21,7 +22,7 @@ internal static class ReportLayout
 
     public static string Eur(decimal v) => v.ToString("#,##0.00", De) + " €";
 
-    public static (Document Doc, Section Section) Create(string title, string clubName, string subtitle)
+    public static (Document Doc, Section Section) Create(string title, ClubOptions clubOptions, string subtitle)
     {
         var doc = new Document();
         doc.Info.Title = title;
@@ -40,14 +41,12 @@ internal static class ReportLayout
         var footer = section.Footers.Primary.AddParagraph();
         footer.Format.Font.Size = 8;
         footer.Format.Alignment = ParagraphAlignment.Right;
-        footer.AddText($"{clubName} · {title} · Seite ");
+        footer.AddText($"{clubOptions.Name} · {title} · Seite ");
         footer.AddPageField();
         footer.AddText(" von ");
         footer.AddNumPagesField();
 
-        var club = section.AddParagraph(clubName);
-        club.Format.Font.Size = 14;
-        club.Format.Font.Bold = true;
+        DocumentBranding.AddHeader(section, clubOptions);
         var head = section.AddParagraph(title);
         head.Format.Font.Size = 13;
         head.Format.Font.Bold = true;
