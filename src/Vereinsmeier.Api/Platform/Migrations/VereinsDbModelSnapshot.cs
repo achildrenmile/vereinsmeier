@@ -756,6 +756,14 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("CreatedByAccount")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by_account");
+
+                    b.Property<string>("CreatedByFunction")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by_function");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
@@ -767,6 +775,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<Guid?>("ReceiptId")
                         .HasColumnType("uuid")
                         .HasColumnName("receipt_id");
+
+                    b.Property<bool>("ReviewPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_pending");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -791,6 +803,46 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_cash_entries_account_id_date");
 
                     b.ToTable("cash_entries", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Cash.ExpenseApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("account");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("by");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entry_id");
+
+                    b.Property<string>("Function")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("function");
+
+                    b.HasKey("Id")
+                        .HasName("pk_expense_approvals");
+
+                    b.HasIndex("EntryId", "Account")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expense_approvals_entry_id_account");
+
+                    b.ToTable("expense_approvals", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Cash.FiscalYear", b =>

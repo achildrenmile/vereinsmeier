@@ -129,6 +129,11 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var feeChanges = await db.MemberFeeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.RecordedAt).ToListAsync(ct);
         var writeOffs = await db.ClaimWriteOffs.AsNoTracking().Where(w => claimIds.Contains(w.ClaimId)).OrderBy(w => w.At).ToListAsync(ct);
         var pauses = await db.DunningPauses.AsNoTracking().Where(p => p.MemberId == member.Id).OrderBy(p => p.StartedAt).ToListAsync(ct);
+        var accounts = links.Where(l => l.Status == LinkStatus.Confirmed).Select(l => l.Subject).ToList();
+        var approvals = await (from a in db.ExpenseApprovals.AsNoTracking() join e in db.CashEntries.AsNoTracking() on a.EntryId equals e.Id
+            where accounts.Contains(a.Account) orderby a.At select new { a.Function, a.By, a.At, e.Date, e.Amount }).ToListAsync(ct);
+        var entered = await db.CashEntries.AsNoTracking().Where(e => e.CreatedByAccount != null && accounts.Contains(e.CreatedByAccount)).OrderBy(e => e.Date)
+            .Select(e => new { e.Date, e.Amount, e.Text, e.CreatedBy, e.CreatedByFunction }).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
         // With an address that somebody else uses too, only mails known to be about this member belong here.
@@ -197,6 +202,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 bankTransactions = bank.Select(t => new { t.BookingDate, t.Amount, t.CounterpartyName, t.CounterpartyIban, t.RemittanceInfo, t.MatchedClaimId, t.MatchedApplicationId }),
                 bookings = bookings.Select(e => new { e.Date, e.Amount, e.Category, e.Counterparty, e.Text, e.FeeClaimId, e.ApplicationId }),
             },
+            expenseApprovals = approvals,
+            enteredBookings = entered,
             loans,
             motions = motions.Select(m => new { m.MeetingId, m.Title, m.Text, m.SubmittedAt }),
             meetingsAttended = meetings.Select(m => new { m.Id, Body = m.Body.ToString(), m.StartsAt, m.Location }),

@@ -64,7 +64,7 @@ public static class ProcessingTemplates
             "Aufzeichnung der Einnahmen und Ausgaben, Ablage und Texterkennung von Belegen auf dem eigenen Server, Freigabe von Ausgaben, Jahresabschluss, Rechnungsprüfung",
             "Art. 6 Abs. 1 lit. c DSGVO (§ 21 VerG, § 132 BAO)",
             "Mitglieder, Lieferanten, Einreichende von Belegen, Kassier, Präsidium, Rechnungsprüfer",
-            "Datum, Betrag, Kategorie, Gegenpartei, Buchungstext, Belegbild samt Inhalt, Absenderadresse des Belegs, Namen der freigebenden und prüfenden Personen, Prüfbefunde und Prüfbericht",
+            "Datum, Betrag, Kategorie, Gegenpartei, Buchungstext, Belegbild samt Inhalt, Absenderadresse des Belegs, Name, Benutzerkonto, Funktion und Zeitpunkt der erfassenden, freigebenden und prüfenden Personen, Prüfbefunde und Prüfbericht",
             "Intern: Präsidium, Kassier, Rechnungsprüfer. Extern: auf Verlangen die Abgabenbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
         new(Auditors, "Funktionsperioden der Rechnungsprüfung",
             "Nachweis von Wahl oder Auswahl der Rechnungsprüfer, Prüfung der Unabhängigkeit, Zugang zu den Finanzdaten der zu prüfenden Jahre, Erinnerung vor dem Ende der Funktionsperiode",

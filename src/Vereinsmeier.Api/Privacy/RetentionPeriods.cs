@@ -43,6 +43,7 @@ public static class RetentionPeriods
             ProcessingTemplates.Cash =>
             [
                 $"Buchungen und Belege: Aufbewahrung mindestens {financial} Jahre ab Ende des Kalenderjahres (§ 132 BAO).",
+                "Wer eine Buchung erfasst oder freigegeben hat (Name, Benutzerkonto, Funktion, Zeitpunkt), bleibt als Teil der Buchung erhalten.",
                 "Belege und Buchungen ohne Bezug zu einem Mitglied löscht die App danach nicht automatisch; die Löschung erfolgt von Hand.",
             ],
             ProcessingTemplates.Auditors =>

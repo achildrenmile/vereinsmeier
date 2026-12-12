@@ -20,6 +20,8 @@ public sealed class ClubOptions
     public int MotionDeadlineDays { get; set; } = 3;
     /// <summary>Expenses above this amount need approval by a second person (four-eyes principle).</summary>
     public decimal ApprovalThreshold { get; set; } = 100m;
+    /// <summary>Whose approval such an expense needs.</summary>
+    public Cash.ExpenseApprovalOptions ExpenseApproval { get; set; } = new();
     public List<FeeCategoryOption> FeeCategories { get; set; } =
     [
         new() { Key = "single", Label = "Einzel", Amount = 30m },

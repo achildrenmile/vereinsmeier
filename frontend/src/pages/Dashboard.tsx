@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { api, date, eur } from '../api'
 import { isFinance, isPraesidium } from '../auth'
 import type { ListItem } from '../applications/model'
+import { ApprovalTile } from '../cash/Approvals'
 import InventoryAttention from '../inventory/InventoryAttention'
 import { memberTypes, typeShort } from '../memberTypes'
 import { base, type Overview } from '../takeover/model'
@@ -49,6 +50,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
       </>}
       {isFinance(roles) && <>
         <Card title={`Beiträge ${year} offen`}><p className="big">{open.length}</p><p className="muted">{eur(open.reduce((s, c) => s + c.amount - c.paidAmount, 0))}</p></Card>
+        <ApprovalTile />
         <Card title="Belege zu prüfen"><p className="big">{receipts?.length ?? '–'}</p></Card>
         <Card title="Zahlungen ohne Zuordnung"><p className="big">{unmatched?.length ?? '–'}</p></Card>
       </>}

@@ -54,6 +54,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
 
     public DbSet<MemberFeeChange> MemberFeeChanges => Set<MemberFeeChange>();
     public DbSet<ClaimWriteOff> ClaimWriteOffs => Set<ClaimWriteOff>();
+    public DbSet<ExpenseApproval> ExpenseApprovals => Set<ExpenseApproval>();
     public DbSet<DunningPause> DunningPauses => Set<DunningPause>();
 
     public DbSet<PrivacySettings> PrivacySettings => Set<PrivacySettings>();
@@ -148,6 +149,8 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.Amount).HasPrecision(12, 2);
         });
+        // Nobody approves the same entry twice.
+        b.Entity<ExpenseApproval>(e => e.HasIndex(a => new { a.EntryId, a.Account }).IsUnique());
         b.Entity<FiscalYear>(e => e.HasIndex(f => f.Year).IsUnique());
         b.Entity<BankStatementBalance>(e =>
         {

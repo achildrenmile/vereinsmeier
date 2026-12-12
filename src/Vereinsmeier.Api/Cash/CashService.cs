@@ -15,7 +15,7 @@ public sealed record CategoryLine(string Category, decimal Income, decimal Expen
 public sealed record AccountLine(Guid AccountId, string Name, decimal Opening, decimal Closing);
 
 public sealed record YearReport(int Year, IReadOnlyList<CategoryLine> Categories, decimal Income, decimal Expense, decimal Result,
-    IReadOnlyList<AccountLine> Accounts, int Drafts, int Uncategorized, int WithoutReceipt, bool Closed);
+    IReadOnlyList<AccountLine> Accounts, int Drafts, int Uncategorized, int WithoutReceipt, bool Closed, int ToReview = 0);
 
 public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider clock, IOptions<ClubOptions> club)
 {
@@ -25,7 +25,7 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
             throw new DomainException($"Das Jahr {year} ist abgeschlossen und kann nicht mehr geändert werden.");
     }
 
-    /// <summary>Expenses above the threshold stay drafts until a second person approves (four-eyes principle).</summary>
+    /// <summary>Expenses above the threshold stay drafts until the rule in <see cref="ExpenseApprovalService"/> is met (four-eyes principle).</summary>
     public async Task<CashEntry> AddAsync(EntryInput input, CancellationToken ct = default)
     {
         if (input.Amount == 0) throw new DomainException("Betrag darf nicht 0 sein.");
@@ -33,30 +33,18 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         _ = await db.CashAccounts.FindAsync([input.AccountId], ct) ?? throw new DomainException("Konto nicht gefunden.");
         await EnsureOpenAsync(input.Date.Year, ct);
 
-        var needsApproval = input.Amount < 0 && -input.Amount > club.Value.ApprovalThreshold;
+        var needsApproval = ExpenseApprovalRules.AboveLimit(input.Amount, club.Value.ApprovalThreshold);
         var entry = new CashEntry
         {
             AccountId = input.AccountId, Date = input.Date, Amount = input.Amount, Category = input.Category.Trim(),
             Counterparty = input.Counterparty, Text = input.Text, ReceiptId = input.ReceiptId,
             Status = needsApproval ? EntryStatus.Draft : EntryStatus.Approved, CreatedBy = actor.Name,
+            CreatedByAccount = actor.Account, CreatedByFunction = actor.Function,
             ApprovedBy = needsApproval ? null : actor.Name,
         };
         db.CashEntries.Add(entry);
         await db.SaveChangesAsync(ct);
         return entry;
-    }
-
-    public async Task<CashEntry> ApproveAsync(Guid id, CancellationToken ct = default)
-    {
-        var e = await db.CashEntries.FindAsync([id], ct) ?? throw new DomainException("Buchung nicht gefunden.");
-        if (e.Status == EntryStatus.Approved) throw new DomainException("Buchung ist bereits freigegeben.");
-        if (string.Equals(e.CreatedBy, actor.Name, StringComparison.OrdinalIgnoreCase))
-            throw new DomainException("Vier-Augen-Prinzip: Die Freigabe muss eine andere Person machen.");
-        await EnsureOpenAsync(e.Date.Year, ct);
-        e.Status = EntryStatus.Approved;
-        e.ApprovedBy = actor.Name;
-        await db.SaveChangesAsync(ct);
-        return e;
     }
 
     public async Task<CashEntry> CategorizeAsync(Guid id, string category, Guid? receiptId, CancellationToken ct = default)
@@ -85,6 +73,7 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
                 Category = t.MatchedClaimId is not null ? CashCategories.Fees : CashCategories.Uncategorized,
                 Counterparty = t.CounterpartyName, Text = t.RemittanceInfo ?? "", BankTransactionId = t.Id,
                 FeeClaimId = t.MatchedClaimId, Status = EntryStatus.Approved, CreatedBy = "bankimport", ApprovedBy = "bankimport",
+                ReviewPending = ExpenseApprovalRules.AboveLimit(t.Amount, club.Value.ApprovalThreshold),
             });
             n++;
         }
@@ -118,7 +107,8 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
             entries.Count(e => e.Status == EntryStatus.Draft),
             entries.Count(e => e.Category == CashCategories.Uncategorized),
             entries.Count(e => e.Amount < 0 && e.ReceiptId is null),
-            await db.FiscalYears.AnyAsync(f => f.Year == year, ct));
+            await db.FiscalYears.AnyAsync(f => f.Year == year, ct),
+            entries.Count(e => e.ReviewPending));
     }
 
     /// <summary>Closing locks the year. Not possible with drafts, uncategorized entries or an open balance check.</summary>
@@ -144,12 +134,14 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         var accounts = await db.CashAccounts.ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var receipts = await db.Receipts.Where(r => r.FiledName != null).ToDictionaryAsync(r => r.Id, r => r.FiledName!, ct);
         var rows = await db.CashEntries.Where(e => e.Date >= from && e.Date <= to).OrderBy(e => e.Date).ToListAsync(ct);
+        var ids = rows.Select(e => e.Id).ToList();
+        var approvals = (await db.ExpenseApprovals.Where(a => ids.Contains(a.EntryId)).OrderBy(a => a.At).ToListAsync(ct)).ToLookup(a => a.EntryId, a => a.By);
         var de = CultureInfo.GetCultureInfo("de-AT");
         var sb = new StringBuilder("Datum;Konto;Betrag;Kategorie;Gegenpartei;Text;Beleg;Status;Erfasst;Freigegeben\n");
         foreach (var e in rows)
             sb.AppendJoin(';', e.Date.ToString("dd.MM.yyyy", de), Csv(accounts.GetValueOrDefault(e.AccountId)), e.Amount.ToString("0.00", de),
                 Csv(e.Category), Csv(e.Counterparty), Csv(e.Text), Csv(e.ReceiptId is { } r ? receipts.GetValueOrDefault(r) : null),
-                e.Status == EntryStatus.Approved ? "freigegeben" : "Entwurf", Csv(e.CreatedBy), Csv(e.ApprovedBy)).Append('\n');
+                e.Status == EntryStatus.Draft ? "Entwurf" : e.ReviewPending ? "nachträglich zu prüfen" : "freigegeben", Csv(e.CreatedBy), Csv(approvals[e.Id].Any() ? string.Join(", ", approvals[e.Id]) : e.ApprovedBy)).Append('\n');
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
     }
 
