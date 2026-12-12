@@ -6,7 +6,7 @@ import { ErrorBox, Field, useAction, useLoad } from '../ui'
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
 type TypeChange = { id: string; from: string; to: string; date: string; resolutionId: string; resolutionLabel: string | null; resolutionTitle: string | null }
 type Lifecycle = {
-  memberId: string; type: string; status: string; exitReason: string | null; exemptionProofUntil: string | null
+  memberId: string; type: string; status: string; exitReason: string | null
   terminationLetterAvailable: boolean; typeChanges: TypeChange[]
   targets: { type: string; label: string; decidedBy: string; warnings: string[] }[]
   openClaims: { id: string; year: number; reference: string; outstanding: number; dueDate: string }[]
@@ -29,8 +29,6 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
 
   return (
     <>
-      {data.exemptionProofUntil && <dl className="facts"><dt>Nachweis gültig bis</dt><dd>{date(data.exemptionProofUntil)}</dd></dl>}
-
       {data.household.length > 0 && <>
         <h3>Haushalt</h3>
         {data.householdWarning && <p className="warning">{data.householdWarning}</p>}

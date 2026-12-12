@@ -46,7 +46,7 @@ public static class ProcessingTemplates
             "Führung der Mitgliederliste, Mitgliedsart und Status, Kontakt, Familienmitgliedschaft, Austritt und Beendigung, Selbstauskunft im Mitgliederbereich, Nachweis der Foto-Einwilligung",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. a DSGVO für die freiwillige Foto-Einwilligung",
             "Aktive und ehemalige Mitglieder",
-            "Mitgliedsnummer, Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen, Mitgliedsart und deren Änderungen, Funktion im Präsidium, Haushalt, Eintritt und Austritt mit Grund, Beitragskategorie und Gültigkeit des Nachweises, Erklärungen und Einwilligungen, Onboarding-Punkte",
+            "Mitgliedsnummer, Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen, Mitgliedsart und deren Änderungen, Funktion im Präsidium, Haushalt, Eintritt und Austritt mit Grund, Beitragskategorie und Gültigkeit des Nachweises samt Änderungen mit Begründung, Erklärungen und Einwilligungen, Onboarding-Punkte",
             Hosting),
         new(Takeover, "Übernahme bestehender Mitgliederdaten",
             "Einmalige Zusammenführung der bisherigen Listen, Klärung von Dubletten und Widersprüchen, Feststellung der Mitglieder, Ergänzung der eigenen Daten über einen persönlichen Link, Anlage der Mitglieder in der App",

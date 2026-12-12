@@ -1817,6 +1817,58 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("members", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Members.MemberFeeChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("FromCategory")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("from_category");
+
+                    b.Property<DateOnly?>("FromProofUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("from_proof_until");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<string>("ToCategory")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("to_category");
+
+                    b.Property<DateOnly?>("ToProofUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("to_proof_until");
+
+                    b.HasKey("Id")
+                        .HasName("pk_member_fee_changes");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_member_fee_changes_member_id");
+
+                    b.ToTable("member_fee_changes", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Members.MemberTypeChange", b =>
                 {
                     b.Property<Guid>("Id")

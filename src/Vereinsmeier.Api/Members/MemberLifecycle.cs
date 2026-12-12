@@ -21,11 +21,11 @@ public static class MemberLifecycleRules
 {
     /// <summary>
     /// The Kassier is warned when an exemption proof of an active member in a proof-based category
-    /// expires within the warning period (and has not expired yet).
+    /// expires within the warning period (and has not expired yet). Members somebody else pays for are left out.
     /// </summary>
     public static bool ProofWarningDue(Member m, DateOnly today, ClubOptions club)
     {
-        if (m.Status != MemberStatus.Active || m.ExemptionProofUntil is not { } until || !club.PaysFee(m.Type)) return false;
+        if (m.Status != MemberStatus.Active || m.ExemptionProofUntil is not { } until || m.HouseholdHeadId is not null || !club.PaysFee(m.Type)) return false;
         var category = club.FeeCategories.FirstOrDefault(c => c.Key == m.FeeCategory);
         if (category is null || !category.RequiresProof) return false;
         return today <= until && today >= WarningWindowStart(until, club);
