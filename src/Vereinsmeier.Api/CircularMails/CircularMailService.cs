@@ -15,7 +15,8 @@ public sealed record CircularMailInput(CircularMailKind Kind, string? Subject, s
 
 /// <param name="Count">The number of mails the person has confirmed.</param>
 /// <param name="PreviewHash">From the preview that was shown.</param>
-public sealed record SendInput(int Count, string? PreviewHash);
+/// <param name="NoAdvertising">The person confirmed that the mail holds no advertising; needed for club information.</param>
+public sealed record SendInput(int Count, string? PreviewHash, bool NoAdvertising = false);
 
 /// <param name="RecipientId">One mail; null: all failed ones.</param>
 /// <param name="AlthoughUnclear">Also if the mail may have arrived already; only for a single mail.</param>
@@ -30,7 +31,8 @@ public sealed record CircularMailListItem(Guid Id, CircularMailStatus Status, Ci
 
 public sealed record CircularMailDto(Guid Id, CircularMailStatus Status, CircularMailKind Kind, string Subject, string Body, CircularAudience Audience, List<MemberType> MemberTypes,
     string? CourseName, List<string> Functions, List<Guid> AddedMemberIds, List<Guid> RemovedMemberIds, DateTimeOffset UpdatedAt, string UpdatedBy, DateTimeOffset? SentAt, string? SentBy,
-    string? ReplyTo, int RecipientCount, int PersonCount, int LeftOutCount, DateTimeOffset? ResentAt, string? ResentBy, DateTimeOffset? RecipientsDeletedAt,
+    string? ReplyTo, int RecipientCount, int PersonCount, int LeftOutCount, DateTimeOffset? ResentAt, string? ResentBy,
+    bool ConfirmedNoAdvertising, DateTimeOffset? StoppedAt, string? StoppedBy, int StoppedCount, DateTimeOffset? RecipientsDeletedAt,
     List<AttachmentDto> Attachments, DeliveryDto? Delivery);
 
 public sealed record PreviewMailDto(string Address, List<string> Names);
@@ -59,6 +61,7 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
     public const string TestKind = "circular-test";
     public const int MaxAttachments = 10;
     private const string NotFound = "Rundschreiben nicht gefunden.";
+    public const string Stopped = "Dieses Rundschreiben wurde gestoppt. Es kann nicht noch einmal verschickt werden.";
 
     private ClubOptions Club => club.Value;
 
@@ -86,7 +89,7 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
         var attachments = await db.CircularAttachments.AsNoTracking().Where(a => a.CircularMailId == id).OrderBy(a => a.Position)
             .Select(a => new AttachmentDto(a.Id, a.Name, a.ContentType, a.Size)).ToListAsync(ct);
         return new(c.Id, c.Status, c.Kind, c.Subject, c.Body, c.Audience, c.MemberTypes, c.CourseName, c.Functions, c.AddedMemberIds, c.RemovedMemberIds, c.UpdatedAt, c.UpdatedBy,
-            c.SentAt, c.SentBy, c.ReplyTo, c.RecipientCount, c.PersonCount, c.LeftOutCount, c.ResentAt, c.ResentBy, c.RecipientsDeletedAt, attachments,
+            c.SentAt, c.SentBy, c.ReplyTo, c.RecipientCount, c.PersonCount, c.LeftOutCount, c.ResentAt, c.ResentBy, c.ConfirmedNoAdvertising, c.StoppedAt, c.StoppedBy, c.StoppedCount, c.RecipientsDeletedAt, attachments,
             Delivery(c, c.Status == CircularMailStatus.Sent ? await StatesAsync(id, ct) : []));
     }
 
@@ -163,8 +166,13 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
         var c = await DraftAsync(id, ct);
         var problems = ContentProblems(c);
         if (problems.Count > 0) throw new DomainException(string.Join(" ", problems));
+        var now = clock.GetUtcNow();
+        var limit = Math.Max(1, mail.Value.CircularTestMailsPerHour);
+        if (await db.CircularTestMails.CountAsync(t => t.AccountId == who.Subject && t.At > now.AddHours(-1), ct) >= limit)
+            throw new DomainException($"Du hast in der letzten Stunde schon {limit} Test-E-Mails verschickt. Bitte versuche es später noch einmal.");
+        db.CircularTestMails.Add(new CircularTestMail { AccountId = who.Subject, At = now });
         var m = OutboxMailSender.Compose(to, "[Test] " + CircularMailText.Subject(c.Subject, Club),
-            CircularMailText.Body(c, [firstName ?? ""], Club, ReplyTo()!, web.Link(CircularMailText.SettingsPath), CircularMailText.TestLink), clock.GetUtcNow(), mail.Value);
+            CircularMailText.Body(c, [firstName ?? ""], Club, ReplyTo()!, web.Link(CircularMailText.SettingsPath), CircularMailText.TestLink), now, mail.Value);
         (m.Kind, m.RelatedId, m.ReplyTo) = (TestKind, c.Id, ReplyTo());
         foreach (var a in await db.CircularAttachments.AsNoTracking().Where(a => a.CircularMailId == id).OrderBy(a => a.Position).ToListAsync(ct))
             m.Attachments.Add(new OutboxAttachment { Name = a.Name, ContentType = a.ContentType, Content = a.Content });
@@ -186,6 +194,8 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
             var c = await db.CircularMails.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new DomainException(NotFound);
             if (c.Status == CircularMailStatus.Draft)
             {
+                if (c.Kind == CircularMailKind.Information && !input.NoAdvertising)
+                    throw new DomainException("Bitte bestätige, dass diese E-Mail keine Werbung enthält. Enthält sie Werbung, wähle die Art „Werbung“.");
                 var (preview, audience) = await PreviewAsync(c, ct);
                 if (preview.Problems.Count > 0) throw new DomainException(string.Join(" ", preview.Problems));
                 if (preview.Count != input.Count || preview.Hash != input.PreviewHash)
@@ -202,6 +212,7 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
                     db.CircularRecipients.Add(new CircularRecipient { CircularMailId = c.Id, Address = a.Address, MemberIds = ids, OutboxMailId = m.Id });
                 }
                 (c.Status, c.SentAt, c.SentBy, c.ReplyTo, c.ContentSha256) = (CircularMailStatus.Sent, now, actor.Name, preview.ReplyTo, preview.Hash);
+                c.ConfirmedNoAdvertising = c.Kind == CircularMailKind.Information;
                 (c.RecipientCount, c.PersonCount, c.LeftOutCount) = (preview.Count, preview.Persons, preview.LeftOut);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
@@ -229,6 +240,7 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
         {
             await CircularMailMapping.LockAsync(db, ct);
             var c = await db.CircularMails.SingleOrDefaultAsync(x => x.Id == id && x.Status == CircularMailStatus.Sent, ct) ?? throw new DomainException(NotFound);
+            if (c.StoppedAt is not null) throw new DomainException(Stopped);
             var one = input.RecipientId;
             var unclear = input.AlthoughUnclear && one is not null;
             var mails = await db.CircularRecipients.Where(r => r.CircularMailId == id && (one == null || r.Id == one) && r.OutboxMailId != null).Select(r => r.OutboxMailId!.Value).ToListAsync(ct);
@@ -239,6 +251,35 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
             if (changed == 0) throw new DomainException("Es gibt keine fehlgeschlagene E-Mail, die noch einmal gesendet werden kann.");
             (c.ResentAt, c.ResentBy) = (now, actor.Name);
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        return (await GetAsync(id, ct))!;
+    }
+
+    /// <summary>
+    /// Stops every mail that was not handed to the mail server, also those waiting for another attempt. Mails in delivery,
+    /// unclear and failed ones stay as they are; nothing is sent again afterwards. A repeated call changes nothing.
+    /// </summary>
+    public async Task<CircularMailDto> StopAsync(Guid id, CancellationToken ct = default)
+    {
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            await CircularMailMapping.LockAsync(db, ct);
+            var c = await db.CircularMails.SingleOrDefaultAsync(x => x.Id == id && x.Status == CircularMailStatus.Sent, ct) ?? throw new DomainException(NotFound);
+            if (c.StoppedAt is null)
+            {
+                // Outbox rows before recipients, as the worker does. A row the worker holds is waited for; if it was handed over
+                // meanwhile, Postgres checks the condition again and leaves it out.
+                var waiting = await db.Database.SqlQuery<Guid>(
+                    $"SELECT id AS \"Value\" FROM outbox_mails WHERE circular_mail_id = {id} AND status = 'Queued' AND NOT delivery_open ORDER BY id FOR UPDATE").ToListAsync(ct);
+                if (waiting.Count == 0 && !await db.OutboxMails.AnyAsync(m => m.CircularMailId == id && m.Status == OutboxStatus.Queued, ct))
+                    throw new DomainException("Es wartet keine E-Mail mehr. Es gibt nichts zu stoppen.");
+                foreach (var r in await db.CircularRecipients.Where(r => r.OutboxMailId != null && waiting.Contains(r.OutboxMailId.Value)).ToListAsync(ct))
+                    (r.StoppedReason, r.OutboxMailId) = (CircularMailDelivery.Stopped, null);
+                await db.OutboxMails.Where(m => waiting.Contains(m.Id)).ExecuteDeleteAsync(ct);
+                (c.StoppedAt, c.StoppedBy, c.StoppedCount) = (clock.GetUtcNow(), actor.Name, waiting.Count);
+                await db.SaveChangesAsync(ct);
+            }
             await tx.CommitAsync(ct);
         }
         return (await GetAsync(id, ct))!;

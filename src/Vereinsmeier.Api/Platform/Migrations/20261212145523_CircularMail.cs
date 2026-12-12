@@ -78,11 +78,28 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     left_out_count = table.Column<int>(type: "integer", nullable: false),
                     resent_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     resent_by = table.Column<string>(type: "text", nullable: true),
+                    confirmed_no_advertising = table.Column<bool>(type: "boolean", nullable: false),
+                    stopped_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    stopped_by = table.Column<string>(type: "text", nullable: true),
+                    stopped_count = table.Column<int>(type: "integer", nullable: false),
                     recipients_deleted_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_circular_mails", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "circular_test_mails",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<string>(type: "text", nullable: false),
+                    at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_circular_test_mails", x => x.id);
                 });
 
             migrationBuilder.CreateTable(
@@ -157,6 +174,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                 table: "circular_recipients",
                 column: "outbox_mail_id",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_circular_test_mails_account_id_at",
+                table: "circular_test_mails",
+                columns: new[] { "account_id", "at" });
         }
 
         /// <inheritdoc />
@@ -167,6 +189,9 @@ namespace Vereinsmeier.Api.Platform.Migrations
 
             migrationBuilder.DropTable(
                 name: "circular_recipients");
+
+            migrationBuilder.DropTable(
+                name: "circular_test_mails");
 
             migrationBuilder.DropTable(
                 name: "circular_mails");

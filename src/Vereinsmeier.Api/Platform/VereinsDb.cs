@@ -65,6 +65,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<CircularMail> CircularMails => Set<CircularMail>();
     public DbSet<CircularAttachment> CircularAttachments => Set<CircularAttachment>();
     public DbSet<CircularRecipient> CircularRecipients => Set<CircularRecipient>();
+    public DbSet<CircularTestMail> CircularTestMails => Set<CircularTestMail>();
 
     private const long AuditLock = 7300802;
 

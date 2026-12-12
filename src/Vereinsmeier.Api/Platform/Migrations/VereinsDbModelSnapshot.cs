@@ -958,6 +958,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body");
 
+                    b.Property<bool>("ConfirmedNoAdvertising")
+                        .HasColumnType("boolean")
+                        .HasColumnName("confirmed_no_advertising");
+
                     b.Property<string>("ContentSha256")
                         .HasColumnType("text")
                         .HasColumnName("content_sha256");
@@ -1036,6 +1040,18 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<DateTimeOffset?>("StoppedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stopped_at");
+
+                    b.Property<string>("StoppedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("stopped_by");
+
+                    b.Property<int>("StoppedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("stopped_count");
+
                     b.Property<string>("Subject")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1100,6 +1116,31 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_circular_recipients_circular_mail_id_address");
 
                     b.ToTable("circular_recipients", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularTestMail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_circular_test_mails");
+
+                    b.HasIndex("AccountId", "At")
+                        .HasDatabaseName("ix_circular_test_mails_account_id_at");
+
+                    b.ToTable("circular_test_mails", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Fees.BankTransaction", b =>

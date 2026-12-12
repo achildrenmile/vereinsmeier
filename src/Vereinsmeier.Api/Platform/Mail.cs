@@ -32,6 +32,8 @@ public sealed class MailOptions
 
     /// <summary>Circular mails per hour, so that the limit of the mail provider is not exceeded (UC-N-01). Other mails are not held back.</summary>
     public int CircularMailsPerHour { get; set; } = 100;
+    /// <summary>Test mails of circular mails per account and hour.</summary>
+    public int CircularTestMailsPerHour { get; set; } = 10;
     /// <summary>All attachments of one circular mail together, in MB.</summary>
     public int CircularAttachmentsMaxMb { get; set; } = 5;
     public int CircularPerHour => Math.Max(1, CircularMailsPerHour);

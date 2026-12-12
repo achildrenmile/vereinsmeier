@@ -11,6 +11,7 @@ public static class CircularMailDelivery
 {
     public const string NoMember = "nicht mehr Mitglied";
     public const string NotWanted = "inzwischen abbestellt oder Einwilligung widerrufen";
+    public const string Stopped = "vom Präsidium gestoppt";
     public const string Changed = "E-Mail-Adresse hat sich geändert";
 
     /// <summary>
@@ -26,6 +27,12 @@ public static class CircularMailDelivery
             db.OutboxMails.Remove(mail);
             return null;
         }
+        // Stopped while this mail was in delivery or on its way back into the queue.
+        if (circular.StoppedAt is not null)
+        {
+            Stop(db, mail, recipient, Stopped);
+            return null;
+        }
         var active = await CircularMailAudience.ActiveAsync(db, ct);
         var consents = circular.Kind == CircularMailKind.Advertising ? await CircularMailAudience.ConsentsAsync(db, ct) : [];
         var now = CircularMailAudience.Resolve(circular.Kind, active, recipient.MemberIds.ToHashSet(), consents);
@@ -34,14 +41,27 @@ public static class CircularMailDelivery
             var moved = now.Mails.Count == 1 && now.LeftOut == 0 && now.Unreachable.Count == 0 ? now.Mails[0].Address : null;
             if (moved is null || await db.CircularRecipients.AnyAsync(r => r.CircularMailId == circular.Id && r.Address == moved, ct))
             {
-                recipient.StoppedReason = now.Mails.Count + now.Unreachable.Count > 0 ? Changed : now.LeftOut > 0 ? NotWanted : NoMember;
-                recipient.OutboxMailId = null;
-                db.OutboxMails.Remove(mail);
+                Stop(db, mail, recipient, now.Mails.Count + now.Unreachable.Count > 0 ? Changed : now.LeftOut > 0 ? NotWanted : NoMember);
                 return null;
             }
             recipient.Address = mail.To = moved;
         }
         return (await db.CircularAttachments.AsNoTracking().Where(a => a.CircularMailId == circular.Id).OrderBy(a => a.Position).ToListAsync(ct))
             .Select(a => new OutboxAttachment { Name = a.Name, ContentType = a.ContentType, Content = a.Content }).ToList();
+    }
+
+    /// <summary>A failed attempt is not repeated if the circular mail was stopped meanwhile. The caller saves.</summary>
+    public static async Task<bool> DropIfStoppedAsync(VereinsDb db, OutboxMail mail, CancellationToken ct)
+    {
+        if (!await db.CircularMails.AnyAsync(c => c.Id == mail.CircularMailId && c.StoppedAt != null, ct)
+            || await db.CircularRecipients.SingleOrDefaultAsync(r => r.OutboxMailId == mail.Id, ct) is not { } recipient) return false;
+        Stop(db, mail, recipient, Stopped);
+        return true;
+    }
+
+    private static void Stop(VereinsDb db, OutboxMail mail, CircularRecipient recipient, string reason)
+    {
+        (recipient.StoppedReason, recipient.OutboxMailId) = (reason, null);
+        db.OutboxMails.Remove(mail);
     }
 }

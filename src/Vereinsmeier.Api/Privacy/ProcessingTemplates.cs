@@ -95,7 +95,7 @@ public static class ProcessingTemplates
             "Versand von Vereinsinformationen an Mitglieder; Versand von Werbung nur an Mitglieder mit Einwilligung; Beachtung von Abbestellung und Widerruf; Nachweis des Versands. Öffnen und Anklicken werden nicht gemessen.",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft) und lit. f DSGVO (Information über das Vereinsleben, Nachweis des Versands); Art. 6 Abs. 1 lit. a DSGVO und § 174 Abs. 3 TKG 2021 für Werbung",
             "Aktive Mitglieder, absendende Personen im Präsidium",
-            "Name, E-Mail-Adresse, Mitgliedsart, gebuchter Kurs und Funktion für die Auswahl, Abbestellung, Einwilligung mit Textversion und Zeitpunkt, Text und Anhänge, Zeitpunkt und Ergebnis des Versands",
+            "Name, E-Mail-Adresse, Mitgliedsart, gebuchter Kurs und Funktion für die Auswahl, Abbestellung, Einwilligung mit Textversion und Zeitpunkt, Text und Anhänge, Zeitpunkt und Ergebnis des Versands; bei Test-E-Mails Kontokennung und Zeitpunkt",
             "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für E-Mail]"),
         new(Login, "Anmeldung und Änderungsprotokoll",
             "Anmeldung mit persönlichem Konto, Rollen und zweitem Faktor, Einladung neuer Mitglieder, Schutz vor Missbrauch, Nachvollziehbarkeit von Änderungen",

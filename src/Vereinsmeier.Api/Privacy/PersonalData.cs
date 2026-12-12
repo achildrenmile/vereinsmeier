@@ -108,6 +108,7 @@ public static class PersonalData
                 .Select(p => new { p.ClaimId, Kind = p.Kind.ToString(), p.PaymentDate, p.Amount, p.Note }),
             circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))
                 .Select(v => new { v.CircularId, Choice = v.Choice.ToString(), v.At }),
+            circularTestMails = await CircularMailPersonalData.TestMailsAsync(db, member.Id, ct),
             circularMails = await CircularMailPersonalData.ExportAsync(db, member, ct),
             responsibleFor = await db.InventoryItems.AsNoTracking().Where(i => i.ResponsibleMemberId == id).OrderBy(i => i.Number).Select(i => new { i.Number, i.Name }).ToListAsync(ct),
             receiptsSent = shared ? [] : await ReceiptsAsync(db, email, ct),

@@ -232,6 +232,7 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         await tx.CommitAsync(ct);
         if (attachments is null) return null;
 
+        var dropped = false;
         // Not cancelled by a shutdown: the transport has its own deadline, and an interrupted transfer would stay unclear.
         try
         {
@@ -250,6 +251,7 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         {
             mail.DeliveryOpen = false;
             await FailedAttemptAsync(mail, ex, now, o, CancellationToken.None);
+            dropped = mail.Status == OutboxStatus.Queued && await CircularMailDelivery.DropIfStoppedAsync(db, mail, CancellationToken.None);
         }
         try
         {
@@ -261,7 +263,7 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
             db.ChangeTracker.Clear();
             log.LogInformation("Mail {Id} was deleted during its delivery", mail.Id);
         }
-        return mail.Status;
+        return dropped ? null : mail.Status;
     }
 
     private async Task UnclearAsync(OutboxMail mail, string reason)
@@ -293,6 +295,8 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         if (mail.DeliveryOpen)
             throw new DomainException(mail.Status == OutboxStatus.Queued ? "Die Mail wird gerade verschickt."
                 : "Es ist unklar, ob diese Mail angekommen ist. Bitte entscheide beim Rundschreiben, ob sie noch einmal gesendet wird.");
+        if (mail.CircularMailId is { } circular && await db.CircularMails.AnyAsync(c => c.Id == circular && c.StoppedAt != null, ct))
+            throw new DomainException(CircularMailService.Stopped);
         mail.Status = OutboxStatus.Queued;
         mail.Attempts = 0;
         mail.NextAttemptAt = clock.GetUtcNow();

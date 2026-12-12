@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -81,7 +82,7 @@ public class CircularMailTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         return (id, await app.JsonAsync(Get, $"{Url}/{id}/preview", P));
     }
 
-    private static object Confirmed(JsonElement preview) => new { count = N(preview, "count"), previewHash = S(preview, "hash") };
+    private static object Confirmed(JsonElement preview) => new { count = N(preview, "count"), previewHash = S(preview, "hash"), noAdvertising = true };
 
     private static async Task<Guid> SentAsync(OnboardingApp app, Dictionary<string, object?>? draft = null)
     {
@@ -196,8 +197,8 @@ public class CircularMailTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         await using var app = App();
         await AdmitAsync(app);
         var (id, preview) = await PreviewAsync(app, Draft());
-        await RefusedAsync(app, Post, $"{Url}/{id}/send", new { count = 1, previewHash = S(preview, "hash") }, "geändert");
-        await RefusedAsync(app, Post, $"{Url}/{id}/send", new { count = 2 }, "geändert");
+        await RefusedAsync(app, Post, $"{Url}/{id}/send", new { count = 1, previewHash = S(preview, "hash"), noAdvertising = true }, "geändert");
+        await RefusedAsync(app, Post, $"{Url}/{id}/send", new { count = 2, noAdvertising = true }, "geändert");
         await AddAsync(app, OnboardingApp.Member(3, "Bert", "Beispiel", "bert@example.org"));
         await RefusedAsync(app, Post, $"{Url}/{id}/send", Confirmed(preview), "3 E-Mails");
 
@@ -224,7 +225,7 @@ public class CircularMailTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         var problems = string.Join('|', preview.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
         foreach (var part in new[] { "Der Text fehlt", "Betreff: unbekannte Platzhalter {vorname}", "keine Empfänger", "keine Antwortadresse" }) Assert.Contains(part, problems);
         await RefusedAsync(app, Post, $"{Url}/{id}/send", Confirmed(preview), "keine Empfänger");
-        await RefusedAsync(app, Post, $"{Url}/{id}/send", new { }, "Der Text fehlt");
+        await RefusedAsync(app, Post, $"{Url}/{id}/send", new { noAdvertising = true }, "Der Text fehlt");
     }
 
     [Fact]
@@ -427,7 +428,7 @@ public class CircularMailTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         [
             (Get, Url, null), (Post, Url, Draft()), (Get, $"{Url}/options", null), (Get, $"{Url}/{id}", null), (Put, $"{Url}/{id}", Draft()), (Delete, $"{Url}/{id}", null),
             (Get, $"{Url}/{id}/preview", null), (Post, $"{Url}/{id}/test", null), (Post, $"{Url}/{id}/send", Confirmed(preview)), (Get, $"{Url}/{id}/recipients", null),
-            (Post, $"{Url}/{id}/resend", new { }), (Get, $"{Url}/{id}/attachments/{id}", null), (Delete, $"{Url}/{id}/attachments/{id}", null),
+            (Post, $"{Url}/{id}/resend", new { }), (Post, $"{Url}/{id}/stop", null), (Get, $"{Url}/{id}/attachments/{id}", null), (Delete, $"{Url}/{id}/attachments/{id}", null),
         ];
         foreach (var (method, url, body) in calls)
         {
@@ -572,5 +573,230 @@ public class CircularMailTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         var saved = await app.JsonAsync(Put, "/api/settings", P, With(new { replyTo = " Praesidium@example.org", recipientRetentionMonths = 6, consentText = "Anderer Text", consentTextVersion = "2" }));
         Assert.Equal((6, "2"), (N(saved.GetProperty("circularMail"), "recipientRetentionMonths"), S(saved.GetProperty("circularMail"), "consentTextVersion")));
         Assert.Equal("praesidium@example.org", S(await app.JsonAsync(Get, $"{Url}/options", P), "replyTo"), ignoreCase: true);
+    }
+
+    private static async Task<HttpResponseMessage> TestMailAsync(OnboardingApp app, Guid id, string sub)
+    {
+        var r = new HttpRequestMessage(Post, $"{Url}/{id}/test");
+        foreach (var (key, value) in new[] { ("X-Test-Roles", P), ("X-Test-Sub", sub), ("X-Test-Email", $"{sub}@example.org"), ("X-Test-Email-Verified", "true") }) r.Headers.Add(key, value);
+        return await app.CreateClient().SendAsync(r);
+    }
+
+    private static Member[] Many(int n) => Enumerable.Range(1, n).Select(i => OnboardingApp.Member(i, "Person" + i, "Beispiel", $"p{i:00}@example.org")).ToArray();
+
+    private static async Task<Dictionary<string, string>> StatesAsync(OnboardingApp app, Guid id) =>
+        (await app.JsonAsync(Get, $"{Url}/{id}/recipients", P)).EnumerateArray().ToDictionary(r => S(r, "address"), r => S(r, "state"));
+
+    [Fact]
+    public async Task Stopping_beside_running_workers_leaves_every_mail_either_sent_or_stopped()
+    {
+        await using var app = App();
+        await AddAsync(app, Many(40));
+        var id = await SentAsync(app);
+        var started = new TaskCompletionSource();
+        var count = 0;
+        var transport = new CircularTransport
+        {
+            During = _ =>
+            {
+                if (Interlocked.Increment(ref count) == 8) started.TrySetResult();
+                return Task.Delay(40);
+            },
+        };
+        var workers = Enumerable.Range(0, 3).Select(_ => Task.Run(() => DeliverAsync(app, transport))).ToList();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var answers = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => app.SendAsync(Post, $"{Url}/{id}/stop", P)));
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.StatusCode));
+        await Task.WhenAll(workers);
+        await DeliverAsync(app, transport);
+
+        var states = await StatesAsync(app, id);
+        Assert.Equal(40, states.Count);
+        Assert.Equal(transport.To, states.Where(s => s.Value == "Sent").Select(s => s.Key).Order());
+        var stopped = states.Count(s => s.Value == "Stopped");
+        Assert.Equal(40, transport.To.Length + stopped);
+        Assert.InRange(stopped, 1, 32);
+
+        // The first click counts, with the name and the number in the audit log.
+        var dto = await app.JsonAsync(Get, $"{Url}/{id}", P);
+        Assert.Equal((stopped, "tester"), (N(dto, "stoppedCount"), S(dto, "stoppedBy")));
+        app.Clock.Now = app.Clock.Now.AddMinutes(5);
+        Assert.Equal(S(dto, "stoppedAt"), S(await app.JsonAsync(Post, $"{Url}/{id}/stop", P), "stoppedAt"));
+        Assert.Equal(1, await app.InScopeAsync((_, db) => db.AuditEntries.CountAsync(a => a.EntityId == id && a.Changes.Contains("StoppedAt") && a.Action == "Modified" && a.Changes.Contains("StoppedBy"))));
+        Assert.All((await app.JsonAsync(Get, $"{Url}/{id}/recipients", P)).EnumerateArray().Where(r => S(r, "state") == "Stopped"), r => Assert.Equal(CircularMailDelivery.Stopped, S(r, "detail")));
+    }
+
+    [Fact]
+    public async Task After_a_stop_retries_end_and_nothing_can_be_sent_again()
+    {
+        await using var app = App(o => (o.OutboxMaxAttempts, o.OutboxRetryBaseSeconds) = (2, 60));
+        await AddAsync(app, Many(5));
+        var id = await SentAsync(app);
+        // p01 failed for good, p02 waits for the retry, p03 is unclear, p04 is in delivery, p05 was not tried.
+        var mails = await app.InScopeAsync((_, db) => db.OutboxMails.Where(m => m.CircularMailId == id).ToDictionaryAsync(m => m.To, m => m.Id));
+        Task SetAsync(string name, OutboxStatus status, bool open, int attempts) => app.InScopeAsync((_, db) => db.OutboxMails.Where(m => m.Id == mails[name + "@example.org"])
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.Status, status).SetProperty(m => m.DeliveryOpen, open).SetProperty(m => m.Attempts, attempts).SetProperty(m => m.LastAttemptAt, app.Clock.Now)));
+        await SetAsync("p01", OutboxStatus.Failed, false, 2);
+        await SetAsync("p02", OutboxStatus.Queued, false, 1);
+        await SetAsync("p03", OutboxStatus.Failed, true, 1);
+        await SetAsync("p04", OutboxStatus.Queued, true, 1);
+        Assert.Equal(2, N(await app.JsonAsync(Post, $"{Url}/{id}/stop", P), "stoppedCount"));
+        Assert.Equal(["Failed", "Stopped", "Unclear", "Waiting", "Stopped"], (await StatesAsync(app, id)).OrderBy(s => s.Key).Select(s => s.Value));
+
+        var recipients = (await app.JsonAsync(Get, $"{Url}/{id}/recipients", P)).EnumerateArray().ToList();
+        await RefusedAsync(app, Post, $"{Url}/{id}/resend", new { }, "wurde gestoppt");
+        foreach (var r in recipients) await RefusedAsync(app, Post, $"{Url}/{id}/resend", new { recipientId = Id(r), althoughUnclear = true }, "wurde gestoppt");
+        var transport = new CircularTransport();
+        await app.InScopeAsync(async (sp, _) => Assert.Contains("wurde gestoppt", (await Assert.ThrowsAsync<DomainException>(() =>
+            ActivatorUtilities.CreateInstance<MailOutbox>(sp, transport).RetryAsync(mails["p01@example.org"]))).Message));
+
+        // A mail that comes back into the queue after the stop is not sent either.
+        await SetAsync("p04", OutboxStatus.Queued, false, 1);
+        app.Clock.Now = app.Clock.Now.AddHours(1);
+        await DeliverAsync(app, transport);
+        Assert.Empty(transport.Delivered);
+        Assert.Equal("Stopped", (await StatesAsync(app, id))["p04@example.org"]);
+    }
+
+    [Fact]
+    public async Task A_mail_that_fails_during_the_stop_is_not_tried_again()
+    {
+        await using var app = App();
+        await AddAsync(app, Many(1));
+        var id = await SentAsync(app);
+        var transport = new CircularTransport
+        {
+            During = async _ =>
+            {
+                Assert.Equal(0, N(await app.JsonAsync(Post, $"{Url}/{id}/stop", P), "stoppedCount"));
+                throw new IOException("refused");
+            },
+        };
+        Assert.Equal((0, 0, 0), await Counts(DeliverAsync(app, transport)));
+        Assert.Equal("Stopped", Assert.Single(await StatesAsync(app, id)).Value);
+        Assert.Equal(0, await app.InScopeAsync((_, db) => db.OutboxMails.CountAsync(m => m.CircularMailId == id)));
+
+        // Nothing waits: there is nothing to stop.
+        transport.During = null;
+        var done = await SentAsync(app);
+        await DeliverAsync(app, transport);
+        await RefusedAsync(app, Post, $"{Url}/{done}/stop", null, "nichts zu stoppen");
+        var draft = Id(await app.JsonAsync(Post, Url, P, Draft()));
+        await RefusedAsync(app, Post, $"{Url}/{draft}/stop", null, "nicht gefunden");
+    }
+
+    private static async Task<(int, int, int)> Counts(Task<OutboxRunResult> run) => (await run) is var r ? (r.Sent, r.Retrying, r.Failed) : default;
+
+    [Fact]
+    public async Task Club_information_needs_the_confirmation_that_it_holds_no_advertising()
+    {
+        await using var app = App();
+        var (_, anna, _) = await AdmitAsync(app);
+        var (id, preview) = await PreviewAsync(app, Draft());
+        var without = new { count = N(preview, "count"), previewHash = S(preview, "hash") };
+        await RefusedAsync(app, Post, $"{Url}/{id}/send", without, "keine Werbung enthält");
+        Assert.Equal(0, await app.InScopeAsync((_, db) => db.OutboxMails.CountAsync(m => m.CircularMailId != null)));
+        Assert.True((await app.JsonAsync(Post, $"{Url}/{id}/send", P, Confirmed(preview))).GetProperty("confirmedNoAdvertising").GetBoolean());
+        Assert.Equal(1, await app.InScopeAsync((_, db) => db.AuditEntries.CountAsync(a => a.EntityId == id && a.Action == "Modified" && a.Changes.Contains("ConfirmedNoAdvertising"))));
+
+        await app.InScopeAsync((_, db) =>
+        {
+            db.Declarations.Add(Consent(anna, app.Clock.Now));
+            return db.SaveChangesAsync();
+        });
+        (id, preview) = await PreviewAsync(app, Draft("Advertising"));
+        var ad = await app.JsonAsync(Post, $"{Url}/{id}/send", P, new { count = 1, previewHash = S(preview, "hash") });
+        Assert.False(ad.GetProperty("confirmedNoAdvertising").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Test_mails_are_limited_per_account_and_hour_also_with_new_drafts()
+    {
+        await using var app = App(o => o.CircularTestMailsPerHour = 3);
+        var (_, anna, _) = await AdmitAsync(app);
+        await app.InScopeAsync((_, db) =>
+        {
+            db.AccountLinks.Add(new AccountLink { Subject = "anna", Username = "anna", MemberId = anna.Id, Status = LinkStatus.Confirmed, RequestedAt = app.Clock.Now });
+            return db.SaveChangesAsync();
+        });
+        var id = Id(await app.JsonAsync(Post, Url, P, Draft()));
+        var first = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => TestMailAsync(app, id, "anna")));
+        Assert.Equal(3, first.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Contains("schon 3 Test-E-Mails", await OnboardingApp.ErrorAsync(first.First(r => r.StatusCode != HttpStatusCode.OK)));
+        // Deleting the draft does not reset the limit; another account has its own.
+        Assert.Equal(HttpStatusCode.NoContent, (await app.SendAsync(Delete, $"{Url}/{id}", P)).StatusCode);
+        id = Id(await app.JsonAsync(Post, Url, P, Draft()));
+        Assert.Contains("letzten Stunde", await OnboardingApp.ErrorAsync(await TestMailAsync(app, id, "anna")));
+        (await TestMailAsync(app, id, "paula")).EnsureSuccessStatusCode();
+        app.Clock.Now = app.Clock.Now.AddMinutes(61);
+        (await TestMailAsync(app, id, "anna")).EnsureSuccessStatusCode();
+
+        // Export, erasure and the daily job cover the counter.
+        Assert.Equal(4, (await app.JsonAsync(Get, "/api/me/export", "mitglied", sub: "anna")).GetProperty("further").GetProperty("circularTestMails").GetArrayLength());
+        await app.InScopeAsync((_, db) => CircularMailPersonalData.AnonymiseAsync(db, anna.Id, "anna@example.org", false, default));
+        Assert.Equal("paula", (await app.InScopeAsync((_, db) => db.CircularTestMails.SingleAsync())).AccountId);
+        app.Clock.Now = app.Clock.Now.AddDays(2);
+        await app.InScopeAsync((sp, _) => sp.GetServices<IDailyMemberJob>().OfType<CircularMailDeletionJob>().Single().RunAsync());
+        Assert.Equal(0, await app.InScopeAsync((_, db) => db.CircularTestMails.CountAsync()));
+    }
+
+    [Fact]
+    public async Task The_public_links_have_a_limit_of_their_own()
+    {
+        await using var app = App();
+        await using var f = app.WithWebHostBuilder(b => b.UseSetting("RateLimit:MailPreferencesPerHour", "2").UseSetting("RateLimit:ConfirmationsPerHour", "1"));
+        var http = f.CreateClient();
+        var token = new { token = "falsch" };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await http.PostAsJsonAsync("/api/mail-preferences/link", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await http.PostAsJsonAsync("/api/mail-preferences/stop", token)).StatusCode);
+        foreach (var path in new[] { "link", "stop" })
+            Assert.Equal(HttpStatusCode.TooManyRequests, (await http.PostAsJsonAsync("/api/mail-preferences/" + path, token)).StatusCode);
+        // The links of applicants are not used up by that, and the other way round.
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, (await http.PostAsJsonAsync("/api/applications/confirmation", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await http.PostAsJsonAsync("/api/applications/confirmation", token)).StatusCode);
+    }
+
+    /// <summary>Against the real web server: the one of the other tests does not check the size of a request.</summary>
+    [Fact]
+    public async Task The_web_server_refuses_large_requests()
+    {
+        await using var app = new OnboardingApp(pg);
+        app.UseKestrel(0);
+        var http = app.CreateClient();
+        var draft = new HttpRequestMessage(Post, Url) { Content = JsonContent.Create(Draft()) };
+        draft.Headers.Add("X-Test-Roles", P);
+        var id = Id(await (await http.SendAsync(draft)).Content.ReadFromJsonAsync<JsonElement>());
+
+        foreach (var path in new[] { "/api/mail-preferences/link", "/api/mail-preferences/stop" })
+        {
+            const int max = CircularMailEndpoints.MaxLinkRequestBytes;
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await http.PostAsync(path, Json(max))).StatusCode);
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await http.PostAsync(path, Json(max + 1))).StatusCode);
+            // Without an announced size.
+            var chunked = new HttpRequestMessage(Post, path) { Content = Json(max + 1) };
+            chunked.Headers.TransferEncodingChunked = true;
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await http.SendAsync(chunked)).StatusCode);
+        }
+
+        // The largest allowed attachment passes the web server; of a larger request only the announced size is sent.
+        byte[] content = [.. Pdf, .. new byte[5 * 1024 * 1024 - Pdf.Length]];
+        var upload = new HttpRequestMessage(Post, $"{Url}/{id}/attachments") { Content = new MultipartFormDataContent { { new ByteArrayContent(content), "file", "Plan.pdf" } } };
+        upload.Headers.Add("X-Test-Roles", P);
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(upload)).StatusCode);
+        Assert.StartsWith("HTTP/1.1 413", await AnnounceAsync(http.BaseAddress!, $"{Url}/{id}/attachments", CircularMailEndpoints.MaxUploadRequestBytes + 1));
+    }
+
+    /// <summary>A JSON body of exactly this size with a wrong token.</summary>
+    private static StringContent Json(int bytes) => new("{\"token\":\"x\"}".PadRight(bytes), System.Text.Encoding.ASCII, "application/json");
+
+    private static async Task<string?> AnnounceAsync(Uri address, string path, long length)
+    {
+        using var tcp = new System.Net.Sockets.TcpClient();
+        await tcp.ConnectAsync(address.Host, address.Port);
+        await using var stream = tcp.GetStream();
+        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"POST {path} HTTP/1.1\r\nHost: {address.Authority}\r\nX-Test-Roles: {P}\r\n"
+            + $"Content-Type: multipart/form-data; boundary=x\r\nContent-Length: {length}\r\n\r\n"));
+        using var reader = new StreamReader(stream);
+        return await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
     }
 }

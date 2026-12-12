@@ -54,6 +54,13 @@ public sealed class CircularMail : IAudited
     public int LeftOutCount { get; set; }
     public DateTimeOffset? ResentAt { get; set; }
     public string? ResentBy { get; set; }
+    /// <summary>The sender confirmed that the club information holds no advertising; false for advertising.</summary>
+    public bool ConfirmedNoAdvertising { get; set; }
+    /// <summary>Set when the Präsidium stopped the sending; nothing of this mail goes out afterwards, also not again.</summary>
+    public DateTimeOffset? StoppedAt { get; set; }
+    public string? StoppedBy { get; set; }
+    /// <summary>Mails that were waiting when it was stopped.</summary>
+    public int StoppedCount { get; set; }
     public DateTimeOffset? RecipientsDeletedAt { get; set; }
 
     public List<CircularAttachment> Attachments { get; set; } = [];
@@ -83,6 +90,18 @@ public sealed class CircularRecipient : IAudited
     public Guid? OutboxMailId { get; set; }
     /// <summary>Set when the mail was held back after sending started, e.g. because the member left the club.</summary>
     public string? StoppedReason { get; set; }
+}
+
+/// <summary>
+/// One test mail of an account, for the limit per hour. Apart from the drafts, so that deleting one does not reset the limit.
+/// Not audited: a short-lived counter, deleted by the daily job.
+/// </summary>
+public sealed class CircularTestMail
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>Id of the account in the identity provider (sub).</summary>
+    public string AccountId { get; set; } = "";
+    public DateTimeOffset At { get; set; }
 }
 
 /// <summary>Settings for circular mails, part of the club settings.</summary>
@@ -118,6 +137,7 @@ public static class CircularMailMapping
             e.HasMany(c => c.Attachments).WithOne().HasForeignKey(a => a.CircularMailId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<CircularAttachment>();
+        b.Entity<CircularTestMail>().HasIndex(t => new { t.AccountId, t.At });
         b.Entity<CircularRecipient>(e =>
         {
             // One mail per address, also if everything else fails.

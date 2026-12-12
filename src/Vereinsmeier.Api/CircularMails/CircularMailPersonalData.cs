@@ -23,6 +23,10 @@ public static class CircularMailPersonalData
         return rows.Select(r => new { r.Subject, Kind = r.Kind.ToString(), r.SentAt, To = r.Address == own ? r.Address : "andere Adresse", notSent = r.StoppedReason }).ToList();
     }
 
+    /// <summary>For the export: when the accounts of the member sent test mails within the last day.</summary>
+    public static Task<List<DateTimeOffset>> TestMailsAsync(VereinsDb db, Guid memberId, CancellationToken ct) =>
+        db.CircularTestMails.AsNoTracking().Where(t => db.AccountLinks.Any(l => l.MemberId == memberId && l.Subject == t.AccountId)).OrderBy(t => t.At).Select(t => t.At).ToListAsync(ct);
+
     /// <summary>
     /// Part of the anonymisation, in the transaction and the save of the caller. A list entry of this person alone, or with the
     /// address of this person, goes together with its mail. If the mail also reached others, only the reference and the text
@@ -32,6 +36,8 @@ public static class CircularMailPersonalData
     public static async Task AnonymiseAsync(VereinsDb db, Guid memberId, string email, bool sharedAddress, CancellationToken ct)
     {
         await CircularMailMapping.LockAsync(db, ct);
+        // The links are removed in the save of the caller, so they can still be read here.
+        await db.CircularTestMails.Where(t => db.AccountLinks.Any(l => l.MemberId == memberId && l.Subject == t.AccountId)).ExecuteDeleteAsync(ct);
         var address = sharedAddress ? "" : email.Trim().ToLowerInvariant();
         foreach (var r in await db.CircularRecipients.Where(r => r.MemberIds.Contains(memberId) || (address != "" && r.Address == address)).ToListAsync(ct))
         {
@@ -74,6 +80,10 @@ public sealed class CircularMailDeletionJob(VereinsDb db, IOptionsSnapshot<ClubO
         var today = ClubTime.Today(clock);
         var months = Math.Max(1, club.Value.CircularMail.RecipientRetentionMonths);
         bool Over(DateTimeOffset t) => ClubTime.Date(t).AddMonths(months) <= today;
+
+        // Only the last hour counts for the limit.
+        var yesterday = clock.GetUtcNow().AddDays(-1);
+        await db.CircularTestMails.Where(t => t.At < yesterday).ExecuteDeleteAsync(ct);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await CircularMailMapping.LockAsync(db, ct);

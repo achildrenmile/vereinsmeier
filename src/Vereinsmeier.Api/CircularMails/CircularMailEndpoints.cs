@@ -51,6 +51,7 @@ public static class CircularMailEndpoints
         g.MapPost("/{id:guid}/send", (Guid id, SendInput input, CircularMailService s, CancellationToken ct) => s.SendAsync(id, input, ct));
         g.MapGet("/{id:guid}/recipients", (Guid id, CircularMailService s, CancellationToken ct) => s.RecipientsAsync(id, ct));
         g.MapPost("/{id:guid}/resend", (Guid id, ResendInput input, CircularMailService s, CancellationToken ct) => s.ResendAsync(id, input, ct));
+        g.MapPost("/{id:guid}/stop", (Guid id, CircularMailService s, CancellationToken ct) => s.StopAsync(id, ct));
 
         var me = api.MapGroup("/me/mail-preferences").RequireAuthorization(Policies.LinkedMember);
         me.MapGet("/", (HttpContext http, MailPreferences p, CancellationToken ct) => p.GetAsync(LinkedMemberHandler.Member(http), ct));

@@ -101,6 +101,7 @@ public static class EndpointAccessTable
         new("/api/circular-mails/{id:guid}/recipients", "GET", Praesidium),
         new("/api/circular-mails/{id:guid}/resend", "POST", Praesidium),
         new("/api/circular-mails/{id:guid}/send", "POST", Praesidium),
+        new("/api/circular-mails/{id:guid}/stop", "POST", Praesidium),
         new("/api/circular-mails/{id:guid}/test", "POST", Praesidium),
         new("/api/circulars", "GET", Praesidium),
         new("/api/circulars", "POST", Praesidium),
