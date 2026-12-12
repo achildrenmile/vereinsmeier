@@ -83,7 +83,8 @@ public static class FeeNoticePdf
         }
         else
         {
-            var paid = section.AddParagraph("Dieser Beitrag ist bereits bezahlt. Danke!");
+            var paid = section.AddParagraph(claim.Status == ClaimStatus.Cancelled
+                ? "Für diesen Beitrag ist nichts mehr zu bezahlen." : "Dieser Beitrag ist bereits bezahlt. Danke!");
             paid.Format.SpaceBefore = Unit.FromCentimeter(0.8);
             paid.Format.Font.Bold = true;
         }

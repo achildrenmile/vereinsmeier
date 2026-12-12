@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, date, eur, openFile } from '../api'
-import ClaimList, { useFeePeople, type Claim } from '../fees/ClaimList'
+import ClaimList, { useFeePeople, type Claim, type WriteOff } from '../fees/ClaimList'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
 
@@ -19,6 +19,7 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
   const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
   const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Suggestion[]>('/api/fees/termination-suggestions'))
+  const [writeOffs, writeOffError, reloadWriteOffs] = useLoad(() => api.get<WriteOff[]>('/api/fees/write-offs'))
   const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
   const [msg, setMsg] = useState<string | null>(null)
   const [people, peopleError, reloadPeople] = useFeePeople(year)
@@ -71,7 +72,7 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
       </Card>
 
       {(unmatched ?? []).length > 0 && <Card title="Gutschriften ohne Zuordnung">
-        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked() }} />)}</tbody></table>
+        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} writeOffs={writeOffs ?? []} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked(); reloadWriteOffs() }} />)}</tbody></table>
       </Card>}
 
       {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand (§ 9)">
@@ -82,8 +83,8 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
         </li>)}</ul>
       </Card>}
 
-      <ErrorBox error={peopleError} />
-      <ClaimList year={year} claims={claims ?? []} people={people ?? []} onChanged={() => { reload(); reloadPeople(); reloadUnlinked(); reloadSuggestions() }} />
+      <ErrorBox error={peopleError ?? writeOffError} />
+      <ClaimList year={year} claims={claims ?? []} people={people ?? []} writeOffs={writeOffs ?? []} praesidium={praesidium} onChanged={() => { reload(); reloadWriteOffs(); reloadPeople(); reloadUnlinked(); reloadSuggestions() }} />
     </>
   )
 }
@@ -102,20 +103,29 @@ function PreviewTable({ lines }: { lines: PreviewLine[] }) {
   </>
 }
 
-function TxRow({ t, claims, payments, refOf, onDone }: { t: Tx; claims: Claim[]; payments: ManualPayment[]; refOf: (claimId: string) => string; onDone: () => void }) {
+/** Same idea as the matching on the server: only letters and digits count. */
+const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+function TxRow({ t, claims, writeOffs, payments, refOf, onDone }: { t: Tx; claims: Claim[]; writeOffs: WriteOff[]; payments: ManualPayment[]; refOf: (claimId: string) => string; onDone: () => void }) {
   const [claimId, setClaimId] = useState('')
+  const late = writeOffs.find(w => plain(t.remittanceInfo ?? '').includes(plain(w.reference)))
   const [run, error, busy] = useAction(onDone)
   return (
     <tr>
-      <td>{date(t.bookingDate)}</td><td>{eur(t.amount)}</td><td>{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span></td>
+      <td>{date(t.bookingDate)}</td><td>{eur(t.amount)}</td><td>{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span>
+        {late && <p className="warning">Die Forderung {late.reference} ({late.name}) wurde am {date(late.at)} abgeschrieben. Bitte entscheiden, wohin die Zahlung gehört.</p>}</td>
       <td>
         <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
           {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
           {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
             {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
+          </optgroup>}
+          {writeOffs.length > 0 && <optgroup label="Abgeschriebene Forderung">
+            {writeOffs.map(w => <option key={w.claimId} value={'w:' + w.claimId}>{w.reference} {w.name} (abgeschrieben {eur(w.amount)})</option>)}
           </optgroup>}</select>
         <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
           ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
+          : claimId.startsWith('w:') ? api.post(`/api/fees/bank-transactions/${t.id}/assign-written-off`, { claimId: claimId.slice(2) })
           : api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
         <ErrorBox error={error} />
       </td>

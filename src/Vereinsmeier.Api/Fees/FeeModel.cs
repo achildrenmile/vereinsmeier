@@ -19,7 +19,8 @@ public sealed class FeeClaim : IAudited
     public int DunningLevel { get; set; }
     public DateOnly? LastDunningOn { get; set; }
 
-    public decimal Outstanding => Amount - PaidAmount;
+    /// <summary>What the member still owes; nothing after a write-off.</summary>
+    public decimal Outstanding => Status == ClaimStatus.Cancelled ? 0 : Amount - PaidAmount;
 }
 
 public sealed class BankTransaction : IAudited

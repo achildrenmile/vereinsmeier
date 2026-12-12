@@ -71,7 +71,7 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         var memberIds = open.Select(c => c.MemberId).Distinct().ToList();
         var members = await db.Members.Where(m => memberIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
         var matches = PaymentMatcher.Match(fresh, open, members,
-            await db.MembershipApplications.Where(a => a.Reference != null).Select(a => a.Reference!).ToListAsync(ct));
+            await db.MembershipApplications.Where(a => a.Reference != null).Select(a => a.Reference!).ToListAsync(ct), await ClaimWriteOffService.ReferencesAsync(db, ct));
         matches.ForEach(PaymentMatcher.Apply);
         await cash.BookBankTransactionsAsync(fresh, ct);
         await db.SaveChangesAsync(ct);

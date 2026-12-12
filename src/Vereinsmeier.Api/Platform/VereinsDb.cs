@@ -53,6 +53,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<TakeoverInvitation> TakeoverInvitations => Set<TakeoverInvitation>();
 
     public DbSet<MemberFeeChange> MemberFeeChanges => Set<MemberFeeChange>();
+    public DbSet<ClaimWriteOff> ClaimWriteOffs => Set<ClaimWriteOff>();
     public DbSet<DunningPause> DunningPauses => Set<DunningPause>();
 
     public DbSet<PrivacySettings> PrivacySettings => Set<PrivacySettings>();
@@ -277,6 +278,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(c => c.To).HasConversion<string>();
         });
         b.Entity<MemberFeeChange>(e => e.HasIndex(c => c.MemberId));
+        b.Entity<ClaimWriteOff>(e =>
+        {
+            e.HasIndex(w => w.ClaimId).IsUnique();
+            e.Property(w => w.Amount).HasPrecision(10, 2);
+        });
         b.Entity<DunningPause>(e => e.HasIndex(p => p.MemberId));
         TakeoverModel.Configure(b);
         b.Entity<AccountLink>(e =>

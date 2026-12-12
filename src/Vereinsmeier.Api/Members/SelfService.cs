@@ -127,6 +127,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var auditorTerms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == member.Id).OrderBy(t => t.StartsOn).ToListAsync(ct);
         var typeChanges = await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Date).ToListAsync(ct);
         var feeChanges = await db.MemberFeeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.RecordedAt).ToListAsync(ct);
+        var writeOffs = await db.ClaimWriteOffs.AsNoTracking().Where(w => claimIds.Contains(w.ClaimId)).OrderBy(w => w.At).ToListAsync(ct);
         var pauses = await db.DunningPauses.AsNoTracking().Where(p => p.MemberId == member.Id).OrderBy(p => p.StartedAt).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
@@ -139,7 +140,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 || (applicationId != null && m.RelatedId == applicationId && m.To.ToLower() == applicationEmail))
             .OrderBy(m => m.At).ToListAsync(ct);
         // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
-        var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id)).Concat(feeChanges.Select(c => c.Id)).Concat(pauses.Select(p => p.Id)).ToList();
+        var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id)).Concat(feeChanges.Select(c => c.Id)).Concat(pauses.Select(p => p.Id)).Concat(writeOffs.Select(w => w.Id)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
             .Where(a => historyIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
         var motions = await db.Motions.AsNoTracking().Where(m => m.MemberId == member.Id).OrderBy(m => m.SubmittedAt).ToListAsync(ct);
@@ -189,6 +190,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 c.Id, c.Year, c.Category, c.Amount, c.PaidAmount, c.Outstanding, c.DueDate, c.Reference, Status = c.Status.ToString(),
                 c.NotifiedOn, c.DunningLevel, c.LastDunningOn,
             }),
+            writeOffs = writeOffs.Select(w => new { w.ClaimId, w.Amount, w.Reason, w.At, w.ResolutionId }),
             dunningPauses = pauses.Select(p => new { p.StartsOn, p.Until, p.Reason, p.EndedAt, p.EndReason }),
             payments = new
             {
