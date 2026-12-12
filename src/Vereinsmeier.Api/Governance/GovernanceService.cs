@@ -105,6 +105,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     {
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        RequireStarted(m);
         var invitees = (await InviteesAsync(m, ct)).Select(x => x.Id).ToHashSet();
         if (presentMemberIds.Any(id => !invitees.Contains(id))) throw new DomainException("Anwesend können nur eingeladene Mitglieder sein.");
         m.PresentMemberIds = presentMemberIds.Distinct().ToList();
@@ -121,6 +122,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     {
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        RequireStarted(m);
         var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
         var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
         var presentEligible = present.Where(x => !conflicted.Contains(x.Id)).ToList();
@@ -180,10 +182,18 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return m;
     }
 
+    /// <summary>Attendance, resolutions and closing record what happened, so they need the meeting to have begun.</summary>
+    private void RequireStarted(Meeting m)
+    {
+        if (clock.GetUtcNow() < m.StartsAt)
+            throw new DomainException($"Anwesenheit, Beschlüsse und Abschluss sind erst ab dem Beginn der Sitzung möglich ({ClubTime.Text(m.StartsAt)}).");
+    }
+
     public async Task<Meeting> CloseAsync(Guid meetingId, string minutes, CancellationToken ct = default)
     {
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist bereits abgeschlossen.");
+        RequireStarted(m);
         if (string.IsNullOrWhiteSpace(minutes)) throw new DomainException("Das Protokoll fehlt.");
         m.Minutes = minutes;
         m.ClosedAt = clock.GetUtcNow();
