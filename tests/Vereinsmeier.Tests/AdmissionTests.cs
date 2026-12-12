@@ -153,9 +153,8 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             Course = new CourseOptions { Name = "Grundkurs", Fee = 100m },
             Application = new ApplicationOptions { FrameworkResolution = "P-2026-001" },
         };
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "ad" + Guid.NewGuid().ToString("N") };
-        var c = Build(csb.ConnectionString, clock, club);
-        await c.Db.Database.EnsureCreatedAsync();
+        var connection = pg.NewDatabase("ad");
+        var c = Build(connection, clock, club);
         c.Db.Members.AddRange(
             new Member { Number = 1, FirstName = "Petra", LastName = "Vorsitz", Email = "praesidentin@example.org", Status = MemberStatus.Active, PraesidiumFunction = "Präsidentin", HouseholdHeadId = Guid.NewGuid() },
             new Member { Number = 2, FirstName = "Karl", LastName = "Geld", Email = "kassier@example.org", Status = MemberStatus.Active, PraesidiumFunction = "Kassier", HouseholdHeadId = Guid.NewGuid() });
@@ -909,23 +908,25 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         using var doc = JsonDocument.Parse(json);
         var item = Assert.Single(doc.RootElement.GetProperty("onboarding").EnumerateArray());
         Assert.Equal(["CreatedAt", "DoneAt", "DoneBy", "Kind"], item.EnumerateObject().Select(p => p.Name).Order());
-        Assert.Equal(("CourseWebsite", "praesidentin"), (item.GetProperty("Kind").GetString(), item.GetProperty("DoneBy").GetString()));
+        // Not the login of whoever did it: that is data about another person.
+        Assert.Equal(("CourseWebsite", "Verein"), (item.GetProperty("Kind").GetString(), item.GetProperty("DoneBy").GetString()));
         Assert.Equal("MV-A-2026-0001", doc.RootElement.GetProperty("application").GetProperty("Reference").GetString());
         Assert.Equal(2, doc.RootElement.GetProperty("declarations").GetArrayLength());
         Assert.Equal(1, doc.RootElement.GetProperty("payments").GetProperty("bankTransactions").GetArrayLength());
         Assert.Equal([30m, 90m], doc.RootElement.GetProperty("payments").GetProperty("bookings").EnumerateArray().Select(b => b.GetProperty("Amount").GetDecimal()).Order());
         Assert.DoesNotContain(Note, json);
+        Assert.DoesNotContain("praesidentin", json);
         Assert.DoesNotContain("kassier@example.org", json); // recipients in the Präsidium are not the member's data
     }
 
     private WebApplicationFactory<Program> Factory()
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "aa" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("aa");
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+            b.UseSetting("ConnectionStrings:Db", connection);
             b.UseSetting("VM_ROLE", "api");
-            b.UseSetting("Db:MigrateOnStart", "true");
+            b.UseSetting("Db:MigrateOnStart", "false");
             b.UseSetting("Club:Iban", "AT611904300234573201");
             b.UseSetting("Mail:FromAddress", "verein@example.org");
             b.ConfigureServices(s => s.AddAuthentication(o =>
@@ -959,6 +960,7 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             var r = new HttpRequestMessage(m, $"/api/membership-applications/{id}/{path}");
             if (role is not null) r.Headers.Add("X-Test-Roles", role);
             r.Headers.Add("X-Test-Email", "vize@example.org");
+            r.Headers.Add("X-Test-Email-Verified", "true");
             if (body is not null) r.Content = JsonContent.Create(body);
             return r;
         }

@@ -41,10 +41,9 @@ public class NotifierTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     {
         var club = new ClubOptions { Name = "Musterverein", Iban = "AT611904300234573201" };
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "n" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("n");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
-        await db.Database.EnsureCreatedAsync();
         var anna = new Member { Number = 1, FirstName = "Anna", LastName = "M", Email = "anna@example.org", Status = MemberStatus.Active };
         var noMail = new Member { Number = 2, FirstName = "Otto", LastName = "N", Email = "", Status = MemberStatus.Active };
         db.Members.AddRange(anna, noMail);

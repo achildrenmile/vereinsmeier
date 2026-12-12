@@ -44,7 +44,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
         return new(terms.FeeYear, terms.MembershipFee, terms.CourseFee, terms.Total, terms.DueOn, reference, text.Subject, text.Body, terms.Free);
     }
 
-    /// <param name="deciderEmail">Address from the login of the deciding person.</param>
+    /// <param name="deciderEmail">Verified address from the login of the deciding person.</param>
     public Task AcceptAsync(Guid id, AcceptInput input, string? deciderEmail, CancellationToken ct = default) => InTransactionAsync(async () =>
     {
         var a = await LoadForDecisionAsync(id, ct);

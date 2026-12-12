@@ -19,13 +19,13 @@ public static class AdmissionEndpoints
             await s.PreviewAcceptanceAsync(id, input, ct));
         application.MapPost("/accept", async (Guid id, AcceptInput input, ClaimsPrincipal user, AdmissionService s, CancellationToken ct) =>
         {
-            await s.AcceptAsync(id, input, user.FindFirst("email")?.Value, ct);
+            await s.AcceptAsync(id, input, Members.AccountIdentity.VerifiedEmail(user), ct);
             return Results.NoContent();
         });
         application.MapGet("/rejection-preview", async (Guid id, AdmissionService s, CancellationToken ct) => await s.PreviewRejectionAsync(id, ct));
         application.MapPost("/reject", async (Guid id, RejectInput input, ClaimsPrincipal user, AdmissionService s, CancellationToken ct) =>
         {
-            await s.RejectAsync(id, input, user.FindFirst("email")?.Value, ct);
+            await s.RejectAsync(id, input, Members.AccountIdentity.VerifiedEmail(user), ct);
             return Results.NoContent();
         });
         application.MapPost("/close", async (Guid id, CloseInput input, AdmissionService s, CancellationToken ct) =>

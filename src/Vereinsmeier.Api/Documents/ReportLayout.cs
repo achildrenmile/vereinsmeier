@@ -27,6 +27,7 @@ internal static class ReportLayout
         var doc = new Document();
         doc.Info.Title = title;
         doc.Info.Subject = title;
+        doc.Info.Author = clubOptions.Name;
         var style = doc.Styles[StyleNames.Normal]!;
         style.Font.Name = EmbeddedFonts.Family;
         style.Font.Size = 9.5;

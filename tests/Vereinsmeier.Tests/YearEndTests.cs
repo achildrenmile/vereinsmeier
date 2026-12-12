@@ -138,6 +138,8 @@ public class YearStatementTests
         Assert.Contains("Erika Prüferin", text);
         Assert.Contains("Beleg nachgereicht.", text);
         Assert.Contains("empfehlen der Generalversammlung die Entlastung", text);
+        Assert.DoesNotContain("Achtung", text);
+        Assert.Contains("Achtung: Noch nicht abgeschlossen.", AuditReportPdf.PlainText(new ClubOptions { Name = "Musterverein" }, report, s, findings, "Noch nicht abgeschlossen."));
     }
 
     [Fact]
@@ -169,13 +171,12 @@ public class YearEndIntegrationTests(PostgresFixture pg) : IClassFixture<Postgre
 {
     private static readonly ClubOptions Club = new() { Name = "Musterverein", Iban = "AT611904300234573201", ApprovalThreshold = 100m };
 
-    internal static async Task<VereinsDb> NewDbAsync(PostgresFixture pg, ICurrentActor actor, TimeProvider clock)
+    internal static Task<VereinsDb> NewDbAsync(PostgresFixture pg, ICurrentActor actor, TimeProvider clock)
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "y" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("y");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(actor, clock)).Options);
-        await db.Database.EnsureCreatedAsync();
-        return db;
+        return Task.FromResult(db);
     }
 
     [Fact]

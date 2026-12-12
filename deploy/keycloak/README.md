@@ -9,9 +9,10 @@ version, see [Upgrading from 26.0](#upgrading-from-260).
    `vereinsmeier-api` (see `deploy/dev/realm-musterverein.json` for a minimal example).
 2. Run `configure-mfa.sh` against the realm. It enforces TOTP for every user holding a privileged
    role (setup is forced at the first login) and leaves plain members with password login.
-3. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
+3. Run `configure-reset.sh` (see [Password reset](#password-reset)), also if "Forgot password" stays off.
+4. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
 
-The script can be run again at any time, also after an abort (network error, expired token):
+`configure-mfa.sh` can be run again at any time, also after an abort (network error, expired token):
 
 - It binds the flow `browser-mfa` to the realm only after checking it: subflow "MFA by role" after the password form,
   its condition on the role `mfa-pflicht`, OTP form *Required*.
@@ -29,6 +30,51 @@ signs in with the password only.
 The API can additionally require `amr` to contain `otp` (`Auth:RequireMfa=true`), but Keycloak 26
 does not emit an `otp` value for its OTP form, so this stays off.
 
+## Password reset
+
+With Keycloak's built-in flow "reset credentials", access to the mailbox is enough to get past the second factor: the
+link in the mail lets the user set up a **new** TOTP device without the old code and then signs in. Disabling only the
+subflow "Reset - Conditional OTP" does not help: the link then signs in without any code, if it is opened in the browser
+that requested it. `configure-reset.sh` builds the flow `reset-mfa` and binds it as the reset flow of the realm:
+
+```sh
+export KC_URL=https://login.example.org KC_REALM=myrealm KC_TOKEN=<admin access token>
+DRY_RUN=1 deploy/keycloak/configure-reset.sh   # prints what would change, sends only GET requests
+deploy/keycloak/configure-reset.sh
+```
+
+| User | After the link in the mail |
+|---|---|
+| With TOTP | sets a new password, is not signed in; the next login asks for the code of the existing device |
+| Without TOTP, no privileged role | sets a new password, is not signed in; the next login needs only the new password |
+| Privileged role, TOTP not set up yet | is refused, the password stays: otherwise the mailbox alone would be enough to set up the second factor. An administrator sets a temporary password and hands it over in person or by phone |
+
+- The script changes the reset flow of the realm and nothing else. It does not switch *Forgot password* on or off
+  (*Realm settings → Login*). Run `configure-mfa.sh` first, it creates the role `mfa-pflicht`.
+- It can be run again at any time, with the same rules as `configure-mfa.sh`: the flow is bound only after a complete check,
+  an unsafe `reset-mfa` in use is left alone (exit code 1), a correct realm stays unchanged.
+- Way back: switch *Forgot password* off, then bind `reset credentials` (*Authentication → reset credentials → Action →
+  Bind flow*). Never bind it while *Forgot password* is on.
+- Refused users see a German text that names no reason. `RESET_DENIED_TEXT` replaces it when the flow is built. For an
+  existing flow, change it in the settings of the step "Deny access".
+- The page after the request is the same for every address, also for unknown ones. The refusal only appears after the link
+  from the mailbox was opened.
+- The link works once and for 5 minutes (*Realm settings → Tokens → User-initiated action lifespan*). A second request
+  does not cancel the first link.
+- Other sessions of the user end with the new password. Keycloak has no setting for this; the theme switches the checkbox
+  "Von anderen Geräten abmelden" on by default (`login/password-commons.ftl`), and the user can still clear it. Without
+  this theme it is off. Access tokens that were already issued stay valid until they expire.
+
+Two other ways lead around the second factor and are not covered by the flow:
+
+- *Users → Credentials → Credential reset* with the action *Configure OTP* sends a link that adds a TOTP device without
+  asking for the existing one. Do not use it for accounts with a privileged role. With *Update password* alone, the
+  existing device stays and the link does not sign in.
+- A signed-in user can delete the TOTP device in the account console right after the login without entering a code again.
+  A privileged user must then set up a new one at the next login.
+
+Checked 2026-12-12 against Keycloak 26.8.2 in a browser, for the three kinds of users in the table.
+
 ## Realm baseline and `check-realm.sh`
 
 `check-realm.sh` reads a realm and prints one `PASS` or `FAIL` line per check. It changes nothing, prints no secrets and
@@ -40,7 +86,7 @@ KC_URL=https://login.example.org KC_REALM=myrealm KC_TOKEN=<admin access token> 
 
 The token only needs read access (`view-realm`, `view-clients`, `view-users`, `view-events` of `realm-management`).
 It uses the same REST calls as `configure-mfa.sh` (the `kcadm` commands are wrappers of the same admin API) and needs
-`curl` and `python3`.
+`curl` and `python3`. It also runs in Git Bash on Windows, where Python ends its lines with CRLF.
 
 | Check | Baseline |
 |---|---|
@@ -56,6 +102,7 @@ It uses the same REST calls as `configure-mfa.sh` (the `kcadm` commands are wrap
 | `sslRequired` | `external` or `all` |
 | MFA | realm browser flow is `browser-mfa` with the same structure that `configure-mfa.sh` builds, every privileged role covered by `mfa-pflicht`, **no client overrides the browser flow** |
 | Service accounts | confidential, no direct grants, no standard flow, only `realm-management` / `manage-users` and no realm role besides the default roles |
+| Password reset | off, or on with a flow that forces a new login after the reset, has no "Reset OTP" step and excludes privileged users without TOTP (see [Password reset](#password-reset)) |
 | Registration | self-registration off, duplicate emails off |
 
 Realm settings behind the baseline (admin console, *Realm settings*): *Security defenses*, *Brute force detection*
@@ -66,7 +113,7 @@ secrets of changed objects to the log.
 The dev realm (`deploy/dev/realm-musterverein.json`) follows the baseline except for the password length: the dev users
 have the password `dev-only` (8 characters) and Keycloak validates passwords of imported users against the policy, so
 the dev realm uses `length(8)`. Run the check against a dev Keycloak with `MIN_PASSWORD_LENGTH=8`, after
-`configure-mfa.sh` (the MFA flow is not part of the import). The dev realm no longer allows the password grant for
+`configure-mfa.sh` and `configure-reset.sh` (the flows are not part of the import; *Forgot password* is off there). The dev realm no longer allows the password grant for
 `vereinsmeier-web` or `admin-cli`. Scripts that fetched tokens of dev users with the password grant must use the
 authorization code flow with PKCE, or a confidential dev client of their own.
 
@@ -147,18 +194,51 @@ restoring the backup worked as well.
 ## Club theme (login and mails)
 
 `themes/vereinsmeier/` is a generic theme for Keycloak 26 (login based on `keycloak.v2`, HTML mails based
-on `base`). It carries no club data; each deployment supplies its own:
+on `base`). It carries no club data; each deployment supplies its own. The values come from the one branding
+directory of the club (the directory with `config.json`, see "Web app branding" below), not from hand-written files:
 
 1. Mount the theme to `/opt/keycloak/themes/vereinsmeier` (read-only).
-2. Mount a directory over `/opt/keycloak/themes/vereinsmeier/login/resources/club` with
-   - `club.css`: the `--club-*` variables (see the default file). Logo as `--club-logo: url("../club/logo.png");
-     --club-logo-display: block;`, fonts as `@font-face` with files in the same directory.
-   - `club.js`: `window.vereinsmeierClub = { imprintUrl: "https://…", privacyUrl: "https://…" };`
-   - `logo.png` (square, at least 1024 × 1024 px, or SVG) and font files.
-3. Set environment variables for the mails: `VM_THEME_CLUB_NAME`, `VM_THEME_BRAND`, `VM_THEME_ACCENT`,
-   `VM_THEME_LOGO_URL` (absolute https URL, e.g. the logo served by the web app), `VM_THEME_IMPRINT_URL`,
-   `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL` (address of the app, shown in the invitation mail).
-4. In the realm set *Login theme* and *Email theme* to `vereinsmeier` (`loginTheme`, `emailTheme`).
+2. Create the club files from the branding directory:
+
+   ```sh
+   python3 deploy/branding/login-theme.py /path/to/branding --out /path/to/login/club \
+     --env-file /path/to/login/vm-theme.env --app-url https://app.example.org
+   ```
+
+   This writes `club.css` (colours, font, logo, emblem; every variable, with the neutral value where the club has none), `club.js` (imprint and privacy links), copies of the logo and font files
+   and the `VM_THEME_*` values for the mails. It needs only Python 3, is safe to run again (files are written only when
+   they change; `--prune` removes files that the directory no longer has) and leaves out values that are not plain colours,
+   fonts or `http(s)` addresses. Font files must be referenced relative to their stylesheet (`url("Inter.woff2")`),
+   because the login pages read them from another path than the web app.
+3. Mount `/path/to/login/club` over `/opt/keycloak/themes/vereinsmeier/login/resources/club` (read-only) and give the
+   container the file as environment (`env_file:` in compose; use `--env-format shell` for a shell or other tools):
+   `VM_THEME_CLUB_NAME`, `VM_THEME_BRAND`, `VM_THEME_ACCENT`, `VM_THEME_LOGO_URL` and `VM_THEME_EMBLEM_URL` (absolute URLs of the
+   two images, from `--app-url`; mail clients load them from there), `VM_THEME_IMPRINT_URL`, `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL`.
+4. In the realm set *Login theme* and *Email theme* to `vereinsmeier` (`loginTheme`, `emailTheme`) and *Display name*
+   to the club name. Authenticator apps show the display name next to the TOTP entry (the realm name otherwise).
+
+The login pages and the mails show logo, club name and emblem in one row (logo left, name in the middle, emblem
+right; each only if the club has it; decorative images, the name is text). Use PNG or JPEG for both images.
+
+**Browser cache.** Keycloak serves theme files with `Cache-Control: max-age=2592000` (30 days) under `/resources/<tag>/`,
+and the tag changes only with the Keycloak version. So every address of a file of this theme carries a hash of the content:
+the script writes `VM_THEME_VERSION` into the env file, and `theme.properties` appends `?v=${env.VM_THEME_VERSION:0}` to its own
+`styles` and `scripts` (`css/vereinsmeier.css`, `club/club.css`, `js/light.js`, `club/club.js`, `js/legal.js`). Inside
+`club.css` the logo, the emblem and `fonts.css` get `?v=` with the hash of their file, and so do the `url(...)` references in
+a copied stylesheet (the fonts). The version covers the generated and copied files and the theme's own css, js and
+`theme.properties` (`--theme-dir`, default: this repository's theme); `css/styles.css` comes from the parent theme and follows the
+Keycloak version. After a change of colour, logo or font, or after an update of the theme, run the script, restart Keycloak
+(the env file changes) and the next page load shows the change without clearing any cache. **The env file is therefore
+required** (`--env-file`, passed to the Keycloak container), also if you use no mails. A theme that runs without the variable
+uses `?v=0` and keeps the 30 days of the old behaviour. `--check` also fails when the theme was updated but the script was not
+run again, because the expected `VM_THEME_VERSION` differs. Checked with Keycloak 26.8.2 with the cache times of a production start (`start-dev` switches caching off; the check sets `KC_SPI_THEME__STATIC_MAX_AGE=2592000`, `KC_SPI_THEME__CACHE_THEMES=true`) in one browser profile: a changed
+colour appeared on the next visit without clearing the cache.
+
+When the branding directory changes, run the script again and restart Keycloak (theme files are cached).
+To notice that the login has fallen behind, run the same command with `--check` in the deployment: it changes nothing,
+lists what is missing or different and ends with exit code 1.
+
+Without a club directory the neutral defaults in `login/resources/club/` apply.
 
 Checked 2026-12-12 against Keycloak 26.8.2 at 360 px and 1280 px width: login page with logo, accent colour and
 imprint/privacy links, password reset, password setup, TOTP setup and login, error page; invitation and reset mail with
@@ -173,6 +253,7 @@ The web app reads its branding from `config.json` (mounted per club):
   "clubName": "…",
   "branding": {
     "logo": "/club/logo.png",
+    "emblem": "/club/emblem.png",
     "stylesheet": "/club/fonts.css",
     "fontFamily": "Inter, system-ui, sans-serif",
     "colors": { "brand": "#…", "brandDark": "#…", "brandInk": "#fff", "accent": "#…", "accentInk": "#…",
@@ -183,26 +264,46 @@ The web app reads its branding from `config.json` (mounted per club):
 }
 ```
 
-Logo, favicon and stylesheet must be served by the web app itself (mount them under `/usr/share/nginx/html/club/`);
-the CSP allows no images or styles from other origins.
+Logo, emblem, favicon and stylesheet must be served by the web app itself (the CSP allows no images or styles from other origins).
+The simplest way is the one branding directory of the club, mounted to `/usr/share/nginx/html/club/`:
+
+- The app reads `/club/config.json` first; where the directory has none (the web server answers 404), it takes the `config.json` next to `index.html`
+  (the older way, one mounted file). `"logo": "/club/logo.png"` and `"emblem": "/club/emblem.png"` name files of the same directory.
+- Header, start page, public application form and the other public pages show logo, club name and emblem as one group
+  (larger and centred on the public pages). At 360 px the images shrink first; the name is never cut.
+- Favicon: `branding.favicon`, otherwise the emblem, otherwise the logo. It is set when the configuration is read, a
+  moment after the first paint; until then the neutral icon shows.
+- `index.html` carries the neutral title "Vereinsverwaltung" until the configuration is read; then the title becomes
+  "<clubName> · Vereinsverwaltung" and the theme colour becomes `colors.brand`. The product name is not shown to users.
+
+Without `branding` the app uses a neutral default theme. Logo and emblem must be PNG or JPEG (WEBP and SVG
+work in the web app but not in PDFs). Recommended 1024 px (logo: square, emblem: 1024 px high); the settings page warns below
+256 px, which is what a sharp PDF header and a high-resolution screen need.
 
 The web server answers every file with `Cross-Origin-Resource-Policy: same-origin`, except files below `/club/`, which get
-`cross-origin`. The reason: the mails of the identity provider load the club logo (`VM_THEME_LOGO_URL`, e.g.
-`https://app.example.org/club/logo.png`) in the browser of a webmail client, which is another origin. So put the logo for the
-mails below `/club/`; a file anywhere else is not shown in mails. A missing file below `/club/` answers 404. Without `branding` the app uses a neutral default theme.
+`cross-origin`. The reason: the mails of the identity provider load logo and emblem (`VM_THEME_LOGO_URL`,
+`VM_THEME_EMBLEM_URL`, e.g. `https://app.example.org/club/logo.png`) in the browser of a webmail client, which is another
+origin. So the images for the mails must be below `/club/`, which the branding directory is; a file anywhere else is not shown
+in mails. A missing file below `/club/` answers 404.
 
 ## PDF and mail branding
 
 PDFs (fee notice, reminders and every other document built with `DocumentBranding`) and the HTML part of every mail take logo and primary colour
-from the API configuration, not from `config.json`:
+from the same branding directory when the API has it:
 
-- `Club__LogoPath`: path to the logo file mounted into the API container (read-only), e.g. `/club/logo.png`.
-  PNG with 8 bits per channel (RGB, RGBA or palette) or JPEG, ideally the same square source as for the web app.
+- `Club__BrandingPath`: the branding directory mounted into the API container (read-only). The images are the files named by
+  `branding.logo` and `branding.emblem` (resolved inside the directory; paths that leave it, URLs and links to the outside are refused), the
+  primary colour is `branding.colors.brand`. If the saved club name is still the neutral default, `clubName` is used; the
+  `privacyUrl` fills the privacy link of the application form until one is saved in the settings.
+- `Club__LogoPath` (path to a logo file), `Club__EmblemPath` and `Club__PrimaryColor` (hex colour such as `#1d4ed8`) still work and win when
+  set, so existing installations do not change. Prefer `Club__BrandingPath` for new ones.
+- Logo: PNG with 8 bits per channel (RGB, RGBA or palette) or JPEG, ideally the same square source as for the web app.
   16-bit PNG and SVG are not supported by the PDF library; then the PDFs fall back to the header without logo.
-- `Club__PrimaryColor`: hex colour such as `#1d4ed8` for the club name, the header rule and titles.
+- The sender name of mails is `Mail__FromName`, or the club name if that is empty.
 
-Mails carry the logo as an inline image, so a small file (below about 200 KB) keeps them light.
+In PDFs the header has logo left, club name centred and emblem right on every page. Mails carry both as inline images in one row; an image above 200 KB is left out of mails (the club name stays readable; the settings page says so), so keep them small.
 
 Missing, unreadable or invalid values never break a PDF or a mail; the header then shows the club name in dark grey.
+The problem is logged once at start (`Branding: ...`) and shown on the settings page ("Erscheinungsbild").
 
 The login is always light: `js/light.js` removes the PatternFly dark mode that keycloak.v2 turns on for browsers set to dark (Keycloak 26.0 has no switch for it; 26.8 also reads `darkMode=false` from `theme.properties`). A club that mounts its own copy of the theme must take `js/light.js` along.

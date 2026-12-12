@@ -4,6 +4,7 @@ import { isFinance, isPraesidium } from '../auth'
 import type { ListItem } from '../applications/model'
 import { ApprovalTile } from '../cash/Approvals'
 import InventoryAttention from '../inventory/InventoryAttention'
+import { OfficeWarnings } from '../offices/Panels'
 import { memberTypes, typeShort } from '../memberTypes'
 import { base, type Overview } from '../takeover/model'
 import { Card, useLoad } from '../ui'
@@ -29,6 +30,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
   const open = claims?.filter(c => c.status === 'Open') ?? []
   return (
     <>
+    {isPraesidium(roles) && <OfficeWarnings />}
     {auditors != null && auditors.warnings.length > 0 && <Card title="Rechnungsprüfung" actions={<Link className="tap" to="/rechnungspruefer">Zu den Rechnungsprüfer/innen</Link>}>
       {auditors.warnings.map(w => <p key={w} className="warning">{w}</p>)}
     </Card>}

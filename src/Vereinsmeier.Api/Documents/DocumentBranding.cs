@@ -78,9 +78,16 @@ public static class DocumentBranding
         var header = section.Headers.Primary;
         var table = header.AddTable();
         table.Borders.Visible = false;
-        var logo = LoadLogo(club.LogoPath);
-        if (logo is not null) table.AddColumn(Unit.FromCentimeter(2.3));
-        table.AddColumn(Unit.FromCentimeter(14));
+        var logo = LoadImage(club.LogoPath);
+        var emblem = LoadImage(club.EmblemPath);
+        // Logo left, name in the middle (centred only with an emblem), emblem right; the same height, proportions kept.
+        const double total = 16.3, pad = 0.4;
+        var logoCol = logo is null ? 0 : logo.Value.Width + pad;
+        var emblemCol = emblem is null ? 0 : emblem.Value.Width + pad;
+        var side = emblem is null ? logoCol : Math.Max(logoCol, emblemCol); // equal sides keep the name centred
+        if (logo is not null || emblem is not null) table.AddColumn(Unit.FromCentimeter(emblem is null ? logoCol : side));
+        table.AddColumn(Unit.FromCentimeter(total - (emblem is null ? logoCol : 2 * side)));
+        if (emblem is not null) table.AddColumn(Unit.FromCentimeter(side));
         var row = table.AddRow();
         row.VerticalAlignment = VerticalAlignment.Center;
         row.Borders.Bottom.Color = color;
@@ -88,16 +95,43 @@ public static class DocumentBranding
         row.BottomPadding = Unit.FromPoint(4);
 
         var col = 0;
-        if (logo is not null)
+        if (logo is not null || emblem is not null)
         {
-            var img = row.Cells[col++].AddParagraph().AddImage(logo);
-            img.Height = LogoHeight;
-            img.LockAspectRatio = true;
+            var cell = row.Cells[col++];
+            if (logo is not null) AddImage(cell, logo.Value.Reference);
         }
-        var name = row.Cells[col].AddParagraph(club.Name);
+        var name = row.Cells[col++].AddParagraph(club.Name);
         name.Format.Font.Size = 16;
         name.Format.Font.Bold = true;
         name.Format.Font.Color = color;
+        if (emblem is not null)
+        {
+            name.Format.Alignment = ParagraphAlignment.Center;
+            var cell = row.Cells[col];
+            cell.Format.Alignment = ParagraphAlignment.Right;
+            AddImage(cell, emblem.Value.Reference);
+        }
+    }
+
+    private static void AddImage(Cell cell, string reference)
+    {
+        var img = cell.AddParagraph().AddImage(reference);
+        img.Height = LogoHeight;
+        img.LockAspectRatio = true;
+    }
+
+    /// <summary>The checked image as a MigraDoc reference and its width in cm at the header height; null if unusable.</summary>
+    private static (string Reference, double Width)? LoadImage(string? path)
+    {
+        if (LoadLogoBytes(path) is not { } bytes) return null;
+        try
+        {
+            using var img = XImage.FromStream(new MemoryStream(bytes));
+            if (img.PixelHeight <= 0 || img.PixelWidth <= 0) return null;
+            var width = Math.Min(LogoHeight.Centimeter * img.PixelWidth / img.PixelHeight, 3.5);
+            return ("base64:" + Convert.ToBase64String(bytes), width);
+        }
+        catch (Exception) { return null; }
     }
 
     /// <summary>Renders a MigraDoc document to PDF bytes.</summary>

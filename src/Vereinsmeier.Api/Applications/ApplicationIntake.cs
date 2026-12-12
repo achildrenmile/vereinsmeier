@@ -130,9 +130,10 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
     public async Task<ConfirmationDto> DescribeAsync(string? token, CancellationToken ct = default)
     {
         var (app, guardian) = await FindByTokenAsync(token, ct);
-        return new(guardian ? "Guardian" : "Applicant", app.FullName, (guardian ? app.GuardianConfirmedAt : app.ConfirmedAt) is not null,
-            app.Declarations.OrderBy(d => d.Kind).Select(d => new DeclarationTextDto(d.Kind, d.Text)).ToList(),
-            app.Status == ApplicationStatus.Unconfirmed && (guardian ? app.GuardianConfirmedAt : app.ConfirmedAt) is null ? Details(app, guardian) : []);
+        var role = guardian ? "Guardian" : "Applicant";
+        // A used link only says that it was used: it may still lie in a mailbox or a browser.
+        if (app.Status != ApplicationStatus.Unconfirmed || (guardian ? app.GuardianConfirmedAt : app.ConfirmedAt) is not null) return new(role, "", true, [], []);
+        return new(role, app.FullName, false, app.Declarations.OrderBy(d => d.Kind).Select(d => new DeclarationTextDto(d.Kind, d.Text)).ToList(), Details(app, guardian));
     }
 
     private List<DetailDto> Details(MembershipApplication app, bool guardian)

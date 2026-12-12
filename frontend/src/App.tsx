@@ -3,7 +3,7 @@ import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-d
 import type { User } from 'oidc-client-ts'
 import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, roles, signIn, userManager } from './auth'
 import { getConfig } from './config'
-import { LegalLinks, Logo } from './ui'
+import { BrandGroup, LegalLinks } from './ui'
 import Dashboard from './pages/Dashboard'
 import Members from './pages/Members'
 import Application from './pages/Application'
@@ -18,6 +18,7 @@ import MyArea from './pages/MyArea'
 import AccountLinks from './pages/AccountLinks'
 import Audit from './pages/Audit'
 import Auditors from './pages/Auditors'
+import Offices from './pages/Offices'
 import Settings from './pages/Settings'
 import Applications from './pages/Applications'
 import ApplicationDetail from './pages/ApplicationDetail'
@@ -61,8 +62,7 @@ export default function App() {
   if (!user)
     return (
       <div className="login">
-        <Logo className="logo-big" />
-        <h1>{club}</h1>
+        <BrandGroup big heading />
         <p>Vereinsverwaltung</p>
         <button onClick={() => signIn()}>Anmelden</button>
         <p className="muted"><a href="/antrag">Mitgliedsantrag stellen</a></p>
@@ -72,7 +72,8 @@ export default function App() {
 
   const links: [string, string, boolean][] = [
     ['/', 'Übersicht', true],
-    ['/mein-bereich', 'Mein Bereich', isMember(r) || r.includes('rechnungspruefer')],
+    // Everybody with a function needs it as well: the own account is linked to the member record there.
+    ['/mein-bereich', 'Mein Bereich', isMember(r) || isFinanceRead(r)],
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
     ['/antraege', 'Anträge', isPraesidium(r)],
     ['/onboarding', 'Onboarding', isPraesidium(r)],
@@ -81,6 +82,7 @@ export default function App() {
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
     ['/pruefung', 'Prüfung', isFinanceRead(r)],
+    ['/funktionen', 'Funktionen & Meldungen', isPraesidium(r)],
     ['/rechnungspruefer', 'Rechnungsprüfer/innen', isPraesidium(r)],
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
@@ -94,14 +96,13 @@ export default function App() {
     <div className="shell">
       <header className="top">
         <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>☰</button>
-        <Logo />
-        <strong className="club">{club}</strong>
+        <BrandGroup />
         <span className="spacer" />
         <span className="muted user">{user.profile.name ?? user.profile.preferred_username}</span>
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
-        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={to !== '/antraege' && to !== '/datenschutz'}>{label}</NavLink>)}
+        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={!['/antraege', '/datenschutz', '/funktionen'].includes(to)}>{label}</NavLink>)}
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -114,9 +115,10 @@ export default function App() {
             <Route path="/antraege/:id" element={<ApplicationDetail />} />
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/uebernahme" element={<Takeover />} />
+            <Route path="/funktionen/*" element={<Offices />} />
             <Route path="/rechnungspruefer" element={<Auditors />} />
           </>}
-          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/rechnungspruefer'].map(p =>
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/funktionen/*', '/rechnungspruefer'].map(p =>
             <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees praesidium={isPraesidium(r)} />} />
           <Route path="/belege" element={<Receipts />} />

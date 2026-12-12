@@ -25,7 +25,8 @@ or the system is down.
 2. **Contain**, in this order, as far as needed:
    - Reset the password and the second factor of the affected account; sign the sessions out in Keycloak.
    - Disable the affected account or role assignment.
-   - Rotate the secrets that may be exposed (table in [hardening.md](hardening.md)).
+   - Rotate the secrets that may be exposed (table in [hardening.md](hardening.md)). The database has two accounts: `vm_app` of
+     the application and the owner account for migrations; if the owner's password may be exposed, rotate both.
    - If the system itself is compromised: take the web app offline (maintenance page), keep the database and the
      disks as they are for the investigation. Do not rebuild before a copy exists.
 3. **Tell** the person in charge and the operator. The person in charge decides about the next steps; the tool only
@@ -45,7 +46,8 @@ or the system is down.
 
 1. Find the cause and close it before restoring (otherwise it happens again).
 2. Restore into a clean environment from the last backup made before the incident
-   (database, files and Keycloak together; steps and test dates in the operator's restore notes).
+   (database, files and Keycloak together; steps and test dates in the operator's restore notes). With two database accounts:
+   create both, restore as the owner, run the migrate command, then start the application (hardening.md, section 2).
 3. Rotate all secrets, create new administrator accounts with a second factor, remove the old ones.
 4. Run `deploy/keycloak/check-realm.sh` and `GET /api/audit/verify`; log in with each role once.
 5. Data entered after the backup is re-entered from mails, bank statements and paper; do not backdate anything.
@@ -59,5 +61,6 @@ decide by resolution about lasting changes.
 ## System down, no sign of an attack
 
 Check the status of the proxy, then the web container, API and database in this order; look at the last change and
-roll back to the previous image digest if it began right after a deployment. If the database is damaged, restore
+roll back to the previous image digest if it began right after a deployment. If the log says `permission denied` for a
+table, run the migrate command again; it sets the rights of the application's account. If the database is damaged, restore
 as above. Tell the members by mail or the club's usual channel if the outage lasts more than a day.

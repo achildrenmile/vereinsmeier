@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useState } from 'react'
 import { ApiError, publicRequest } from '../api'
 import type { ApplicationStatus, DeclarationKind } from '../applications/model'
-import { ErrorBox, LegalLinks, Logo } from '../ui'
+import { ErrorBox, LegalLinks, BrandGroup } from '../ui'
 
 type Info = {
   role: 'Applicant' | 'Guardian'; applicantName: string; confirmed: boolean; declarations: { kind: DeclarationKind; text: string }[]
-  /** What was entered; empty after the confirmation. */
+  /** What was entered; empty after the confirmation, like the name and the declarations. */
   details: { label: string; value: string }[]
 }
 type Result = { status: ApplicationStatus; waitingForGuardian: boolean }
@@ -29,7 +29,7 @@ export default function ConfirmApplication() {
   return (
     <>
       <section className="narrow card application">
-        <Logo className="logo-big" />
+        <BrandGroup big />
         {token ? <Confirmation key={token} token={token} />
           : <>
             <h1>Link unvollständig</h1>
@@ -77,7 +77,7 @@ function Confirmation({ token }: { token: string }) {
   if (info.confirmed)
     return <>
       <h1>Schon bestätigt</h1>
-      <p>Der Antrag von <strong>{info.applicantName}</strong> ist von dir schon bestätigt. Du musst nichts mehr tun.</p>
+      <p>Du hast den Antrag über diesen Link schon bestätigt und musst nichts mehr tun.</p>
     </>
 
   const guardian = info.role === 'Guardian'

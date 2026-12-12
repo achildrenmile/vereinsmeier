@@ -32,12 +32,12 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
         public App(PostgresFixture pg, params (string Key, string Value)[] settings)
         {
-            var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "t" + Guid.NewGuid().ToString("N") };
+            var connection = pg.NewDatabase("t");
             Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
             {
-                b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+                b.UseSetting("ConnectionStrings:Db", connection);
                 b.UseSetting("VM_ROLE", "api");
-                b.UseSetting("Db:MigrateOnStart", "true");
+                b.UseSetting("Db:MigrateOnStart", "false");
                 b.UseSetting("PublicUrl", "https://app.example.org");
                 b.UseSetting("Club:Iban", "AT611904300234573201");
                 foreach (var (key, value) in settings) b.UseSetting(key, value);
@@ -546,7 +546,10 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(2, await app.DbAsync(db => db.TakeoverRows.CountAsync()));
         Assert.Null(await app.DbAsync(db => db.TakeoverInvitations.Select(i => i.Answers).SingleAsync()));
         Assert.Equal("ToReview", (await app.GetAsync($"/takeover/persons/{anna}")).GetProperty("link").GetProperty("state").GetString());
-        Assert.DoesNotContain("Neuer Weg", (await app.CallAsync(HttpMethod.Post, "/takeover-completion/open", new { token = guardian }, null)).GetRawText());
+        var used = await app.CallAsync(HttpMethod.Post, "/takeover-completion/open", new { token = guardian }, null);
+        Assert.True(used.GetProperty("done").GetBoolean());
+        Assert.DoesNotContain("Neuer Weg", used.GetRawText());
+        Assert.Equal(0, used.GetProperty("declarations").GetArrayLength()); // what was agreed to, e.g. photos
     }
 
     // UC-T-04: takeover

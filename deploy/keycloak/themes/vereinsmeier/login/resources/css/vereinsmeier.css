@@ -30,13 +30,24 @@
   font-family: var(--club-font);
   font-weight: 700;
   letter-spacing: .04em;
-  display: flex; flex-direction: column; align-items: center; gap: .8rem;
+  /* Logo left, club name in the middle, emblem right; each part only if the club has it. The images are decorative. */
+  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 1rem; text-align: center;
 }
 #kc-header-wrapper::before {
   content: "";
   display: var(--club-logo-display);
-  width: 7rem; height: 7rem;
+  flex: none;
+  width: 5.5rem; height: 5.5rem;
   background: var(--club-logo) center / contain no-repeat;
+}
+/* The emblem is tall and narrow (3:5 up to 4:5): the box is as wide as 4:5 needs, the image keeps its proportions
+   inside (contain), the same height as the logo, never cropped or stretched. */
+#kc-header-wrapper::after {
+  content: "";
+  display: var(--club-emblem-display);
+  flex: none;
+  width: 4.4rem; height: 5.5rem;
+  background: var(--club-emblem) center / contain no-repeat;
 }
 .pf-v5-c-login__main {
   border-top: 4px solid var(--club-accent);
@@ -51,8 +62,9 @@
 #vm-legal a { color: var(--club-muted); text-decoration: underline; }
 @media (max-width: 600px) {
   #kc-header { padding-top: 1rem; }
-  #kc-header-wrapper { font-size: 22px; }
-  #kc-header-wrapper::before { width: 5rem; height: 5rem; }
+  #kc-header-wrapper { font-size: 18px; gap: .6rem; padding: 0 .5rem; }
+  #kc-header-wrapper::before { width: 3.2rem; height: 3.2rem; }
+  #kc-header-wrapper::after { width: 2.6rem; height: 3.2rem; }
   .pf-v5-c-login__main { border-radius: 0; }
   /* The hidden tooltip of the "restart login" button would make the page wider than the screen. */
   .kc-login-tooltip .kc-tooltip-text { left: auto; right: 160%; }

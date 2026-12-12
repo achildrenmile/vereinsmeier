@@ -10,9 +10,50 @@ namespace Vereinsmeier.Tests;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
+    /// <summary>The limited account of the app, see <see cref="DatabaseAccounts"/>. The account of the container is the owner.</summary>
+    public const string AppAccount = "vm_app";
+    private const string Template = "vm_template";
+    private readonly string password = Guid.NewGuid().ToString("N");
+
     public PostgreSqlContainer Container { get; } = new PostgreSqlBuilder("postgres:17-alpine").Build();
-    public Task InitializeAsync() => Container.StartAsync();
+
+    public async Task InitializeAsync()
+    {
+        await Container.StartAsync();
+        AsOwner("postgres", $"CREATE ROLE {AppAccount} LOGIN PASSWORD '{password}'");
+        await using var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(Owner(Template)).UseSnakeCaseNamingConvention().Options);
+        await db.Database.MigrateAsync();
+        await DatabaseAccounts.GrantAsync(db, AppAccount);
+    }
+
     public Task DisposeAsync() => Container.DisposeAsync().AsTask();
+
+    /// <summary>
+    /// A new migrated database, connected with the app account: use this for every test of the app, so that it runs with
+    /// the same rights as in operation. Nothing is left to migrate (Db:MigrateOnStart=false).
+    /// </summary>
+    public string NewDatabase(string prefix)
+    {
+        var name = prefix + Guid.NewGuid().ToString("N");
+        AsOwner("postgres", $"CREATE DATABASE {name} TEMPLATE {Template}");
+        return App(name);
+    }
+
+    public string App(string database) =>
+        new Npgsql.NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Database = database, Username = AppAccount, Password = password }.ConnectionString;
+
+    /// <summary>Not pooled, so that the database can serve as template or be dropped.</summary>
+    public string Owner(string database) =>
+        new Npgsql.NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
+
+    /// <summary>For what the app itself must not be able to do, e.g. tampering with the audit log.</summary>
+    public void AsOwner(string database, string sql)
+    {
+        using var con = new Npgsql.NpgsqlConnection(Owner(database));
+        con.Open();
+        using var cmd = new Npgsql.NpgsqlCommand(sql, con);
+        cmd.ExecuteNonQuery();
+    }
 }
 
 public sealed class FixedClock(DateTimeOffset now) : TimeProvider
@@ -27,25 +68,23 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
 {
     private static readonly ClubOptions Club = new() { Name = "Musterverein", Iban = "AT611904300234573201", ReferencePrefix = "MV" };
 
-    private async Task<(VereinsDb Db, FixedClock Clock)> NewDbAsync()
+    private Task<(VereinsDb Db, FixedClock Clock)> NewDbAsync()
     {
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "t" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("t");
         var options = new DbContextOptionsBuilder<VereinsDb>()
-            .UseNpgsql(csb.ConnectionString)
+            .UseNpgsql(connection)
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock))
             .Options;
-        var db = new VereinsDb(options);
-        await db.Database.EnsureCreatedAsync();
-        return (db, clock);
+        return Task.FromResult((new VereinsDb(options), clock));
     }
 
     [Fact]
     public async Task Application_admission_fee_run_and_bank_import()
     {
         var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db);
+        var members = new MemberService(db, clock: clock);
         var resolutions = new ResolutionService(db, clock);
         var fees = new FeeService(db, Options.Create(Club), new Vereinsmeier.Api.Cash.CashService(db, new SystemActor(), clock, Options.Create(Club)));
 
@@ -86,7 +125,7 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     public async Task Termination_for_arrears_needs_a_resolution()
     {
         var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db);
+        var members = new MemberService(db, clock: clock);
         var resolutions = new ResolutionService(db, clock);
         var m = await LegacyApplications.AddAsync(db, clock, "Berger");
         var adm = await resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Aufnahme", "", 3, 0, 0, null));
@@ -105,7 +144,7 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         await LegacyApplications.AddAsync(db, clock, "Koller");
         await LegacyApplications.AddAsync(db, clock, "Wagner");
         var first = await db.AuditEntries.OrderBy(a => a.Id).FirstAsync();
-        await db.Database.ExecuteSqlRawAsync("UPDATE audit_entries SET actor = 'mallory' WHERE id = {0}", first.Id);
+        pg.AsOwner(db.Database.GetDbConnection().Database, $"UPDATE audit_entries SET actor = 'mallory' WHERE id = {first.Id}");
         Assert.Equal(first.Id, await AuditChain.FirstBrokenAsync(db));
     }
 }
