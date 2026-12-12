@@ -101,7 +101,7 @@ public sealed class OutboxMailSender(VereinsDb db, TimeProvider clock, IOptions<
         catch (ObjectDisposedException) { }
         catch (Exception ex)
         {
-            log.LogError(ex, "Saving queued mails failed");
+            log.LogError("Saving queued mails failed: {Error}", LogText.Describe(ex));
         }
     }
 }
@@ -165,13 +165,13 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
             if (mail.Attempts >= Math.Max(1, o.OutboxMaxAttempts))
             {
                 mail.Status = OutboxStatus.Failed;
-                log.LogError("Mail {Id} failed finally after {Attempts} attempts: {Error}", mail.Id, mail.Attempts, mail.LastError);
+                log.LogError("Mail {Id} failed finally after {Attempts} attempts: {Error}", mail.Id, mail.Attempts, LogText.WithoutAddresses(mail.LastError));
                 await RecordAsync(mail, ct);
             }
             else
             {
                 mail.NextAttemptAt = now + Backoff(mail.Attempts, TimeSpan.FromSeconds(Math.Max(1, o.OutboxRetryBaseSeconds)));
-                log.LogWarning("Mail {Id} attempt {Attempts} failed, next attempt at {Next:O}: {Error}", mail.Id, mail.Attempts, mail.NextAttemptAt, mail.LastError);
+                log.LogWarning("Mail {Id} attempt {Attempts} failed, next attempt at {Next:O}: {Error}", mail.Id, mail.Attempts, mail.NextAttemptAt, LogText.WithoutAddresses(mail.LastError));
             }
         }
         await db.SaveChangesAsync(ct);
@@ -277,7 +277,7 @@ public sealed class MailOutboxWorker(IServiceScopeFactory scopes, IOptions<MailO
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log.LogError(ex, "Outbox run failed");
+                log.LogError("Outbox run failed: {Error}", LogText.Describe(ex));
             }
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, options.Value.OutboxPollSeconds)), stoppingToken);
         }

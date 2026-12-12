@@ -109,7 +109,7 @@ public sealed class SmtpMailTransport(IOptions<MailOptions> options, ILogger<Smt
         {
             var reason = ex is OperationCanceledException && !ct.IsCancellationRequested ? "timeout" : Describe(ex);
             log.LogWarning("SMTP {Stage} failed: host {Host}:{Port}, EHLO {Helo}, timeout {Timeout}s, message {MessageId}: {Reason}",
-                stage, o.SmtpHost, o.SmtpPort, o.EffectiveHeloDomain, timeout.TotalSeconds, message.MessageId, reason);
+                stage, o.SmtpHost, o.SmtpPort, o.EffectiveHeloDomain, timeout.TotalSeconds, message.MessageId, LogText.WithoutAddresses(reason));
             if (ex is OperationCanceledException && !ct.IsCancellationRequested)
                 throw new TimeoutException($"SMTP {stage}: no answer within the timeout.", ex);
             throw;

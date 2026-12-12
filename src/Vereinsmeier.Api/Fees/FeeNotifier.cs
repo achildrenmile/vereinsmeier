@@ -95,7 +95,7 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.LogWarning(ex, "Mail failed ({Kind})", kind);
+            log.LogWarning("Mail failed ({Kind}): {Error}", kind, LogText.Describe(ex));
             entry.Error = ex.Message;
         }
         db.SentMails.Add(entry);
