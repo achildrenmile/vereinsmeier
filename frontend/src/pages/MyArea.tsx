@@ -106,8 +106,8 @@ function MyFees() {
         const [label, tone] = claimStatus(c)
         return (
           <tr key={c.id}>
-            <td>{c.year}<br /><span className="muted">{c.reference}</span></td>
-            <td>{eur(c.amount)}{c.status === 'Open' && c.outstanding !== c.amount && <><br /><span className="muted">offen {eur(c.outstanding)}</span></>}<br /><span className="muted">fällig {date(c.dueDate)}</span></td>
+            <td className="wrap">{c.year}<br /><span className="muted">{c.reference}</span></td>
+            <td className="wrap">{eur(c.amount)}{c.status === 'Open' && c.outstanding !== c.amount && <><br /><span className="muted">offen {eur(c.outstanding)}</span></>}<br /><span className="muted">fällig {date(c.dueDate)}</span></td>
             <td><Badge tone={tone}>{label}</Badge></td>
             <td><button className="link" onClick={() => run(() => openFile(`/api/me/claims/${c.id}/notice.pdf`))}>PDF</button></td>
           </tr>
