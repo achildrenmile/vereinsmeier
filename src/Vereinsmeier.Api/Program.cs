@@ -212,7 +212,7 @@ fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEn
     return result;
 }).DisableAntiforgery();
 fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
-    await db.BankTransactions.Where(t => t.Amount > 0 && t.MatchedClaimId == null && !t.Ignored).OrderBy(t => t.BookingDate).ToListAsync(ct));
+    await db.BankTransactions.Where(BankCredits.Unassigned).OrderBy(t => t.BookingDate).ToListAsync(ct));
 fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput input, FeeService s, CancellationToken ct) =>
 {
     await s.AssignAsync(id, input.ClaimId, ct);

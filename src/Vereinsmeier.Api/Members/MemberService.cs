@@ -12,18 +12,21 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null)
     /// <summary>Admission needs an adopted Präsidium resolution (statutes § 6). Assigns the next member number.</summary>
     public async Task<Member> AdmitAsync(Guid memberId, Guid resolutionId, MemberType type, CancellationToken ct = default)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var number = await MemberNumbers.NextAsync(db, ct);
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Applied) throw new DomainException("Nur offene Anträge können aufgenommen werden.");
         var resolution = await db.Resolutions.FindAsync([resolutionId], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
         if (resolution.Body != ResolutionBody.Praesidium || resolution.Outcome != ResolutionOutcome.Adopted)
             throw new DomainException("Die Aufnahme braucht einen angenommenen Präsidiumsbeschluss.");
 
-        member.Number = (await db.Members.MaxAsync(m => m.Number, ct) ?? 0) + 1;
+        member.Number = number;
         member.Status = MemberStatus.Active;
         member.Type = type;
         member.EntryDate = resolution.Date;
         member.AdmissionResolutionId = resolution.Id;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         if (notifier is not null) await notifier.WelcomeAsync(member, ct);
         return member;
     }
