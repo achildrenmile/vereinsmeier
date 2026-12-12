@@ -104,6 +104,8 @@ th button.sort { padding: 0; margin: 0; color: inherit; font-weight: inherit; }
 .ok { color: var(--ok); }
 .error { background: #fdecea; color: var(--bad); padding: .5rem .7rem; border-radius: 6px; margin: .5rem 0; }
 .warning { background: #fdf0dc; color: var(--warn); padding: .5rem .7rem; border-radius: 6px; margin: .5rem 0; overflow-wrap: anywhere; }
+.signin-again { position: sticky; top: calc(var(--top-h) + .5rem); z-index: 10; margin-top: 0; }
+.signin-again p { margin: .3rem 0; }
 .badge { display: inline-block; padding: .1rem .5rem; border-radius: 99px; font-size: .8rem; background: #eef1f5; color: var(--muted); white-space: nowrap; }
 .badge.ok { background: #e3f4ea; color: var(--ok); }
 .badge.warn { background: #fdf0dc; color: var(--warn); }
