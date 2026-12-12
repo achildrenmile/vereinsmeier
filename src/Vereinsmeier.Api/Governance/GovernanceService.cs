@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Governance;
 
@@ -189,8 +190,11 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
             throw new DomainException($"Anwesenheit, Beschlüsse und Abschluss sind erst ab dem Beginn der Sitzung möglich ({ClubTime.Text(m.StartsAt)}).");
     }
 
+    /// <summary>Closes the meeting. From now on the minutes keep the names and functions of this moment.</summary>
     public async Task<Meeting> CloseAsync(Guid meetingId, string minutes, CancellationToken ct = default)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await TakeoverModel.LockAsync(db, ct);
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist bereits abgeschlossen.");
         RequireStarted(m);
@@ -198,7 +202,9 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         m.Minutes = minutes;
         m.ClosedAt = clock.GetUtcNow();
         if (m.Body == ResolutionBody.GeneralAssembly) m.VotingTypes ??= Club.VotingTypes();
+        await MinutesPeople.KeepAsync(db, m, ct);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return m;
     }
 

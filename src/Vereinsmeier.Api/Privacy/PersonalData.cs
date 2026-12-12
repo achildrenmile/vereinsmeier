@@ -102,6 +102,9 @@ public static class PersonalData
             internalNotes = InternalNotes(notes),
             resolutions = (await db.Resolutions.AsNoTracking().Where(r => r.MemberIds.Contains(id) || r.ConflictedMemberIds.Contains(id)).OrderBy(r => r.Date).ToListAsync(ct))
                 .Select(r => new { r.Label, r.Date, r.Title, concerned = r.MemberIds.Contains(id), conflicted = r.ConflictedMemberIds.Contains(id) }),
+            namedInMinutes = await db.MeetingPersons.AsNoTracking().Where(p => p.MemberId == id)
+                .Join(db.Meetings, p => p.MeetingId, m => m.Id, (p, m) => new { p, m }).OrderBy(x => x.m.StartsAt)
+                .Select(x => new { x.p.MeetingId, x.m.StartsAt, x.p.Name, x.p.Function }).ToListAsync(ct),
             auditReports = await AuditReportsAsync(db, [member.FullName], ct),
             recordedPayments = (await db.FeePayments.AsNoTracking().Where(p => claimIds.Contains(p.ClaimId)).OrderBy(p => p.PaymentDate).ToListAsync(ct))
                 .Select(p => new { p.ClaimId, Kind = p.Kind.ToString(), p.PaymentDate, p.Amount, p.Note }),
