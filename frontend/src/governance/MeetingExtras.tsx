@@ -1,17 +1,14 @@
 import { useState } from 'react'
-import { api, date, openFile } from '../api'
+import { api, openFile } from '../api'
 import { typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { ConflictPicker } from './shared'
 import { outcomeText, type ResolutionDetail } from './model'
 
-type Motion = { id: string; title: string; text: string; submittedAt: string }
 type MeetingDetail = {
   meeting: { id: string; body: string; minutes: string | null; closedAt: string | null }
-  motionDeadline: string | null
   present: { id: string; name: string; type: string; canVote: boolean; function: string | null }[]
   resolutions: ResolutionDetail[]
-  motions: Motion[]
 }
 
 /** Resolution in a meeting with conflicts of interest and the Präsident's casting vote on a tie. */
@@ -67,12 +64,6 @@ export function MeetingRecord({ meetingId, version, onClosed }: { meetingId: str
       <h3>Anwesenheitsliste ({d.present.length}{ga && `, davon ${d.present.filter(p => p.canVote).length} stimmberechtigt`})</h3>
       {d.present.length === 0 ? <p className="muted">Noch niemand erfasst.</p> :
         <p>{d.present.map(p => p.name + (ga ? ` (${typeShort(p.type)}${p.canVote ? '' : ', ohne Stimme'})` : '')).join(', ')}</p>}
-      {ga && <>
-        <h3>Anträge</h3>
-        {d.motionDeadline && <p className="muted">Antragsfrist bis {new Date(d.motionDeadline).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
-        {d.motions.length === 0 ? <p className="muted">Keine Anträge eingelangt.</p> :
-          <ul>{d.motions.map(m => <li key={m.id}><b>{m.title}</b> <span className="muted">({date(m.submittedAt)})</span>{m.text && <div>{m.text}</div>}</li>)}</ul>}
-      </>}
       <h3>Beschlüsse dieser Sitzung</h3>
       {d.resolutions.length === 0 ? <p className="muted">Noch keine.</p> :
         <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
