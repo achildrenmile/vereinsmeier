@@ -86,7 +86,7 @@ export function RequestDetail() {
           <dl className="facts">
             <dt>Eingang</dt><dd>{date(r.receivedOn)}</dd>
             <dt>Frist</dt><dd>{date(r.dueOn)}{r.dueOnNonWorkingDay && <span className="muted"> ({r.dueOnNonWorkingDay}; antworte am besten vorher)</span>}</dd>
-            <dt>Person</dt><dd>{r.name}{r.email && `, ${r.email}`}{r.memberId ? ' (Mitglied)' : ' (kein Mitglied)'}</dd>
+            <dt>Person</dt><dd>{r.name}{r.email && `, ${r.email}`}{r.memberId ? ' (Mitglied)' : r.erasedAt ? '' : ' (kein Mitglied)'}</dd>
             {r.note && <><dt>Inhalt</dt><dd>{r.note}</dd></>}
             {r.extensionMonths > 0 && <><dt>Verlängerung</dt><dd>{r.extensionMonths === 1 ? '1 Monat' : `${r.extensionMonths} Monate`}, Person informiert am {date(r.extensionNoticeOn)}. {r.extensionReason}</dd></>}
             {r.erasedAt && <><dt>Gelöscht</dt><dd>{date(r.erasedAt)}, {r.erasedBy}</dd></>}

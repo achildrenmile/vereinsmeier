@@ -96,7 +96,7 @@ public class PrivacyRuleTests
         Assert.Contains("5 Monate nach dem Abschluss", RetentionPeriods.For(ProcessingTemplates.Applications, club, settings));
         Assert.Contains("29 Monate nach der Beantwortung", RetentionPeriods.For(ProcessingTemplates.Privacy, club, settings));
         // Never less than the legal minimum.
-        Assert.Contains("mindestens 7 Jahren", RetentionPeriods.For(ProcessingTemplates.Cash, club, settings));
+        Assert.Contains("mindestens 7 Jahre ab", RetentionPeriods.For(ProcessingTemplates.Cash, club, settings));
         Assert.Equal("", RetentionPeriods.For(null, club, settings));
     }
 }
