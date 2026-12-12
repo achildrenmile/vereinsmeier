@@ -16,12 +16,13 @@ jobs:
           - { language: csharp, build-mode: manual }
           - { language: javascript-typescript, build-mode: none }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: matrix.language == 'csharp'
         with: { global-json-file: global.json }
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3.39.6
         with: { languages: "${{ matrix.language }}", build-mode: "${{ matrix.build-mode }}", queries: security-extended }
       - if: matrix.language == 'csharp'
         run: dotnet build -c Release
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3.39.6
