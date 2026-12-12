@@ -38,9 +38,10 @@ img.logo { height: 2.4rem; width: 2.4rem; object-fit: contain; flex: none; }
 .brand-group.big img { height: 6rem; max-width: 9rem; }
 .brand-group.big .brand-name { font-size: 1.6rem; }
 @media (max-width: 520px) {
-  .brand-group { gap: .4rem; }
+  .top { gap: .5rem; padding-left: .6rem; padding-right: .6rem; }
+  .brand-group { gap: .35rem; }
   .brand-group img { height: 1.7rem; max-width: 3rem; }
-  .brand-name { font-size: .95rem; }
+  .brand-name { font-size: .82rem; }
   .brand-group.big { gap: .6rem; }
   .brand-group.big img { height: 4rem; max-width: 6rem; }
   .brand-group.big .brand-name { font-size: 1.25rem; }
