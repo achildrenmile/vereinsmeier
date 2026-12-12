@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, date } from '../api'
-import { getConfig, logoUrl } from '../config'
+import { webBranding } from '../config'
 import { typeLabel } from '../memberTypes'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MailOutbox from './MailOutbox'
@@ -30,6 +30,41 @@ type Settings = {
   memberTypes: TypeRules; auditors: AuditorSettings
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>
+  branding: BrandingStatus | null
+}
+type LogoState = 'None' | 'Ok' | 'Missing' | 'Unreadable' | 'OutsideDirectory' | 'TooSmall'
+type BrandingStatus = {
+  directory: string | null; configFound: boolean; clubName: string | null; logoFile: string | null
+  logoSource: 'settings' | 'branding' | 'none'; logo: LogoState; logoWidth: number | null; logoHeight: number | null
+  primaryColor: string | null; colorSource: 'settings' | 'branding' | 'none'
+  imprintUrl: string | null; privacyUrl: string | null; problems: string[]
+}
+
+const logoTexts: Record<LogoState, string> = {
+  None: 'Kein Logo eingerichtet. PDFs und Mails zeigen nur den Vereinsnamen.',
+  Ok: 'Logo in Ordnung.',
+  Missing: 'Die Logo-Datei fehlt. PDFs und Mails zeigen nur den Vereinsnamen.',
+  Unreadable: 'Die Logo-Datei ist nicht lesbar (erwartet: PNG oder JPEG bis 5 MB). PDFs und Mails zeigen nur den Vereinsnamen.',
+  OutsideDirectory: 'Der Logo-Pfad liegt nicht im Branding-Verzeichnis und wird nicht verwendet.',
+  TooSmall: 'Das Logo ist kleiner als 1024 × 1024 Pixel und kann unscharf wirken.',
+}
+const sourceTexts = { settings: 'aus den Einstellungen des Betriebs (Club__LogoPath, Club__PrimaryColor)', branding: 'aus dem Branding-Verzeichnis', none: 'nicht eingerichtet' }
+
+/** Reports whether the logo of the web app loads and is large enough (SVG has no pixel size). */
+function useWebLogoProblem(src: string | null) {
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    setProblem(null)
+    if (!src) return
+    const img = new Image()
+    img.onerror = () => setProblem('Das Logo der Web-App lässt sich nicht laden.')
+    img.onload = () => {
+      if (!/\.svg(\?|$)/i.test(src) && Math.min(img.naturalWidth, img.naturalHeight) < 1024)
+        setProblem(`Das Logo der Web-App ist nur ${img.naturalWidth} × ${img.naturalHeight} Pixel groß; erwartet sind mindestens 1024 × 1024.`)
+    }
+    img.src = src
+  }, [src])
+  return problem
 }
 
 /** Same check as the server (ISO 13616, mod 97), for immediate feedback while typing. */
@@ -86,11 +121,12 @@ export default function Settings() {
   const setApp = (patch: Partial<ApplicationOptions>) => set({ application: { ...s.application, ...patch } })
   const textsChanged = loaded != null && declarationFields.some(([k]) => loaded.application[k] !== s.application[k]) && loaded.application.textVersion === s.application.textVersion
   const ibanOk = ibanValid(s.iban)
-  const branding = getConfig()
-  const logo = logoUrl()
+  const web = webBranding()
+  const logoProblem = useWebLogoProblem(web.logo)
+  const b = s.branding
 
   const save = () => run(async () => {
-    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, ...input } = s
+    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, branding: _br, ...input } = s
     const saved = await api.put<Settings>('/api/settings', input)
     setS(saved)
     setMsg('Gespeichert. Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue Anträge.')
@@ -252,11 +288,27 @@ export default function Settings() {
       </Card>
 
       <Card title="Erscheinungsbild">
-        <p className="muted">Logo und Farben kommen aus der Konfiguration der Web-App (config.json) und werden vom Betrieb gepflegt.</p>
+        <p className="muted">
+          Logo, Farben, Name und Links kommen aus einem Verzeichnis (config.json mit Logo, Favicon und Schriften), das der Betrieb pflegt.
+          Hier wird angezeigt, was gerade verwendet wird; geändert wird es dort.
+        </p>
         <dl className="facts">
-          <dt>Anzeigename</dt><dd>{branding.clubName}</dd>
-          <dt>Logo</dt><dd>{logo ? <img className="logo" src={logo} alt="" /> : '–'}</dd>
+          <dt>Anzeigename</dt><dd>{web.clubName || '–'}</dd>
+          <dt>Logo der Web-App</dt><dd>{web.logo ? <img className="logo" src={web.logo} alt="" /> : '–'}</dd>
+          <dt>Hauptfarbe der Web-App</dt><dd>{web.brand ? <><span className="swatch" style={{ background: web.brand }} /> {web.brand}</> : '–'}</dd>
+          {b && <>
+            <dt>Logo in PDFs und Mails</dt>
+            <dd>{b.logoFile ? <>{b.logoFile.split('/').pop()}{b.logoWidth && b.logoHeight ? `, ${b.logoWidth} × ${b.logoHeight} Pixel` : ''} ({sourceTexts[b.logoSource]})</> : sourceTexts.none}</dd>
+            <dt>Hauptfarbe in PDFs und Mails</dt>
+            <dd>{b.primaryColor ? <><span className="swatch" style={{ background: b.primaryColor }} /> {b.primaryColor} ({sourceTexts[b.colorSource]})</> : 'Dunkelgrau (keine Farbe eingerichtet)'}</dd>
+            <dt>Impressum</dt><dd>{b.imprintUrl ?? '–'}</dd>
+            <dt>Datenschutz</dt><dd>{b.privacyUrl ?? '–'}</dd>
+          </>}
         </dl>
+        {b && b.logo !== 'Ok' && b.logo !== 'None' && <p className="error" role="alert">{logoTexts[b.logo]}</p>}
+        {b && b.logo === 'None' && !b.directory && <p className="muted">{logoTexts.None}</p>}
+        {b && b.problems.length > 0 && b.logo === 'None' && <p className="error" role="alert">Das Branding-Verzeichnis hat Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
+        {logoProblem && <p className="error" role="alert">{logoProblem}</p>}
       </Card>
 
       <MailOutbox />

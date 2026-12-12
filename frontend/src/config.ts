@@ -28,6 +28,7 @@ let config: AppConfig | null = null
 export async function loadConfig(): Promise<AppConfig> {
   if (!config) {
     config = (await (await fetch('/config.json')).json()) as AppConfig
+    if (typeof config.clubName !== 'string') config.clubName = ''
     applyBranding(config)
   }
   return config
@@ -64,6 +65,12 @@ function applyBranding(c: AppConfig) {
   const brand = b.colors?.brand
   if (brand && isColor(brand)) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', brand)
   document.title = c.clubName ? `${c.clubName} · Vereinsverwaltung` : 'Vereinsverwaltung'
+}
+
+/** Logo, colour and name as the web app uses them; the settings page shows them next to what PDFs and mails use. */
+export const webBranding = () => {
+  const c = getConfig()
+  return { clubName: c.clubName, logo: logoUrl(), brand: c.branding?.colors?.brand ?? null, favicon: c.branding?.favicon ?? c.branding?.logo ?? null }
 }
 
 /** The logo path, if one is configured and served from the same origin (the CSP allows no other images). */

@@ -29,6 +29,7 @@ button:disabled { opacity: .5; cursor: default; }
 .top .user { color: var(--brand-ink); opacity: .85; }
 .top .club { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 img.logo { height: 2.4rem; width: 2.4rem; object-fit: contain; flex: none; }
+.swatch { display: inline-block; width: 1rem; height: 1rem; border-radius: 3px; border: 1px solid var(--line); vertical-align: -.15em; }
 img.logo-big { width: 8rem; height: 8rem; object-fit: contain; margin: 0 auto 1rem; display: block; }
 .form-head { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
 .form-head h1 { margin: 0; }
