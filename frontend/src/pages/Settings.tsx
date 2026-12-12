@@ -95,9 +95,11 @@ export default function Settings() {
                 <input type="number" min="0" value={c.maxAge ?? ''} onChange={e => setCat(i, { maxAge: e.target.value === '' ? null : +e.target.value })} />
               </Field>
               <Field label="Ersatzkategorie">
-                <select value={c.fallbackKey} onChange={e => setCat(i, { fallbackKey: e.target.value })}>
+                <select value={c.fallbackKey === c.key ? c.key : c.fallbackKey} onChange={e => setCat(i, { fallbackKey: e.target.value })}>
+                  {/* Pointing to itself means: no replacement, the category stays. */}
+                  <option value={c.key}>— keine —</option>
                   {s.feeCategories.filter(x => x.key && x.key !== c.key).map(x => <option key={x.key} value={x.key}>{x.label || x.key}</option>)}
-                  {!s.feeCategories.some(x => x.key === c.fallbackKey && x.key !== c.key) && <option value={c.fallbackKey}>{c.fallbackKey}</option>}
+                  {c.fallbackKey !== c.key && !s.feeCategories.some(x => x.key === c.fallbackKey) && <option value={c.fallbackKey}>{c.fallbackKey} (unbekannt)</option>}
                 </select>
               </Field>
               <label className="check"><input type="checkbox" checked={c.requiresProof} onChange={e => setCat(i, { requiresProof: e.target.checked })} />Nachweis nötig</label>
