@@ -1,0 +1,8 @@
+/* Circular mails. */
+.mail-frame { width: 100%; height: 26rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.person-results { border: 1px solid var(--line); border-radius: 6px; padding: .2rem .6rem; margin: .3rem 0; }
+.circular details { margin: .6rem 0; }
+.circular summary { cursor: pointer; }
+.circular .badge { white-space: normal; }
+.circular h1 { overflow-wrap: anywhere; }
+@media (pointer: coarse) { .circular summary { min-height: 44px; padding: .6rem 0; } }

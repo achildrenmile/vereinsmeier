@@ -16,6 +16,8 @@ type Loan = { id: string; item: string; label: string; lentOn: string; dueOn: st
 export default function MyArea() {
   const [me, error, reload] = useLoad(() => api.get<Me>('/api/me'))
   const [run, actionError, busy] = useAction(reload)
+  // The consent to advertising is shown in two cards; a change in one reloads the other.
+  const [mails, setMails] = useState(0)
   if (!me) return <ErrorBox error={error} />
 
   if (!me.member)
@@ -38,7 +40,8 @@ export default function MyArea() {
       <Contact key={[me.member.phone, me.member.street, me.member.postalCode, me.member.city, me.member.requestedEmail].join('|')} member={me.member} onSaved={reload} />
       <MyFees />
       <MyLoans />
-      <MyDeclarations />
+      <MyMails key={mails} onChanged={() => setMails(n => n + 1)} />
+      <MyDeclarations key={`declarations-${mails}`} onChanged={() => setMails(n => n + 1)} />
       <Card title="Datenauskunft">
         <p>Lade alle Daten herunter, die der Verein über dich gespeichert hat (Mitgliedsdaten, Verlauf, Beiträge, Zahlungen, Ausleihen, Einwilligungen, versendete E-Mails).</p>
         <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export', 'datenauskunft.json'))}>Meine Daten herunterladen (JSON)</button>
@@ -135,11 +138,41 @@ function MyLoans() {
 
 type MyDeclaration = { id: string; kind: DeclarationKind; text: string; textVersion: string; privacyInformationNumber: number | null; givenAt: string; revokedAt: string | null }
 
-/** Declarations from the application; only the photo consent can be revoked (Art. 7 GDPR). */
-function MyDeclarations() {
-  const [items, error, reload] = useLoad(() => api.get<MyDeclaration[]>('/api/me/declarations'))
+type MailPreferences = { information: boolean; informationOffSince: string | null; advertisingSince: string | null; consentText: string; consentTextVersion: string }
+
+/** Which voluntary mails the member wants (UC-N-01). */
+function MyMails({ onChanged }: { onChanged: () => void }) {
+  const url = '/api/me/mail-preferences'
+  const [p, error] = useLoad(() => api.get<MailPreferences>(url))
+  const [run, actionError, busy] = useAction(onChanged)
+  const advertising = (consent: boolean) => run(() => api.put(`${url}/advertising`, { consent, consentTextVersion: p?.consentTextVersion }))
+  return (
+    <Card title="E-Mails vom Verein">
+      <ErrorBox error={error ?? actionError} />
+      {p && <>
+        <div className="choice">
+          <div><strong>Vereinsinformationen</strong> <Badge tone={p.information ? 'ok' : 'neutral'}>{p.information ? 'an' : `aus seit ${date(p.informationOffSince)}`}</Badge>
+            <div>Rundschreiben über Treffen, Kurse, Beschlüsse und das Vereinsleben.</div></div>
+          <button className="secondary" disabled={busy} onClick={() => run(() => api.put(`${url}/information`, { wanted: !p.information }))}>{p.information ? 'Abbestellen' : 'Wieder einschalten'}</button>
+        </div>
+        <div className="choice">
+          <div><strong>Werbung</strong> <Badge tone={p.advertisingSince ? 'ok' : 'neutral'}>{p.advertisingSince ? `eingewilligt am ${date(p.advertisingSince)}` : 'aus'}</Badge>
+            {!p.advertisingSince && <div>{p.consentText}</div>}</div>
+          {p.advertisingSince
+            ? <button className="secondary" disabled={busy} onClick={() => advertising(false)}>Einwilligung widerrufen</button>
+            : <button className="secondary" disabled={busy} onClick={() => advertising(true)}>Ich willige ein</button>}
+        </div>
+      </>}
+      <p className="muted">Einladungen zur Generalversammlung, Beitragsvorschreibungen und andere notwendige Mitteilungen bekommst du immer.</p>
+    </Card>
+  )
+}
+
+/** All declarations; only the consents to photos and to advertising can be revoked (Art. 7 GDPR). */
+function MyDeclarations({ onChanged }: { onChanged: () => void }) {
+  const [items, error] = useLoad(() => api.get<MyDeclaration[]>('/api/me/declarations'))
   const [asking, setAsking] = useState<string | null>(null)
-  const [run, actionError, busy] = useAction(() => { setAsking(null); reload() })
+  const [run, actionError, busy] = useAction(onChanged)
   return (
     <Card title="Erklärungen">
       <ErrorBox error={error ?? actionError} />
@@ -151,9 +184,9 @@ function MyDeclarations() {
             <div>{d.text}</div>
             <div className="muted">Abgegeben am {date(d.givenAt)}, Textversion {d.textVersion}{d.privacyInformationNumber != null && <>, <a href={`/datenschutzinformation/${d.privacyInformationNumber}`} target="_blank" rel="noopener">Datenschutzinformation Version {d.privacyInformationNumber}</a></>}</div>
           </div>
-          {d.kind === 'Photo' && !d.revokedAt && (asking === d.id
+          {(d.kind === 'Photo' || d.kind === 'Advertising') && !d.revokedAt && (asking === d.id
             ? <div role="group" aria-label="Widerruf bestätigen">
-              <p>Möchtest du die Einwilligung wirklich widerrufen? Der Verein veröffentlicht dann keine neuen Fotos mehr, auf denen du zu sehen bist.</p>
+              <p>Möchtest du die Einwilligung wirklich widerrufen? {d.kind === 'Photo' ? 'Der Verein veröffentlicht dann keine neuen Fotos mehr, auf denen du zu sehen bist.' : 'Der Verein schickt dir dann keine Werbung mehr.'}</p>
               <button disabled={busy} autoFocus onClick={() => run(() => api.post(`/api/me/declarations/${d.id}/revoke`))}>Ja, widerrufen</button>
               <button className="secondary" disabled={busy} onClick={() => setAsking(null)}>Abbrechen</button>
             </div>
