@@ -72,24 +72,23 @@ public static class GovernanceEndpoints
             (await DetailsAsync(db, [await s.LinkAsync(id, input.MemberIds, input.CashEntryIds, ct)], ct))[0]);
 
         // Circular resolutions in writing (UC-B-02)
-        g.MapGet("/circulars", async (GovernanceService gov, ResolutionService s, VereinsDb db, IOptions<ClubOptions> club, ClaimsPrincipal user,
+        g.MapGet("/circulars", async (GovernanceService gov, VereinsDb db, IOptions<ClubOptions> club, ClaimsPrincipal user,
             CancellationToken ct) =>
         {
-            await gov.CloseExpiredCircularsAsync(s, ct);
-            var me = await gov.PraesidiumMemberByEmailAsync(user.FindFirst("email")?.Value, ct);
+            var me = await gov.VoterAsync(user.FindFirst("sub")?.Value, ct);
             var list = await db.CircularResolutions.OrderByDescending(c => c.StartedAt).Take(200).ToListAsync(ct);
-            return new { me = me?.Id, rule = club.Value.CircularResolution, items = await CircularsAsync(db, list, ct) };
+            return new { me = me.Member?.Id, notice = me.Notice, rule = club.Value.CircularResolution, items = await CircularsAsync(db, list, ct) };
         });
         g.MapPost("/circulars", async (CircularInput input, GovernanceService gov, ResolutionService s, VereinsDb db, ICurrentActor actor,
             ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var me = await gov.PraesidiumMemberByEmailAsync(user.FindFirst("email")?.Value, ct) ?? throw NotLinked();
+            var me = (await gov.VoterAsync(user.FindFirst("sub")?.Value, ct)).Required;
             return (await CircularsAsync(db, [await gov.StartCircularAsync(input, me.Id, actor.Name, s, ct)], ct))[0];
         });
         g.MapPost("/circulars/{id:guid}/votes", async (Guid id, VoteInput input, GovernanceService gov, ResolutionService s, VereinsDb db,
             ICurrentActor actor, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var me = await gov.PraesidiumMemberByEmailAsync(user.FindFirst("email")?.Value, ct) ?? throw NotLinked();
+            var me = (await gov.VoterAsync(user.FindFirst("sub")?.Value, ct)).Required;
             return (await CircularsAsync(db, [await gov.VoteCircularAsync(id, me.Id, input.Choice, actor.Name, s, ct)], ct))[0];
         });
 
@@ -124,9 +123,6 @@ public static class GovernanceEndpoints
         });
         return api;
     }
-
-    private static DomainException NotLinked() =>
-        new("Dein Login ist keinem aktiven Präsidiumsmitglied zugeordnet (E-Mail-Adresse im Mitgliederdatensatz prüfen).");
 
     private static DateTime Local(DateTimeOffset t) => ClubTime.Local(t).DateTime;
     private static DateOnly Today(TimeProvider clock) => ClubTime.Today(clock);
