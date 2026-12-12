@@ -157,6 +157,9 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
     /// <summary>Confirms as applicant or guardian, depending on the token. Repeating it changes nothing.</summary>
     public async Task<ConfirmResultDto> ConfirmAsync(string? token, CancellationToken ct = default)
     {
+        // Before the lock: wrong links must not make everybody else wait.
+        await FindByTokenAsync(token, ct);
+        db.ChangeTracker.Clear();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAsync(db, ct);
         var (app, guardian) = await FindByTokenAsync(token, ct);
