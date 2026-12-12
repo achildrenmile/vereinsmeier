@@ -12,10 +12,9 @@ public class InventoryTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     public async Task Lend_return_maintenance_and_overdue()
     {
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "i" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("i");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
-        await db.Database.EnsureCreatedAsync();
         var member = new Member { Number = 1, FirstName = "A", LastName = "B", Email = "a@example.org", Status = MemberStatus.Active };
         var former = new Member { Number = 2, FirstName = "C", LastName = "D", Email = "c@example.org", Status = MemberStatus.Left };
         db.Members.AddRange(member, former);
