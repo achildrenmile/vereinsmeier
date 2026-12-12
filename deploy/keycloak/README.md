@@ -279,6 +279,20 @@ directory of the club (the directory with `config.json`, see "Web app branding" 
 The login pages and the mails show logo, club name and emblem in one row (logo left, name in the middle, emblem
 right; each only if the club has it; decorative images, the name is text). Use PNG or JPEG for both images.
 
+**Browser cache.** Keycloak serves theme files with `Cache-Control: max-age=2592000` (30 days) under `/resources/<tag>/`,
+and the tag changes only with the Keycloak version. So every address of a file of this theme carries a hash of the content:
+the script writes `VM_THEME_VERSION` into the env file, and `theme.properties` appends `?v=${env.VM_THEME_VERSION:0}` to its own
+`styles` and `scripts` (`css/vereinsmeier.css`, `club/club.css`, `js/light.js`, `club/club.js`, `js/legal.js`). Inside
+`club.css` the logo, the emblem and `fonts.css` get `?v=` with the hash of their file, and so do the `url(...)` references in
+a copied stylesheet (the fonts). The version covers the generated and copied files and the theme's own css, js and
+`theme.properties` (`--theme-dir`, default: this repository's theme); `css/styles.css` comes from the parent theme and follows the
+Keycloak version. After a change of colour, logo or font, or after an update of the theme, run the script, restart Keycloak
+(the env file changes) and the next page load shows the change without clearing any cache. **The env file is therefore
+required** (`--env-file`, passed to the Keycloak container), also if you use no mails. A theme that runs without the variable
+uses `?v=0` and keeps the 30 days of the old behaviour. `--check` also fails when the theme was updated but the script was not
+run again, because the expected `VM_THEME_VERSION` differs. Checked with Keycloak 26.8.2 with the cache times of a production start (`start-dev` switches caching off; the check sets `KC_SPI_THEME__STATIC_MAX_AGE=2592000`, `KC_SPI_THEME__CACHE_THEMES=true`) in one browser profile: a changed
+colour appeared on the next visit without clearing the cache.
+
 When the branding directory changes, run the script again and restart Keycloak (theme files are cached).
 To notice that the login has fallen behind, run the same command with `--check` in the deployment: it changes nothing,
 lists what is missing or different and ends with exit code 1.
