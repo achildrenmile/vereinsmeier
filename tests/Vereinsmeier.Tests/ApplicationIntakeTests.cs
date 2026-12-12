@@ -30,7 +30,7 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
 
         public App(PostgresFixture pg, params (string Key, string Value)[] settings) : this(pg, false, settings) { }
 
-        public App(PostgresFixture pg, bool kestrel, (string Key, string Value)[] settings)
+        public App(PostgresFixture pg, bool kestrel, (string Key, string Value)[] settings, Action<IServiceCollection>? services = null)
         {
             var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "i" + Guid.NewGuid().ToString("N") };
             Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
@@ -46,6 +46,7 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
                 b.ConfigureTestServices(s =>
                 {
                     s.AddSingleton<TimeProvider>(Clock);
+                    services?.Invoke(s);
                     s.AddAuthentication(o => { o.DefaultAuthenticateScheme = "test"; o.DefaultChallengeScheme = "test"; })
                         .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("test", _ => { });
                 });
@@ -272,8 +273,11 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         await app.ConfirmAsync(applicant);
         var guardian = await app.TokenAsync("vera@example.org");
 
-        // The period counts from the submission, for the guardian as well.
-        app.Clock.Now = Start.AddDays(7);
+        // The guardian has three days from the own mail, although the seven days since the submission are over.
+        app.Clock.Now = Start.AddDays(9).AddSeconds(-1);
+        Assert.Equal(0, await app.RunDeletionAsync());
+        await JsonAsync(await app.Http.PostAsJsonAsync("/api/applications/confirmation", new { token = guardian }));
+        app.Clock.Now = Start.AddDays(9);
         foreach (var token in new[] { applicant, guardian, "unknown", "", null })
         {
             await AssertErrorAsync(await app.ConfirmAsync(token!), "ungültig oder abgelaufen");
@@ -281,8 +285,12 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         }
 
         await app.SubmitAsync(ApplicationForms.Minor());
-        Assert.Equal(2, await app.DbAsync(db => db.MembershipApplications.CountAsync()));
+        Assert.Equal(app.Clock.Now, (await app.SingleAsync()).SubmittedAt);
         await JsonAsync(await app.ConfirmAsync(await app.TokenAsync("kind@example.org")));
+        app.Clock.Now = app.Clock.Now.AddDays(7).AddSeconds(-1);
+        Assert.Equal(0, await app.RunDeletionAsync());
+        app.Clock.Now = app.Clock.Now.AddSeconds(1);
+        Assert.Equal(1, await app.RunDeletionAsync());
     }
 
     [Fact]
@@ -297,6 +305,7 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
             return await db.SaveChangesAsync();
         });
         var fresh = await app.SubmitAsync(ApplicationForms.Adult());
+        await app.ConfirmAsync(await app.TokenAsync("mia@example.org"));
         foreach (var email in new[] { "Kassier@example.org", "mia@example.org", "kassier@example.org" })
         {
             var r = await app.SubmitAsync(ApplicationForms.Adult(email));
@@ -306,8 +315,8 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         }
         Assert.Equal(1, await app.DbAsync(db => db.MembershipApplications.CountAsync()));
         Assert.Contains("bereits einen Antrag oder eine Mitgliedschaft", Assert.Single(await app.MailsAsync("kassier@example.org")).Body);
-        Assert.Equal(2, (await app.MailsAsync("mia@example.org")).Count); // confirmation link and one notice
-        await app.ConfirmAsync(await app.TokenAsync("mia@example.org")); // the first link still works
+        var notice = Assert.Single(await app.MailsAsync("mia@example.org"), m => m.Kind == ApplicationIntake.DuplicateKind);
+        Assert.DoesNotContain("Link", notice.Body);
         Assert.Equal(ApplicationStatus.Applied, (await app.SingleAsync()).Status);
 
         app.Clock.Now = Start.AddDays(1).AddMinutes(1);
@@ -326,7 +335,8 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => app.SubmitAsync(ApplicationForms.Adult())));
         Assert.All(results, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
         Assert.Equal(1, await app.DbAsync(db => db.MembershipApplications.CountAsync()));
-        Assert.Equal(2, (await app.MailsAsync("mia@example.org")).Count);
+        Assert.Single(await app.MailsAsync("mia@example.org"));
+        await JsonAsync(await app.ConfirmAsync(await app.TokenAsync("mia@example.org")));
     }
 
     [Fact]
