@@ -10,7 +10,8 @@ export type Draft = {
 }
 export type CircularMail = Draft & {
   id: string; status: 'Draft' | 'Sent'; updatedAt: string; updatedBy: string; sentAt: string | null; sentBy: string | null; replyTo: string | null
-  recipientCount: number; personCount: number; leftOutCount: number; resentAt: string | null; resentBy: string | null; recipientsDeletedAt: string | null
+  recipientCount: number; personCount: number; leftOutCount: number; resentAt: string | null; resentBy: string | null
+  confirmedNoAdvertising: boolean; stoppedAt: string | null; stoppedBy: string | null; stoppedCount: number; recipientsDeletedAt: string | null
   attachments: Attachment[]; delivery: Delivery | null
 }
 export type ListItem = {

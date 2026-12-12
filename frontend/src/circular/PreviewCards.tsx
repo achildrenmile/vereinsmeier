@@ -7,6 +7,7 @@ import { kindText, mails, persons, url, type CircularMail, type Kind, type Previ
 /** What would be sent, the test mail and the confirmation with the number of mails. */
 export default function PreviewCards({ id, kind, p, ownAddress, onSent }: { id: string; kind: Kind; p: Preview; ownAddress: string | null; onSent: (m: CircularMail) => void }) {
   const [asking, setAsking] = useState(false)
+  const [noAds, setNoAds] = useState(false)
   const [tested, setTested] = useState<string | null>(null)
   const [run, error, busy] = useAction()
   const [send, sendError, sending] = useAction()
@@ -50,7 +51,8 @@ export default function PreviewCards({ id, kind, p, ownAddress, onSent }: { id: 
             {!asking ? <button onClick={() => setAsking(true)}>Verschicken …</button>
               : <div role="group" aria-label="Verschicken bestätigen">
                 <p><strong>{mails(p.count)} an {persons(p.persons)} verschicken?</strong> Das lässt sich nicht zurücknehmen.</p>
-                <button autoFocus disabled={sending} onClick={() => send(async () => onSent(await api.post<CircularMail>(`${url}/${id}/send`, { count: p.count, previewHash: p.hash })))}>
+                {kind === 'Information' && <label className="check"><input type="checkbox" autoFocus checked={noAds} onChange={e => setNoAds(e.target.checked)} />Diese Mail enthält keine Werbung</label>}
+                <button autoFocus={kind === 'Advertising'} disabled={sending || (kind === 'Information' && !noAds)} onClick={() => send(async () => onSent(await api.post<CircularMail>(`${url}/${id}/send`, { count: p.count, previewHash: p.hash, noAdvertising: noAds })))}>
                   {sending ? 'Wird verschickt …' : `Ja, ${mails(p.count)} verschicken`}</button>
                 <button className="secondary" disabled={sending} onClick={() => setAsking(false)}>Abbrechen</button>
               </div>}
