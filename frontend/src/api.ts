@@ -63,7 +63,10 @@ export async function openFile(url: string) {
   const user = await userManager().getUser()
   const res = await fetch(url, { headers: user ? { Authorization: `Bearer ${user.access_token}` } : {} })
   if (!res.ok) throw new ApiError(`Fehler ${res.status}`)
-  window.open(URL.createObjectURL(await res.blob()), '_blank')
+  const blob = await res.blob()
+  // A blob page runs in this app's origin, so uploaded content opens only as a document or picture.
+  if (!/^(application\/pdf|image\/(jpeg|png|webp|gif))\b/.test(blob.type)) throw new ApiError('Dieser Dateityp kann nicht angezeigt werden.')
+  window.open(URL.createObjectURL(blob), '_blank')
 }
 
 export const eur = (n: number | null | undefined) =>

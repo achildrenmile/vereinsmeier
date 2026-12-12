@@ -1,0 +1,88 @@
+import { useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { api, date, eur, openFile, publicRequest } from '../api'
+import { AcceptForm, RejectForm } from '../applications/Decision'
+import { declarationText, openFees, statusText, type ApplicationForm, type Detail } from '../applications/model'
+import Payment from '../applications/Payment'
+import { Badge, Card, ErrorBox, useAction, useLoad } from '../ui'
+
+const when = (d: string) => new Date(d).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
+
+export default function ApplicationDetail() {
+  const { id = '' } = useParams()
+  return <View key={id} id={id} />
+}
+
+function View({ id }: { id: string }) {
+  const [a, error, reload] = useLoad(() => api.get<Detail>(`/api/membership-applications/${encodeURIComponent(id)}`))
+  const [form] = useLoad(() => publicRequest<ApplicationForm>('GET', '/api/applications/form'))
+  // Decision links from mails carry ?aktion=…; it only opens the section.
+  const [params, setParams] = useSearchParams()
+  const [msg, setMsg] = useState<string | null>(null)
+  const [run, fileError] = useAction()
+  const back = <p><Link className="tap" to="/antraege">Zurück zu den Anträgen</Link></p>
+  if (!a) return <>{back}<ErrorBox error={error} /></>
+
+  const action = params.get('aktion')
+  const choose = (value: string | null) => setParams(value ? { aktion: value } : {}, { replace: true })
+  const finished = (text: string) => { setMsg(text); choose(null); reload() }
+  const open = openFees(a)
+  const [label, tone] = statusText[a.status] ?? [a.status, 'neutral']
+  const decided = ['Accepted', 'Completed', 'Rejected', 'Lapsed'].includes(a.status)
+
+  return (
+    <>
+      {back}
+      <div role="status">{msg && <p className="ok">{msg}</p>}</div>
+      <Card title={`${a.firstName} ${a.lastName}`} actions={<Badge tone={tone}>{label}</Badge>}>
+        <dl className="facts">
+          <dt>Geboren am</dt><dd>{date(a.birthDate)} ({a.age} Jahre)</dd>
+          {a.callSign && <><dt>Rufzeichen</dt><dd>{a.callSign}</dd></>}
+          <dt>E-Mail</dt><dd>{a.email}</dd>
+          <dt>Telefon</dt><dd>{a.phone}</dd>
+          <dt>Adresse</dt><dd>{a.street}, {a.postalCode} {a.city}</dd>
+          <dt>Beitragskategorie</dt><dd>{form?.feeCategories.find(c => c.key === a.feeCategory)?.label ?? a.feeCategory}{a.requiresProof && (a.hasProof ? ', Nachweis hochgeladen' : ', Nachweis fehlt')}</dd>
+          {a.courseName && <><dt>Kurs</dt><dd>{a.courseName}, {eur(a.courseFee)}{a.courseFeeReason && ` (${a.courseFeeReason})`}{a.courseFeePaidOn && `, bezahlt am ${date(a.courseFeePaidOn)}`}</dd></>}
+          {a.guardianName && <><dt>Erziehungsberechtigt</dt><dd>{a.guardianName}{a.guardianEmail && `, ${a.guardianEmail}`}{a.guardianConfirmedAt ? `, bestätigt am ${when(a.guardianConfirmedAt)}` : !a.paper && ', noch nicht bestätigt'}</dd></>}
+          <dt>Eingelangt</dt><dd>{when(a.submittedAt)}{a.paper && ' (Papierantrag)'}</dd>
+          {!a.paper && <><dt>E-Mail bestätigt</dt><dd>{a.confirmedAt ? when(a.confirmedAt) : 'noch nicht'}</dd></>}
+          {a.decidedAt && <><dt>Entschieden</dt><dd>{when(a.decidedAt)}{a.decidedBy && ` von ${a.decidedBy}`}{a.frameworkResolution && `, Grundlage ${a.frameworkResolution}`}</dd></>}
+          {a.membershipFeePaidOn && <><dt>Mitgliedsbeitrag bezahlt</dt><dd>{date(a.membershipFeePaidOn)}</dd></>}
+          {a.internalNote && <><dt>Interne Notiz (nur Präsidium)</dt><dd>{a.internalNote}</dd></>}
+        </dl>
+        <div className="row">
+          <button className="secondary" onClick={() => run(() => openFile(`/api/membership-applications/${a.id}/application.pdf`))}>Antrag als PDF</button>
+          {a.hasProof && <button className="secondary" onClick={() => run(() => openFile(`/api/membership-applications/${a.id}/proof`))}>Nachweis ansehen</button>}
+        </div>
+        <ErrorBox error={fileError ?? error} />
+
+        {a.household.length > 0 && <>
+          <h3>Weitere Personen im Haushalt</h3>
+          <ul>{a.household.map((p, i) => (
+            <li key={p.id ?? i}>{p.firstName} {p.lastName}, geboren am {date(p.birthDate)}{[p.callSign, p.email, p.phone].filter(Boolean).map(x => `, ${x}`)}</li>
+          ))}</ul>
+        </>}
+        <h3>Erklärungen</h3>
+        <ul>{a.declarations.map(d => (
+          <li key={d.kind}><strong>{declarationText[d.kind] ?? d.kind}:</strong> {d.text} <span className="muted">(Textversion {d.textVersion}, {when(d.givenAt)})</span></li>
+        ))}</ul>
+        {!a.declarations.some(d => d.kind === 'Photo') && <p className="muted">Keine Einwilligung zur Veröffentlichung von Fotos.</p>}
+      </Card>
+
+      {a.status === 'Unconfirmed' && <Card title="Entscheidung">
+        <p>Der Antrag ist noch nicht bestätigt. Entscheiden kannst du, sobald die E-Mail-Adresse{a.guardianName && ' und die erziehungsberechtigte Person'} bestätigt ist.</p>
+      </Card>}
+      {decided && action && <p role="status">Über diesen Antrag ist schon entschieden: {label}.</p>}
+      {a.status === 'Applied' && <Card title="Entscheidung">
+        <div className="row">
+          <button className={action === 'annehmen' ? '' : 'secondary'} aria-expanded={action === 'annehmen'} onClick={() => choose('annehmen')}>Annehmen …</button>
+          <button className={action === 'ablehnen' ? '' : 'secondary'} aria-expanded={action === 'ablehnen'} onClick={() => choose('ablehnen')}>Ablehnen …</button>
+        </div>
+        {action === 'annehmen' && <><h3>Antrag annehmen</h3><AcceptForm a={a} onDone={() => finished('Antrag angenommen, die E-Mail ist unterwegs.')} /></>}
+        {action === 'ablehnen' && <><h3>Antrag ablehnen</h3><RejectForm a={a} onDone={() => finished('Antrag abgelehnt, die E-Mail ist unterwegs.')} /></>}
+      </Card>}
+      {open.membership + open.course > 0 && <Payment key={`${open.membership}|${open.course}`} a={a} onDone={() => finished('Zahlung bestätigt.')} />}
+      {a.status === 'Completed' && <p><Link className="tap" to="/onboarding">Zur Onboarding-Checkliste</Link></p>}
+    </>
+  )
+}

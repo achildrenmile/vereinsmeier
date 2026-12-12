@@ -18,6 +18,9 @@ import MyArea from './pages/MyArea'
 import AccountLinks from './pages/AccountLinks'
 import Audit from './pages/Audit'
 import Settings from './pages/Settings'
+import Applications from './pages/Applications'
+import ApplicationDetail from './pages/ApplicationDetail'
+import Onboarding from './pages/Onboarding'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -63,6 +66,8 @@ export default function App() {
     ['/', 'Übersicht', true],
     ['/mein-bereich', 'Mein Bereich', isMember(r)],
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
+    ['/antraege', 'Anträge', isPraesidium(r)],
+    ['/onboarding', 'Onboarding', isPraesidium(r)],
     ['/beitraege', 'Beiträge', isFinance(r)],
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
@@ -85,7 +90,7 @@ export default function App() {
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
-        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={to !== '/antraege'}>{label}</NavLink>)}
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -93,6 +98,13 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard roles={r} />} />
           <Route path="/mitglieder" element={<Members />} />
+          {isPraesidium(r) && <>
+            <Route path="/antraege" element={<Applications />} />
+            <Route path="/antraege/:id" element={<ApplicationDetail />} />
+            <Route path="/onboarding" element={<Onboarding />} />
+          </>}
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding'].map(p =>
+            <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />
           <Route path="/kassa" element={<Cash canWrite={isFinance(r)} canClose={isPraesidium(r)} />} />
