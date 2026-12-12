@@ -8,7 +8,7 @@ namespace Vereinsmeier.Api.Members;
 public sealed class DomainException(string message) : Exception(message);
 
 /// <param name="notifier">Sends the welcome mail; optional so the rules can run without mail.</param>
-public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null, IOptions<ClubOptions>? club = null)
+public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null, IOptions<ClubOptions>? club = null, TimeProvider? clock = null)
 {
     /// <summary>Admission needs an adopted Präsidium resolution (statutes § 6). Assigns the next member number.</summary>
     public async Task<Member> AdmitAsync(Guid memberId, Guid resolutionId, MemberType type, CancellationToken ct = default)
@@ -37,7 +37,7 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
     {
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Applied) throw new DomainException("Nur offene Anträge können abgelehnt werden.");
-        _ = await db.Resolutions.FindAsync([resolutionId], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+        MemberLifecycleRules.RequireRejectionResolution(await db.Resolutions.FindAsync([resolutionId], ct), member);
         member.Status = MemberStatus.Rejected;
         member.ExitResolutionId = resolutionId;
         await db.SaveChangesAsync(ct);
@@ -51,8 +51,9 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur aktive Mitglieder können austreten.");
         if (reason is ExitReason.Arrears or ExitReason.Expelled && resolutionId is null)
             throw new DomainException("Ein Ausschluss oder eine Beendigung wegen Rückstand braucht einen Beschluss.");
-        if (resolutionId is not null)
-            MemberLifecycleRules.RequireAdoptedPraesidiumResolution(await db.Resolutions.FindAsync([resolutionId.Value], ct), "Die Beendigung");
+        var resolution = resolutionId is null ? null : await db.Resolutions.FindAsync([resolutionId.Value], ct);
+        if (resolutionId is not null) MemberLifecycleRules.RequireAdoptedPraesidiumResolution(resolution, "Die Beendigung");
+        MemberLifecycleRules.RequireExitDate(member, reason, date, resolution, ClubTime.Today(clock ?? TimeProvider.System));
         member.Status = MemberStatus.Left;
         member.ExitReason = reason;
         member.ExitDate = date;
