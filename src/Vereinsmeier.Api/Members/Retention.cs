@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Takeover;
@@ -274,12 +275,14 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(i);
             db.OnboardingItems.Remove(i);
         }
+        await MinutesPeople.AnonymiseAsync(db, m.Id, ct);
         await PersonalData.AnonymiseAsync(db, m.Id, oldEmail, await db.Members.AnyAsync(o => o.Id != m.Id && o.Email.ToLower() == oldEmail.ToLower(), ct), ct);
         foreach (var t in await db.AuditorTerms.Where(t => t.MemberId == m.Id && t.EndNote != null).ToListAsync(ct))
         {
             AuditRedaction.Mark(t);
             t.EndNote = null;
         }
+        await Offices.OfficePersonalData.AnonymiseAsync(db, m.Id, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);
@@ -298,6 +301,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         related.AddRange(await db.Declarations.Where(d => d.MemberId == memberId).Select(d => d.Id)
             .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id))
             .Concat(db.AuditorTerms.Where(t => t.MemberId == memberId).Select(t => t.Id)).ToListAsync(ct));
+        related.AddRange(await Offices.OfficePersonalData.IdsAsync(db, memberId, ct));
         await db.OutboxMails.Where(o => o.RelatedId != null && related.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
         // The mails about a family application name every person of the household.
         await db.OutboxMails.Where(o => o.Status != OutboxStatus.Queued
@@ -358,6 +362,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             return "Nicht zurückgegebener Gegenstand";
         if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct))
             return "Offene Anfrage zum Datenschutz";
+        if (await Offices.OfficePersonalData.BlockerAsync(db, m.Id, Today, ct) is { } office) return office;
         var terms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == m.Id).ToListAsync(ct);
         if (terms.Count > 0)
         {

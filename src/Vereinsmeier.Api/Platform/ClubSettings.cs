@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -35,6 +36,8 @@ public sealed class ClubSettings : IAudited
     public string MemberTypes { get; set; } = "";
     /// <summary>JSON object <see cref="AuditorOptions"/>; empty: configuration applies.</summary>
     public string Auditors { get; set; } = "";
+    /// <summary>JSON object <see cref="OfficeOptions"/>; empty: configuration applies.</summary>
+    public string Offices { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 
@@ -53,6 +56,7 @@ public sealed class ClubSettings : IAudited
         if (Course != "") o.Course = JsonSerializer.Deserialize<CourseOptions>(Course, Json);
         if (MemberTypes != "") o.MemberTypes = JsonSerializer.Deserialize<MemberTypeOptions>(MemberTypes, Json) ?? o.MemberTypes;
         if (Auditors != "") o.Auditors = JsonSerializer.Deserialize<AuditorOptions>(Auditors, Json) ?? o.Auditors;
+        if (Offices != "") o.Offices = JsonSerializer.Deserialize<OfficeOptions>(Offices, Json) ?? o.Offices;
     }
 }
 
@@ -221,7 +225,7 @@ public static partial class MailTemplate
 public sealed record ClubSettingsDto(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
-    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors,
+    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
     IReadOnlyDictionary<string, string[]>? Placeholders = null);
 
@@ -229,11 +233,12 @@ public sealed record ClubSettingsDto(
 /// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
 /// <param name="MemberTypes">Omitted: the stored values stay.</param>
 /// <param name="Auditors">Omitted: the stored values stay.</param>
+/// <param name="Offices">Omitted: the stored values stay.</param>
 public sealed record ClubSettingsInput(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions? Application = null, JsonElement Course = default,
-    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null);
+    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null, OfficeOptions? Offices = null);
 
 /// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0007).</summary>
 public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock)
@@ -247,7 +252,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -277,6 +282,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             else if (errors.Count == 0 && await Privacy.ConsentTexts.RecordAsync(db, Clean(before.Application), application, clock.GetUtcNow(), actor.Name, ct) is { } error)
                 errors.Add(error);
         }
+        if (input.Offices is { } offices && errors.Count == 0) errors.AddRange(await CheckFunctionsAsync(offices, ct));
         if (errors.Count > 0) throw new DomainException(string.Join(" ", errors));
 
         if (row is null) db.ClubSettings.Add(row = new ClubSettings());
@@ -302,6 +308,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         }
         if (input.MemberTypes is not null) row.MemberTypes = JsonSerializer.Serialize(input.MemberTypes, ClubSettings.Json);
         if (input.Auditors is not null) row.Auditors = JsonSerializer.Serialize(input.Auditors, ClubSettings.Json);
+        if (input.Offices is not null) row.Offices = JsonSerializer.Serialize(OfficeFunctions.Clean(input.Offices), ClubSettings.Json);
         if (db.Entry(row).State == EntityState.Added || db.ChangeTracker.HasChanges())
         {
             row.UpdatedAt = clock.GetUtcNow();
@@ -312,8 +319,21 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = Copy(club.Value);
         row.ApplyTo(o);
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, true, row.UpdatedAt, row.UpdatedBy,
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, true, row.UpdatedAt, row.UpdatedBy,
             MailTemplate.Placeholders);
+    }
+
+    /// <summary>Functions in use stay, and the function with the casting vote has to exist.</summary>
+    private async Task<List<string>> CheckFunctionsAsync(OfficeOptions offices, CancellationToken ct)
+    {
+        var errors = new List<string>();
+        var today = ClubTime.Today(clock);
+        var used = await db.OfficeTerms.Where(t => t.EndedOn == null || t.EndedOn > today).Select(t => t.Function).Distinct().ToListAsync(ct);
+        var missing = used.Where(f => !offices.Functions.Any(x => x.Name.Trim() == f)).ToList();
+        if (missing.Count > 0) errors.Add($"Funktion im Präsidium hat noch laufende Funktionsperioden: {string.Join(", ", missing)}.");
+        if (!offices.Functions.Any(x => OfficeFunctions.Same(x.Name, club.Value.ChairFunction)))
+            errors.Add($"Die Funktion „{club.Value.ChairFunction}“ entscheidet bei Stimmengleichheit und muss bei den Funktionen im Präsidium stehen.");
+        return errors;
     }
 
     /// <summary>Removes the stored settings; the configuration values apply again.</summary>
@@ -382,6 +402,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             if (auditors.ReminderDays is < 1 or > 365) errors.Add("Die Erinnerung vor dem Ende der Funktionsperiode muss zwischen 1 und 365 Tagen liegen.");
             if (auditors.ChangeHintAfterTerms is < 0 or > 20) errors.Add("Der Hinweis auf einen Wechsel muss zwischen 0 (aus) und 20 Funktionsperioden liegen.");
         }
+        if (input.Offices is { } offices) errors.AddRange(OfficeFunctions.Validate(offices));
         if (input.Course.ValueKind != JsonValueKind.Undefined)
         {
             if (!TryReadCourse(input.Course, out var course)) errors.Add("Die Angaben zum Kurs sind ungültig.");

@@ -10,6 +10,7 @@ Status: **early development**, not ready for real data.
 - **Cash book**: bank and cash accounts, income/expense statement, four-eyes approval, year-end export for auditors.
 - **Receipts**: send a photo to a receipt mailbox; the tool stores it, detects duplicates, suggests date, amount, supplier (from the subject or by OCR with Tesseract) and matching bank line; a human confirms.
 - **Resolutions and GA**: meetings with quorum check, resolution register, GA invitation with notice period, motions, minutes.
+- **Offices and authority**: terms of the Präsidium with appointment, resignation and end, reminders for elections and the general assembly, prepared reports to the association authority with deadlines.
 - **Inventory**: items with photo, locations, loans to members, maintenance log, QR labels.
 - **Data protection**: record of processing activities with approved versions, processors, data subject requests with deadlines, breach register, versioned privacy information.
 
@@ -56,6 +57,10 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
 | `Club:Takeover:CompletionDays` | 14 | Validity of the personal link for completing the own data |
 | `Club:Takeover:StatutesText`, `StatutesTextVersion` | see `TakeoverModel.cs` | Declaration on that link; change the version with the text |
+| `Club:Offices:Functions` | Präsident, Vizepräsident, Schriftführer, Kassier | Functions of the Präsidium with `Name`, `Seats` and the suggested login `Role`; editable in the app (ADR 0012) |
+| `Club:Offices:TermYears`, `AssemblyYears`, `ReminderDays` | 5, 5, 120 | Length of a term, years between general assemblies (at most 5), days a reminder comes before |
+| `Club:Offices:ResignationNeedsSuccessor` | `true` | A resignation takes effect only with a successor |
+| `Club:Offices:RegisterNumber` | – | Number in the register of associations (ZVR-Zahl) for reports |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ## Documentation

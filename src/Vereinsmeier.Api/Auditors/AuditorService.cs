@@ -341,7 +341,9 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
         await db.AuditorTerms.FirstOrDefaultAsync(t => t.Id == id && t.AnonymisedAt == null, ct) ?? throw new DomainException("Funktionsperiode nicht gefunden.");
 
     /// <summary>Terms are recorded one at a time, so two people cannot enter overlapping ones.</summary>
-    private Task LockAsync(CancellationToken ct) => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey})", ct);
+    private Task LockAsync(CancellationToken ct) => LockAsync(db, ct);
+
+    internal static Task LockAsync(VereinsDb db, CancellationToken ct) => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey})", ct);
 
     private static string? NormalizeEmail(string? email) =>
         MailboxAddress.TryParse(email?.Trim(), out var parsed) && parsed.Address.IndexOf('@') > 0 && !parsed.Address.EndsWith('@') && parsed.Address.Length <= 200

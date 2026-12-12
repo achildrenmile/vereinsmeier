@@ -1,12 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
 
+/// <param name="ChangesStatutes">General assembly only: an adopted resolution opens a report to the authority (UC-G-02).</param>
 public sealed record ResolutionInput(ResolutionBody Body, string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes,
-    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null);
+    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, bool ChangesStatutes = false);
 
 public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions>? club = null)
 {
@@ -18,7 +20,7 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
 
     /// <summary>The member whose vote decides a tie (configured chair function, default "Präsident").</summary>
     public Member? Chair(IEnumerable<Member> praesidium) =>
-        praesidium.FirstOrDefault(m => string.Equals(m.PraesidiumFunction?.Trim(), ChairFunction, StringComparison.OrdinalIgnoreCase));
+        praesidium.FirstOrDefault(m => OfficeFunctions.Has(m.PraesidiumFunction, ChairFunction));
 
     /// <summary>
     /// Records a resolution with today's date and the next number of the year. No backdating.
@@ -28,6 +30,7 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
     {
         if (string.IsNullOrWhiteSpace(input.Title)) throw new DomainException("Titel ist Pflicht.");
         if (input.Yes < 0 || input.No < 0 || input.Abstain < 0) throw new DomainException("Stimmen dürfen nicht negativ sein.");
+        if (input.ChangesStatutes && input.Body != ResolutionBody.GeneralAssembly) throw new DomainException("Die Statuten ändert nur die Generalversammlung.");
         var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
         var requiresAll = input.RequiresAllPraesidium && input.Body == ResolutionBody.Praesidium;
 
@@ -58,6 +61,11 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
             RequiresAllPraesidium = requiresAll, ConflictedMemberIds = conflicted,
         };
         await SetLinksAsync(r, input.MemberIds, input.CashEntryIds, ct);
+        if (input.ChangesStatutes && outcome == ResolutionOutcome.Adopted)
+        {
+            r.Date = ClubTime.Today(clock);
+            db.AuthorityReports.Add(AuthorityReportService.ForStatutes(r, clock.GetUtcNow(), "system"));
+        }
         return await AddAsync(r, ct);
     }
 

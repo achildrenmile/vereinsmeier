@@ -25,7 +25,7 @@ public static class RetentionPeriods
             ],
             ProcessingTemplates.Members =>
             [
-                $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern keine Forderung, Ausleihe oder Betroffenenanfrage offen ist und keine Funktionsperiode als Rechnungsprüfer läuft.",
+                $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern keine Forderung, Ausleihe oder Betroffenenanfrage offen ist und keine Funktionsperiode im Präsidium oder als Rechnungsprüfer läuft.",
                 "Danach bleiben nur Mitgliedsnummer, Daten der Mitgliedschaft und Beträge ohne Namen.",
             ],
             ProcessingTemplates.Takeover =>
@@ -51,9 +51,17 @@ public static class RetentionPeriods
                 "Mitglieder: gemeinsam mit den Personendaten des Mitglieds, frühestens nach dem Ende der Funktionsperiode.",
                 "Zeitraum, Rechnungsjahre und Beschluss bleiben ohne Namen. In gespeicherten Prüfberichten bleiben die Namen als Teil des Berichts.",
             ],
+            ProcessingTemplates.Offices =>
+            [
+                "Geburtsort sowie abweichendes Geburtsdatum und abweichende Anschrift für eine Meldung: Löschung, sobald die Meldung als erledigt oder nicht nötig eingetragen ist.",
+                "Name, Notizen und Bestätigung der Meldung: gemeinsam mit den Personendaten des Mitglieds, frühestens nach dem Ende der Funktion und der offenen Meldungen.",
+                "Funktion, Zeitraum und Beschluss bleiben ohne Namen als Vereinsgeschichte. In Protokollen und Beschlüssen bleiben die Namen.",
+                "Zustellanschrift des Vereins: bis zur nächsten Änderung.",
+            ],
             ProcessingTemplates.Governance =>
             [
                 "Beschlüsse und Protokolle: dauerhafte Aufbewahrung als Nachweis der Vereinsgebarung; keine automatische Löschung.",
+                "Name und Funktion in Anwesenheitsliste und Befangenheit: Entfernung mit der Anonymisierung des Mitglieds. Namen, die im Text von Beschlüssen und Protokollen stehen, bleiben.",
             ],
             ProcessingTemplates.Inventory =>
             [

@@ -3,7 +3,8 @@ import { api } from '../api'
 import type { Member } from './Members'
 import { typeShort } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
-import { MeetingRecord, MeetingResolutionForm } from '../governance/MeetingExtras'
+import { AgendaSuggestions } from '../offices/Panels'
+import { MeetingRecord, MeetingResolutionForm, NotStarted, useStarted } from '../governance/MeetingExtras'
 
 type Meeting = { id: string; body: string; startsAt: string; location: string | null; onlineLink: string | null; agenda: string[]; invitationSentAt: string | null; invitedCount: number; presentMemberIds: string[]; votingTypes: string[] | null; closedAt: string | null }
 
@@ -27,6 +28,7 @@ export default function Meetings() {
           <Field label="Online-Link"><input value={f.onlineLink} onChange={e => setF({ ...f, onlineLink: e.target.value })} /></Field>
         </div>
         <Field label="Tagesordnung (ein Punkt pro Zeile)"><textarea rows={5} value={f.agenda} onChange={e => setF({ ...f, agenda: e.target.value })} /></Field>
+        {f.body === 'GeneralAssembly' && <AgendaSuggestions on={f.startsAt.slice(0, 10)} agenda={f.agenda} onAdd={line => setF({ ...f, agenda: [f.agenda.trimEnd(), line].filter(Boolean).join('\n') })} />}
         {f.body === 'GeneralAssembly' && <p className="muted">Die Einladung geht an alle aktiven Mitglieder (auch Förder- und Ehrenmitglieder) und muss mindestens 14 Tage vorher raus.</p>}
         <ErrorBox error={actionError} />
         <button disabled={busy} onClick={() => run(() => api.post('/api/meetings', {
@@ -53,6 +55,7 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
   const [present, setPresent] = useState<string[]>(m.presentMemberIds)
   const [version, setVersion] = useState(0)
   const [run, error, busy] = useAction(() => setVersion(v => v + 1))
+  const started = useStarted(m.startsAt)
   const toggle = (id: string) => setPresent(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
 
   return (
@@ -65,12 +68,13 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
       {m.invitationSentAt && !m.closedAt && <>
         <h3>Anwesenheit</h3>
         <div className="checks">{(members ?? []).map(x => (
-          <label key={x.id} className="check"><input type="checkbox" checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
+          <label key={x.id} className="check"><input type="checkbox" disabled={!started} checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
             <span>{x.firstName} {x.lastName} <span className="muted">{typeShort(x.type)}</span></span></label>))}</div>
-        <button className="secondary" disabled={busy} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
-        <MeetingResolutionForm meetingId={m.id} body={m.body} votingTypes={m.votingTypes} onSaved={() => setVersion(v => v + 1)} />
+        {!started && <NotStarted startsAt={m.startsAt} what="Anwesenheit speichern ist" />}
+        <button className="secondary" disabled={busy || !started} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
+        <MeetingResolutionForm meetingId={m.id} startsAt={m.startsAt} body={m.body} votingTypes={m.votingTypes} onSaved={() => setVersion(v => v + 1)} />
       </>}
-      {m.invitationSentAt && <MeetingRecord meetingId={m.id} version={version} onClosed={onDone} />}
+      {m.invitationSentAt && <MeetingRecord meetingId={m.id} startsAt={m.startsAt} version={version} onClosed={onDone} />}
       <ErrorBox error={error} />
     </Card>
   )

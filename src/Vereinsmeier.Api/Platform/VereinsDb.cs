@@ -6,6 +6,7 @@ using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
@@ -28,6 +29,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AuditFinding> AuditFindings => Set<AuditFinding>();
     public DbSet<AuditReport> AuditReports => Set<AuditReport>();
     public DbSet<Meeting> Meetings => Set<Meeting>();
+    public DbSet<MeetingPerson> MeetingPersons => Set<MeetingPerson>();
     public DbSet<Motion> Motions => Set<Motion>();
     public DbSet<SentMail> SentMails => Set<SentMail>();
     public DbSet<CircularResolution> CircularResolutions => Set<CircularResolution>();
@@ -60,6 +62,10 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<DataBreach> DataBreaches => Set<DataBreach>();
     public DbSet<PrivacyInformation> PrivacyInformation => Set<PrivacyInformation>();
     public DbSet<ConsentTextVersion> ConsentTextVersions => Set<ConsentTextVersion>();
+
+    public DbSet<OfficeTerm> OfficeTerms => Set<OfficeTerm>();
+    public DbSet<AuthorityReport> AuthorityReports => Set<AuthorityReport>();
+    public DbSet<ClubServiceAddress> ClubServiceAddresses => Set<ClubServiceAddress>();
 
     private const long AuditLock = 7300802;
 
@@ -172,6 +178,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(m => m.Body).HasConversion<string>();
             e.PrimitiveCollection(m => m.VotingTypes).ElementType(t => t.HasConversion<string>());
         });
+        b.Entity<MeetingPerson>(e =>
+        {
+            e.HasIndex(p => new { p.MeetingId, p.MemberId }).IsUnique();
+            e.HasIndex(p => p.MemberId);
+        });
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
         b.Entity<CircularResolution>(e =>
         {
@@ -208,6 +219,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.Course).HasColumnType("text");
             e.Property(s => s.MemberTypes).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Auditors).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Offices).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
         {
@@ -281,6 +293,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(l => l.Status).HasConversion<string>();
         });
         b.AddPrivacy();
+        b.AddOffices();
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

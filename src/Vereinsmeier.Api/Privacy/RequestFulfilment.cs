@@ -203,15 +203,18 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             {
                 removed.Add("Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen und Haushalt im Mitgliedseintrag");
                 removed.Add("Mitgliedsantrag, Erklärungen, Einwilligungen, Verknüpfung mit dem Login und E-Mails");
-                stays.Add(new("Mitgliedsnummer, Mitgliedsart, Daten der Mitgliedschaft, Funktionsperioden als Rechnungsprüfer/in und Ausleihen",
+                stays.Add(new("Mitgliedsnummer, Mitgliedsart, Daten der Mitgliedschaft, Funktionsperioden im Präsidium und als Rechnungsprüfer/in, Meldungen an die Vereinsbehörde und Ausleihen",
                     "Im Mitgliedseintrag steht danach kein Name mehr. Ein Bezug zu dir ist nur noch über die hier genannten Aufzeichnungen möglich.", null));
             }
+            if (erases && await db.MeetingPersons.AnyAsync(p => p.MemberId == member.Id, ct))
+                removed.Add("Name und Funktion in den Anwesenheitslisten abgeschlossener Protokolle und bei Befangenheit");
             claimIds = await db.FeeClaims.Where(c => c.MemberId == member.Id).Select(c => c.Id).ToListAsync(ct);
             applicationIds.AddRange(await db.MembershipApplications.Where(a => a.MemberId == member.Id).Select(a => a.Id).ToListAsync(ct));
             if (await db.Resolutions.AnyAsync(x => x.MemberIds.Contains(member.Id) || x.ConflictedMemberIds.Contains(member.Id), ct)
                 || await db.Meetings.AnyAsync(x => x.PresentMemberIds.Contains(member.Id), ct) || await db.Motions.AnyAsync(x => x.MemberId == member.Id, ct))
                 stays.Add(new("Beschlüsse, Protokolle und Anträge an Sitzungen", "Nachweis der Vereinsgebarung (Art. 6 Abs. 1 lit. f, Art. 17 Abs. 3 lit. e DSGVO).", null));
             stays.Add(new("Frühere Werte im Änderungsprotokoll", "Das Protokoll ist unveränderbar, damit Änderungen an Mitglieds- und Finanzdaten nachweisbar bleiben (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO).", null));
+            if (await Offices.OfficePersonalData.LivesAtServiceAddressAsync(db, member, ct)) manual.Add("Die Zustellanschrift des Vereins scheint die Adresse dieser Person zu sein: bitte prüfen und ändern (Funktionen & Meldungen).");
             if (await db.AccountLinks.AnyAsync(l => l.MemberId == member.Id, ct)) manual.Add("Login-Konto im Anmeldedienst löschen.");
         }
         var years = club.Value.FinancialRetentionYears;

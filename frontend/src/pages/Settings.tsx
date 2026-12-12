@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { api, date } from '../api'
 import { getConfig, logoUrl } from '../config'
 import { typeLabel } from '../memberTypes'
+import type { OfficeSettings } from '../offices/model'
+import { OfficeSettingsCard } from '../offices/Panels'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MailOutbox from './MailOutbox'
 
@@ -27,7 +29,7 @@ type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
-  memberTypes: TypeRules; auditors: AuditorSettings
+  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>
 }
@@ -162,6 +164,8 @@ export default function Settings() {
           )
         })}
       </Card>
+
+      <OfficeSettingsCard value={s.offices} onChange={offices => set({ offices })} />
 
       <Card title="Rechnungsprüfer/innen">
         <div className="grid3">

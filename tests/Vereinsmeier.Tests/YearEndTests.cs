@@ -138,6 +138,8 @@ public class YearStatementTests
         Assert.Contains("Erika Prüferin", text);
         Assert.Contains("Beleg nachgereicht.", text);
         Assert.Contains("empfehlen der Generalversammlung die Entlastung", text);
+        Assert.DoesNotContain("Achtung", text);
+        Assert.Contains("Achtung: Noch nicht abgeschlossen.", AuditReportPdf.PlainText(new ClubOptions { Name = "Musterverein" }, report, s, findings, "Noch nicht abgeschlossen."));
     }
 
     [Fact]

@@ -3,13 +3,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Governance;
 
 public sealed record MeetingInput(ResolutionBody Body, DateTimeOffset StartsAt, string? Location, string? OnlineLink, List<string> Agenda);
 
 public sealed record MeetingResolutionInput(string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes, bool RequiresAllPraesidium,
-    List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null);
+    List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, bool ChangesStatutes = false);
 
 public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, IMailSender mail, ILogger<GovernanceService> log)
 {
@@ -105,6 +106,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     {
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        RequireStarted(m);
         var invitees = (await InviteesAsync(m, ct)).Select(x => x.Id).ToHashSet();
         if (presentMemberIds.Any(id => !invitees.Contains(id))) throw new DomainException("Anwesend können nur eingeladene Mitglieder sein.");
         m.PresentMemberIds = presentMemberIds.Distinct().ToList();
@@ -121,6 +123,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     {
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        RequireStarted(m);
         var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
         var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
         var presentEligible = present.Where(x => !conflicted.Contains(x.Id)).ToList();
@@ -155,7 +158,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         }
 
         var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,
-            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds), ct);
+            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.ChangesStatutes), ct);
         r.MeetingId = m.Id;
         await db.SaveChangesAsync(ct);
         return r;
@@ -180,15 +183,28 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return m;
     }
 
+    /// <summary>Attendance, resolutions and closing record what happened, so they need the meeting to have begun.</summary>
+    private void RequireStarted(Meeting m)
+    {
+        if (clock.GetUtcNow() < m.StartsAt)
+            throw new DomainException($"Anwesenheit, Beschlüsse und Abschluss sind erst ab dem Beginn der Sitzung möglich ({ClubTime.Text(m.StartsAt)}).");
+    }
+
+    /// <summary>Closes the meeting. From now on the minutes keep the names and functions of this moment.</summary>
     public async Task<Meeting> CloseAsync(Guid meetingId, string minutes, CancellationToken ct = default)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await TakeoverModel.LockAsync(db, ct);
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist bereits abgeschlossen.");
+        RequireStarted(m);
         if (string.IsNullOrWhiteSpace(minutes)) throw new DomainException("Das Protokoll fehlt.");
         m.Minutes = minutes;
         m.ClosedAt = clock.GetUtcNow();
         if (m.Body == ResolutionBody.GeneralAssembly) m.VotingTypes ??= Club.VotingTypes();
+        await MinutesPeople.KeepAsync(db, m, ct, Club.Offices);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return m;
     }
 

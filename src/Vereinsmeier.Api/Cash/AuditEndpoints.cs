@@ -42,7 +42,8 @@ public static class AuditEndpoints
         audit.MapPost("/findings/{id:guid}/respond", async (Guid id, FindingResponseInput input, AuditService s, CancellationToken ct) =>
             await s.RespondAsync(id, input.Response, ct)).RequireAuthorization(Policies.Finance).FiscalYear(FiscalYearFrom.Finding);
 
-        audit.MapGet("/years/{year:int}/overview", async (int year, AuditService s, CancellationToken ct) => await s.OverviewAsync(year, ct));
+        audit.MapGet("/years/{year:int}/overview", async (int year, AuditService s, HttpContext http, CancellationToken ct) =>
+            await s.OverviewAsync(year, ct) with { WriteRefusal = AuditorAuthorization.WriteRefusal(http, year) });
         audit.MapGet("/years/{year:int}/report", async (int year, AuditService s, CancellationToken ct) =>
             await s.ReportAsync(year, ct) is { } r ? Results.Ok(r) : Results.NoContent());
         audit.MapPut("/years/{year:int}/report", async (int year, AuditReportInput input, AuditService s, CancellationToken ct) =>
@@ -50,7 +51,8 @@ public static class AuditEndpoints
         audit.MapGet("/years/{year:int}/report.pdf", async (int year, AuditService s, YearEndService y, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await s.ReportAsync(year, ct) is not { } report) return Results.NotFound();
-            var pdf = AuditReportPdf.Render(club.Value, report, await y.StatementAsync(year, ct), await s.FindingsAsync(year, ct));
+            var pdf = AuditReportPdf.Render(club.Value, report, await y.StatementAsync(year, ct), await s.FindingsAsync(year, ct),
+                await s.ReportNoteAsync(year, ct));
             return Results.File(pdf, "application/pdf", $"pruefbericht-{year}.pdf");
         });
 
