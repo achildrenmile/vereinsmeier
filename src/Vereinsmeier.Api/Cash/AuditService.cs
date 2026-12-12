@@ -13,8 +13,10 @@ public sealed record FindingResponseInput(string Response);
 public sealed record AuditReportInput(DateOnly Date, string Result, DischargeRecommendation Recommendation, string? Remarks, bool RefreshAuditors = false);
 
 /// <param name="Auditors">Auditors whose term covers the year.</param>
+/// <param name="ReportNote">Why the saved report may not match the final bookings; null: nothing to note.</param>
+/// <param name="WriteRefusal">Why the calling auditor cannot write findings and the report of this year.</param>
 public sealed record AuditOverviewDto(int Year, List<string> Auditors, DateOnly StatementDue, DateOnly? StatementOn, bool StatementOverdue,
-    DateOnly AuditDue, DateOnly? AuditedOn, bool AuditOverdue);
+    DateOnly AuditDue, DateOnly? AuditedOn, bool AuditOverdue, string? ReportNote = null, string? WriteRefusal = null);
 
 public sealed record FindingEntry(DateOnly Date, decimal Amount, string Category, string? Counterparty, string Text);
 
@@ -98,7 +100,24 @@ public sealed class AuditService(VereinsDb db, ICurrentActor actor, TimeProvider
         // A year without bookings was kept outside the app: its deadlines are shown, but nothing is called overdue.
         var kept = await db.CashEntries.AnyAsync(e => e.Date.Year == year, ct);
         return new(year, await directory.NamesAsync(year, ct), d.StatementDue, d.StatementOn, kept && d.StatementOverdue(directory.Today),
-            d.AuditDue, d.AuditedOn, kept && d.AuditOverdue(directory.Today));
+            d.AuditDue, d.AuditedOn, kept && d.AuditOverdue(directory.Today), await ReportNoteAsync(year, ct));
+    }
+
+    /// <summary>
+    /// An audit is possible before the year is closed. The note stays with the report until it is saved again after the closing,
+    /// because bookings may have changed in between.
+    /// </summary>
+    public async Task<string?> ReportNoteAsync(int year, CancellationToken ct = default)
+    {
+        if (await db.AuditReports.AsNoTracking().FirstOrDefaultAsync(r => r.Year == year, ct) is not { } report) return null;
+        var saved = report.UpdatedAt ?? report.CreatedAt;
+        var closedAt = await db.FiscalYears.Where(f => f.Year == year).Select(f => (DateTimeOffset?)f.ClosedAt).FirstOrDefaultAsync(ct);
+        if (closedAt is null)
+            return $"Das Rechnungsjahr {year} ist noch nicht abgeschlossen, obwohl es schon geprüft wurde. Buchungen und Summen können sich noch ändern. "
+                + "Nach dem Abschluss müssen die Rechnungsprüfer/innen den Prüfbericht durchsehen und neu speichern.";
+        return saved >= closedAt ? null
+            : $"Der Prüfbericht wurde am {ClubTime.Text(saved)} gespeichert, das Rechnungsjahr {year} aber erst am {ClubTime.Text(closedAt.Value)} abgeschlossen. "
+                + "Buchungen und Summen können sich dazwischen geändert haben. Die Rechnungsprüfer/innen müssen den Prüfbericht durchsehen und neu speichern.";
     }
 
     /// <summary>All past years with bookings whose statement or audit is still missing after its deadline, oldest first.</summary>
