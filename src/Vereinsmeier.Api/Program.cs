@@ -38,7 +38,7 @@ builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>().AddFeePeople();
-builder.Services.AddScoped<CashService>();
+builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>();
 builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<FeeNotifier>();
@@ -271,9 +271,9 @@ cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationTo
 });
 cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
     await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct)).FiscalYear(FiscalYearFrom.Query);
-cash.MapPost("/entries", async (EntryInput input, CashService s, CancellationToken ct) => await s.AddAsync(input, ct));
+cash.MapPost("/entries", async (EntryInput input, ReceiptLinkService s, CancellationToken ct) => await s.AddEntryAsync(input, ct));
 cash.MapPost("/entries/{id:guid}/approve", async (Guid id, CashService s, CancellationToken ct) => await s.ApproveAsync(id, ct));
-cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, CashService s, CancellationToken ct) =>
+cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, ReceiptLinkService s, CancellationToken ct) =>
     await s.CategorizeAsync(id, input.Category, input.ReceiptId, ct));
 cashRead.MapGet("/years/{year:int}/report", async (int year, CashService s, CancellationToken ct) => await s.ReportAsync(year, ct));
 cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, CancellationToken ct) =>
@@ -281,6 +281,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
 api.MapCashAudit().MapAuditors();
+api.MapReceiptLinks();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);

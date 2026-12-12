@@ -1,16 +1,15 @@
 import { useState } from 'react'
-import { api, date, eur, today } from '../api'
+import { api, eur, today } from '../api'
+import { ReceiptSelect } from '../cash/ReceiptLink'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type Account = { id: string; name: string; kind: string }
-type Receipt = { id: string; originalFileName: string; receivedAt: string; amount: number | null; supplier: string | null; status: string }
 type ClaimRef = { id: string; reference: string; amount: number; paidAmount: number }
 
 /** "Zahlung erfassen": cash (booked into the cash box) or a bank payment without a bank line. */
 export default function PaymentForm({ claim, onDone, onCancel }: { claim: ClaimRef; onDone: () => void; onCancel: () => void }) {
   const outstanding = claim.amount - claim.paidAmount
   const [accounts] = useLoad(() => api.get<Account[]>('/api/cash/accounts'))
-  const [receipts] = useLoad(() => api.get<Receipt[]>('/api/receipts'))
   const boxes = (accounts ?? []).filter(a => a.kind === 'Cash')
   const [f, setF] = useState({ kind: 'Cash', date: today(), amount: outstanding.toFixed(2), note: '', accountId: '', receiptId: '' })
   const [run, error, busy] = useAction(onDone)
@@ -35,13 +34,7 @@ export default function PaymentForm({ claim, onDone, onCancel }: { claim: ClaimR
             {boxes.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </Field>}
-        <Field label="Beleg (optional)">
-          <select value={f.receiptId} onChange={e => setF({ ...f, receiptId: e.target.value })}>
-            <option value="">– kein Beleg –</option>
-            {(receipts ?? []).filter(r => r.status !== 'Rejected').map(r =>
-              <option key={r.id} value={r.id}>{date(r.receivedAt)} {r.supplier ?? r.originalFileName}{r.amount != null ? ` ${eur(r.amount)}` : ''}</option>)}
-          </select>
-        </Field>
+        <ReceiptSelect pending value={f.receiptId} amount={amount} onChange={id => setF({ ...f, receiptId: id })} />
         <Field label="Notiz"><input value={f.note} maxLength={500} onChange={e => setF({ ...f, note: e.target.value })} placeholder={cash ? 'z. B. beim Clubabend bezahlt' : 'z. B. Überweisung vom Zweitkonto'} /></Field>
       </div>
       {cash && boxes.length === 0 && accounts && <p className="error">Es gibt keine Kassa. Bitte zuerst im Kassabuch eine Handkassa anlegen.</p>}

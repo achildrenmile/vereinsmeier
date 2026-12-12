@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, date, eur, openFile, today } from '../api'
 import { userManager } from '../auth'
+import { ReceiptBooking, TargetSelect, targetInput, targetKey, type Target } from '../cash/ReceiptLink'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 /** Marks a suggestion that text recognition read from the file; the Kassier checks it against the receipt. */
@@ -52,6 +53,13 @@ export default function Receipts() {
 function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
   const [img, setImg] = useState<string | null>(null)
   const [f, setF] = useState({ date: r.suggestedDate ?? today(), amount: r.suggestedAmount ?? 0, supplier: r.suggestedSupplier ?? '', category: '' })
+  const [link] = useLoad(() => api.get<{ text: string | null }>(`/api/receipts/${r.id}/link`), [r.id])
+  const [targets] = useLoad(() => (r.status === 'Pending' ? api.get<Target[]>('/api/receipts/targets') : Promise.resolve([])), [r.id])
+  // The booking of the suggested bank line is preselected; the Kassier can change it.
+  const [chosen, setChosen] = useState<string | null>(null)
+  const suggestion = r.suggestedBankTransactionId ? targets?.find(t => t.bankLine === r.suggestedBankTransactionId) : undefined
+  const suggested = suggestion ? targetKey(suggestion) : ''
+  const target = chosen ?? suggested
   const [run, error, busy] = useAction(onDone)
 
   useEffect(() => {
@@ -74,12 +82,18 @@ function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
         </div>
         {(r.suggestedDateByOcr || r.suggestedAmountByOcr || r.suggestedSupplierByOcr) &&
           <p className="muted">„erkannt“ = automatisch aus dem Beleg gelesen. Bitte mit dem Beleg vergleichen und bei Bedarf korrigieren.</p>}
-        {r.suggestedBankTransactionId && <p className="muted">Passende Bankbuchung gefunden, wird verknüpft.</p>}
+        {link?.text ? <p>Gehört bereits zu: {link.text}</p> : <>
+          <TargetSelect label="Gehört zu Buchung (kann auch später verknüpft werden)" value={target} onChange={setChosen} targets={targets ?? []} amount={f.amount} />
+          {suggested && target === suggested && <p className="muted">Passende Bankbuchung gefunden. Bitte prüfen.</p>}
+        </>}
         <div className="row">
-          <button disabled={busy} onClick={() => run(() => api.post(`/api/receipts/${r.id}/confirm`, { ...f, category: f.category || null, bankTransactionId: r.suggestedBankTransactionId }))}>Bestätigen und ablegen</button>
+          <button disabled={busy || !link || !targets} onClick={() => run(() => api.post(`/api/receipts/${r.id}/confirm`, { ...f, category: f.category || null, ...(link?.text ? {} : targetInput(target)) }))}>Bestätigen und ablegen</button>
           <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/receipts/${r.id}/reject`))}>Verwerfen</button>
         </div>
-      </> : <p>{r.filedName}</p>}
+      </> : <>
+        <p>{r.filedName}</p>
+        {r.status === 'Confirmed' && <ReceiptBooking receiptId={r.id} amount={r.amount} />}
+      </>}
       <ErrorBox error={error} />
     </Card>
   )

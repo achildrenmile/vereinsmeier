@@ -59,6 +59,7 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
         };
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (input.ReceiptId is { } used) await ReceiptLinks.RequireFreeAsync(db, used, ct);
         if (input.Kind == PaymentKind.Cash)
         {
             var account = await CashAccountAsync(db, input.AccountId, ct);

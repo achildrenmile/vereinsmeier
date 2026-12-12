@@ -35,7 +35,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 **UC-F-04 Manual payment and cash payment** – recorded with receipt in the cash book. MVP.
 
 ### Cash book
-**UC-K-01 Bookings** – bank and cash accounts, income and expense with category, date, amount, counterparty, receipt link; fee payments are booked automatically. MVP.
+**UC-K-01 Bookings** – bank and cash accounts, income and expense with category, date, amount, counterparty, receipt link; fee payments are booked automatically. A receipt belongs to one booking only: a cash book line, a bank line with all its parts, or a recorded fee payment. A booking takes a receipt that has been confirmed (UC-R-03); a fee payment may also refer to one that still waits for confirmation. A wrong link can be removed as long as the year is open. AC: Given a receipt that is already used, When it is chosen for a second booking, Then the app refuses. MVP.
 
 **UC-K-02 Four-eyes approval** – expenses above a configurable amount need approval by a second Präsidium member (§ 15.2). MVP.
 
@@ -48,7 +48,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 
 **UC-R-02 Web upload** – camera upload in the web app, same processing. MVP.
 
-**UC-R-03 Confirm and file** – Kassier confirms or corrects the suggestion → receipt linked to a booking or bank line → filed as `YYYY/YYYY-MM-DD_supplier_amount.ext`. The tool never books on its own. MVP.
+**UC-R-03 Confirm and file** – Kassier confirms or corrects the suggestion → receipt linked to a booking or bank line, chosen from the bookings without a receipt, now or later → filed as `YYYY/YYYY-MM-DD_supplier_amount.ext`. The tool never books on its own. MVP.
 
 ### Resolutions and GA
 **UC-B-01 Präsidium meeting** – invitation to all Präsidium members, attendance, quorum check (all invited, configurable quorum, e.g. 3 of 4 present), agenda items, minutes. MVP.

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, date, download, eur, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import { EntryReceipt, ReceiptSelect } from '../cash/ReceiptLink'
 import YearEnd from './YearEnd'
 
 type Account = { id: string; name: string; kind: string; isMainBank: boolean }
@@ -12,7 +13,7 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
   const [accounts, , reloadAcc] = useLoad(() => api.get<Account[]>('/api/cash/accounts'))
   const [entries, error, reload] = useLoad(() => api.get<Entry[]>(`/api/cash/entries?year=${year}`), [year])
   const [report, , reloadReport] = useLoad(() => api.get<Report>(`/api/cash/years/${year}/report`), [year])
-  const [f, setF] = useState({ accountId: '', date: today(), amount: '', category: '', counterparty: '', text: '' })
+  const [f, setF] = useState({ accountId: '', date: today(), amount: '', category: '', counterparty: '', text: '', receiptId: '' })
   const [acc, setAcc] = useState({ name: '', kind: 'Cash', openingBalance: '0', openingDate: `${new Date().getFullYear()}-01-01`, isMainBank: false })
   const refresh = () => { reload(); reloadReport(); reloadAcc() }
   const [run, actionError, busy] = useAction(refresh)
@@ -48,15 +49,16 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
           <Field label="Kategorie"><input value={f.category} onChange={e => setF({ ...f, category: e.target.value })} /></Field>
           <Field label="Gegenpartei"><input value={f.counterparty} onChange={e => setF({ ...f, counterparty: e.target.value })} /></Field>
           <Field label="Text"><input value={f.text} onChange={e => setF({ ...f, text: e.target.value })} /></Field>
+          <ReceiptSelect key={entries?.length} value={f.receiptId} amount={+f.amount} onChange={id => setF({ ...f, receiptId: id })} />
         </div>
         <button disabled={busy || !f.accountId || !f.amount} onClick={() => run(async () => {
-          await api.post('/api/cash/entries', { ...f, amount: +f.amount, counterparty: f.counterparty || null, receiptId: null })
-          setF({ ...f, amount: '', category: '', counterparty: '', text: '' })
+          await api.post('/api/cash/entries', { ...f, amount: +f.amount, counterparty: f.counterparty || null, receiptId: f.receiptId || null })
+          setF({ ...f, amount: '', category: '', counterparty: '', text: '', receiptId: '' })
         })}>Buchen</button>
       </Card>}
 
       <Card title="Buchungen">
-        <table><tbody>{(entries ?? []).map(e => <EntryRow key={e.id} e={e} account={accName(e.accountId)} canWrite={canWrite} onDone={refresh} />)}</tbody></table>
+        <table><tbody>{(entries ?? []).map(e => <EntryRow key={e.id} e={e} account={accName(e.accountId)} canWrite={canWrite} closed={report?.closed ?? true} onDone={refresh} />)}</tbody></table>
       </Card>
 
       {canWrite && <Card title="Konto anlegen">
@@ -77,16 +79,17 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
   )
 }
 
-function EntryRow({ e, account, canWrite, onDone }: { e: Entry; account: string; canWrite: boolean; onDone: () => void }) {
+function EntryRow({ e, account, canWrite, closed, onDone }: { e: Entry; account: string; canWrite: boolean; closed: boolean; onDone: () => void }) {
   const [cat, setCat] = useState('')
   const [run, error, busy] = useAction(onDone)
   return (
     <tr>
       <td>{date(e.date)}</td><td>{account}</td><td className={e.amount < 0 ? 'neg' : ''}>{eur(e.amount)}</td>
-      <td>{e.category === 'Nicht zugeordnet' && canWrite
+      <td className="wrap">{e.category === 'Nicht zugeordnet' && canWrite
         ? <><input className="short" value={cat} onChange={x => setCat(x.target.value)} placeholder="Kategorie" />
             <button className="secondary" disabled={!cat || busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/categorize`, { category: cat, receiptId: null }))}>OK</button></>
-        : e.category}<br /><span className="muted">{e.counterparty} {e.text}</span></td>
+        : e.category}<br /><span className="muted">{e.counterparty} {e.text}</span>
+        {canWrite ? <EntryReceipt entry={e} closed={closed} onDone={onDone} /> : e.receiptId && <div><Badge tone="ok">Beleg vorhanden</Badge></div>}</td>
       <td>{e.status === 'Draft' ? canWrite
         ? <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/approve`))}>Freigeben</button>
         : <Badge tone="warn">Entwurf</Badge> : null}<ErrorBox error={error} /></td>
