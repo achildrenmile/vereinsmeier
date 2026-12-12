@@ -400,6 +400,30 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     }
 
     [Fact]
+    public async Task Every_recorded_year_stays_in_the_warnings_until_it_is_done()
+    {
+        await using var app = new OnboardingApp(pg);
+        async Task AssertWarningsAsync(params string[] expected)
+        {
+            var all = (await OverviewAsync(app)).GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).Where(w => w.Contains("§ 21")).ToList();
+            Assert.Equal(expected.Length, all.Count);
+            Assert.All(expected.Zip(all), x => Assert.StartsWith(x.First, x.Second));
+        }
+        Task AddAsync(params object[] rows) => app.InScopeAsync((_, db) => { db.AddRange(rows); return db.SaveChangesAsync(); });
+
+        var account = new CashAccount { Name = "Konto", Kind = AccountKind.Bank, OpeningDate = new(2023, 1, 1) };
+        // 2024 was kept outside the app; 2026 is not over.
+        await AddAsync([account, .. new[] { 2023, 2025, 2026 }.Select(y =>
+            new CashEntry { AccountId = account.Id, Date = new(y, 6, 1), Amount = -1, Category = "Material", Text = "a", CreatedBy = "x" })]);
+        await AssertWarningsAsync("Die Einnahmen-Ausgaben-Rechnung 2023", "Die Rechnungsprüfung 2023", "Die Einnahmen-Ausgaben-Rechnung 2025", "Die Rechnungsprüfung 2025");
+
+        await AddAsync(new FiscalYear { Year = 2023, ClosedAt = new(2024, 2, 1, 12, 0, 0, TimeSpan.Zero) });
+        await AssertWarningsAsync("Die Rechnungsprüfung 2023", "Die Einnahmen-Ausgaben-Rechnung 2025", "Die Rechnungsprüfung 2025");
+        await AddAsync(new AuditReport { Year = 2023, Date = new(2026, 12, 1), Result = "In Ordnung" });
+        await AssertWarningsAsync("Die Einnahmen-Ausgaben-Rechnung 2025", "Die Rechnungsprüfung 2025");
+    }
+
+    [Fact]
     public async Task Reminder_goes_to_the_Praesidium_once_per_term()
     {
         await using var app = new OnboardingApp(pg);

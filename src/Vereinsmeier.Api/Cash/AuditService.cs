@@ -101,6 +101,17 @@ public sealed class AuditService(VereinsDb db, ICurrentActor actor, TimeProvider
             d.AuditDue, d.AuditedOn, kept && d.AuditOverdue(directory.Today));
     }
 
+    /// <summary>All past years with bookings whose statement or audit is still missing after its deadline, oldest first.</summary>
+    public async Task<List<AuditDeadlines>> OverdueAsync(CancellationToken ct = default)
+    {
+        var today = ClubTime.Today(clock);
+        var years = await db.CashEntries.Where(e => e.Date.Year < today.Year).Select(e => e.Date.Year).Distinct().OrderBy(y => y).ToListAsync(ct);
+        var result = new List<AuditDeadlines>();
+        foreach (var year in years)
+            if (await DeadlinesAsync(db, year, ct) is var d && (d.StatementOverdue(today) || d.AuditOverdue(today))) result.Add(d);
+        return result;
+    }
+
     public static async Task<AuditDeadlines> DeadlinesAsync(VereinsDb db, int year, CancellationToken ct = default)
     {
         var closedAt = await db.FiscalYears.Where(f => f.Year == year).Select(f => (DateTimeOffset?)f.ClosedAt).FirstOrDefaultAsync(ct);
