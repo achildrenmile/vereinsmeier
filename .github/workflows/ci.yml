@@ -12,15 +12,11 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with: { global-json-file: global.json }
-      # Like npm audit: high and critical advisories fail, also in indirect packages. Warnings are errors, so an unreachable advisory source fails as well.
+      # Advisories of every severity fail (npm audit below stays at high), also in indirect packages. Warnings are errors, so an unreachable advisory source fails as well.
       - name: NuGet audit
-        run: dotnet restore --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high
+        run: dotnet restore --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
-      - name: Vulnerable NuGet packages (direct and transitive)
-        run: |
-          dotnet list Vereinsmeier.slnx package --vulnerable --include-transitive 2>&1 | tee nuget-audit.txt
-          if grep -q '^ *> ' nuget-audit.txt; then echo "::error::vulnerable NuGet packages found"; exit 1; fi
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
@@ -44,7 +40,7 @@ jobs:
         run: |
           for i in vereinsmeier-api:ci vereinsmeier-web:ci; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/trivyignore.yaml:ro" \
-              aquasec/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
               --ignorefile /trivyignore.yaml "$i"
           done
   dependency-review:

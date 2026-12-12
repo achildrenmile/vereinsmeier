@@ -25,6 +25,10 @@ The migration needs DDL rights; the running application does not. Use two roles 
 runtime secret cannot change the schema or the audit trail. Replace names and passwords; the passwords come from the
 secret store, not from this file.
 
+> **DRAFT, NOT TESTED.** The SQL below is a sketch of the intended design. It has not been run against this
+> application's schema and must not be used as it is. A tested version will replace it. Until then test every statement
+> on a copy of the database: the application must start, a smoke test must pass and `GET /api/audit/verify` must stay valid.
+
 ```sql
 -- as the database owner / superuser
 CREATE ROLE vm_migrator LOGIN PASSWORD :'migrator_password';
@@ -48,7 +52,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE vm_migrator IN SCHEMA public
 - [ ] The migration runs as `vm_migrator` in its own short-lived job (`VM_ROLE=migrate`), the API and the worker
       run as `vm_app` (`ConnectionStrings__Db`). Never give the running application the migration credentials.
 - [ ] After a migration check that the app role has the rights it needs: the application must start and a smoke test
-      must pass. Revoke `UPDATE`/`DELETE` on the audit table if the migration of your version allows it
+      must pass (draft, see above). Revoke `UPDATE`/`DELETE` on the audit table if the migration of your version allows it
       (`REVOKE UPDATE, DELETE, TRUNCATE ON <audit table> FROM vm_app`), and test again; the audit chain
       (`GET /api/audit/verify`) must stay valid.
 - [ ] `vm_app` is neither superuser nor `CREATEDB`/`CREATEROLE`; `pg_hba.conf` allows only the application network and
@@ -156,8 +160,8 @@ Write the date of the last rotation next to each line in your own copy of this t
 
 ## 8. Supply chain: what the image builder does
 
-The repository pins its base images and actions by digest and checks dependencies in CI. The images that go into
-production are built outside of this repository. The builder must:
+The repository pins its base images and actions by digest and checks dependencies in CI. Images for a real deployment
+are normally built outside of this repository. The builder must:
 
 - [ ] Build from a tagged commit with a clean checkout, and use the digests in the Dockerfiles as they are.
 - [ ] Build with BuildKit and attach provenance and an SBOM to the image:
