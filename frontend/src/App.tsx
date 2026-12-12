@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from 'oidc-client-ts'
-import { isFinance, isFinanceRead, isMember, isPraesidium, roles, userManager } from './auth'
+import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, roles, signIn, userManager } from './auth'
 import { getConfig } from './config'
 import { LegalLinks, Logo } from './ui'
 import Dashboard from './pages/Dashboard'
 import Members from './pages/Members'
 import Application from './pages/Application'
+import ConfirmApplication from './pages/ConfirmApplication'
 import Resolutions from './pages/Resolutions'
 import Meetings from './pages/Meetings'
 import Fees from './pages/Fees'
@@ -17,11 +18,14 @@ import MyArea from './pages/MyArea'
 import AccountLinks from './pages/AccountLinks'
 import Audit from './pages/Audit'
 import Settings from './pages/Settings'
+import Applications from './pages/Applications'
+import ApplicationDetail from './pages/ApplicationDetail'
+import Onboarding from './pages/Onboarding'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
   useEffect(() => {
-    userManager().signinRedirectCallback().then(u => { onUser(u); nav('/', { replace: true }) }).catch(() => nav('/', { replace: true }))
+    finishSignIn().then(({ user, returnTo }) => { if (user) onUser(user); nav(returnTo, { replace: true }) })
   }, [nav, onUser])
   return <p className="center">Anmeldung …</p>
 }
@@ -31,6 +35,7 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState(false)
   const club = getConfig().clubName
+  const path = useLocation().pathname.replace(/\/+$/, '')
 
   useEffect(() => {
     userManager().getUser().then(u => { setUser(u && !u.expired ? u : null); setReady(true) })
@@ -40,9 +45,9 @@ export default function App() {
   }, [])
 
   const r = roles(user)
-  const path = location.pathname
 
   if (path === '/antrag') return <Application club={club} />
+  if (path === '/antrag/bestaetigen') return <ConfirmApplication />
   if (path === '/callback') return <Callback onUser={setUser} />
   if (!ready) return null
   if (!user)
@@ -51,7 +56,7 @@ export default function App() {
         <Logo className="logo-big" />
         <h1>{club}</h1>
         <p>Vereinsverwaltung</p>
-        <button onClick={() => userManager().signinRedirect()}>Anmelden</button>
+        <button onClick={() => signIn()}>Anmelden</button>
         <p className="muted"><a href="/antrag">Mitgliedsantrag stellen</a></p>
         <LegalLinks />
       </div>
@@ -61,6 +66,8 @@ export default function App() {
     ['/', 'Übersicht', true],
     ['/mein-bereich', 'Mein Bereich', isMember(r)],
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
+    ['/antraege', 'Anträge', isPraesidium(r)],
+    ['/onboarding', 'Onboarding', isPraesidium(r)],
     ['/beitraege', 'Beiträge', isFinance(r)],
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
@@ -83,7 +90,7 @@ export default function App() {
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
-        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={to !== '/antraege'}>{label}</NavLink>)}
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -91,6 +98,13 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard roles={r} />} />
           <Route path="/mitglieder" element={<Members />} />
+          {isPraesidium(r) && <>
+            <Route path="/antraege" element={<Applications />} />
+            <Route path="/antraege/:id" element={<ApplicationDetail />} />
+            <Route path="/onboarding" element={<Onboarding />} />
+          </>}
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding'].map(p =>
+            <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />
           <Route path="/kassa" element={<Cash canWrite={isFinance(r)} canClose={isPraesidium(r)} />} />
