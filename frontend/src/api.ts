@@ -97,4 +97,5 @@ export const eur = (n: number | null | undefined) =>
 export const date = (d: string | null | undefined) =>
   d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('de-AT') : ''
 
-export const today = () => new Date().toISOString().slice(0, 10)
+/** Local calendar day as yyyy-mm-dd (toISOString would be yesterday shortly after midnight). */
+export const today = () => new Date().toLocaleDateString('sv-SE')
