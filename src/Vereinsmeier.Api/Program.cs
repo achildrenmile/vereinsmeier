@@ -58,6 +58,9 @@ builder.Services.AddScoped<AccountLinkService>();
 builder.Services.AddScoped<SelfService>();
 builder.Services.AddScoped<RetentionService>();
 
+// First of the hosted services: with Db:RequireLimitedAccount nothing else may start before it.
+builder.Services.AddHostedService<DatabaseAccountCheck>();
+
 // VM_ROLE: "api" serves HTTP only, "worker" runs background jobs, "all" (default, for development) does both.
 var role = builder.Configuration["VM_ROLE"] ?? "all";
 if (role is "worker" or "all")
@@ -315,14 +318,19 @@ api.MapSelfService();
 api.MapSettings();
 
 // Audit
-api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
-    new { firstBroken = await AuditChain.FirstBrokenAsync(db, ct) }).RequireAuthorization(Policies.FinanceRead).FiscalYear(FiscalYearFrom.AnyTerm);
+api.MapGet("/audit/verify", async (VereinsDb db, IConfiguration cfg, System.Security.Claims.ClaimsPrincipal user, CancellationToken ct) => new
+{
+    firstBroken = await AuditChain.FirstBrokenAsync(db, ct),
+    // Only for the Präsidium: whether the app's own database account is limited to adding entries.
+    appendOnly = user.IsInRole(Roles.Praesident) || user.IsInRole(Roles.Vizepraesident)
+        ? (await DatabaseAccounts.ProblemsAsync(db, cfg, ct)).Count == 0 : (bool?)null,
+}).RequireAuthorization(Policies.FinanceRead).FiscalYear(FiscalYearFrom.AnyTerm);
 
-// VM_ROLE=migrate applies database migrations and exits (Kubernetes init container / job).
+// VM_ROLE=migrate applies database migrations, sets the rights of the app account and exits (Kubernetes init container / job).
 if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))
 {
     using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.MigrateAsync();
+    await DatabaseAccounts.MigrateAsync(scope.ServiceProvider.GetRequiredService<VereinsDb>(), app.Configuration, app.Logger);
     if (role == "migrate") return;
 }
 
