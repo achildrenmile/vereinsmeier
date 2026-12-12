@@ -829,4 +829,23 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(2, items.Count);
         Assert.All(items, i => Assert.Contains("Dublette", i.GetProperty("problems").GetRawText()));
     }
+
+    [Fact]
+    public async Task Preview_shows_no_household_change_for_an_existing_member_and_warns_about_a_single_fee()
+    {
+        await using var app = new App(pg);
+        var (head, existing) = (await app.MemberAsync("Paula", "Test", "paula@example.org"), await app.MemberAsync("Anna", "Muster", "anna@example.org"));
+        await app.ListAsync("Vorname;Nachname;E-Mail\nAnna;Muster;anna@example.org\nBert;Berger;bert@example.org\n");
+        var (anna, bert) = (await app.IdAsync("Anna Muster"), await app.IdAsync("Bert Berger"));
+        foreach (var id in new[] { anna, bert })
+        {
+            await app.PutAsync($"/takeover/persons/{id}/membership", new { memberType = "Supporting", householdMemberId = head.Id });
+            await app.DecideAsync(id, TakeoverStatus.Member);
+        }
+        await app.PostAsync("/takeover/duplicates/confirm", new { personId = anna, target = "Member", targetId = existing.Id });
+        var items = (await app.PostAsync("/takeover/preview", new { })).GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("name").GetString()!);
+        // The takeover leaves the household of an existing member alone, so the preview must not announce one.
+        Assert.Equal(JsonValueKind.Null, items["Anna Muster"].GetProperty("household").ValueKind);
+        Assert.Contains("Familienkategorie", items["Bert Berger"].GetProperty("hints").GetRawText());
+    }
 }

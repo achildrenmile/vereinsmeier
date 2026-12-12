@@ -204,6 +204,9 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
         return head.MemberId is { } id ? state.Members.GetValueOrDefault(id)?.Type : head.MemberType;
     }
 
+    private static bool HeadIsMember(TakeoverState state, TakeoverPerson p) => p.HouseholdMemberId is not null
+        || (p.HouseholdPersonId is { } id && state.Persons.TryGetValue(id, out var head) && state.Root(head).MemberId is not null);
+
     private Planned Describe(TakeoverState state, TakeoverPerson p, List<Suggestion> suggestions, List<TakeoverPerson> chosen)
     {
         var fields = state.Fields(p).ToDictionary(f => f.Field);
@@ -224,7 +227,9 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
                 changes.Add(new(TakeoverValues.Label(f), Show(f, before), Show(f, fields[f].Value) ?? "leer"));
         }
 
-        var head = p.HouseholdMemberId is { } hm ? state.Members.GetValueOrDefault(hm)?.FullName
+        // The household of an existing member does not change.
+        var head = existing is not null ? null
+            : p.HouseholdMemberId is { } hm ? state.Members.GetValueOrDefault(hm)?.FullName
             : p.HouseholdPersonId is { } hp && state.Persons.GetValueOrDefault(hp) is { } h
                 ? state.Root(h) is var root && root.MemberId is { } rm ? state.Members.GetValueOrDefault(rm)?.FullName : state.Label(root)
             : null;
@@ -327,6 +332,8 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
         if (existing is null && state.Persons.Values.Any(x => x.HouseholdPersonId is { } h && state.Persons.TryGetValue(h, out var head) && state.Root(head) == p)
             && Category(state, p).Key != ApplicationRules.FamilyCategory)
             hints.Add("Andere Personen im Haushalt hängen an diesem Hauptmitglied, aber die Kategorie ist nicht die Familienkategorie.");
+        if (existing is null && Club.PaysFee(p.MemberType) && HeadIsMember(state, p) && Category(state, p).Key != ApplicationRules.FamilyCategory)
+            hints.Add("Das Hauptmitglied des Haushalts hat nicht die Familienkategorie. Die Übernahme ändert dessen Beitrag nicht.");
         return hints;
     }
 }
