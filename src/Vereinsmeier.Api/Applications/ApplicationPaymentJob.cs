@@ -8,7 +8,8 @@ namespace Vereinsmeier.Api.Applications;
 
 /// <summary>
 /// UC-M-02 without payment: one reminder to the applicant, later the acceptance lapses and nothing is charged.
-/// If a matching credit waits for confirmation, the application stays open and the deciders are told once.
+/// Only a credit with the payment reference keeps the application open until somebody confirms it. A credit that matches
+/// by name and amount is reported once, from the day of the reminder on, and does not stop the lapse.
 /// </summary>
 public sealed class ApplicationPaymentJob(VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, PaymentSuggestions suggestions,
     AdmissionMails mails, ILogger<ApplicationPaymentJob> log) : IDailyMemberJob
@@ -48,31 +49,42 @@ public sealed class ApplicationPaymentJob(VereinsDb db, IOptions<ClubOptions> cl
         var sentOn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.PaymentMailSentAt!.Value, clock.LocalTimeZone).DateTime);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
-        if (today >= sentOn.AddDays(o.PaymentLapseDays))
+        var lastDay = sentOn.AddDays(o.PaymentLapseDays - 1);
+        if (today < sentOn.AddDays(o.PaymentReminderDays) && today <= lastDay) return false;
+
+        var credits = await suggestions.ForAsync(a, ct);
+        var byReference = credits.Count(c => c.ByReference);
+        // Same name and amount only: possibly somebody else's money, so it is reported but holds nothing back.
+        var unreported = credits.Count > byReference && !await ReportedAsync(a, AdmissionMails.PossiblePaymentKind, ct) ? credits.Count - byReference : 0;
+
+        if (today > lastDay)
         {
-            var waiting = (await suggestions.ForAsync(a, ct)).Count;
-            if (waiting == 0)
+            if (byReference == 0)
             {
                 a.Status = ApplicationStatus.Lapsed;
-                await mails.LapsedAsync(a, ct);
+                await mails.LapsedAsync(a, unreported, ct);
             }
             else
             {
-                if (await db.SentMails.AnyAsync(m => m.RelatedId == a.Id && m.Kind == AdmissionMails.PaymentWaitingKind, ct)) return false;
-                await mails.PaymentWaitingAsync(a, waiting, ct);
+                if (await ReportedAsync(a, AdmissionMails.PaymentWaitingKind, ct)) return false;
+                await mails.PaymentWaitingAsync(a, byReference, ct);
             }
-        }
-        else if (a.PaymentReminderSentAt is null && today >= sentOn.AddDays(o.PaymentReminderDays))
-        {
-            a.PaymentReminderSentAt = clock.GetUtcNow();
-            await mails.PaymentReminderAsync(a, sentOn.AddDays(o.PaymentLapseDays - 1), ct);
         }
         else
         {
-            return false;
+            if (a.PaymentReminderSentAt is not null && unreported == 0) return false;
+            if (a.PaymentReminderSentAt is null)
+            {
+                a.PaymentReminderSentAt = clock.GetUtcNow();
+                await mails.PaymentReminderAsync(a, lastDay, ct);
+            }
+            if (unreported > 0) await mails.PossiblePaymentAsync(a, unreported, lastDay, ct);
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;
     }
+
+    private Task<bool> ReportedAsync(MembershipApplication a, string kind, CancellationToken ct) =>
+        db.SentMails.AnyAsync(m => m.RelatedId == a.Id && m.Kind == kind, ct);
 }
