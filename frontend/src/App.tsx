@@ -7,6 +7,7 @@ import { LegalLinks, Logo } from './ui'
 import Dashboard from './pages/Dashboard'
 import Members from './pages/Members'
 import Application from './pages/Application'
+import ConfirmApplication from './pages/ConfirmApplication'
 import Resolutions from './pages/Resolutions'
 import Meetings from './pages/Meetings'
 import Fees from './pages/Fees'
@@ -43,6 +44,7 @@ export default function App() {
   const r = roles(user)
 
   if (path === '/antrag') return <Application club={club} />
+  if (path === '/antrag/bestaetigen') return <ConfirmApplication />
   if (path === '/callback') return <Callback onUser={setUser} />
   if (!ready) return null
   if (!user)
