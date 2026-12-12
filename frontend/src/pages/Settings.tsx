@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { api, date } from '../api'
 import { webBranding } from '../config'
 import { typeLabel } from '../memberTypes'
+import type { OfficeSettings } from '../offices/model'
+import { OfficeSettingsCard } from '../offices/Panels'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MailOutbox from './MailOutbox'
 
@@ -27,9 +29,9 @@ type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
-  memberTypes: TypeRules; auditors: AuditorSettings
+  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
-  placeholders: Record<string, string[]>
+  placeholders: Record<string, string[]>; warnings?: string[] | null
   branding: BrandingStatus | null
 }
 type LogoState = 'None' | 'Ok' | 'Missing' | 'Unreadable' | 'OutsideDirectory' | 'TooSmall' | 'WrongFormat'
@@ -133,7 +135,7 @@ export default function Settings() {
   const b = s.branding
 
   const save = () => run(async () => {
-    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, branding: _br, ...input } = s
+    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, branding: _br, warnings: _w, ...input } = s
     const saved = await api.put<Settings>('/api/settings', input)
     setS(saved)
     setMsg('Gespeichert. Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue Anträge.')
@@ -205,6 +207,8 @@ export default function Settings() {
           )
         })}
       </Card>
+
+      <OfficeSettingsCard value={s.offices} onChange={offices => set({ offices })} />
 
       <Card title="Rechnungsprüfer/innen">
         <div className="grid3">
@@ -288,6 +292,7 @@ export default function Settings() {
       <Card>
         <ErrorBox error={actionError} />
         {msg && <p className="ok">{msg}</p>}
+        {msg && s.warnings?.map(w => <p key={w} className="warning">{w}</p>)}
         <div className="row">
           <button disabled={busy || !ibanOk || textsChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
           <button className="secondary" disabled={busy} onClick={() => { setS(null); setMsg(null) }}>Verwerfen</button>

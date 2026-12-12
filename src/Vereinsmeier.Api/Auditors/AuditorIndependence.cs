@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Auditors;
@@ -21,6 +22,7 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
     public async Task<(string? Refusal, bool RolesChecked)> CheckNowAsync(Member? member, string? email, CancellationToken ct = default)
     {
         if (member is not null && FunctionConflict(member) is { } conflict) return (conflict, false);
+        if (member is not null && await FutureOfficeAsync(db, member, ct) is { } future) return (future, false);
         var address = (member?.Email ?? email ?? "").Trim().ToLowerInvariant();
         if (address != "" && club.Value.KassierEmails.Any(k => string.Equals(k.Trim(), address, StringComparison.OrdinalIgnoreCase)))
             return ("Die E-Mail-Adresse ist als Adresse des Kassiers eingetragen. Rechnungsprüfer/innen müssen unabhängig sein.", false);
@@ -47,6 +49,12 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
         }
     }
 
+    /// <summary>Elected to the Präsidium, but the term has not started yet.</summary>
+    private static async Task<string?> FutureOfficeAsync(VereinsDb db, Member m, CancellationToken ct) =>
+        await db.OfficeTerms.Where(t => t.MemberId == m.Id && t.EndedOn == null).OrderBy(t => t.StartsOn).FirstOrDefaultAsync(ct) is { } t
+            ? $"{m.FullName} ist für die Funktion „{t.Function}“ im Präsidium bestellt (ab {ClubTime.Text(t.StartsOn)}). Rechnungsprüfer/innen dürfen nicht dem Präsidium angehören."
+            : null;
+
     /// <param name="address">Lower case.</param>
     public static Task<bool> PraesidiumAddressAsync(VereinsDb db, string address, CancellationToken ct = default) =>
         db.Members.AnyAsync(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.PraesidiumFunction != "" && m.Email.ToLower() == address, ct);
@@ -65,8 +73,10 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
         var result = new List<string>();
         var id = member.Id;
 
-        var functions = await FunctionsAsync(id, start, end, ct);
-        if (functions.Count > 0) result.Add($"{member.FullName} hatte in diesem Zeitraum laut Änderungsprotokoll die Funktion „{string.Join("“, „", functions)}“.");
+        var functions = (await FunctionsAsync(id, start, end, ct))
+            .SelectMany(f => f.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Union(await db.OfficeTerms.Where(t => t.MemberId == id && t.StartsOn <= to && (t.EndedOn == null || t.EndedOn > from)).Select(t => t.Function).ToListAsync(ct)).ToList();
+        if (functions.Count > 0) result.Add($"{member.FullName} hatte in diesem Zeitraum die Funktion „{string.Join("“, „", functions)}“.");
 
         var praesidium = await db.Meetings.AnyAsync(m => m.Body == ResolutionBody.Praesidium && m.StartsAt >= start && m.StartsAt < end && m.PresentMemberIds.Contains(id), ct)
             || await db.CircularResolutions.AnyAsync(c => c.StartedAt >= start && c.StartedAt < end && c.PraesidiumMemberIds.Contains(id), ct);

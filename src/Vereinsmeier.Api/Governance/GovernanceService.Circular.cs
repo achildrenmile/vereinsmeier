@@ -30,7 +30,10 @@ public sealed partial class GovernanceService
         if (link is not { Status: LinkStatus.Confirmed, MemberId: { } id })
             return new(null, "Dein Zugang ist noch nicht mit deinem Mitgliedseintrag verknüpft. Öffne „Mein Bereich“ und klick auf „Verknüpfung anfragen“. "
                 + "Bestätigt wird die Anfrage unter „Zugänge & DSGVO“. Danach kannst du Umlaufbeschlüsse starten und abstimmen.");
-        var member = await db.Members.FirstOrDefaultAsync(m => m.Id == id && m.Status == MemberStatus.Active && m.PraesidiumFunction != null, ct);
+        var member = (await Offices.OfficeDirectory.PraesidiumAsync(db, Club.Offices, ClubTime.Today(clock), ct)).FirstOrDefault(m => m.Id == id)
+            // The group is fixed at the start: whoever was in it may still vote after the own term ended.
+            ?? await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id && m.Status == MemberStatus.Active
+                && db.CircularResolutions.Any(c => c.Status == CircularStatus.Open && c.PraesidiumMemberIds.Contains(m.Id)), ct);
         return member is not null ? new(member, null)
             : new(null, "Dein Mitgliedseintrag hat keine aktive Funktion im Präsidium. Umlaufbeschlüsse starten und abstimmen können nur Präsidiumsmitglieder.");
     }
@@ -55,7 +58,7 @@ public sealed partial class GovernanceService
         {
             Title = input.Title.Trim(), Text = input.Text, StartedAt = now, StartedBy = actor, StartedByMemberId = starterMemberId,
             Deadline = input.Deadline, RequiresAllPraesidium = input.RequiresAllPraesidium,
-            PraesidiumMemberIds = praesidium.Select(p => p.Id).ToList(), ConflictedMemberIds = conflicted,
+            PraesidiumMemberIds = praesidium.Select(p => p.Id).ToList(), ChairMemberIds = resolutions.Chairs(praesidium).Select(p => p.Id).ToList(), ConflictedMemberIds = conflicted,
             MemberIds = memberIds, CashEntryIds = cashEntryIds, Status = CircularStatus.Open,
         };
         db.CircularResolutions.Add(c);
@@ -132,9 +135,11 @@ public sealed partial class GovernanceService
         int Count(VoteChoice x) => counted.Count(v => v.Choice == x);
 
         var praesidium = await db.Members.Where(m => c.PraesidiumMemberIds.Contains(m.Id)).ToListAsync(ct);
-        var chair = resolutions.Chair(praesidium);
-        var chairConflicted = chair is not null && c.ConflictedMemberIds.Contains(chair.Id);
-        bool? chairVotedYes = counted.FirstOrDefault(v => v.MemberId == chair?.Id)?.Choice switch
+        // The casting vote belongs to whoever had the function at the start, also if the term ended since.
+        var chairs = c.ChairMemberIds ?? resolutions.Chairs(await resolutions.PraesidiumAsync(ct, ClubTime.Date(c.StartedAt))).Select(m => m.Id).Where(c.PraesidiumMemberIds.Contains).ToList();
+        Guid? chair = chairs is [var only] ? only : null;
+        var chairConflicted = chair is { } id && c.ConflictedMemberIds.Contains(id);
+        bool? chairVotedYes = counted.FirstOrDefault(v => v.MemberId == chair)?.Choice switch
         {
             VoteChoice.Yes => true,
             VoteChoice.No => false,
@@ -143,6 +148,8 @@ public sealed partial class GovernanceService
 
         var result = Voting.DecideCircular(Club.CircularResolution, Club.PraesidiumQuorum, c.PraesidiumMemberIds.Count, eligible.Count,
             Count(VoteChoice.Yes), Count(VoteChoice.No), Count(VoteChoice.Abstain), chairVotedYes, chairConflicted, c.RequiresAllPraesidium);
+        if (result.IsValid && chairs.Count > 1 && !c.RequiresAllPraesidium && !Club.CircularResolution.RequireUnanimity && Count(VoteChoice.Yes) > 0 && Count(VoteChoice.Yes) == Count(VoteChoice.No))
+            result = CircularOutcome.Invalid(resolutions.ChairConflict);
 
         c.ClosedAt = clock.GetUtcNow();
         Resolution? r = null;
