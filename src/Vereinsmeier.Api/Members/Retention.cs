@@ -156,6 +156,16 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         }
         // Household members outlive the applicant's record and the other way round: only this person's entry goes.
         db.ApplicationPersons.RemoveRange(await db.ApplicationPersons.Where(p => p.MemberId == m.Id).ToListAsync(ct));
+        foreach (var d in await db.Declarations.Where(d => d.MemberId == m.Id).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(d);
+            db.Declarations.Remove(d);
+        }
+        foreach (var i in await db.OnboardingItems.Where(i => i.MemberId == m.Id).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(i);
+            db.OnboardingItems.Remove(i);
+        }
         if (oldEmail != "")
         {
             // A household may share one address: then only the mails about this person lose the recipient.

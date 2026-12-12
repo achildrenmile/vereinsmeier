@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MimeKit;
 using MimeKit.Utils;
+using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
 
@@ -108,7 +109,7 @@ public sealed class OutboxMailSender(VereinsDb db, TimeProvider clock, IOptions<
 public sealed record OutboxRunResult(int Sent, int Retrying, int Failed);
 
 /// <summary>Delivers due outbox mails with exponential backoff and records the outcome.</summary>
-public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<MailOptions> options, TimeProvider clock, ILogger<MailOutbox> log)
+public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<MailOptions> options, IOptions<ClubOptions> club, TimeProvider clock, ILogger<MailOutbox> log)
 {
     private static readonly TimeSpan MaxDelay = TimeSpan.FromHours(6);
 
@@ -152,7 +153,7 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         mail.Attempts++;
         try
         {
-            await transport.SendAsync(Build(mail, o), ct);
+            await transport.SendAsync(Build(mail, o, club.Value), ct);
             mail.Status = OutboxStatus.Sent;
             mail.SentAt = clock.GetUtcNow();
             mail.LastError = null;
@@ -208,13 +209,22 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         }
     }
 
-    public static MimeMessage Build(OutboxMail mail, MailOptions o)
+    /// <summary>The stored text unchanged, plus a branded HTML alternative generated from it.</summary>
+    public static MimeMessage Build(OutboxMail mail, MailOptions o, ClubOptions club)
     {
         var msg = new MimeMessage { MessageId = mail.MessageId, Subject = mail.Subject, Date = mail.CreatedAt };
         msg.From.Add(new MailboxAddress(o.FromName, o.FromAddress));
         msg.To.Add(MailboxAddress.Parse(mail.To));
         if (mail.InReplyTo is not null) msg.InReplyTo = mail.InReplyTo;
         var bb = new BodyBuilder { TextBody = mail.Body };
+        string? logoCid = null;
+        if (DocumentBranding.LoadLogoBytes(club.LogoPath) is { } logo)
+        {
+            var png = DocumentBranding.IsPng(logo);
+            var part = bb.LinkedResources.Add(png ? "logo.png" : "logo.jpg", logo, new ContentType("image", png ? "png" : "jpeg"));
+            part.ContentId = logoCid = $"logo@{o.EffectiveHeloDomain}";
+        }
+        bb.HtmlBody = MailHtml.Render(mail.Subject, mail.Body, club, logoCid);
         foreach (var a in mail.Attachments.OrderBy(a => a.Id))
             bb.Attachments.Add(a.Name, a.Content, ContentType.Parse(a.ContentType));
         msg.Body = bb.ToMessageBody();

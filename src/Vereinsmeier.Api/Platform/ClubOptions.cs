@@ -7,9 +7,9 @@ public sealed class ClubOptions
     public string Iban { get; set; } = "";
     public string? Bic { get; set; }
     public string ReferencePrefix { get; set; } = "MV";
-    /// <summary>Logo for PDF documents: path to a mounted PNG or JPEG file (square, at least 1024 px). Empty: no logo.</summary>
+    /// <summary>Logo for PDF documents and mails: path to a mounted PNG or JPEG file (square, at least 1024 px). Empty: no logo.</summary>
     public string? LogoPath { get; set; }
-    /// <summary>Primary colour for PDF documents as hex, e.g. "#1d4ed8". Empty or invalid: neutral dark grey.</summary>
+    /// <summary>Primary colour for PDF documents and mails as hex, e.g. "#1d4ed8". Empty or invalid: neutral dark grey.</summary>
     public string? PrimaryColor { get; set; }
     public int PraesidiumQuorum { get; set; } = 3;
     /// <summary>Präsidium function whose vote decides a tie (casting vote).</summary>

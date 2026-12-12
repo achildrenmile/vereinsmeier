@@ -117,11 +117,9 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         entityIds.AddRange(links.Select(l => l.Id));
 
         var bank = await db.BankTransactions.AsNoTracking()
-            
             .Where(t => (t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value))
                 || (applicationId != null && t.MatchedApplicationId == applicationId)).OrderBy(t => t.BookingDate).ToListAsync(ct);
         var bookings = await db.CashEntries.AsNoTracking()
-            
             .Where(e => (e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value))
                 || (applicationId != null && e.ApplicationId == applicationId)).OrderBy(e => e.Date).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
