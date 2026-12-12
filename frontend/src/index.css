@@ -29,6 +29,24 @@ button:disabled { opacity: .5; cursor: default; }
 .top .user { color: var(--brand-ink); opacity: .85; }
 .top .club { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 img.logo { height: 2.4rem; width: 2.4rem; object-fit: contain; flex: none; }
+/* Logo, name and emblem as one group. Heights are equal, widths follow the image: never cropped or stretched. */
+.brand-group { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.brand-group img { height: 2.4rem; width: auto; max-width: 4.5rem; object-fit: contain; flex: none; }
+.brand-group img.brand-logo.round { border-radius: .4rem; } /* only for a logo with opaque corners */
+.brand-name { margin: 0; font-size: 1.05rem; line-height: 1.15; overflow-wrap: anywhere; min-width: 0; }
+.brand-group.big { justify-content: center; gap: 1rem; margin: 0 auto 1rem; max-width: 100%; }
+.brand-group.big img { height: 6rem; max-width: 9rem; }
+.brand-group.big .brand-name { font-size: 1.6rem; }
+@media (max-width: 520px) {
+  .top { gap: .5rem; padding-left: .6rem; padding-right: .6rem; }
+  .brand-group { gap: .35rem; }
+  .brand-group img { height: 1.7rem; max-width: 3rem; }
+  .brand-name { font-size: .82rem; }
+  .brand-group.big { gap: .6rem; }
+  .brand-group.big img { height: 4rem; max-width: 6rem; }
+  .brand-group.big .brand-name { font-size: 1.25rem; }
+}
+.swatch { display: inline-block; width: 1rem; height: 1rem; border-radius: 3px; border: 1px solid var(--line); vertical-align: -.15em; }
 img.logo-big { width: 8rem; height: 8rem; object-fit: contain; margin: 0 auto 1rem; display: block; }
 .form-head { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
 .form-head h1 { margin: 0; }

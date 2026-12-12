@@ -1,6 +1,6 @@
 import { date, publicRequest } from '../api'
 import type { Information } from '../privacy/model'
-import { ErrorBox, LegalLinks, Logo, useLoad } from '../ui'
+import { ErrorBox, LegalLinks, BrandGroup, useLoad } from '../ui'
 import '../privacy/privacy.css'
 
 /** Public privacy information (no login), the current or a given version. */
@@ -9,7 +9,8 @@ export default function PrivacyInformation({ club, number }: { club: string; num
   return (
     <>
       <section className="narrow card">
-        <div className="form-head"><Logo /><h1>Datenschutzinformation {club}</h1></div>
+        <BrandGroup big />
+        <h1>Datenschutzinformation {club}</h1>
         <ErrorBox error={error} />
         {info && <>
           <p className="muted">Version {info.number} vom {date(info.publishedOn)}{number && <>. <a href="/datenschutzinformation">Aktuelle Version</a></>}</p>
