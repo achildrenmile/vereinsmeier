@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
 
@@ -47,12 +48,14 @@ public sealed record RetentionRunResult(int MembersAnonymised, int FinancialReco
 /// Anonymises former members after the retention period. Personal data (name, contact, address, birth date, call sign)
 /// is removed from the member record, the mail log and the account link; fee claims, bookings and amounts stay.
 /// The personal parts of bank lines and cash entries (payer name, IBAN, remittance text) stay for the BAO period
-/// and are removed afterwards. Every anonymisation writes an audit entry that names the fields but not their old values.
+/// and are removed afterwards. The online application of the member is deleted with its mails and proof file; its
+/// payments live on in the cash book. Every anonymisation writes an audit entry that names the fields but not their old values.
 /// </summary>
-public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, ILogger<RetentionService> log)
+public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, ILogger<RetentionService> log, IFileStore? files = null)
 {
     public const string AnonymisedName = "Anonymisiert";
     public const string AnonymisedBookingText = "Mitgliedsbeitrag (anonymisiert)";
+    public const string AnonymisedCourseText = "Kursgebühr (anonymisiert)";
     public const string ActionPersonal = "personal";
     public const string ActionFinancial = "financial";
 
@@ -108,7 +111,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
                     break;
                 case Cash.CashEntry e:
                     e.Counterparty = null;
-                    e.Text = AnonymisedBookingText;
+                    e.Text = e.ApplicationId is null ? AnonymisedBookingText : AnonymisedCourseText;
                     break;
             }
             records++;
@@ -120,6 +123,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
         var oldEmail = m.Email;
+        var proofs = new List<string>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         AuditRedaction.Mark(m);
         m.FirstName = AnonymisedName;
@@ -141,6 +145,17 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(link);
             db.AccountLinks.Remove(link);
         }
+        foreach (var a in await db.MembershipApplications.Include(a => a.Household).Include(a => a.Declarations).AsSplitQuery()
+            .Where(a => a.MemberId == m.Id).ToListAsync(ct))
+        {
+            await db.SentMails.Where(s => s.RelatedId == a.Id).ExecuteDeleteAsync(ct);
+            await db.OutboxMails.Where(o => o.RelatedId == a.Id).ExecuteDeleteAsync(ct);
+            if (a.ProofStorageKey is not null) proofs.Add(a.ProofStorageKey);
+            AuditRedaction.Mark(a);
+            db.MembershipApplications.Remove(a);
+        }
+        // Household members outlive the applicant's record and the other way round: only this person's entry goes.
+        db.ApplicationPersons.RemoveRange(await db.ApplicationPersons.Where(p => p.MemberId == m.Id).ToListAsync(ct));
         if (oldEmail != "")
         {
             // A household may share one address: then only the mails about this person lose the recipient.
@@ -153,6 +168,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (files is not null)
+            foreach (var key in proofs) await files.DeleteAsync(key, ct);
     }
 
     private async Task<List<(Member Member, DateOnly? Reference, DateOnly DueOn)>> PersonalCandidatesAsync(DateOnly horizon, CancellationToken ct)
@@ -213,6 +230,20 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         foreach (var e in entries)
             if (RetentionRules.FinancialDueOn(e.Date, years) is var due && due <= horizon)
                 result.Add(new(members[claims[e.FeeClaimId!.Value]], e, due));
+
+        // Payments of an application: the application is deleted when its member is anonymised, so a line that points to
+        // a missing application belongs to such a member. Who it was is not known any more.
+        var unknown = new Member { Id = Guid.Empty, FirstName = AnonymisedName, Status = MemberStatus.Left };
+        foreach (var t in await db.BankTransactions
+            .Where(t => t.MatchedApplicationId != null && !db.MembershipApplications.Any(a => a.Id == t.MatchedApplicationId)
+                && (t.CounterpartyName != null || t.CounterpartyIban != null || t.RemittanceInfo != null)).ToListAsync(ct))
+            if (RetentionRules.FinancialDueOn(t.BookingDate, years) is var due && due <= horizon)
+                result.Add(new(unknown, t, due));
+        foreach (var e in await db.CashEntries
+            .Where(e => e.ApplicationId != null && !db.MembershipApplications.Any(a => a.Id == e.ApplicationId)
+                && (e.Counterparty != null || e.Text != AnonymisedCourseText)).ToListAsync(ct))
+            if (RetentionRules.FinancialDueOn(e.Date, years) is var due && due <= horizon)
+                result.Add(new(unknown, e, due));
         return result;
     }
 }
