@@ -49,6 +49,7 @@ public class GovernanceFeatureTests(PostgresFixture pg) : IClassFixture<Postgres
     {
         var m = await c.Gov.CreateAsync(new(ResolutionBody.Praesidium, c.Clock.Now.AddDays(3), "Klubheim", null, ["Beschlüsse"]));
         await c.Gov.InviteAsync(m.Id);
+        c.Clock.Now = m.StartsAt;
         await c.Gov.SetAttendanceAsync(m.Id, present.Select(x => x.Id).ToList());
         return m;
     }
@@ -262,18 +263,19 @@ public class GovernanceFeatureTests(PostgresFixture pg) : IClassFixture<Postgres
         var ga = await c.Gov.CreateAsync(new(ResolutionBody.GeneralAssembly, c.Clock.Now.AddDays(30), "Klubheim", null, ["Berichte", "Wahlen"]));
         await c.Gov.InviteAsync(ga.Id);
         await c.Gov.SubmitMotionAsync(ga.Id, c.Supporters[0].Id, "Mehr Fieldday", "Bitte zwei Fielddays pro Jahr.");
+        c.Clock.Now = ga.StartsAt;
         await c.Gov.SetAttendanceAsync(ga.Id, [.. c.P.Select(p => p.Id), c.Supporters[0].Id]);
         await c.Gov.ResolveAsync(ga.Id, new("Wahl", "Wahl der Rechnungsprüfer", 4, 0, 0, null, false), c.Res);
         await c.Gov.SaveMinutesAsync(ga.Id, "Entwurf");
 
-        var present = await c.Db.Members.Where(x => ga.PresentMemberIds.Contains(x.Id)).ToListAsync();
+        async Task<List<MinutesPerson>> PresentAsync() => await MinutesPeople.PresentAsync(c.Db, ga, await MinutesPeople.KeptAsync(c.Db, ga.Id, default), default);
         var motions = await c.Db.Motions.Where(x => x.MeetingId == ga.Id).ToListAsync();
         var resolutions = await c.Db.Resolutions.Where(x => x.MeetingId == ga.Id).ToListAsync();
-        AssertPdf(MinutesPdf.Render(c.Club, ga, present, motions, resolutions, new DateOnly(2026, 12, 7)));
+        AssertPdf(MinutesPdf.Render(c.Club, ga, await PresentAsync(), motions, resolutions, new DateOnly(2026, 12, 7)));
 
         await c.Gov.CloseAsync(ga.Id, "Protokoll der Generalversammlung …");
         await Assert.ThrowsAsync<DomainException>(() => c.Gov.SaveMinutesAsync(ga.Id, "nachträglich"));
-        AssertPdf(MinutesPdf.Render(c.Club, ga, present, motions, resolutions, new DateOnly(2026, 12, 7)));
+        AssertPdf(MinutesPdf.Render(c.Club, ga, await PresentAsync(), motions, resolutions, new DateOnly(2026, 12, 7)));
     }
 
     private static void AssertPdf(byte[] pdf)

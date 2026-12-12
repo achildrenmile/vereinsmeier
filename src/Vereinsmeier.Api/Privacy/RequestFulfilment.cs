@@ -206,6 +206,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Mitgliedsnummer, Mitgliedsart, Daten der Mitgliedschaft, Funktionsperioden als Rechnungsprüfer/in und Ausleihen",
                     "Im Mitgliedseintrag steht danach kein Name mehr. Ein Bezug zu dir ist nur noch über die hier genannten Aufzeichnungen möglich.", null));
             }
+            if (erases && await db.MeetingPersons.AnyAsync(p => p.MemberId == member.Id, ct))
+                removed.Add("Name und Funktion in den Anwesenheitslisten abgeschlossener Protokolle und bei Befangenheit");
             claimIds = await db.FeeClaims.Where(c => c.MemberId == member.Id).Select(c => c.Id).ToListAsync(ct);
             applicationIds.AddRange(await db.MembershipApplications.Where(a => a.MemberId == member.Id).Select(a => a.Id).ToListAsync(ct));
             if (await db.Resolutions.AnyAsync(x => x.MemberIds.Contains(member.Id) || x.ConflictedMemberIds.Contains(member.Id), ct)

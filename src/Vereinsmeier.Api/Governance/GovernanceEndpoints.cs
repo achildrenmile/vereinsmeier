@@ -72,24 +72,23 @@ public static class GovernanceEndpoints
             (await DetailsAsync(db, [await s.LinkAsync(id, input.MemberIds, input.CashEntryIds, ct)], ct))[0]);
 
         // Circular resolutions in writing (UC-B-02)
-        g.MapGet("/circulars", async (GovernanceService gov, ResolutionService s, VereinsDb db, IOptions<ClubOptions> club, ClaimsPrincipal user,
+        g.MapGet("/circulars", async (GovernanceService gov, VereinsDb db, IOptions<ClubOptions> club, ClaimsPrincipal user,
             CancellationToken ct) =>
         {
-            await gov.CloseExpiredCircularsAsync(s, ct);
-            var me = await gov.PraesidiumMemberByEmailAsync(user.FindFirst("email")?.Value, ct);
+            var me = await gov.VoterAsync(user.FindFirst("sub")?.Value, ct);
             var list = await db.CircularResolutions.OrderByDescending(c => c.StartedAt).Take(200).ToListAsync(ct);
-            return new { me = me?.Id, rule = club.Value.CircularResolution, items = await CircularsAsync(db, list, ct) };
+            return new { me = me.Member?.Id, notice = me.Notice, rule = club.Value.CircularResolution, items = await CircularsAsync(db, list, ct) };
         });
         g.MapPost("/circulars", async (CircularInput input, GovernanceService gov, ResolutionService s, VereinsDb db, ICurrentActor actor,
             ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var me = await gov.PraesidiumMemberByEmailAsync(user.FindFirst("email")?.Value, ct) ?? throw NotLinked();
+            var me = (await gov.VoterAsync(user.FindFirst("sub")?.Value, ct)).Required;
             return (await CircularsAsync(db, [await gov.StartCircularAsync(input, me.Id, actor.Name, s, ct)], ct))[0];
         });
         g.MapPost("/circulars/{id:guid}/votes", async (Guid id, VoteInput input, GovernanceService gov, ResolutionService s, VereinsDb db,
             ICurrentActor actor, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var me = await gov.PraesidiumMemberByEmailAsync(user.FindFirst("email")?.Value, ct) ?? throw NotLinked();
+            var me = (await gov.VoterAsync(user.FindFirst("sub")?.Value, ct)).Required;
             return (await CircularsAsync(db, [await gov.VoteCircularAsync(id, me.Id, input.Choice, actor.Name, s, ct)], ct))[0];
         });
 
@@ -97,17 +96,17 @@ public static class GovernanceEndpoints
         g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
-            var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).OrderBy(x => x.Number).ToListAsync(ct);
+            var kept = await MinutesPeople.KeptAsync(db, id, ct);
+            var present = await MinutesPeople.PresentAsync(db, m, kept, ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
-            var types = await GovernanceService.TypesAtAsync(db, m, present, ct);
             var voting = club.Value.VotingTypes(m);
             return Results.Ok(new
             {
                 meeting = m,
                 motionDeadline = m.Body == ResolutionBody.GeneralAssembly ? gov.MotionDeadline(m) : (DateTimeOffset?)null,
-                present = present.Select(p => new { p.Id, name = p.FullName, type = types[p.Id].ToString(), canVote = voting.Contains(types[p.Id]), function = p.PraesidiumFunction }),
-                resolutions = await DetailsAsync(db, resolutions, ct),
+                present = present.Select(p => new { p.Id, name = p.Name, type = p.Type.ToString(), canVote = voting.Contains(p.Type), function = p.Function }),
+                resolutions = await DetailsAsync(db, resolutions, ct, kept),
                 motions,
             });
         });
@@ -116,17 +115,14 @@ public static class GovernanceEndpoints
         g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
-            var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
+            var present = await MinutesPeople.PresentAsync(db, m, await MinutesPeople.KeptAsync(db, id, ct), ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
-            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock), await GovernanceService.TypesAtAsync(db, m, present, ct));
+            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock));
             return Results.File(pdf, "application/pdf", $"Protokoll-{Local(m.StartsAt):yyyy-MM-dd}.pdf");
         });
         return api;
     }
-
-    private static DomainException NotLinked() =>
-        new("Dein Login ist keinem aktiven Präsidiumsmitglied zugeordnet (E-Mail-Adresse im Mitgliederdatensatz prüfen).");
 
     private static DateTime Local(DateTimeOffset t) => ClubTime.Local(t).DateTime;
     private static DateOnly Today(TimeProvider clock) => ClubTime.Today(clock);
@@ -155,9 +151,12 @@ public static class GovernanceEndpoints
     private static List<NamedRef> Refs(IEnumerable<Guid> ids, IReadOnlyDictionary<Guid, string> names) =>
         ids.Select(id => new NamedRef(id, names.GetValueOrDefault(id, "(unbekannt)"))).ToList();
 
-    public static async Task<List<ResolutionDetailDto>> DetailsAsync(VereinsDb db, IReadOnlyCollection<Resolution> rs, CancellationToken ct)
+    /// <param name="kept">Names from closed minutes; they take precedence over the member record.</param>
+    public static async Task<List<ResolutionDetailDto>> DetailsAsync(VereinsDb db, IReadOnlyCollection<Resolution> rs, CancellationToken ct,
+        IReadOnlyDictionary<Guid, MeetingPerson>? kept = null)
     {
         var (members, entries) = await NamesAsync(db, rs, ct);
+        foreach (var p in kept?.Values ?? []) members[p.MemberId] = p.Name;
         return rs.Select(r => new ResolutionDetailDto(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Text, r.Yes, r.No, r.Abstain,
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
             Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries))).ToList();

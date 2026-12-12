@@ -3,7 +3,7 @@ import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-d
 import type { User } from 'oidc-client-ts'
 import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, roles, signIn, userManager } from './auth'
 import { getConfig } from './config'
-import { LegalLinks, Logo } from './ui'
+import { BrandGroup, LegalLinks } from './ui'
 import Dashboard from './pages/Dashboard'
 import Members from './pages/Members'
 import Application from './pages/Application'
@@ -61,8 +61,7 @@ export default function App() {
   if (!user)
     return (
       <div className="login">
-        <Logo className="logo-big" />
-        <h1>{club}</h1>
+        <BrandGroup big heading />
         <p>Vereinsverwaltung</p>
         <button onClick={() => signIn()}>Anmelden</button>
         <p className="muted"><a href="/antrag">Mitgliedsantrag stellen</a></p>
@@ -72,7 +71,8 @@ export default function App() {
 
   const links: [string, string, boolean][] = [
     ['/', 'Übersicht', true],
-    ['/mein-bereich', 'Mein Bereich', isMember(r) || r.includes('rechnungspruefer')],
+    // Everybody with a function needs it as well: the own account is linked to the member record there.
+    ['/mein-bereich', 'Mein Bereich', isMember(r) || isFinanceRead(r)],
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
     ['/antraege', 'Anträge', isPraesidium(r)],
     ['/onboarding', 'Onboarding', isPraesidium(r)],
@@ -94,8 +94,7 @@ export default function App() {
     <div className="shell">
       <header className="top">
         <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>☰</button>
-        <Logo />
-        <strong className="club">{club}</strong>
+        <BrandGroup />
         <span className="spacer" />
         <span className="muted user">{user.profile.name ?? user.profile.preferred_username}</span>
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>

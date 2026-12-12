@@ -3,7 +3,7 @@ import { publicRequest } from '../api'
 import ApplicationFields from '../applications/Fields'
 import { emptyDraft, isMinor, toRequest, type ApplicationForm, type Draft } from '../applications/model'
 import { submitApplication } from '../applications/submit'
-import { ErrorBox, LegalLinks, Logo, useLoad } from '../ui'
+import { ErrorBox, LegalLinks, BrandGroup, useLoad } from '../ui'
 
 /** Public membership application (no login, UC-M-01). */
 export default function Application({ club }: { club: string }) {
@@ -41,7 +41,8 @@ export default function Application({ club }: { club: string }) {
         {/* Honeypot for bots: hidden from people and screen readers. */}
         <input type="text" name="website" value={website} onChange={e => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true"
           style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }} />
-        <div className="form-head"><Logo /><h1>Mitgliedsantrag {club}</h1></div>
+        <BrandGroup big />
+        <h1>Mitgliedsantrag {club}</h1>
         <div className="notice">
           <p><strong>Vor der Aufnahme zahlst du nichts.</strong> Den ersten Beitrag überweist du erst, wenn dein Antrag angenommen ist.</p>
           <p>Nach dem Absenden bekommst du eine E-Mail mit einem Link. Erst wenn du ihn bestätigst, wird dein Antrag bearbeitet.</p>
@@ -77,7 +78,7 @@ function Sent({ draft, days }: { draft: Draft; days: number }) {
   return (
     <>
       <section className="narrow card application">
-        <Logo className="logo-big" />
+        <BrandGroup big />
         <h1 ref={heading} tabIndex={-1}>Fast fertig: Bitte bestätige deinen Antrag</h1>
         <p>Danke, {draft.firstName}! Wir haben dir eine E-Mail an <strong>{draft.email}</strong> geschickt.</p>
         <ol>

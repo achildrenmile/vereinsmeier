@@ -11,7 +11,7 @@ type Circular = {
   eligible: NamedRef[]; conflicted: NamedRef[]; members: NamedRef[]; cashEntries: NamedRef[]; votes: Vote[]
 }
 type Rule = { requireAllToTakePart: boolean; requireUnanimity: boolean; defaultDeadlineDays: number }
-type CircularList = { me: string | null; rule: Rule; items: Circular[] }
+type CircularList = { me: string | null; notice: string | null; rule: Rule; items: Circular[] }
 
 const choiceText: Record<string, string> = { Yes: 'Ja', No: 'Nein', Abstain: 'Enthaltung' }
 const dt = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
@@ -29,10 +29,10 @@ export default function CircularResolutions({ onDecided }: { onDecided?: () => v
     + `${rule.requireUnanimity ? 'nur einstimmig' : 'einfache Mehrheit (bei Gleichstand entscheidet der Präsident)'}.`
 
   return (
-    <Card title="Umlaufbeschlüsse" actions={!showForm && <button className="secondary" onClick={() => setShowForm(true)}>Neuer Umlaufbeschluss</button>}>
+    <Card title="Umlaufbeschlüsse" actions={!showForm && data?.me && <button className="secondary" onClick={() => setShowForm(true)}>Neuer Umlaufbeschluss</button>}>
       <ErrorBox error={error} />
       {ruleText && <p className="muted">{ruleText} Das Beschlussdatum ist der Tag, an dem das Ergebnis feststeht.</p>}
-      {data && !data.me && <p className="muted">Dein Login ist keinem Präsidiumsmitglied zugeordnet – Abstimmen ist nicht möglich.</p>}
+      {data?.notice && <div className="notice"><p>{data.notice}</p></div>}
       {showForm && rule && <StartForm rule={rule} onDone={() => { setShowForm(false); reload() }} />}
       {open.length === 0 && !showForm && <p className="muted">Kein offener Umlaufbeschluss.</p>}
       {open.map(c => <OpenCircular key={c.id} c={c} me={data?.me ?? null} onVoted={() => { reload(); onDecided?.() }} />)}
@@ -80,7 +80,8 @@ function StartForm({ rule, onDone }: { rule: Rule; onDone: () => void }) {
 function OpenCircular({ c, me, onVoted }: { c: Circular; me: string | null; onVoted: () => void }) {
   const [run, error, busy] = useAction(onVoted)
   const myVote = c.votes.find(v => v.memberId === me)
-  const canVote = me != null && c.eligible.some(e => e.id === me) && !myVote
+  const expired = new Date(c.deadline) < new Date()
+  const canVote = me != null && c.eligible.some(e => e.id === me) && !myVote && !expired
   const conflicted = me != null && c.conflicted.some(e => e.id === me)
   const vote = (choice: string) => run(() => api.post(`/api/circulars/${c.id}/votes`, { choice }))
 
@@ -101,6 +102,7 @@ function OpenCircular({ c, me, onVoted }: { c: Circular; me: string | null; onVo
         <button disabled={busy} className="secondary" onClick={() => vote('No')}>Nein</button>
         <button disabled={busy} className="secondary" onClick={() => vote('Abstain')}>Enthaltung</button>
       </div>}
+      {expired && <p className="muted">Die Frist ist abgelaufen. Das Ergebnis wird in Kürze ermittelt.</p>}
       {myVote && <p className="ok">Deine Stimme: {choiceText[myVote.choice]}</p>}
       {conflicted && <p className="muted">Du bist befangen und stimmst nicht mit.</p>}
       <ErrorBox error={error} />

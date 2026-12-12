@@ -40,7 +40,7 @@ The independence is checked again later: a member who takes on a function loses 
 ### Access
 - The role `rechnungspruefer` alone opens nothing. The policies `FinanceRead` and `Audit` contain `AuditorTermRequirement`. Präsident, Vizepräsident and Kassier are not affected.
 - The account is matched to a term by the `AccountLink` the Präsidium confirmed (members, never by address) or by the login address (external persons). The address counts only if the token says `email_verified: true`; a missing claim counts as not verified.
-- Reading: fiscal years up to the last one covered by a term that has started, and all earlier ones. After the end of a term this stays until a person withdraws the role, because the last audit often happens after it. Later years are refused. Writing findings and the report: only years within a term.
+- Reading: fiscal years up to the last one covered by a term that has started, and all earlier ones. After the end of a term this stays until a person withdraws the role, because the last audit often happens after it. Later years are refused. Writing findings and the report: only years within a term. For other years the overview names the reason (`writeRefusal`) and the page shows it instead of the forms.
 - The year comes from `{year}` in the path. Other endpoints name their source with `.FiscalYear(...)`: query parameter, finding, receipt (earliest booking that uses it), or "any term" for data that belongs to no year. An endpoint that names nothing refuses auditors. A test walks through all registered endpoints of both policies.
 - `/api/cash/accounts` hides accounts opened after the last covered year. `/api/audit/verify` returns only whether the audit log is intact.
 - Refusals are `403 { error, code: "auditor_term" }` with a German text, which the web app shows.
@@ -49,6 +49,7 @@ The independence is checked again later: a member who takes on a function loses 
 - The app never changes a role in Keycloak. It lists whom to give the role and from whom to withdraw it; a person ticks this off, with user and time.
 - The daily job reminds the Präsidium once per term, 120 days before its end by default, unless the person already has a following term. The mark is set in the same transaction as the mails.
 - After a configurable number of consecutive elected terms (default 2, 0 = off) the app suggests considering a change. Provisional terms do not count, a gap of more than a year ends the sequence.
+- An audit before the closing of the fiscal year is possible. The page warns before saving. The report and its PDF carry a note until the report is saved again after the closing, because bookings may have changed in between. The note also explains an overdue statement next to a finished audit.
 - A new audit report takes the names from the terms that cover the year; without such a term it cannot be written. The names are stored as text. Later changes, and reports from before this change, stay as they are unless somebody explicitly takes over the current names.
 
 ### Personal data
@@ -63,4 +64,4 @@ The independence is checked again later: a member who takes on a function loses 
 - `AuditReportInput` has no field for names any more.
 
 ## API
-Präsidium: `GET /api/member-types`, `GET /api/members/export.csv`, `POST /api/members/{id}/type {type, resolutionId, confirmWarnings}`, `POST /api/members/{id}/household-payer`, `GET|POST /api/auditors`, `POST /api/auditors/check`, `POST /api/auditors/{id}/end|role-granted|role-withdrawn`, `PUT /api/auditors/{id}/contact`, `DELETE /api/auditors/{id}`, `GET /api/auditors/{id}/export`. Finance: `GET /api/fees/runs/notices`. Finance and auditors: `GET /api/audit/years/{year}/overview`.
+Präsidium: `GET /api/member-types`, `GET /api/members/export.csv?status=&type=&q=` (the filters of the member list), `POST /api/members/{id}/type {type, resolutionId, confirmWarnings}`, `POST /api/members/{id}/household-payer`, `GET|POST /api/auditors`, `POST /api/auditors/check`, `POST /api/auditors/{id}/end|role-granted|role-withdrawn`, `PUT /api/auditors/{id}/contact`, `DELETE /api/auditors/{id}`, `GET /api/auditors/{id}/export`. Finance: `GET /api/fees/runs/notices`. Finance and auditors: `GET /api/audit/years/{year}/overview`.

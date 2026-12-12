@@ -281,6 +281,29 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     }
 
     [Fact]
+    public async Task Csv_follows_the_status_the_type_and_the_search()
+    {
+        await using var app = new OnboardingApp(pg);
+        await AddAsync(app, 2, "Örjan", MemberType.Ordinary, m => m.CallSign = "OE9XYZ");
+        await AddAsync(app, 3, "Bert", MemberType.Ordinary);
+        await AddAsync(app, 4, "Clara", MemberType.Honorary);
+        await AddAsync(app, 5, "Dora", MemberType.Honorary, m => (m.Status, m.ExitDate) = (MemberStatus.Left, new(2026, 12, 1)));
+        async Task AssertAsync(string query, params string[] names)
+        {
+            var csv = await (await app.SendAsync(HttpMethod.Get, "/api/members/export.csv" + query, "praesident")).Content.ReadAsStringAsync();
+            Assert.Equal(names, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(l => l.Split(';')[1]));
+        }
+        await AssertAsync("", "Örjan", "Bert", "Clara", "Dora");
+        await AssertAsync("?status=Active&type=Honorary", "Clara");
+        await AssertAsync("?type=Honorary", "Clara", "Dora");
+        await AssertAsync("?q=" + Uri.EscapeDataString("örjan m"), "Örjan");
+        await AssertAsync("?q=oe9x", "Örjan");
+        await AssertAsync("?status=Active&type=Ordinary&q=musterfrau", "Örjan", "Bert");
+        await AssertAsync("?status=Active&type=Honorary&q=bert");
+        await AssertAsync("?q=%25"); // no wildcards
+    }
+
+    [Fact]
     public async Task Type_is_in_the_exports()
     {
         await using var app = new OnboardingApp(pg);

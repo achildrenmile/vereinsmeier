@@ -45,7 +45,7 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     public async Task Application_admission_fee_run_and_bank_import()
     {
         var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db);
+        var members = new MemberService(db, clock: clock);
         var resolutions = new ResolutionService(db, clock);
         var fees = new FeeService(db, Options.Create(Club), new Vereinsmeier.Api.Cash.CashService(db, new SystemActor(), clock, Options.Create(Club)));
 
@@ -86,7 +86,7 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     public async Task Termination_for_arrears_needs_a_resolution()
     {
         var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db);
+        var members = new MemberService(db, clock: clock);
         var resolutions = new ResolutionService(db, clock);
         var m = await LegacyApplications.AddAsync(db, clock, "Berger");
         var adm = await resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Aufnahme", "", 3, 0, 0, null));

@@ -7,17 +7,32 @@ namespace Vereinsmeier.Api.Governance;
 public sealed record CircularInput(string Title, string Text, DateTimeOffset Deadline, bool RequiresAllPraesidium = false,
     List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null);
 
+/// <param name="Notice">Why the account cannot vote and what to do about it; null if it can.</param>
+public sealed record CircularVoter(Member? Member, string? Notice)
+{
+    public Member Required => Member ?? throw new DomainException(Notice!);
+}
+
 /// <summary>Circular resolutions in writing (Umlaufbeschluss, UC-B-02).</summary>
 public sealed partial class GovernanceService
 {
     private const int MaxCircularDays = 90;
 
-    /// <summary>The active Präsidium member linked to a login by the email claim (ADR 0002).</summary>
-    public async Task<Member?> PraesidiumMemberByEmailAsync(string? email, CancellationToken ct = default)
+    /// <summary>
+    /// The active Präsidium member this account acts for. Only the link confirmed by the Präsidium counts (ADR 0002),
+    /// never the address of the account.
+    /// </summary>
+    public async Task<CircularVoter> VoterAsync(string? subject, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(email)) return null;
-        var e = email.Trim().ToLowerInvariant();
-        return await db.Members.FirstOrDefaultAsync(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.Email.ToLower() == e, ct);
+        var link = string.IsNullOrEmpty(subject) ? null : await db.AccountLinks.AsNoTracking().FirstOrDefaultAsync(l => l.Subject == subject, ct);
+        if (link is { Status: LinkStatus.Pending })
+            return new(null, "Die Verknüpfung deines Zugangs ist angefragt, aber noch nicht bestätigt. Das geht unter „Zugänge & DSGVO“. Danach kannst du Umlaufbeschlüsse starten und abstimmen.");
+        if (link is not { Status: LinkStatus.Confirmed, MemberId: { } id })
+            return new(null, "Dein Zugang ist noch nicht mit deinem Mitgliedseintrag verknüpft. Öffne „Mein Bereich“ und klick auf „Verknüpfung anfragen“. "
+                + "Bestätigt wird die Anfrage unter „Zugänge & DSGVO“. Danach kannst du Umlaufbeschlüsse starten und abstimmen.");
+        var member = await db.Members.FirstOrDefaultAsync(m => m.Id == id && m.Status == MemberStatus.Active && m.PraesidiumFunction != null, ct);
+        return member is not null ? new(member, null)
+            : new(null, "Dein Mitgliedseintrag hat keine aktive Funktion im Präsidium. Umlaufbeschlüsse starten und abstimmen können nur Präsidiumsmitglieder.");
     }
 
     public async Task<CircularResolution> StartCircularAsync(CircularInput input, Guid starterMemberId, string actor, ResolutionService resolutions,

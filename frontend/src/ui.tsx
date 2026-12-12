@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { publicRequest } from './api'
-import { getConfig, logoUrl } from './config'
+import { emblemUrl, getConfig, logoUrl } from './config'
 
 /** Loads data on mount and on reload(); returns [data, error, reload]. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []): [T | null, string | null, () => void] {
@@ -51,6 +51,43 @@ export const Card = ({ title, children, actions }: { title?: string; children: R
 export const Badge = ({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'ok' | 'warn' | 'bad' | 'neutral' }) => (
   <span className={`badge ${tone}`}>{children}</span>
 )
+
+/**
+ * Logo, club name and emblem as one group (logo left, emblem right, both decorative: the name is text). Without images
+ * only the name shows. `big`: larger and centred, for the pages before login and the public pages.
+ */
+/** True if the corner pixel of the image is opaque: only then the app rounds the corners (a logo with its own rounded, transparent corners is left alone). */
+function useOpaqueCorners(src: string | null) {
+  const [opaque, setOpaque] = useState(false)
+  useEffect(() => {
+    setOpaque(false)
+    if (!src) return
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = c.height = 1
+        const ctx = c.getContext('2d')
+        ctx?.drawImage(img, 0, 0, 1, 1)
+        setOpaque((ctx?.getImageData(0, 0, 1, 1).data[3] ?? 0) > 250)
+      } catch { /* not readable: leave the image as it is */ }
+    }
+    img.src = src
+  }, [src])
+  return opaque
+}
+
+export const BrandGroup = ({ big, heading }: { big?: boolean; heading?: boolean }) => {
+  const logo = logoUrl(), emblem = emblemUrl(), name = getConfig().clubName
+  const round = useOpaqueCorners(logo)
+  return (
+    <div className={big ? 'brand-group big' : 'brand-group'}>
+      {logo && <img className={round ? 'brand-logo round' : 'brand-logo'} src={logo} alt="" />}
+      {name && (heading ? <h1 className="brand-name">{name}</h1> : <strong className="brand-name">{name}</strong>)}
+      {emblem && <img className="brand-emblem" src={emblem} alt="" />}
+    </div>
+  )
+}
 
 /** The club logo from the configuration; renders nothing if none is set. */
 export const Logo = ({ className }: { className?: string }) => {

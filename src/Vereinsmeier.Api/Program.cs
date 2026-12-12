@@ -33,8 +33,10 @@ builder.Services.Configure<ClubOptions>(o =>
     section.Bind(o);
     if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
     if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
+    ClubBranding.Apply(o);
 });
 builder.Services.AddClubSettings();
+builder.Services.AddHostedService<BrandingCheck>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActor, HttpActor>();
@@ -75,6 +77,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<DailyJobWorker>();
     builder.Services.AddHostedService<RetentionWorker>();
     builder.Services.AddHostedService<MailOutboxWorker>();
+    builder.Services.AddHostedService<CircularClosingWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>().AddAuditors();
