@@ -268,4 +268,24 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(HttpStatusCode.OK, (await app.SendAsync(HttpMethod.Post, $"/api/members/{other.Id}/household-payer", "praesident")).StatusCode);
         Assert.Equal(1, (await app.JsonAsync(HttpMethod.Post, "/api/fees/runs/2027", "kassier", new { dueDate = "2027-02-15" })).GetProperty("created").GetInt32());
     }
+
+    [Fact]
+    public async Task Two_simultaneous_type_changes_do_not_both_count()
+    {
+        await using var app = new OnboardingApp(pg);
+        var m = await AddAsync(app, 2, "Anna", MemberType.Supporting);
+        var resolution = await ResolutionAsync(app, ResolutionBody.Praesidium);
+        Task<HttpResponseMessage>[] both = [];
+        await app.InScopeAsync(async (_, db) =>
+        {
+            // Holds back every audited save, so both requests have done their checks before one of them can write.
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7300802)");
+            both = [ChangeAsync(app, m.Id, "Ordinary", resolution), ChangeAsync(app, m.Id, "Ordinary", resolution)];
+            await Task.Delay(2000);
+            await tx.CommitAsync();
+        });
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.UnprocessableEntity], (await Task.WhenAll(both)).Select(r => r.StatusCode).Order());
+        Assert.Equal(1, await app.InScopeAsync((_, db) => db.MemberTypeChanges.CountAsync()));
+    }
 }

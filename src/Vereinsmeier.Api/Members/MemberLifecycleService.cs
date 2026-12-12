@@ -32,7 +32,11 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
     public async Task<MemberTypeChange> ChangeTypeAsync(Guid memberId, MemberType to, Guid resolutionId, bool confirmWarnings = false, CancellationToken ct = default)
     {
         if (!Enum.IsDefined(to)) throw new DomainException("Unbekannte Mitgliedsart.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Two people may change the same member at once: the second one waits here and sees the new type.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM members WHERE id = {memberId} FOR UPDATE", ct);
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
+        await db.Entry(member).ReloadAsync(ct);
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur bei aktiven Mitgliedern kann die Art geändert werden.");
         if (member.Type == to) throw new DomainException("Das Mitglied hat diese Art bereits.");
         var resolution = await db.Resolutions.FindAsync([resolutionId], ct);
@@ -48,6 +52,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         member.Type = to;
         db.MemberTypeChanges.Add(change);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return change;
     }
 
