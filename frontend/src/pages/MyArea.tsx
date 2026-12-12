@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, ApiError, date, eur, openFile } from '../api'
 import { userManager } from '../auth'
+import { declarationText, type DeclarationKind } from '../applications/model'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type MyData = {
@@ -50,6 +51,7 @@ export default function MyArea() {
       <Contact key={[me.member.phone, me.member.street, me.member.postalCode, me.member.city, me.member.requestedEmail].join('|')} member={me.member} onSaved={reload} />
       <MyFees />
       <MyLoans />
+      <MyDeclarations />
       <Card title="Datenauskunft">
         <p>Lade alle Daten herunter, die der Verein über dich gespeichert hat (Mitgliedsdaten, Verlauf, Beiträge, Zahlungen, Ausleihen, Einwilligungen, versendete E-Mails).</p>
         <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export'))}>Meine Daten herunterladen (JSON)</button>
@@ -140,6 +142,37 @@ function MyLoans() {
         <li key={l.id}>{l.item} <span className="muted">({l.label})</span> – Rückgabe bis {date(l.dueOn)} {l.overdue && <Badge tone="bad">überfällig</Badge>}</li>
       ))}</ul>
       {past.length > 0 && <ul>{past.map(l => <li key={l.id} className="muted">{l.item}: {date(l.lentOn)} bis {date(l.returnedOn)}</li>)}</ul>}
+    </Card>
+  )
+}
+
+type MyDeclaration = { id: string; kind: DeclarationKind; text: string; textVersion: string; givenAt: string; revokedAt: string | null }
+
+/** Declarations from the application; only the photo consent can be revoked (Art. 7 GDPR). */
+function MyDeclarations() {
+  const [items, error, reload] = useLoad(() => api.get<MyDeclaration[]>('/api/me/declarations'))
+  const [asking, setAsking] = useState<string | null>(null)
+  const [run, actionError, busy] = useAction(() => { setAsking(null); reload() })
+  return (
+    <Card title="Erklärungen">
+      <ErrorBox error={error ?? actionError} />
+      {items?.length === 0 && <p className="muted">Keine Erklärungen gespeichert.</p>}
+      {items?.map(d => (
+        <div key={d.id} className="choice">
+          <div>
+            <strong>{declarationText[d.kind] ?? d.kind}</strong> {d.revokedAt && <Badge>widerrufen am {date(d.revokedAt)}</Badge>}
+            <div>{d.text}</div>
+            <div className="muted">Abgegeben am {date(d.givenAt)}, Textversion {d.textVersion}</div>
+          </div>
+          {d.kind === 'Photo' && !d.revokedAt && (asking === d.id
+            ? <div role="group" aria-label="Widerruf bestätigen">
+              <p>Möchtest du die Einwilligung wirklich widerrufen? Der Verein veröffentlicht dann keine neuen Fotos mehr, auf denen du zu sehen bist.</p>
+              <button disabled={busy} autoFocus onClick={() => run(() => api.post(`/api/me/declarations/${d.id}/revoke`))}>Ja, widerrufen</button>
+              <button className="secondary" disabled={busy} onClick={() => setAsking(null)}>Abbrechen</button>
+            </div>
+            : <button className="secondary" onClick={() => setAsking(d.id)}>Widerrufen</button>)}
+        </div>
+      ))}
     </Card>
   )
 }
