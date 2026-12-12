@@ -113,7 +113,9 @@ internal sealed class OnboardingApp : WebApplicationFactory<Program>
         {
             var paula = Member(1, "Paula", "Beispiel", "paula@example.org");
             paula.PraesidiumFunction = "Präsidentin";
-            db.Members.AddRange(new[] { paula, anna, bert }.OfType<Member>());
+            db.Members.Add(paula);
+            await db.SaveChangesAsync();
+            db.Members.AddRange(new[] { anna, bert }.OfType<Member>());
             db.MembershipApplications.Add(application);
             await sp.GetRequiredService<IAdmissionFollowUp>().AdmittedAsync(application, new[] { anna, bert }.OfType<Member>().ToList());
             await db.SaveChangesAsync();

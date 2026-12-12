@@ -82,7 +82,7 @@ public sealed class KeycloakAccounts(HttpClient http, IOptions<LoginAccountOptio
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
         var users = doc.RootElement.EnumerateArray().ToList();
         if (users.Count == 0) return null;
-        var own = users.Count == 1 && users[0].TryGetProperty("attributes", out var attributes)
+        var own = users.Count == 1 && users[0].TryGetProperty("attributes", out var attributes) && attributes.ValueKind == JsonValueKind.Object
             && attributes.TryGetProperty(MemberAttribute, out var marker)
             && marker.EnumerateArray().Any(v => v.GetString() == person.MemberId.ToString());
         return own ? users[0].GetProperty("id").GetString() : throw new LoginAddressTakenException();
