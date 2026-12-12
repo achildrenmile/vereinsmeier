@@ -35,6 +35,16 @@ public sealed class MailOptions
     public string ReceiptImapUser { get; set; } = "";
     public string ReceiptImapPassword { get; set; } = "";
     public string ReceiptProcessedFolder { get; set; } = "Verarbeitet";
+    /// <summary>Folder for receipt mails that could not be processed; somebody has to look at them.</summary>
+    public string ReceiptFailedFolder { get; set; } = "Fehlerhaft";
+    /// <summary>Larger receipt mails are not loaded.</summary>
+    public int ReceiptMaxMessageMegabytes { get; set; } = 50;
+    public int ReceiptMaxAttachments { get; set; } = 20;
+    /// <summary>
+    /// Name with which the own mail server signs its "Authentication-Results" header, e.g. "mx.example.org". If set, only
+    /// mails whose sender domain this server confirmed are processed (ADR 0004). Empty: the From address alone decides.
+    /// </summary>
+    public string ReceiptAuthServId { get; set; } = "";
     public int ReceiptPollSeconds { get; set; } = 120;
     public List<string> ReceiptSenderWhitelist { get; set; } = [];
     /// <summary>Plain-text connections for local test servers only.</summary>
