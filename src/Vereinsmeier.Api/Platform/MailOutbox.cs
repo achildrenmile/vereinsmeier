@@ -213,7 +213,7 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
     public static MimeMessage Build(OutboxMail mail, MailOptions o, ClubOptions club)
     {
         var msg = new MimeMessage { MessageId = mail.MessageId, Subject = mail.Subject, Date = mail.CreatedAt };
-        msg.From.Add(new MailboxAddress(o.FromName, o.FromAddress));
+        msg.From.Add(new MailboxAddress(string.IsNullOrWhiteSpace(o.FromName) ? club.Name : o.FromName, o.FromAddress));
         msg.To.Add(MailboxAddress.Parse(mail.To));
         if (mail.InReplyTo is not null) msg.InReplyTo = mail.InReplyTo;
         var bb = new BodyBuilder { TextBody = mail.Body };
