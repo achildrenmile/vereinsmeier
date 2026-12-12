@@ -8,11 +8,18 @@ server {
   add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
   add_header Permissions-Policy "camera=(self), geolocation=(), microphone=(), payment=()" always;
   add_header Cross-Origin-Opener-Policy same-origin always;
+  add_header Cross-Origin-Resource-Policy same-origin always;
+  # style-src keeps 'unsafe-inline' on purpose: with 'self' only, login, dashboard and the cash page rendered without CSP
+  # violations, but the PDF viewer tab (blob) could not be checked in the test browser. Switch it to 'self' after
+  # opening a generated PDF once in a normal browser without console errors.
   # connect-src: the OIDC provider comes from config.json; set per club via CSP_CONNECT (envsubst).
   add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ${CSP_CONNECT}; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' ${CSP_CONNECT}" always;
 
   # No add_header inside locations: it would drop the security headers above.
+  # expires -1 sends "Cache-Control: no-cache": the shell and the club's configuration are revalidated on every load,
+  # so a new release or a changed config.json takes effect at once. Hashed files below /assets/ stay cacheable.
   location = /config.json { expires -1; }
+  location = /index.html { expires -1; }
   location /assets/ { expires 1y; }
   location / { try_files $uri /index.html; }
 }
