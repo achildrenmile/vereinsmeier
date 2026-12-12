@@ -129,7 +129,8 @@ Status: confirmed 2026-12-12. Built once the features above are complete.
 Confirmed 2026-12-12, after the online application: (1) member types and auditor terms (UC-M-11, UC-K-05); (2) taking over members without AI (UC-T-01 to UC-T-04); (3) data protection (UC-P-01 to UC-P-05); (4) image recognition (UC-T-05); (5) help and videos (UC-H-01, UC-H-02). Later: UC-P-06, UC-T-06.
 
 ### Open
-- Record of processing activities (Art. 30 GDPR): kept by the club outside the app until UC-P-01 exists; the entry "member admission and administration" is needed before the online application goes live.
+- Data protection: the Präsidium confirms the assumptions and texts listed in ADR 0011.
+- Record of processing activities (Art. 30 GDPR): the app has templates (UC-P-01), but the Präsidium still has to complete and approve them; the entry "member admission and administration" is needed before the online application goes live.
 - The PDF application form on the club website still says the fee is paid after admission; adjust it to "effective on receipt of the first fee" (club website, separate).
 - Link from the club website to the online application (separate integration).
 - Automatic website (WordPress) account on admission (UC-M-10, later).
