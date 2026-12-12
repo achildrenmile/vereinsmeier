@@ -96,4 +96,16 @@ public class PrivacyTakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFi
             Assert.Null(given[DeclarationKind.Photo]);
         });
     }
+
+    [Fact]
+    public async Task A_running_takeover_does_not_hold_up_the_breach_register()
+    {
+        await using var app = new OnboardingApp(pg);
+        await app.InScopeAsync(async (_, db) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await TakeoverModel.LockAsync(db, default);
+            await app.JsonAsync(Post, "/api/privacy/breaches", "kassier", new { title = "Fehlversand", description = "Liste", knownAt = "2026-12-11T18:00" }).WaitAsync(TimeSpan.FromSeconds(20));
+        });
+    }
 }

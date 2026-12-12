@@ -43,7 +43,7 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
         Apply(b, input);
         // The lock keeps two entries made at the same time from getting the same number.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7300803)", ct);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7300804)", ct);
         b.Number = (await db.DataBreaches.MaxAsync(x => (int?)x.Number, ct) ?? 0) + 1;
         db.DataBreaches.Add(b);
         await db.SaveChangesAsync(ct);
