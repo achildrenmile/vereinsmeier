@@ -509,4 +509,14 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
             Assert.Contains("Kassierin", Text(check.GetProperty("warnings")));
         }
     }
+
+    [Fact]
+    public async Task Terms_of_one_person_may_meet_on_the_election_day_in_any_order_of_entry()
+    {
+        await using var app = new OnboardingApp(pg);
+        await StoreAsync(app); // from 10 January 2026
+        var before = Input(null) with { RecordedLater = true, AppointedOn = new(2021, 1, 10), StartsOn = new(2021, 1, 10), PlannedEnd = new(2026, 1, 10), FirstFiscalYear = 2020, LastFiscalYear = 2024 };
+        Assert.Contains("bereits eine Funktionsperiode", await OnboardingApp.ErrorAsync(await PostAsync(app, before with { PlannedEnd = new(2026, 1, 11), ConfirmWarnings = true })));
+        await CreateAsync(app, before);
+    }
 }

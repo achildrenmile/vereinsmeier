@@ -96,7 +96,8 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
 
         var own = (await db.AuditorTerms.AsNoTracking().ToListAsync(ct)).Where(t => t.PersonKey == term.PersonKey).ToList();
         var assemblies = await directory.AssembliesAsync(ct);
-        if (own.Any(t => t.StartsOn <= term.PlannedEnd && AuditorRules.LastDay(t, assemblies) > term.StartsOn))
+        // Two terms may meet on the day of the election, in whatever order they are entered.
+        if (own.Any(t => t.StartsOn < AuditorRules.LastDay(term, assemblies) && AuditorRules.LastDay(t, assemblies) > term.StartsOn))
             errors.Add("Für diese Person gibt es in diesem Zeitraum bereits eine Funktionsperiode.");
         if (ChangeHint(AuditorRules.ConsecutiveTerms(term, [.. own, term], assemblies), club.Value.Auditors.ChangeHintAfterTerms) is { } hint) warnings.Add(hint);
 
