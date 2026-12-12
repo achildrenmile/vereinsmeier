@@ -433,7 +433,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         static string Text(string? s) => (s ?? "").ReplaceLineEndings("\n").Trim();
         return new()
         {
-            FrameworkResolution = Optional(a.FrameworkResolution), StatutesUrl = Optional(a.StatutesUrl), PrivacyUrl = Optional(a.PrivacyUrl),
+            OnlineOpen = a.OnlineOpen, FrameworkResolution = Optional(a.FrameworkResolution), StatutesUrl = Optional(a.StatutesUrl), PrivacyUrl = Optional(a.PrivacyUrl),
             TextVersion = Text(a.TextVersion), StatutesText = Text(a.StatutesText), PrivacyText = Text(a.PrivacyText), PhotoText = Text(a.PhotoText),
             ConfirmationDays = a.ConfirmationDays, PaymentReminderDays = a.PaymentReminderDays, PaymentLapseDays = a.PaymentLapseDays,
             ClosedRetentionMonths = a.ClosedRetentionMonths, OnboardingReminderDays = a.OnboardingReminderDays,
