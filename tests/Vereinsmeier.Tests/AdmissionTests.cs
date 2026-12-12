@@ -909,12 +909,14 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         using var doc = JsonDocument.Parse(json);
         var item = Assert.Single(doc.RootElement.GetProperty("onboarding").EnumerateArray());
         Assert.Equal(["CreatedAt", "DoneAt", "DoneBy", "Kind"], item.EnumerateObject().Select(p => p.Name).Order());
-        Assert.Equal(("CourseWebsite", "praesidentin"), (item.GetProperty("Kind").GetString(), item.GetProperty("DoneBy").GetString()));
+        // Not the login of whoever did it: that is data about another person.
+        Assert.Equal(("CourseWebsite", "Verein"), (item.GetProperty("Kind").GetString(), item.GetProperty("DoneBy").GetString()));
         Assert.Equal("MV-A-2026-0001", doc.RootElement.GetProperty("application").GetProperty("Reference").GetString());
         Assert.Equal(2, doc.RootElement.GetProperty("declarations").GetArrayLength());
         Assert.Equal(1, doc.RootElement.GetProperty("payments").GetProperty("bankTransactions").GetArrayLength());
         Assert.Equal([30m, 90m], doc.RootElement.GetProperty("payments").GetProperty("bookings").EnumerateArray().Select(b => b.GetProperty("Amount").GetDecimal()).Order());
         Assert.DoesNotContain(Note, json);
+        Assert.DoesNotContain("praesidentin", json);
         Assert.DoesNotContain("kassier@example.org", json); // recipients in the Präsidium are not the member's data
     }
 
