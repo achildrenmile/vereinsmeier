@@ -5,6 +5,8 @@ using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Privacy;
+using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Members;
 
@@ -154,9 +156,15 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     /// <summary>Dates, fiscal years and the resolution stay. Names in stored audit reports stay as well: they are part of the report.</summary>
     private async Task AnonymiseAuditorAsync(List<AuditorTerm> terms, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await RemoveAuditorDataAsync(terms, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    private async Task RemoveAuditorDataAsync(List<AuditorTerm> terms, CancellationToken ct)
+    {
         var address = terms[0].Email ?? "";
         var ids = terms.Select(t => t.Id).ToList();
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         foreach (var t in terms)
         {
             AuditRedaction.Mark(t);
@@ -167,21 +175,64 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         }
         await db.OutboxMails.Where(o => o.RelatedId != null && ids.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
         // An account that asked for a link but never became a member's account has no other purpose.
-        if (address != "" && !await db.Members.AnyAsync(m => m.AnonymisedAt == null && m.Email.ToLower() == address, ct))
+        if (address != "" && !await db.Members.AnyAsync(m => m.AnonymisedAt == null && m.Email.ToLower() == address, ct)
+            && !await db.AuditorTerms.AnyAsync(t => !ids.Contains(t.Id) && t.Email == address, ct))
             foreach (var link in await db.AccountLinks.Where(l => l.MemberId == null && l.Email.ToLower() == address).ToListAsync(ct))
             {
                 AuditRedaction.Mark(link);
                 db.AccountLinks.Remove(link);
             }
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>Why the member cannot be anonymised on request now; null: nothing stands in the way.</summary>
+    public async Task<string?> BlockedAsync(Member m, CancellationToken ct = default) =>
+        m.Status is not (MemberStatus.Left or MemberStatus.Rejected) ? "Die Mitgliedschaft oder der Antrag ist noch aufrecht und muss zuerst beendet werden."
+            : await BlockerAsync(m, ct);
+
+    /// <summary>
+    /// Anonymises a former member before the period ends, after a person confirmed an erasure request (UC-P-03).
+    /// The caller holds the transaction and the lock of the takeover, and deletes the returned files.
+    /// </summary>
+    public async Task<List<string>> AnonymiseNowAsync(Guid memberId, CancellationToken ct = default)
+    {
+        var m = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
+        if (m.AnonymisedAt is not null) throw new DomainException("Das Mitglied ist schon anonymisiert.");
+        if (await BlockedAsync(m, ct) is { } reason) throw new DomainException(reason);
+        return await RemovePersonalDataAsync(m, ct);
+    }
+
+    /// <summary>Why the terms of an external auditor cannot be anonymised on request now; null: nothing stands in the way.</summary>
+    public async Task<string?> AuditorBlockedAsync(IReadOnlyCollection<AuditorTerm> terms, CancellationToken ct = default)
+    {
+        var assemblies = await new AuditorDirectory(db, clock).AssembliesAsync(ct);
+        return terms.Any(t => AuditorRules.LastDay(t, assemblies) >= Today) ? "Laufende Funktionsperiode als Rechnungsprüfer/in" : null;
+    }
+
+    /// <summary>Anonymises an external auditor on request, as <see cref="AnonymiseNowAsync"/> does for a member. The caller holds the transaction.</summary>
+    public async Task AnonymiseAuditorNowAsync(IReadOnlyCollection<Guid> termIds, CancellationToken ct = default)
+    {
+        var terms = await db.AuditorTerms.Where(t => termIds.Contains(t.Id) && t.MemberId == null && t.AnonymisedAt == null).OrderByDescending(t => t.StartsOn).ToListAsync(ct);
+        if (terms.Count == 0) throw new DomainException("Funktionsperiode nicht gefunden.");
+        if (await AuditorBlockedAsync(terms, ct) is { } reason) throw new DomainException(reason);
+        await RemoveAuditorDataAsync(terms, ct);
     }
 
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await TakeoverModel.LockAsync(db, ct);
+        var proofs = await RemovePersonalDataAsync(m, ct);
+        await tx.CommitAsync(ct);
+        if (files is not null)
+            foreach (var key in proofs) await files.DeleteAsync(key, ct);
+    }
+
+    /// <summary>Saves within the transaction of the caller and returns the files to delete.</summary>
+    private async Task<List<string>> RemovePersonalDataAsync(Member m, CancellationToken ct)
+    {
         var (oldFirstName, oldLastName, oldEmail) = (m.FirstName, m.LastName, m.Email);
         var proofs = new List<string>();
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         AuditRedaction.Mark(m);
         m.FirstName = AnonymisedName;
         m.LastName = "";
@@ -223,16 +274,16 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(i);
             db.OnboardingItems.Remove(i);
         }
+        await PersonalData.AnonymiseAsync(db, m.Id, oldEmail, await db.Members.AnyAsync(o => o.Id != m.Id && o.Email.ToLower() == oldEmail.ToLower(), ct), ct);
         foreach (var t in await db.AuditorTerms.Where(t => t.MemberId == m.Id && t.EndNote != null).ToListAsync(ct))
         {
             AuditRedaction.Mark(t);
             t.EndNote = null;
         }
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
+        await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        if (files is not null)
-            foreach (var key in proofs) await files.DeleteAsync(key, ct);
+        return proofs;
     }
 
     /// <summary>
@@ -305,6 +356,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             return "Offene Beitragsforderung";
         if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct))
             return "Nicht zurückgegebener Gegenstand";
+        if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct))
+            return "Offene Anfrage zum Datenschutz";
         var terms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == m.Id).ToListAsync(ct);
         if (terms.Count > 0)
         {

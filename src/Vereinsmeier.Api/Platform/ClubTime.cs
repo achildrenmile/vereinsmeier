@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vereinsmeier.Api.Members;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -45,4 +46,18 @@ public static class ClubTime
     }
 
     public static string Text(DateTimeOffset t) => Local(t).ToString("dd.MM.yyyy, HH:mm 'Uhr'", De);
+
+    public static string Text(DateOnly d) => d.ToString("dd.MM.yyyy", De);
+
+    /// <summary>
+    /// A wall clock time entered by a person as an instant. The hour that exists twice in autumn counts as the first
+    /// one, so a deadline is never too late; the hour that does not exist in spring is refused.
+    /// </summary>
+    public static DateTimeOffset FromLocal(DateTime local)
+    {
+        if (local.Kind != DateTimeKind.Unspecified) return new DateTimeOffset(local.ToUniversalTime());
+        if (Zone.IsInvalidTime(local)) throw new DomainException("Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht.");
+        var offset = Zone.IsAmbiguousTime(local) ? Zone.GetAmbiguousTimeOffsets(local).Max() : Zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset).ToUniversalTime();
+    }
 }

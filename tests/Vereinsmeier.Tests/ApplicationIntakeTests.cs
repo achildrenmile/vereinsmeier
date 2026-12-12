@@ -129,6 +129,23 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
     }
 
     [Fact]
+    public async Task An_application_stores_the_version_of_the_privacy_information_that_was_shown()
+    {
+        await using var app = new App(pg);
+        await app.DbAsync(db =>
+        {
+            db.PrivacyInformation.Add(new() { Number = 1, Text = "Erste Fassung", PublishedOn = new DateOnly(2026, 12, 12), PublishedAt = Start, PublishedBy = "tester" });
+            return db.SaveChangesAsync();
+        });
+        // A new version was published while the form was open.
+        await AssertErrorAsync(await app.SubmitAsync(ApplicationForms.Adult()), "inzwischen geändert");
+        Assert.Equal(HttpStatusCode.Created, (await app.SubmitAsync(ApplicationForms.Adult() with { PrivacyInformation = 1 })).StatusCode);
+        var declarations = (await app.SingleAsync()).Declarations;
+        Assert.Equal(1, declarations.Single(d => d.Kind == DeclarationKind.Privacy).PrivacyInformationNumber);
+        Assert.Null(declarations.Single(d => d.Kind == DeclarationKind.Statutes).PrivacyInformationNumber);
+    }
+
+    [Fact]
     public async Task Form_describes_categories_declarations_and_the_open_course()
     {
         await using (var closed = new App(pg))

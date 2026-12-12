@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, date, download, today } from '../api'
 import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import type { PhotoConsent } from '../privacy/model'
 import MemberLifecycle from './MemberLifecycle'
 
 export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string | null; entryDate: string | null; exitDate: string | null; takenOverAt: string | null; takenOverBy: string | null }
@@ -15,6 +16,8 @@ const statusText: Record<string, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = 
 export default function Members() {
   const [filter, setFilter] = useState('Active')
   const [members, error, reload] = useLoad(() => api.get<Member[]>(`/api/members${filter ? `?status=${filter}` : ''}`), [filter])
+  const [photos] = useLoad(() => api.get<PhotoConsent[]>('/api/privacy/photo-consents'), [filter])
+  const photo = new Map(photos?.map(p => [p.memberId, p]))
   const [resolutions] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
   const [selected, setSelected] = useState<Member | null>(null)
   const [q, setQ] = useState('')
@@ -43,15 +46,17 @@ export default function Members() {
         </div>
         <ErrorBox error={error ?? downloadError} />
         <table>
-          <thead><tr>{head('number', 'Nr.')}{head('name', 'Name')}<th className="hide-sm">E-Mail</th>{head('type', 'Art')}<th>Status</th></tr></thead>
+          <thead><tr>{head('number', 'Nr.')}{head('name', 'Name')}<th className="hide-sm">E-Mail</th>{head('type', 'Art')}<th>Status</th><th className="hide-sm">Fotos</th></tr></thead>
           <tbody>
             {shown.map(m => (
               <tr key={m.id} onClick={() => setSelected(m)} className="clickable">
                 <td>{m.number ?? '–'}</td>
-                <td>{m.firstName} {m.lastName}{m.callSign && <span className="muted"> {m.callSign}</span>}</td>
+                <td>{m.firstName} {m.lastName}{m.callSign && <span className="muted"> {m.callSign}</span>}
+                  {photos && <div className="only-sm muted">Fotos: <PhotoBadge consent={photo.get(m.id)} /></div>}</td>
                 <td className="hide-sm">{m.email}</td>
                 <td><Badge>{typeShort(m.type)}</Badge></td>
                 <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge></td>
+                <td className="hide-sm">{photos && <PhotoBadge consent={photo.get(m.id)} />}</td>
               </tr>
             ))}
           </tbody>
@@ -62,6 +67,12 @@ export default function Members() {
       {selected && <MemberDetail key={selected.id} m={members?.find(x => x.id === selected.id) ?? selected} onChanged={reload} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
     </>
   )
+}
+
+/** Photo consent: only "ja" allows publishing photos. */
+function PhotoBadge({ consent }: { consent?: PhotoConsent }) {
+  if (consent?.state === 'Given') return <Badge tone="ok">ja</Badge>
+  return consent?.state === 'Withdrawn' ? <Badge tone="bad">widerrufen</Badge> : <Badge>keine</Badge>
 }
 
 /** The date of an admission in the app is fixed; one from older lists can be entered or corrected. */

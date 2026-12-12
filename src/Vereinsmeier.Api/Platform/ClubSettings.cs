@@ -274,6 +274,8 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             row?.ApplyTo(before);
             if (DeclarationTextChanged(Clean(before.Application), application))
                 errors.Add("Ein Erklärungstext wurde geändert: Bitte auch die Textversion ändern.");
+            else if (errors.Count == 0 && await Privacy.ConsentTexts.RecordAsync(db, Clean(before.Application), application, clock.GetUtcNow(), actor.Name, ct) is { } error)
+                errors.Add(error);
         }
         if (errors.Count > 0) throw new DomainException(string.Join(" ", errors));
 

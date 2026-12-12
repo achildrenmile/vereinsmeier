@@ -198,7 +198,7 @@ export default function Settings() {
         <p className="muted">Das Aktenzeichen wird bei jeder Entscheidung mitgespeichert. Ob der Beschluss vorliegt, prüft die App nicht.</p>
         <div className="grid2">
           <Field label="Link zu den Statuten"><input type="url" placeholder="https://" value={s.application.statutesUrl ?? ''} onChange={e => setApp({ statutesUrl: e.target.value || null })} /></Field>
-          <Field label="Link zur Datenschutzinformation"><input type="url" placeholder="https://" value={s.application.privacyUrl ?? ''} onChange={e => setApp({ privacyUrl: e.target.value || null })} /></Field>
+          <Field label="Link zur Datenschutzinformation (gilt nur, solange unter „Datenschutz“ keine Version veröffentlicht ist)"><input type="url" placeholder="https://" value={s.application.privacyUrl ?? ''} onChange={e => setApp({ privacyUrl: e.target.value || null })} /></Field>
         </div>
         {declarationFields.map(([key, label]) => (
           <Field key={key} label={label}><textarea rows={3} value={s.application[key]} onChange={e => setApp({ [key]: e.target.value })} /></Field>

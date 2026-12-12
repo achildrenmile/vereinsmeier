@@ -85,6 +85,9 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
         await LockAsync(db, ct);
         // Before anything that depends on the address, so that the answer is the same for every address.
         await RequireCapacityAsync(ct);
+        // The declaration refers to the version that was shown; a new one may have been published meanwhile.
+        if (app.Declarations.Single(d => d.Kind == DeclarationKind.Privacy).PrivacyInformationNumber != await Privacy.PrivacyInformationService.CurrentNumberAsync(db, ct))
+            throw new DomainException(ApplicationRules.FormChanged);
         if (await FindDuplicateAsync(app.Email, ct) is { } existing)
         {
             await DuplicateNoticeAsync(app.Email, existing, ct);

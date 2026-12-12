@@ -19,11 +19,11 @@ public sealed record CompletionData(string? FirstName, string? LastName, string?
 /// <param name="Data">The person's own data for the form; null once it was sent.</param>
 /// <param name="Details">For the guardian: what the person entered; empty after the confirmation.</param>
 public sealed record CompletionDto(string Role, string Name, bool Done, bool WaitingForGuardian, CompletionData? Data, List<DetailDto> Details,
-    List<CompletionDeclarationDto> Declarations, string TextVersion);
+    List<CompletionDeclarationDto> Declarations, string TextVersion, int? PrivacyInformation = null);
 
 public sealed record CompletionForm(string? Token, string? FirstName, string? LastName, string? Email, string? Phone, string? CallSign, DateOnly? BirthDate,
     string? Street, string? PostalCode, string? City, DateOnly? EntryDate, string? GuardianName, string? GuardianEmail,
-    bool StatutesAccepted, bool PrivacyAccepted, bool PhotoConsent, string? TextVersion);
+    bool StatutesAccepted, bool PrivacyAccepted, bool PhotoConsent, string? TextVersion, int? PrivacyInformation = null);
 
 public sealed record CompletionResult(bool WaitingForGuardian);
 
@@ -147,20 +147,21 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
                 System.Text.Json.JsonSerializer.Deserialize<List<GivenDeclaration>>(i.Declarations, TakeoverValues.Json)!.Select(d => new CompletionDeclarationDto(d.Kind, d.Text, false, null)).ToList(), TextVersion);
         if (i.SubmittedAt is not null) return new("Person", "", true, waiting, null, [], [], TextVersion);
 
+        var information = await Privacy.PrivacyInformationService.CurrentNumberAsync(db, ct);
         // A contradiction is not shown: one of the values may belong to somebody else.
         var v = state.Fields(person).ToDictionary(f => f.Field, f => f.Status == FieldStatus.Contradiction ? null : f.Value);
         var (street, postalCode, city) = TakeoverValues.AddressParts(v[TakeoverField.Address]);
         var data = new CompletionData(v[TakeoverField.FirstName], v[TakeoverField.LastName], v[TakeoverField.Email], v[TakeoverField.Phone], v[TakeoverField.CallSign],
             TakeoverValues.StoredDate(v[TakeoverField.BirthDate]), street, postalCode, city, TakeoverValues.StoredDate(v[TakeoverField.EntryDate]));
         return new("Person", $"{data.FirstName} {data.LastName}".Trim(), false, false, data, [],
-            Texts().Select(t => new CompletionDeclarationDto(t.Kind, t.Text, t.Required, t.Url)).ToList(), TextVersion);
+            Texts(information).Select(t => new CompletionDeclarationDto(t.Kind, t.Text, t.Required, t.Url)).ToList(), TextVersion, information);
     }
 
-    private IEnumerable<(DeclarationKind Kind, string Text, string Version, bool Required, string? Url)> Texts()
+    private IEnumerable<(DeclarationKind Kind, string Text, string Version, bool Required, string? Url)> Texts(int? information)
     {
         var a = Club.Application;
         yield return (DeclarationKind.Statutes, Club.Takeover.StatutesText, Club.Takeover.StatutesTextVersion, true, a.StatutesUrl);
-        yield return (DeclarationKind.Privacy, a.PrivacyText, a.TextVersion, true, a.PrivacyUrl);
+        yield return (DeclarationKind.Privacy, a.PrivacyText, a.TextVersion, true, information is { } n ? $"{Privacy.PrivacyInformationService.Path}/{n}" : a.PrivacyUrl);
         yield return (DeclarationKind.Photo, a.PhotoText, a.TextVersion, false, null);
     }
 
@@ -173,7 +174,8 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
         var (state, person, i, guardian) = await FindAsync(f.Token, ct);
         if (guardian) throw new DomainException(InvalidLink);
         if (i.SubmittedAt is not null) return new CompletionResult(i.CompletedAt is null); // sent twice
-        if (f.TextVersion != TextVersion) throw new DomainException("Das Formular wurde inzwischen geändert. Bitte öffne den Link aus der E-Mail noch einmal.");
+        // The declaration refers to the version that was shown; a new one may have been published meanwhile.
+        if (f.TextVersion != TextVersion || f.PrivacyInformation != await Privacy.PrivacyInformationService.CurrentNumberAsync(db, ct)) throw new DomainException("Das Formular wurde inzwischen geändert. Bitte öffne den Link aus der E-Mail noch einmal.");
 
         var errors = new List<string>();
         var answers = new Dictionary<TakeoverField, string>();
@@ -220,8 +222,8 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
 
         var now = clock.GetUtcNow();
         i.SubmittedAt = now;
-        i.Declarations = System.Text.Json.JsonSerializer.Serialize(Texts().Where(t => t.Required || f.PhotoConsent)
-            .Select(t => new GivenDeclaration(t.Kind, t.Text, t.Version, now)), TakeoverValues.Json);
+        i.Declarations = System.Text.Json.JsonSerializer.Serialize(Texts(f.PrivacyInformation).Where(t => t.Required || f.PhotoConsent)
+            .Select(t => new GivenDeclaration(t.Kind, t.Text, t.Version, now, t.Kind == DeclarationKind.Privacy ? f.PrivacyInformation : null)), TakeoverValues.Json);
         await TakeoverCleanup.ClearTokenAsync(db, i.Id, CompletionKind, ct);
         if (!minor)
         {

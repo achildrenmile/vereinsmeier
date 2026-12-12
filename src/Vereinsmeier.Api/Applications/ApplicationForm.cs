@@ -16,7 +16,7 @@ public sealed record ApplicationForm(
     string? FirstName, string? LastName, string? Email, string? Phone, string? CallSign, DateOnly? BirthDate,
     string? Street, string? PostalCode, string? City, string? FeeCategory, ProofInput? Proof, List<HouseholdPersonInput?>? Household,
     bool Course, string? GuardianName, string? GuardianEmail, bool StatutesAccepted, bool PrivacyAccepted, bool PhotoConsent,
-    string? TextVersion, string? Challenge = null, long? Nonce = null, string? Website = null);
+    string? TextVersion, string? Challenge = null, long? Nonce = null, string? Website = null, int? PrivacyInformation = null);
 
 public sealed record ProofFile(byte[] Content, string ContentType)
 {
@@ -31,6 +31,7 @@ public static partial class ApplicationRules
 {
     public const string FamilyCategory = "family";
     public const int AdultAge = 18;
+    public const string FormChanged = "Das Formular wurde inzwischen geändert. Bitte lade die Seite neu und fülle es noch einmal aus.";
     public const int MaxHousehold = 12;
     public const int MaxProofBytes = 5 * 1024 * 1024;
     /// <summary>Request limit: the proof as Base64 (4/3) plus the other fields.</summary>
@@ -50,7 +51,7 @@ public static partial class ApplicationRules
     {
         var o = club.Application;
         if (f.TextVersion != o.TextVersion)
-            throw new DomainException("Das Formular wurde inzwischen geändert. Bitte lade die Seite neu und fülle es noch einmal aus.");
+            throw new DomainException(FormChanged);
 
         var errors = new List<string>();
         var app = new MembershipApplication
@@ -115,6 +116,8 @@ public static partial class ApplicationRules
             app.Declarations.Add(new Declaration { Kind = kind, Text = text, TextVersion = o.TextVersion, GivenAt = now });
         Declare(DeclarationKind.Statutes, o.StatutesText);
         Declare(DeclarationKind.Privacy, o.PrivacyText);
+        // On paper nobody knows which published version the person had.
+        if (!paper) app.Declarations[^1].PrivacyInformationNumber = f.PrivacyInformation;
         if (f.PhotoConsent) Declare(DeclarationKind.Photo, o.PhotoText);
         return new(app, proof);
     }

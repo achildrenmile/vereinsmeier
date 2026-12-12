@@ -128,11 +128,13 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var typeChanges = await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Date).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
-        var email = member.Email;
-        var applicationEmail = application?.Email;
+        // With an address that somebody else uses too, only mails known to be about this member belong here.
+        var email = await Privacy.PersonalData.SharedAddressAsync(db, member, ct) ? "" : member.Email.ToLowerInvariant();
+        var applicationEmail = application?.Email.ToLowerInvariant();
+        var ownAddresses = links.SelectMany(l => new[] { l.Email, l.RequestedEmail }).Append(member.Email).Append(application?.Email).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var mails = await db.SentMails.AsNoTracking()
-            .Where(m => (email != "" && m.To == email) || (m.RelatedId != null && related.Contains(m.RelatedId.Value))
-                || (applicationId != null && m.RelatedId == applicationId && m.To == applicationEmail))
+            .Where(m => (email != "" && m.To.ToLower() == email) || (m.RelatedId != null && related.Contains(m.RelatedId.Value))
+                || (applicationId != null && m.RelatedId == applicationId && m.To.ToLower() == applicationEmail))
             .OrderBy(m => m.At).ToListAsync(ct);
         // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
         var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id)).ToList();
@@ -159,7 +161,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
             auditorTerms = auditorTerms.Select(AuditorService.Describe),
             consents = new { privacyPolicy = member.PrivacyConsentAt },
-            declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.GivenAt, d.RevokedAt }),
+            declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.PrivacyInformationNumber, d.GivenAt, d.RevokedAt }),
             application = application is null ? null : new
             {
                 application.Id, Status = application.Status.ToString(), application.FirstName, application.LastName, application.Email, application.Phone,
@@ -176,6 +178,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             {
                 householdEntry.FirstName, householdEntry.LastName, householdEntry.BirthDate, householdEntry.Email, householdEntry.Phone, householdEntry.CallSign,
             },
+            further = await Privacy.PersonalData.ForMemberAsync(db, member, ct),
             onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, i.DoneBy }),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
             feeClaims = claims.Select(c => new
@@ -191,7 +194,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             loans,
             motions = motions.Select(m => new { m.MeetingId, m.Title, m.Text, m.SubmittedAt }),
             meetingsAttended = meetings.Select(m => new { m.Id, Body = m.Body.ToString(), m.StartsAt, m.Location }),
-            sentMails = mails.Select(m => new { m.At, m.To, m.Subject, m.Kind, failed = m.Error != null }),
+            // Notices about the member to the Präsidium: the address of the recipient is not the member's data.
+            sentMails = mails.Select(m => new { m.At, To = ownAddresses.Contains(m.To) ? m.To : "andere Adresse", m.Subject, m.Kind, failed = m.Error != null }),
             history = history.Select(a => new { a.At, a.Actor, a.Entity, a.Action, changes = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(a.Changes) }),
         };
     }

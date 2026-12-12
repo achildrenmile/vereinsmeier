@@ -8,7 +8,7 @@ type Data = {
 }
 type Info = {
   role: 'Person' | 'Guardian'; name: string; done: boolean; waitingForGuardian: boolean; data: Data | null; details: { label: string; value: string }[]
-  declarations: { kind: 'Statutes' | 'Privacy' | 'Photo'; text: string; required: boolean; url: string | null }[]; textVersion: string
+  declarations: { kind: 'Statutes' | 'Privacy' | 'Photo'; text: string; required: boolean; url: string | null }[]; textVersion: string; privacyInformation: number | null
 }
 const url = '/api/takeover-completion'
 const readToken = () => location.hash.replace(/^#(token=)?/, '')
@@ -102,7 +102,7 @@ function Form({ token, info, data, onDone }: { token: string; info: Info; data: 
     try {
       const r = await publicRequest<{ waitingForGuardian: boolean }>('POST', `${url}/submit`, {
         token, ...f, birthDate: f.birthDate || null, entryDate: f.entryDate || null, ...(minor ? guardian : {}),
-        statutesAccepted: !!given.Statutes, privacyAccepted: !!given.Privacy, photoConsent: !!given.Photo, textVersion: info.textVersion,
+        statutesAccepted: !!given.Statutes, privacyAccepted: !!given.Privacy, photoConsent: !!given.Photo, textVersion: info.textVersion, privacyInformation: info.privacyInformation,
       })
       onDone(r.waitingForGuardian)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }

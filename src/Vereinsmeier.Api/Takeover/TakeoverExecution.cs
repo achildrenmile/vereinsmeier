@@ -131,7 +131,7 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
         if (state.InvitationsOf(p).LastOrDefault(i => i.CompletedAt is not null) is not { } i) return;
         foreach (var d in System.Text.Json.JsonSerializer.Deserialize<List<GivenDeclaration>>(i.Declarations, TakeoverValues.Json)!)
         {
-            db.Declarations.Add(new() { MemberId = memberId, Kind = d.Kind, Text = d.Text, TextVersion = d.TextVersion, GivenAt = d.GivenAt });
+            db.Declarations.Add(new() { MemberId = memberId, Kind = d.Kind, Text = d.Text, TextVersion = d.TextVersion, PrivacyInformationNumber = d.PrivacyInformationNumber, GivenAt = d.GivenAt });
             var member = existing ?? db.Members.Local.Single(m => m.Id == memberId);
             if (d.Kind == DeclarationKind.Privacy) member.PrivacyConsentAt = d.GivenAt;
         }

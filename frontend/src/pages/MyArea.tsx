@@ -133,7 +133,7 @@ function MyLoans() {
   )
 }
 
-type MyDeclaration = { id: string; kind: DeclarationKind; text: string; textVersion: string; givenAt: string; revokedAt: string | null }
+type MyDeclaration = { id: string; kind: DeclarationKind; text: string; textVersion: string; privacyInformationNumber: number | null; givenAt: string; revokedAt: string | null }
 
 /** Declarations from the application; only the photo consent can be revoked (Art. 7 GDPR). */
 function MyDeclarations() {
@@ -149,7 +149,7 @@ function MyDeclarations() {
           <div>
             <strong>{declarationText[d.kind] ?? d.kind}</strong> {d.revokedAt && <Badge>widerrufen am {date(d.revokedAt)}</Badge>}
             <div>{d.text}</div>
-            <div className="muted">Abgegeben am {date(d.givenAt)}, Textversion {d.textVersion}</div>
+            <div className="muted">Abgegeben am {date(d.givenAt)}, Textversion {d.textVersion}{d.privacyInformationNumber != null && <>, <a href={`/datenschutzinformation/${d.privacyInformationNumber}`} target="_blank" rel="noopener">Datenschutzinformation Version {d.privacyInformationNumber}</a></>}</div>
           </div>
           {d.kind === 'Photo' && !d.revokedAt && (asking === d.id
             ? <div role="group" aria-label="Widerruf bestätigen">

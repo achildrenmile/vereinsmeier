@@ -89,6 +89,30 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     }
 
     [Fact]
+    public async Task Declarations_from_before_the_data_protection_module_stay_as_they_were()
+    {
+        await using var db = NewDb();
+        var migrator = db.GetService<IMigrator>();
+        var all = db.Database.GetMigrations().ToList();
+        await migrator.MigrateAsync(all[all.FindIndex(m => m.EndsWith("_DataProtection", StringComparison.Ordinal)) - 1]);
+        var (member, declaration) = (Guid.NewGuid(), Guid.NewGuid());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+            VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
+            INSERT INTO declarations (id, member_id, kind, text, text_version, given_at)
+            VALUES ({declaration}, {member}, 'Photo', 'Fotos erlaubt', '1', '2026-01-01T09:00:00Z');
+            """);
+
+        await db.Database.MigrateAsync();
+        var d = await db.Declarations.SingleAsync();
+        Assert.Equal((declaration, member, "Fotos erlaubt", "1", (int?)null), (d.Id, d.MemberId!.Value, d.Text, d.TextVersion, d.PrivacyInformationNumber));
+        Assert.Null(d.RevokedAt);
+        Assert.Equal(Vereinsmeier.Api.Privacy.PhotoConsentState.Given, Assert.Single(await Vereinsmeier.Api.Privacy.PhotoConsents.ListAsync(db)).State);
+        // No row yet: the defaults apply.
+        Assert.Equal(36, (await Vereinsmeier.Api.Privacy.PrivacySettingsService.LoadAsync(db)).RequestRetentionMonths);
+    }
+
+    [Fact]
     public async Task Type_changes_settings_and_reports_survive_the_member_type_upgrade()
     {
         await using var db = NewDb();

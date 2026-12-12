@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { publicRequest } from './api'
 import { getConfig, logoUrl } from './config'
 
 /** Loads data on mount and on reload(); returns [data, error, reload]. */
@@ -57,9 +58,15 @@ export const Logo = ({ className }: { className?: string }) => {
   return src ? <img className={className ?? 'logo'} src={src} alt="" /> : null
 }
 
-/** Imprint and privacy links, shown on every page (also without login). */
+/**
+ * Imprint and privacy links, shown on every page (also without login). The privacy information published in the app
+ * comes first; the configured link is used until there is one, or if the server does not answer.
+ */
 export const LegalLinks = () => {
-  const { imprintUrl, privacyUrl } = getConfig()
+  const config = getConfig()
+  const [published] = useLoad(() => publicRequest<{ url: string | null }>('GET', '/api/privacy-information/link'))
+  const imprintUrl = config.imprintUrl
+  const privacyUrl = published?.url ?? config.privacyUrl
   if (!imprintUrl && !privacyUrl) return null
   return (
     <footer className="legal">

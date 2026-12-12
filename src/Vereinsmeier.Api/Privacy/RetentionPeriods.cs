@@ -1,0 +1,87 @@
+using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+
+namespace Vereinsmeier.Api.Privacy;
+
+/// <summary>
+/// The erasure periods of the app's own processing as text, always from the current settings and rules, so nobody
+/// types them a second time. The texts also say what the app does not delete on its own.
+/// </summary>
+public static class RetentionPeriods
+{
+    public static string For(string? templateKey, ClubOptions club, PrivacySettings privacy)
+    {
+        var a = club.Application;
+        var financial = Math.Max(RetentionRules.MinFinancialYears, club.FinancialRetentionYears);
+        string[] lines = templateKey switch
+        {
+            ProcessingTemplates.Applications =>
+            [
+                $"Unbestätigte Anträge: Löschung {Days(Math.Max(1, a.ConfirmationDays))} nach dem Absenden; "
+                    + $"bei Minderjährigen frühestens {Days(ApplicationIntake.GuardianDays)} nach der Anfrage an die erziehungsberechtigte Person.",
+                $"Abgelehnte, verfallene und geschlossene Anträge: Löschung {Months(a.ClosedRetentionMonths)} nach dem Abschluss, samt Nachweis und zugehörigen E-Mails.",
+                "Angenommene Anträge: Löschung gemeinsam mit den Personendaten des Mitglieds.",
+            ],
+            ProcessingTemplates.Members =>
+            [
+                $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern keine Forderung, Ausleihe oder Betroffenenanfrage offen ist und keine Funktionsperiode als Rechnungsprüfer läuft.",
+                "Danach bleiben nur Mitgliedsnummer, Daten der Mitgliedschaft und Beträge ohne Namen.",
+            ],
+            ProcessingTemplates.Takeover =>
+            [
+                "Übernommene Personen und Personen, die kein Mitglied sind: Löschung der Angaben mit der Übernahme. Bis zum Ende der Frist bleiben nur Prüfwerte (Hash), damit ein erneuter Import die Person nicht wieder anlegt.",
+                $"Alles Übrige samt E-Mails zum persönlichen Link: Löschung {Days(Math.Max(1, club.Takeover.RetentionDays))} nach dem letzten Import oder sobald niemand mehr offen ist.",
+                "Hochgeladene Dateien speichert die App nicht. Die Listen außerhalb der App löscht der Verein von Hand.",
+            ],
+            ProcessingTemplates.Fees =>
+            [
+                $"Zahlername, IBAN und Verwendungszweck zugeordneter Zahlungen: Entfernung nach {Years(financial)} ab Ende des Kalenderjahres (§ 132 BAO), sofern das Mitglied anonymisiert ist.",
+                "Beitragsvorschreibungen bleiben ohne Namen erhalten.",
+                "Bankzeilen ohne Zuordnung zu einem Mitglied löscht die App nicht automatisch.",
+            ],
+            ProcessingTemplates.Cash =>
+            [
+                $"Buchungen und Belege: Aufbewahrung mindestens {financial} Jahre ab Ende des Kalenderjahres (§ 132 BAO).",
+                "Belege und Buchungen ohne Bezug zu einem Mitglied löscht die App danach nicht automatisch; die Löschung erfolgt von Hand.",
+            ],
+            ProcessingTemplates.Auditors =>
+            [
+                $"Externe Personen: Entfernung von Name, E-Mail und Notiz {Months(Math.Max(0, club.PersonalDataRetentionMonths))} nach dem letzten Tag der letzten Funktionsperiode.",
+                "Mitglieder: gemeinsam mit den Personendaten des Mitglieds, frühestens nach dem Ende der Funktionsperiode.",
+                "Zeitraum, Rechnungsjahre und Beschluss bleiben ohne Namen. In gespeicherten Prüfberichten bleiben die Namen als Teil des Berichts.",
+            ],
+            ProcessingTemplates.Governance =>
+            [
+                "Beschlüsse und Protokolle: dauerhafte Aufbewahrung als Nachweis der Vereinsgebarung; keine automatische Löschung.",
+            ],
+            ProcessingTemplates.Inventory =>
+            [
+                $"Ausleihen: Der Bezug zur Person entfällt mit der Anonymisierung des Mitglieds ({Months(club.PersonalDataRetentionMonths)} nach dem Austritt).",
+            ],
+            ProcessingTemplates.Mail =>
+            [
+                "E-Mails an Mitglieder und über Mitglieder: Löschung mit der Anonymisierung; im Versandprotokoll bleiben Zeitpunkt und Betreff ohne Adresse und Namen.",
+                "E-Mails zu Anträgen: Löschung gemeinsam mit dem Antrag.",
+                "Übrige E-Mails löscht die App nicht automatisch.",
+            ],
+            ProcessingTemplates.Login =>
+            [
+                "Verknüpfung zwischen Login und Mitglied: Löschung mit der Anonymisierung des Mitglieds. Das Konto im Anmeldedienst löscht die App nicht, das erfolgt von Hand.",
+                "Änderungsprotokoll: dauerhaft, damit es unverändert nachweisbar bleibt. Bei Anträgen und Betroffenenanfragen enthält es keine Personendaten, bei Mitgliedern auch frühere Werte.",
+            ],
+            ProcessingTemplates.Privacy =>
+            [
+                $"Betroffenenanfragen: Löschung {Months(privacy.RequestRetentionMonths)} nach der Beantwortung.",
+                "Datenpannen-Register, Verarbeitungsverzeichnis und Datenschutzinformation: dauerhaft als Nachweis (Art. 5 Abs. 2 DSGVO).",
+                "Einwilligungen und Erklärungen: Löschung mit der Anonymisierung des Mitglieds.",
+            ],
+            _ => [],
+        };
+        return string.Join("\n", lines);
+    }
+
+    private static string Days(int n) => n == 1 ? "1 Tag" : $"{n} Tage";
+    private static string Months(int n) => n == 1 ? "1 Monat" : $"{n} Monate";
+    private static string Years(int n) => $"{n} Jahren";
+}

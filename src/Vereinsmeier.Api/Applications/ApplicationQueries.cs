@@ -10,21 +10,22 @@ public sealed record FormCategoryDto(string Key, string Label, decimal Amount, i
 public sealed record FormDeclarationDto(DeclarationKind Kind, string Text, bool Required, string? Url);
 public sealed record FormCourseDto(string Name, decimal Fee, DateOnly? StartsOn);
 public sealed record FormDto(List<FormCategoryDto> FeeCategories, List<FormDeclarationDto> Declarations, string TextVersion, FormCourseDto? Course,
-    int ConfirmationDays)
+    int ConfirmationDays, int? PrivacyInformation)
 {
-    public static FormDto From(ClubOptions club)
+    /// <param name="privacyInformation">Published version shown with the form; it replaces the configured link, because its number is stored with the declaration.</param>
+    public static FormDto From(ClubOptions club, int? privacyInformation = null)
     {
         var o = club.Application;
         return new(
             club.FeeCategories.Select(c => new FormCategoryDto(c.Key, c.Label, c.Amount, c.MaxAge, c.RequiresProof)).ToList(),
             [
                 new(DeclarationKind.Statutes, o.StatutesText, true, o.StatutesUrl),
-                new(DeclarationKind.Privacy, o.PrivacyText, true, o.PrivacyUrl),
+                new(DeclarationKind.Privacy, o.PrivacyText, true, privacyInformation is { } n ? $"{Privacy.PrivacyInformationService.Path}/{n}" : o.PrivacyUrl),
                 new(DeclarationKind.Photo, o.PhotoText, false, null),
             ],
             o.TextVersion,
             club.Course is { } c ? new(c.Name, c.Fee, c.StartsOn) : null,
-            o.ConfirmationDays);
+            o.ConfirmationDays, privacyInformation);
     }
 }
 

@@ -6,6 +6,7 @@ using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
 
@@ -51,6 +52,15 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<TakeoverRejection> TakeoverRejections => Set<TakeoverRejection>();
     public DbSet<TakeoverInvitation> TakeoverInvitations => Set<TakeoverInvitation>();
 
+    public DbSet<PrivacySettings> PrivacySettings => Set<PrivacySettings>();
+    public DbSet<ProcessingActivity> ProcessingActivities => Set<ProcessingActivity>();
+    public DbSet<RecordVersion> RecordVersions => Set<RecordVersion>();
+    public DbSet<Processor> Processors => Set<Processor>();
+    public DbSet<DataSubjectRequest> DataSubjectRequests => Set<DataSubjectRequest>();
+    public DbSet<DataBreach> DataBreaches => Set<DataBreach>();
+    public DbSet<PrivacyInformation> PrivacyInformation => Set<PrivacyInformation>();
+    public DbSet<ConsentTextVersion> ConsentTextVersions => Set<ConsentTextVersion>();
+
     private const long AuditLock = 7300802;
 
     /// <summary>
@@ -59,6 +69,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     /// </summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        PrivacyMapping.GuardRecords(this);
         MailOutbox.LinkSentMails(this);
         var audited = ChangeTracker.Entries().Any(e => e.Entity is IAudited && e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
         if (!audited) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -269,6 +280,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasIndex(l => l.MemberId).IsUnique().HasFilter("status = 'Confirmed'");
             e.Property(l => l.Status).HasConversion<string>();
         });
+        b.AddPrivacy();
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });
