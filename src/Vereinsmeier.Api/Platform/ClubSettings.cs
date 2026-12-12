@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Members;
 
 namespace Vereinsmeier.Api.Platform;
@@ -35,6 +36,8 @@ public sealed class ClubSettings : IAudited
     public string MemberTypes { get; set; } = "";
     /// <summary>JSON object <see cref="AuditorOptions"/>; empty: configuration applies.</summary>
     public string Auditors { get; set; } = "";
+    /// <summary>JSON object <see cref="CircularMailOptions"/>; empty: configuration applies.</summary>
+    public string CircularMail { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 
@@ -53,6 +56,7 @@ public sealed class ClubSettings : IAudited
         if (Course != "") o.Course = JsonSerializer.Deserialize<CourseOptions>(Course, Json);
         if (MemberTypes != "") o.MemberTypes = JsonSerializer.Deserialize<MemberTypeOptions>(MemberTypes, Json) ?? o.MemberTypes;
         if (Auditors != "") o.Auditors = JsonSerializer.Deserialize<AuditorOptions>(Auditors, Json) ?? o.Auditors;
+        if (CircularMail != "") o.CircularMail = JsonSerializer.Deserialize<CircularMailOptions>(CircularMail, Json) ?? o.CircularMail;
     }
 }
 
@@ -221,7 +225,7 @@ public static partial class MailTemplate
 public sealed record ClubSettingsDto(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
-    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors,
+    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, CircularMailOptions CircularMail,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
     IReadOnlyDictionary<string, string[]>? Placeholders = null);
 
@@ -229,11 +233,12 @@ public sealed record ClubSettingsDto(
 /// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
 /// <param name="MemberTypes">Omitted: the stored values stay.</param>
 /// <param name="Auditors">Omitted: the stored values stay.</param>
+/// <param name="CircularMail">Omitted: the stored values stay.</param>
 public sealed record ClubSettingsInput(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions? Application = null, JsonElement Course = default,
-    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null);
+    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null, CircularMailOptions? CircularMail = null);
 
 /// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0007).</summary>
 public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock)
@@ -247,7 +252,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.CircularMail, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -277,6 +282,16 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             else if (errors.Count == 0 && await Privacy.ConsentTexts.RecordAsync(db, Clean(before.Application), application, clock.GetUtcNow(), actor.Name, ct) is { } error)
                 errors.Add(error);
         }
+        if (input.CircularMail is { } circular)
+        {
+            var before = Copy(club.Value);
+            row?.ApplyTo(before);
+            input = input with { CircularMail = circular = Clean(circular) };
+            // As above: one version must never stand for two texts.
+            if ((before.CircularMail.ConsentTextVersion == circular.ConsentTextVersion && before.CircularMail.ConsentText != circular.ConsentText)
+                || await db.Declarations.AnyAsync(d => d.Kind == DeclarationKind.Advertising && d.TextVersion == circular.ConsentTextVersion && d.Text != circular.ConsentText, ct))
+                errors.Add("Der Text der Einwilligung zu Werbung wurde geändert: Bitte vergib dafür eine neue Textversion.");
+        }
         if (errors.Count > 0) throw new DomainException(string.Join(" ", errors));
 
         if (row is null) db.ClubSettings.Add(row = new ClubSettings());
@@ -302,6 +317,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         }
         if (input.MemberTypes is not null) row.MemberTypes = JsonSerializer.Serialize(input.MemberTypes, ClubSettings.Json);
         if (input.Auditors is not null) row.Auditors = JsonSerializer.Serialize(input.Auditors, ClubSettings.Json);
+        if (input.CircularMail is not null) row.CircularMail = JsonSerializer.Serialize(input.CircularMail, ClubSettings.Json);
         if (db.Entry(row).State == EntityState.Added || db.ChangeTracker.HasChanges())
         {
             row.UpdatedAt = clock.GetUtcNow();
@@ -312,7 +328,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = Copy(club.Value);
         row.ApplyTo(o);
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, true, row.UpdatedAt, row.UpdatedBy,
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.CircularMail, true, row.UpdatedAt, row.UpdatedBy,
             MailTemplate.Placeholders);
     }
 
@@ -382,6 +398,14 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             if (auditors.ReminderDays is < 1 or > 365) errors.Add("Die Erinnerung vor dem Ende der Funktionsperiode muss zwischen 1 und 365 Tagen liegen.");
             if (auditors.ChangeHintAfterTerms is < 0 or > 20) errors.Add("Der Hinweis auf einen Wechsel muss zwischen 0 (aus) und 20 Funktionsperioden liegen.");
         }
+        if (input.CircularMail is { } circular)
+        {
+            if (!string.IsNullOrWhiteSpace(circular.ReplyTo) && !System.Net.Mail.MailAddress.TryCreate(circular.ReplyTo.Trim(), out _))
+                errors.Add("Die Antwortadresse für Rundschreiben ist ungültig.");
+            if (circular.RecipientRetentionMonths is < 1 or > 120) errors.Add("Die Aufbewahrung der Empfängerlisten muss zwischen 1 und 120 Monaten liegen.");
+            if (string.IsNullOrWhiteSpace(circular.ConsentText) || circular.ConsentText.Length > 2000) errors.Add("Der Text der Einwilligung zu Werbung fehlt oder ist zu lang.");
+            if (string.IsNullOrWhiteSpace(circular.ConsentTextVersion) || circular.ConsentTextVersion.Trim().Length > 50) errors.Add("Die Textversion der Einwilligung zu Werbung fehlt oder ist zu lang.");
+        }
         if (input.Course.ValueKind != JsonValueKind.Undefined)
         {
             if (!TryReadCourse(input.Course, out var course)) errors.Add("Die Angaben zum Kurs sind ungültig.");
@@ -426,6 +450,12 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             return false;
         }
     }
+
+    private static CircularMailOptions Clean(CircularMailOptions c) => new()
+    {
+        ReplyTo = Privacy.Input.Email(c.ReplyTo), RecipientRetentionMonths = c.RecipientRetentionMonths,
+        ConsentText = (c.ConsentText ?? "").ReplaceLineEndings("\n").Trim(), ConsentTextVersion = (c.ConsentTextVersion ?? "").Trim(),
+    };
 
     private static ApplicationOptions Clean(ApplicationOptions a)
     {

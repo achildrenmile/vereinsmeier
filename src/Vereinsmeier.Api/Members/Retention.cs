@@ -246,6 +246,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         m.PraesidiumFunction = null;
         m.HouseholdHeadId = null;
         m.ExemptionProofUntil = null;
+        m.InformationMailsOffAt = null;
         m.AnonymisedAt = clock.GetUtcNow();
 
         foreach (var link in await db.AccountLinks.Where(l => l.MemberId == m.Id).ToListAsync(ct))

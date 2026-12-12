@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore.Storage;
 using MimeKit;
 using MimeKit.Utils;
+using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
@@ -32,6 +34,17 @@ public sealed class OutboxMail
     public DateTimeOffset NextAttemptAt { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset? SentAt { get; set; }
+    /// <summary>Address for answers; null: the sender address.</summary>
+    public string? ReplyTo { get; set; }
+    /// <summary>Set for the single mails of a circular mail (UC-N-01): delivered at most once, with the attachments stored there.</summary>
+    public Guid? CircularMailId { get; set; }
+    /// <summary>Only for circular mails: start of the latest attempt, for the hourly limit.</summary>
+    public DateTimeOffset? LastAttemptAt { get; set; }
+    /// <summary>
+    /// Only for circular mails: handed to the mail server without a known result. While queued it is being delivered; if it
+    /// stays so, the mail fails and only a person decides whether it is sent again.
+    /// </summary>
+    public bool DeliveryOpen { get; set; }
     public List<OutboxAttachment> Attachments { get; set; } = [];
 }
 
@@ -58,19 +71,25 @@ public sealed class OutboxMailSender(VereinsDb db, TimeProvider clock, IOptions<
     public Task SendAsync(string to, string subject, string body, IEnumerable<(string Name, byte[] Content, string ContentType)>? attachments = null,
         string? inReplyTo = null, CancellationToken ct = default)
     {
-        var address = MailboxAddress.Parse(to); // invalid addresses fail now, at the caller, not in the worker
-        var now = clock.GetUtcNow();
-        var mail = new OutboxMail
-        {
-            CreatedAt = now, To = address.Address, Subject = subject, Body = body, InReplyTo = inReplyTo,
-            MessageId = MimeUtils.GenerateMessageId(options.Value.EffectiveHeloDomain),
-            Status = OutboxStatus.Queued, NextAttemptAt = now,
-        };
+        var mail = Compose(to, subject, body, clock.GetUtcNow(), options.Value);
+        mail.InReplyTo = inReplyTo;
         foreach (var (name, content, type) in attachments ?? [])
             mail.Attachments.Add(new OutboxAttachment { Name = name, Content = content, ContentType = type });
         db.OutboxMails.Add(mail);
         queued.Add(mail);
         return Task.CompletedTask;
+    }
+
+    /// <summary>A queued mail, not added to the database yet.</summary>
+    public static OutboxMail Compose(string to, string subject, string body, DateTimeOffset now, MailOptions options)
+    {
+        var address = MailboxAddress.Parse(to); // invalid addresses fail now, at the caller, not in the worker
+        return new OutboxMail
+        {
+            CreatedAt = now, To = address.Address, Subject = subject, Body = body,
+            MessageId = MimeUtils.GenerateMessageId(options.EffectiveHeloDomain),
+            Status = OutboxStatus.Queued, NextAttemptAt = now,
+        };
     }
 
     /// <summary>Synchronous scopes cannot save (the audit chain needs async saves): unsaved mails are reported.</summary>
@@ -124,30 +143,41 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
     /// <summary>Sends every due mail once. Rows are locked (SKIP LOCKED) so several workers never send the same mail.</summary>
     public async Task<OutboxRunResult> ProcessDueAsync(CancellationToken ct = default)
     {
-        int sent = 0, retrying = 0, failed = 0;
+        int sent = 0, retrying = 0, failed = await CloseUnclearAsync(ct);
         while (!ct.IsCancellationRequested)
         {
-            var outcome = await ProcessOneAsync(ct);
-            if (outcome is null) break;
-            switch (outcome.Value)
+            var (found, outcome) = await ProcessOneAsync(ct);
+            if (!found) break;
+            switch (outcome)
             {
                 case OutboxStatus.Sent: sent++; break;
                 case OutboxStatus.Queued: retrying++; break;
-                default: failed++; break;
+                case OutboxStatus.Failed: failed++; break;
             }
         }
         return new(sent, retrying, failed);
     }
 
-    private async Task<OutboxStatus?> ProcessOneAsync(CancellationToken ct)
+    /// <summary>Circular mails handed to the mail server within the last hour; they count against the limit, whatever the result.</summary>
+    public static Task<int> CircularAttemptsAsync(VereinsDb db, DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now.AddHours(-1);
+        return db.OutboxMails.CountAsync(m => m.CircularMailId != null && m.LastAttemptAt > since, ct);
+    }
+
+    /// <returns>Outcome null with a found mail: a circular mail that must not go out any more was removed.</returns>
+    private async Task<(bool Found, OutboxStatus? Outcome)> ProcessOneAsync(CancellationToken ct)
     {
         var o = options.Value;
         var now = clock.GetUtcNow();
+        var circular = await CircularAttemptsAsync(db, now, ct) < o.CircularPerHour;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Circular mails come last, so that they never hold back an invitation or a confirmation.
         var mail = (await db.OutboxMails
-            .FromSql($"SELECT * FROM outbox_mails WHERE status = 'Queued' AND next_attempt_at <= {now} ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED")
+            .FromSql($"SELECT * FROM outbox_mails WHERE status = 'Queued' AND NOT delivery_open AND next_attempt_at <= {now} AND ({circular} OR circular_mail_id IS NULL) ORDER BY (circular_mail_id IS NOT NULL), next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED")
             .ToListAsync(ct)).SingleOrDefault();
-        if (mail is null) return null;
+        if (mail is null) return (false, null);
+        if (mail.CircularMailId is not null) return (true, await ProcessCircularAsync(mail, tx, o, ct));
         await db.Entry(mail).Collection(m => m.Attachments).LoadAsync(ct);
 
         mail.Attempts++;
@@ -161,34 +191,114 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            mail.LastError = Truncate(SmtpMailTransport.Describe(ex), 1000);
-            if (mail.Attempts >= Math.Max(1, o.OutboxMaxAttempts))
-            {
-                mail.Status = OutboxStatus.Failed;
-                log.LogError("Mail {Id} failed finally after {Attempts} attempts: {Error}", mail.Id, mail.Attempts, mail.LastError);
-                await RecordAsync(mail, ct);
-            }
-            else
-            {
-                mail.NextAttemptAt = now + Backoff(mail.Attempts, TimeSpan.FromSeconds(Math.Max(1, o.OutboxRetryBaseSeconds)));
-                log.LogWarning("Mail {Id} attempt {Attempts} failed, next attempt at {Next:O}: {Error}", mail.Id, mail.Attempts, mail.NextAttemptAt, mail.LastError);
-            }
+            await FailedAttemptAsync(mail, ex, now, o, ct);
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        return (true, mail.Status);
+    }
+
+    private async Task FailedAttemptAsync(OutboxMail mail, Exception ex, DateTimeOffset now, MailOptions o, CancellationToken ct)
+    {
+        mail.LastError = Truncate(SmtpMailTransport.Describe(ex), 1000);
+        if (mail.Attempts >= Math.Max(1, o.OutboxMaxAttempts))
+        {
+            mail.Status = OutboxStatus.Failed;
+            log.LogError("Mail {Id} failed finally after {Attempts} attempts: {Error}", mail.Id, mail.Attempts, mail.LastError);
+            await RecordAsync(mail, ct);
+        }
+        else
+        {
+            mail.NextAttemptAt = now + Backoff(mail.Attempts, TimeSpan.FromSeconds(Math.Max(1, o.OutboxRetryBaseSeconds)));
+            log.LogWarning("Mail {Id} attempt {Attempts} failed, next attempt at {Next:O}: {Error}", mail.Id, mail.Attempts, mail.NextAttemptAt, mail.LastError);
+        }
+    }
+
+    /// <summary>
+    /// Delivers a circular mail at most once: that it is handed over is stored before, the result afterwards. If the process
+    /// stops in between, the mail is not sent again on its own. Returns null if it must not go out any more.
+    /// </summary>
+    private async Task<OutboxStatus?> ProcessCircularAsync(OutboxMail mail, IDbContextTransaction tx, MailOptions o, CancellationToken ct)
+    {
+        var attachments = await CircularMailDelivery.PrepareAsync(db, mail, ct);
+        var now = clock.GetUtcNow();
+        if (attachments is not null)
+        {
+            mail.Attempts++;
+            mail.LastAttemptAt = now;
+            mail.DeliveryOpen = true;
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        if (attachments is null) return null;
+
+        // Not cancelled by a shutdown: the transport has its own deadline, and an interrupted transfer would stay unclear.
+        try
+        {
+            await transport.SendAsync(Build(mail, o, club.Value, attachments), CancellationToken.None);
+            mail.Status = OutboxStatus.Sent;
+            mail.SentAt = clock.GetUtcNow();
+            mail.LastError = null;
+            mail.DeliveryOpen = false;
+            await RecordAsync(mail, CancellationToken.None);
+        }
+        catch (DeliveryUnclearException ex)
+        {
+            await UnclearAsync(mail, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            mail.DeliveryOpen = false;
+            await FailedAttemptAsync(mail, ex, now, o, CancellationToken.None);
+        }
+        try
+        {
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The member was anonymised during the delivery; nothing about the mail may be kept.
+            db.ChangeTracker.Clear();
+            log.LogInformation("Mail {Id} was deleted during its delivery", mail.Id);
+        }
         return mail.Status;
+    }
+
+    private async Task UnclearAsync(OutboxMail mail, string reason)
+    {
+        mail.Status = OutboxStatus.Failed;
+        mail.LastError = Truncate($"Unklar, ob die E-Mail angekommen ist: {reason}", 1000);
+        log.LogError("Mail {Id}: the result of the delivery is unclear, not repeated: {Error}", mail.Id, reason);
+        await RecordAsync(mail, CancellationToken.None);
+    }
+
+    /// <summary>Mails whose delivery was interrupted, e.g. by a crash: longer open than an attempt can take.</summary>
+    private async Task<int> CloseUnclearAsync(CancellationToken ct)
+    {
+        var before = clock.GetUtcNow() - TimeSpan.FromSeconds(Math.Max(5, options.Value.TimeoutSeconds)) * 4 - TimeSpan.FromMinutes(5);
+        var open = await db.OutboxMails.Where(m => m.Status == OutboxStatus.Queued && m.DeliveryOpen && m.LastAttemptAt < before).ToListAsync(ct);
+        foreach (var mail in open) await UnclearAsync(mail, "Der Versand wurde unterbrochen.");
+        await db.SaveChangesAsync(ct);
+        return open.Count;
     }
 
     /// <summary>Puts a failed (or still queued) mail back into the queue for an immediate attempt.</summary>
     public async Task<OutboxMail> RetryAsync(Guid id, CancellationToken ct = default)
     {
-        var mail = await db.OutboxMails.FindAsync([id], ct) ?? throw new DomainException("Mail nicht gefunden.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Waits for a running delivery, so that a mail just sent is not queued again.
+        var mail = (await db.OutboxMails.FromSql($"SELECT * FROM outbox_mails WHERE id = {id} FOR UPDATE").ToListAsync(ct)).SingleOrDefault()
+            ?? throw new DomainException("Mail nicht gefunden.");
         if (mail.Status == OutboxStatus.Sent) throw new DomainException("Die Mail wurde bereits verschickt.");
+        if (mail.DeliveryOpen)
+            throw new DomainException(mail.Status == OutboxStatus.Queued ? "Die Mail wird gerade verschickt."
+                : "Es ist unklar, ob diese Mail angekommen ist. Bitte entscheide beim Rundschreiben, ob sie noch einmal gesendet wird.");
         mail.Status = OutboxStatus.Queued;
         mail.Attempts = 0;
         mail.NextAttemptAt = clock.GetUtcNow();
         foreach (var s in await db.SentMails.Where(s => s.OutboxMailId == id).ToListAsync(ct)) s.Error = null;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return mail;
     }
 
@@ -209,11 +319,16 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         }
     }
 
+    /// <summary>The club name unless another sender name is configured.</summary>
+    public static MailboxAddress Sender(MailOptions o, ClubOptions club) => new(string.IsNullOrWhiteSpace(o.FromName) ? club.Name : o.FromName, o.FromAddress);
+
     /// <summary>The stored text unchanged, plus a branded HTML alternative generated from it.</summary>
-    public static MimeMessage Build(OutboxMail mail, MailOptions o, ClubOptions club)
+    /// <param name="attachments">Instead of those stored with the mail.</param>
+    public static MimeMessage Build(OutboxMail mail, MailOptions o, ClubOptions club, IEnumerable<OutboxAttachment>? attachments = null)
     {
         var msg = new MimeMessage { MessageId = mail.MessageId, Subject = mail.Subject, Date = mail.CreatedAt };
-        msg.From.Add(new MailboxAddress(o.FromName, o.FromAddress));
+        msg.From.Add(Sender(o, club));
+        if (mail.ReplyTo is not null) msg.ReplyTo.Add(MailboxAddress.Parse(mail.ReplyTo));
         msg.To.Add(MailboxAddress.Parse(mail.To));
         if (mail.InReplyTo is not null) msg.InReplyTo = mail.InReplyTo;
         var bb = new BodyBuilder { TextBody = mail.Body };
@@ -225,7 +340,7 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
             part.ContentId = logoCid = $"logo@{o.EffectiveHeloDomain}";
         }
         bb.HtmlBody = MailHtml.Render(mail.Subject, mail.Body, club, logoCid);
-        foreach (var a in mail.Attachments.OrderBy(a => a.Id))
+        foreach (var a in attachments ?? mail.Attachments.OrderBy(a => a.Id))
             bb.Attachments.Add(a.Name, a.Content, ContentType.Parse(a.ContentType));
         msg.Body = bb.ToMessageBody();
         return msg;

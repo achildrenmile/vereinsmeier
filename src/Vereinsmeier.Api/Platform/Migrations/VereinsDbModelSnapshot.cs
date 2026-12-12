@@ -888,6 +888,220 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("year_end_balances", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CircularMailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("circular_mail_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sha256");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer")
+                        .HasColumnName("size");
+
+                    b.HasKey("Id")
+                        .HasName("pk_circular_attachments");
+
+                    b.HasIndex("CircularMailId")
+                        .HasDatabaseName("ix_circular_attachments_circular_mail_id");
+
+                    b.ToTable("circular_attachments", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularMail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<Guid>>("AddedMemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("added_member_ids");
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("audience");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<string>("ContentSha256")
+                        .HasColumnType("text")
+                        .HasColumnName("content_sha256");
+
+                    b.Property<string>("CourseName")
+                        .HasColumnType("text")
+                        .HasColumnName("course_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.PrimitiveCollection<List<string>>("Functions")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("functions");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("LeftOutCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("left_out_count");
+
+                    b.PrimitiveCollection<string[]>("MemberTypes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("member_types");
+
+                    b.Property<int>("PersonCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("person_count");
+
+                    b.Property<int>("RecipientCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipient_count");
+
+                    b.Property<DateTimeOffset?>("RecipientsDeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recipients_deleted_at");
+
+                    b.PrimitiveCollection<List<Guid>>("RemovedMemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("removed_member_ids");
+
+                    b.Property<string>("ReplyTo")
+                        .HasColumnType("text")
+                        .HasColumnName("reply_to");
+
+                    b.Property<DateTimeOffset?>("ResentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resent_at");
+
+                    b.Property<string>("ResentBy")
+                        .HasColumnType("text")
+                        .HasColumnName("resent_by");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("SentBy")
+                        .HasColumnType("text")
+                        .HasColumnName("sent_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_circular_mails");
+
+                    b.HasIndex("SentAt")
+                        .HasDatabaseName("ix_circular_mails_sent_at");
+
+                    b.ToTable("circular_mails", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularRecipient", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
+                    b.Property<Guid>("CircularMailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("circular_mail_id");
+
+                    b.PrimitiveCollection<List<Guid>>("MemberIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("member_ids");
+
+                    b.Property<Guid?>("OutboxMailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("outbox_mail_id");
+
+                    b.Property<string>("StoppedReason")
+                        .HasColumnType("text")
+                        .HasColumnName("stopped_reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_circular_recipients");
+
+                    b.HasIndex("OutboxMailId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_circular_recipients_outbox_mail_id");
+
+                    b.HasIndex("CircularMailId", "Address")
+                        .IsUnique()
+                        .HasDatabaseName("ix_circular_recipients_circular_mail_id_address");
+
+                    b.ToTable("circular_recipients", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Fees.BankTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1753,6 +1967,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("household_head_id");
 
+                    b.Property<DateTimeOffset?>("InformationMailsOffAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("information_mails_off_at");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1943,6 +2161,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("bic");
 
+                    b.Property<string>("CircularMail")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("circular_mail");
+
                     b.Property<string>("Course")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2048,9 +2273,17 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body");
 
+                    b.Property<Guid?>("CircularMailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("circular_mail_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<bool>("DeliveryOpen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("delivery_open");
 
                     b.Property<string>("InReplyTo")
                         .HasColumnType("text")
@@ -2059,6 +2292,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<string>("Kind")
                         .HasColumnType("text")
                         .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
 
                     b.Property<string>("LastError")
                         .HasColumnType("text")
@@ -2076,6 +2313,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<Guid?>("RelatedId")
                         .HasColumnType("uuid")
                         .HasColumnName("related_id");
+
+                    b.Property<string>("ReplyTo")
+                        .HasColumnType("text")
+                        .HasColumnName("reply_to");
 
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone")
@@ -2098,6 +2339,9 @@ namespace Vereinsmeier.Api.Platform.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_outbox_mails");
+
+                    b.HasIndex("CircularMailId", "LastAttemptAt")
+                        .HasDatabaseName("ix_outbox_mails_circular_mail_id_last_attempt_at");
 
                     b.HasIndex("Status", "NextAttemptAt")
                         .HasDatabaseName("ix_outbox_mails_status_next_attempt_at");
@@ -3174,6 +3418,26 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasConstraintName("fk_declarations_membership_applications_application_id");
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularAttachment", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.CircularMails.CircularMail", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("CircularMailId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_circular_attachments_circular_mails_circular_mail_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularRecipient", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.CircularMails.CircularMail", null)
+                        .WithMany()
+                        .HasForeignKey("CircularMailId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_circular_recipients_circular_mails_circular_mail_id");
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxAttachment", b =>
                 {
                     b.HasOne("Vereinsmeier.Api.Platform.OutboxMail", null)
@@ -3226,6 +3490,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Navigation("Declarations");
 
                     b.Navigation("Household");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularMail", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxMail", b =>

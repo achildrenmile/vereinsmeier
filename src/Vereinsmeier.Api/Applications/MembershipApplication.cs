@@ -107,9 +107,16 @@ public sealed class ApplicationPerson : IAudited
     public Guid? MemberId { get; set; }
 }
 
-public enum DeclarationKind { Statutes, Privacy, Photo }
+public enum DeclarationKind
+{
+    Statutes,
+    Privacy,
+    Photo,
+    /// <summary>Consent to advertising by mail (§ 174 (3) TKG 2021), given by the member in the own area.</summary>
+    Advertising,
+}
 
-/// <summary>A declaration with the exact text shown. Moves to the member record on admission; photo consent is revocable.</summary>
+/// <summary>A declaration with the exact text shown. Moves to the member record on admission; photo and advertising consent are revocable.</summary>
 public sealed class Declaration : IAudited
 {
     public Guid Id { get; set; } = Guid.NewGuid();

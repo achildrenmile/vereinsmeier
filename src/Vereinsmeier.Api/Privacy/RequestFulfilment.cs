@@ -203,6 +203,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             {
                 removed.Add("Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen und Haushalt im Mitgliedseintrag");
                 removed.Add("Mitgliedsantrag, Erklärungen, Einwilligungen, Verknüpfung mit dem Login und E-Mails");
+                removed.Add("Einträge in den Empfängerlisten von Rundschreiben und die Einstellung dazu");
                 stays.Add(new("Mitgliedsnummer, Mitgliedsart, Daten der Mitgliedschaft, Funktionsperioden als Rechnungsprüfer/in und Ausleihen",
                     "Im Mitgliedseintrag steht danach kein Name mehr. Ein Bezug zu dir ist nur noch über die hier genannten Aufzeichnungen möglich.", null));
             }

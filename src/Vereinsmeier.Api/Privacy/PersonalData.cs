@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
+using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Takeover;
@@ -107,6 +108,7 @@ public static class PersonalData
                 .Select(p => new { p.ClaimId, Kind = p.Kind.ToString(), p.PaymentDate, p.Amount, p.Note }),
             circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))
                 .Select(v => new { v.CircularId, Choice = v.Choice.ToString(), v.At }),
+            circularMails = await CircularMailPersonalData.ExportAsync(db, member, ct),
             responsibleFor = await db.InventoryItems.AsNoTracking().Where(i => i.ResponsibleMemberId == id).OrderBy(i => i.Number).Select(i => new { i.Number, i.Name }).ToListAsync(ct),
             receiptsSent = shared ? [] : await ReceiptsAsync(db, email, ct),
             dataSubjectRequests = (await db.DataSubjectRequests.AsNoTracking().Where(r => r.MemberId == id).OrderBy(r => r.ReceivedOn).ToListAsync(ct)).Select(ExportRequest),
@@ -134,6 +136,7 @@ public static class PersonalData
     public static async Task AnonymiseAsync(VereinsDb db, Guid memberId, string email, bool sharedAddress, CancellationToken ct)
     {
         foreach (var r in await db.DataSubjectRequests.Where(r => r.MemberId == memberId).ToListAsync(ct)) r.MemberId = null;
+        await CircularMailPersonalData.AnonymiseAsync(db, memberId, email, sharedAddress, ct);
         if (sharedAddress || email == "") return;
         var s = await db.PrivacySettings.SingleOrDefaultAsync(x => x.Id == PrivacySettings.SingletonId, ct);
         if (s is not null && string.Equals(s.ContactEmail, email, StringComparison.OrdinalIgnoreCase))
