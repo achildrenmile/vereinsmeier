@@ -15,8 +15,10 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 - If the chair is conflicted there is **no casting vote**, and no deputy steps in: a tie means the motion is rejected. The same applies when the chair abstained or did not vote.
 
 ## Expulsion of a member
-- The exit reason "expulsion" needs a **unanimous** Präsidium resolution, in the sense of `RequireUnanimity` below: quorum met, every vote cast is yes, no abstention. Conflicted members do not count. Termination because of arrears keeps the ordinary Präsidium resolution.
-- Checked when the exit is recorded; the message shows the counts. For a meeting or a circular resolution the quorum was checked when it was decided. For a resolution entered without a meeting, the number of votes must reach the quorum of the present Präsidium.
+- The exit reason "expulsion" needs a **unanimous** Präsidium resolution: everybody present who may vote is recorded with yes. A no, an abstention or a missing vote is not unanimous. There is no casting vote in this case, because a tie already has a no. Termination because of arrears keeps the ordinary Präsidium resolution.
+- The member concerned does not vote and does not count, and neither do members with a conflict of interest. If more votes are recorded than others were present, the app refuses and says so.
+- Who was absent is not needed: the quorum was checked when the meeting decided. A circular resolution or a resolution entered without a meeting has no attendance, so the whole Präsidium counts: the group fixed at the start, or whoever held a term on the day of the resolution (ADR 0012).
+- Checked when the exit is recorded; the message shows the counts.
 - Configurable: `Club:Majorities:UnanimousExpulsion` (default `true`).
 
 ## Statutes and dissolution (general assembly)

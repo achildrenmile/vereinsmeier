@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
@@ -49,19 +50,22 @@ public static class Majorities
     };
 
     /// <summary>
-    /// Unanimous in the sense of the circular resolution: quorum met, every vote cast is yes, no abstention. In a meeting
-    /// and a circular resolution the quorum was checked when it was decided; a resolution without a meeting is checked here.
+    /// Unanimous: everybody present who may vote is recorded with yes. An abstention, a no or a missing vote is not. The
+    /// member concerned and members with a conflict do not count. Who was not at the meeting is not needed; the quorum was
+    /// checked when the meeting decided. Without a meeting there is no attendance, so the whole Präsidium of that day counts.
     /// </summary>
-    public static async Task RequireForExpulsionAsync(VereinsDb db, ClubOptions club, Resolution r, CancellationToken ct)
+    public static async Task RequireForExpulsionAsync(VereinsDb db, ClubOptions club, Resolution r, Guid memberId, CancellationToken ct)
     {
         if (!club.Majorities.UnanimousExpulsion) return;
-        var counts = $"Beschluss {r.Label}: Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}.";
-        if (r.Yes == 0 || r.No > 0 || r.Abstain > 0)
-            throw new DomainException($"Ein Ausschluss braucht einen einstimmigen Beschluss des Präsidiums, ohne Gegenstimme und ohne Enthaltung. {counts}");
-        if (r.MeetingId is not null || r.CircularId is not null) return;
-        var praesidium = await db.Members.Where(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null).Select(m => m.Id).ToListAsync(ct);
-        var required = Voting.RequiredPresent(club.PraesidiumQuorum, praesidium.Count, praesidium.Count(id => !r.ConflictedMemberIds.Contains(id)));
-        if (r.Yes < required)
-            throw new DomainException($"Ein Ausschluss braucht einen einstimmigen Beschluss eines beschlussfähigen Präsidiums (mindestens {required} Stimmen). {counts}");
+        var meeting = r.MeetingId is { } id ? await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct) : null;
+        var body = meeting?.PresentMemberIds
+            ?? (r.CircularId is { } c ? await db.CircularResolutions.Where(x => x.Id == c).Select(x => x.PraesidiumMemberIds).FirstOrDefaultAsync(ct) : null)
+            ?? (await OfficeDirectory.PraesidiumAsync(db, club.Offices, r.Date, ct)).Select(m => m.Id).ToList();
+        var voters = body.Count(p => p != memberId && !r.ConflictedMemberIds.Contains(p));
+        var counts = $"Beschluss {r.Label}: Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}; stimmberechtigt {(meeting is null ? "im Präsidium" : "anwesend")}: {voters}, ohne die betroffene Person und ohne Befangene.";
+        if (r.Yes + r.No + r.Abstain > voters && body.Contains(memberId) && !r.ConflictedMemberIds.Contains(memberId))
+            throw new DomainException($"Die betroffene Person darf über den eigenen Ausschluss nicht mitstimmen. {counts}");
+        if (voters == 0 || r.Yes != voters || r.No > 0 || r.Abstain > 0)
+            throw new DomainException($"Ein Ausschluss braucht einen einstimmigen Beschluss: Alle {(meeting is null ? "" : "anwesenden ")}Präsidiumsmitglieder, die abstimmen dürfen, müssen mit Ja erfasst sein. Eine Enthaltung oder fehlende Stimme gilt nicht als einstimmig. {counts}");
     }
 }

@@ -27,7 +27,7 @@ export default function ExitForm({ memberId, resolutions, suggested, onDone }: {
           <option value="Expelled">Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
         <Field label="Datum"><input type="date" value={on} onChange={e => setOn(e.target.value)} /></Field>
       </div>
-      {reason === 'Expelled' && majorities?.unanimousExpulsion && <p className="muted">Ein Ausschluss braucht einen einstimmigen Beschluss des beschlussfähigen Präsidiums: nur Ja-Stimmen, keine Enthaltung.</p>}
+      {reason === 'Expelled' && majorities?.unanimousExpulsion && <p className="muted">Ein Ausschluss braucht einen einstimmigen Beschluss des beschlussfähigen Präsidiums: Alle Anwesenden, die abstimmen dürfen, müssen mit Ja erfasst sein. Eine Enthaltung oder fehlende Stimme gilt nicht als einstimmig. Die betroffene Person stimmt nicht mit und zählt nicht.</p>}
       {formal && adopted.length > 0 && <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
         <option value="">bitte wählen</option>
         {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}{reason === 'Expelled' && ` (Ja ${r.yes}, Nein ${r.no}, Enthaltung ${r.abstain})`}</option>)}</select></Field>}

@@ -42,37 +42,52 @@ public class MajorityTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         return m;
     }
 
-    private static Resolution Decided(int number, int yes, int no, int abstain, Guid? circular = null) => new()
-    {
-        Number = number, Date = new(2026, 12, 12), Title = "Ausschluss", Yes = yes, No = no, Abstain = abstain, Outcome = ResolutionOutcome.Adopted, CircularId = circular,
-    };
-
     [Fact]
-    public async Task An_expulsion_needs_a_unanimous_resolution_but_arrears_do_not()
+    public async Task An_expulsion_needs_a_yes_from_everybody_present_who_may_vote()
     {
         await using var app = new OnboardingApp(pg);
         var (anna, bert) = (OnboardingApp.Member(11, "Anna", "Musterfrau", "anna@example.org"), OnboardingApp.Member(12, "Bert", "Beispiel", "bert@example.org"));
         Member[] officers = [Officer(1, "Präsident"), Officer(2, "Vizepräsident"), Officer(3, "Vizepräsident"), Officer(4, "Vizepräsident")];
-        var (against, abstained, tooFew, unanimous) = (Decided(1, 3, 1, 0), Decided(2, 3, 0, 1), Decided(3, 2, 0, 0), Decided(4, 3, 0, 0));
-        // Two of four have a conflict: both others are enough.
-        var conflicted = Decided(5, 2, 0, 0);
-        conflicted.ConflictedMemberIds = [officers[2].Id, officers[3].Id];
+        Meeting With(params Member[] present) => new()
+        {
+            Body = ResolutionBody.Praesidium, StartsAt = new(2026, 12, 12, 8, 0, 0, TimeSpan.Zero), InvitationSentAt = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero), PresentMemberIds = present.Select(m => m.Id).ToList(),
+        };
+        var (three, four) = (With(officers[..3]), With(officers));
+        var number = 0;
+        Resolution Decided(Meeting? meeting, int yes, int no = 0, int abstain = 0, params Member[] conflicted) => new()
+        {
+            Number = ++number, Date = new(2026, 12, 12), Title = "Ausschluss", Yes = yes, No = no, Abstain = abstain, Outcome = ResolutionOutcome.Adopted, MeetingId = meeting?.Id,
+            ConflictedMemberIds = conflicted.Select(m => m.Id).ToList(),
+        };
+        Resolution[] refused = [Decided(three, 2, 1), Decided(three, 2, 0, 1), Decided(three, 2), Decided(null, 3)];
+        // Three of four are a quorum; the absent person is not needed.
+        var unanimous = Decided(three, 3);
+        var (voted, own) = (Decided(four, 4), Decided(four, 3));
+        var all = Decided(null, 1, 0, 0, officers[1]);
         await app.InScopeAsync((_, db) =>
         {
             db.Members.AddRange([anna, bert, .. officers]);
-            db.Resolutions.AddRange(against, abstained, tooFew, unanimous, conflicted);
+            db.Meetings.AddRange(three, four);
+            db.Resolutions.AddRange([.. refused, unanimous, voted, own, all]);
             return db.SaveChangesAsync();
         });
         Task<HttpResponseMessage> Exit(Member m, string reason, Resolution r) => app.SendAsync(HttpMethod.Post, $"/api/members/{m.Id}/exit", P, new { reason, date = "2026-12-12", resolutionId = r.Id });
 
-        Assert.Contains("Ja 3, Nein 1, Enthaltung 0", await OnboardingApp.ErrorAsync(await Exit(anna, "Expelled", against)));
-        Assert.Contains("Ja 3, Nein 0, Enthaltung 1", await OnboardingApp.ErrorAsync(await Exit(anna, "Expelled", abstained)));
-        Assert.Contains("mindestens 3 Stimmen", await OnboardingApp.ErrorAsync(await Exit(anna, "Expelled", tooFew)));
+        foreach (var r in refused)
+        {
+            var error = await OnboardingApp.ErrorAsync(await Exit(anna, "Expelled", r));
+            Assert.Contains("Eine Enthaltung oder fehlende Stimme gilt nicht als einstimmig", error);
+            Assert.Contains($"Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}; stimmberechtigt {(r.MeetingId is null ? "im Präsidium: 4" : "anwesend: 3")}", error);
+        }
+        // Bert is not in the Präsidium: everybody present counts.
+        Assert.Contains("anwesend: 4", await OnboardingApp.ErrorAsync(await Exit(bert, "Expelled", own)));
+        Assert.Contains("nicht mitstimmen", await OnboardingApp.ErrorAsync(await Exit(officers[3], "Expelled", voted)));
         Assert.Equal(MemberStatus.Active, await app.InScopeAsync(async (_, db) => (await db.Members.SingleAsync(m => m.Id == anna.Id)).Status));
 
         (await Exit(anna, "Expelled", unanimous)).EnsureSuccessStatusCode();
-        (await Exit(bert, "Arrears", against)).EnsureSuccessStatusCode();
-        (await Exit(officers[3], "Expelled", conflicted)).EnsureSuccessStatusCode();
+        (await Exit(bert, "Arrears", refused[0])).EnsureSuccessStatusCode();
+        (await Exit(officers[3], "Expelled", own)).EnsureSuccessStatusCode(); // the member concerned was present and does not count
+        (await Exit(officers[2], "Expelled", all)).EnsureSuccessStatusCode(); // without a meeting the whole Präsidium of the day counts: one is left without a conflict
     }
 
     [Fact]
