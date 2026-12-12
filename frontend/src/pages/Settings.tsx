@@ -259,7 +259,7 @@ export default function Settings() {
         <ErrorBox error={actionError} />
         {msg && <p className="ok">{msg}</p>}
         <div className="row">
-          <button disabled={busy || !ibanOk || textsChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
+          <button disabled={busy || !ibanOk || textsChanged || consentChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
           <button className="secondary" disabled={busy} onClick={() => { setS(null); setMsg(null) }}>Verwerfen</button>
         </div>
       </Card>
