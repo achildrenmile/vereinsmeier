@@ -38,7 +38,7 @@ export default function Meetings() {
         <ErrorBox error={error} />
         <table><tbody>{(list ?? []).map(m => (
           <tr key={m.id} className="clickable" onClick={() => setOpen(m)}>
-            <td>{dt(m.startsAt)}</td><td>{bodyText(m.body)}</td>
+            <td className="wrap">{dt(m.startsAt)}</td><td className="wrap">{bodyText(m.body).replace(/(?=sitzung|versammlung)/, '\u00ad')}</td>
             <td>{m.closedAt ? <Badge>abgeschlossen</Badge> : m.invitationSentAt ? <Badge tone="ok">eingeladen ({m.invitedCount})</Badge> : <Badge tone="warn">nicht eingeladen</Badge>}</td>
           </tr>))}</tbody></table>
       </Card>
@@ -66,7 +66,7 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
         <h3>Anwesenheit</h3>
         <div className="checks">{(members ?? []).map(x => (
           <label key={x.id} className="check"><input type="checkbox" checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
-            {x.firstName} {x.lastName} <span className="muted">{typeShort(x.type)}</span></label>))}</div>
+            <span>{x.firstName} {x.lastName} <span className="muted">{typeShort(x.type)}</span></span></label>))}</div>
         <button className="secondary" disabled={busy} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
         <MeetingResolutionForm meetingId={m.id} body={m.body} onSaved={() => setVersion(v => v + 1)} />
       </>}
