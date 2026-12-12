@@ -1980,6 +1980,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<string>("Tasks")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("tasks");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -3153,6 +3160,130 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasName("pk_takeover_sources");
 
                     b.ToTable("takeover_sources", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Tasks.ClubTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AgendaItem")
+                        .HasColumnType("text")
+                        .HasColumnName("agenda_item");
+
+                    b.Property<bool>("AsPraesidium")
+                        .HasColumnType("boolean")
+                        .HasColumnName("as_praesidium");
+
+                    b.Property<DateOnly>("AssignedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("assigned_on");
+
+                    b.Property<string>("ClosedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("closed_by");
+
+                    b.Property<Guid?>("ClosedByMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_member_id");
+
+                    b.Property<DateOnly?>("ClosedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("closed_on");
+
+                    b.Property<string>("ClosingText")
+                        .HasColumnType("text")
+                        .HasColumnName("closing_text");
+
+                    b.Property<DateOnly>("CreatedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("created_on");
+
+                    b.Property<DateOnly>("DueOn")
+                        .HasColumnType("date")
+                        .HasColumnName("due_on");
+
+                    b.Property<Guid?>("MeetingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly?>("RemindedFor")
+                        .HasColumnType("date")
+                        .HasColumnName("reminded_for");
+
+                    b.Property<Guid?>("ResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolution_id");
+
+                    b.Property<Guid?>("ResponsibleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tasks");
+
+                    b.HasIndex("MeetingId")
+                        .HasDatabaseName("ix_tasks_meeting_id");
+
+                    b.HasIndex("ResolutionId")
+                        .HasDatabaseName("ix_tasks_resolution_id");
+
+                    b.HasIndex("ResponsibleId")
+                        .HasDatabaseName("ix_tasks_responsible_id");
+
+                    b.HasIndex("Status", "DueOn")
+                        .HasDatabaseName("ix_tasks_status_due_on");
+
+                    b.ToTable("tasks", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Tasks.TaskQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_at");
+
+                    b.Property<Guid>("ResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolution_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_questions");
+
+                    b.HasIndex("ResolutionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_task_questions_resolution_id");
+
+                    b.ToTable("task_questions", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Applications.ApplicationPerson", b =>
