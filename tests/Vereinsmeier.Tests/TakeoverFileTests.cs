@@ -305,4 +305,37 @@ public class TakeoverFileTests
     [InlineData("Test-Weg 5 a", "Testweg 5a", true)]
     public void Different_house_numbers_are_different_addresses(string a, string b, bool same) => Assert.Equal(same,
         TakeoverValues.Key(TakeoverField.Address, a + "\n9500\nVillach") == TakeoverValues.Key(TakeoverField.Address, b + "\n9500\nVillach"));
+
+    [Fact]
+    public void Finished_people_with_one_name_do_not_come_back()
+    {
+        var source = Guid.NewGuid();
+        var father = Staged("name:muster max", (TakeoverField.LastName, "Muster"), (TakeoverField.Email, "alt@example.org"));
+        var son = Staged("name:muster max", (TakeoverField.LastName, "Muster"), (TakeoverField.Email, "jung@example.org"));
+        var stored = new List<TakeoverRow> { Stored(source, father), Stored(source, son) };
+        (stored[0].Data, stored[0].ContentHash) = ("{}", "");
+        // The father is finished: he is neither new nor mixed up with the son.
+        var plan = TakeoverImport.Plan([father, son], stored);
+        Assert.Equal((0, 1, 1), (plan.Counts.New, plan.Counts.Done, plan.Counts.Unchanged));
+        Assert.Same(stored[1], plan.Pairs[1].Known);
+        (stored[1].Data, stored[1].ContentHash) = ("{}", "");
+        Assert.Equal((0, 2), (TakeoverImport.Plan([father, son], stored).Counts.New, TakeoverImport.Plan([father, son], stored).Counts.Done));
+        // One more than was finished: it is not clear who is new, so nobody is swallowed.
+        var third = Staged("name:muster max", (TakeoverField.LastName, "Muster"), (TakeoverField.Email, "neu@example.org"));
+        Assert.Equal(3, TakeoverImport.Plan([father, son, third], stored).Counts.New);
+    }
+
+    [Fact]
+    public void Another_birth_date_and_nothing_else_in_common_is_another_person()
+    {
+        var source = Guid.NewGuid();
+        var father = Staged("name:muster max", (TakeoverField.LastName, "Muster"), (TakeoverField.BirthDate, "1950-01-01"), (TakeoverField.Email, "alt@example.org"));
+        var son = Staged("name:muster max", (TakeoverField.LastName, "Muster"), (TakeoverField.BirthDate, "1980-01-01"), (TakeoverField.Email, "jung@example.org"));
+        var plan = TakeoverImport.Plan([son], [Stored(source, father)]);
+        Assert.Equal((1, 0, 1), (plan.Counts.New, plan.Counts.Updated, plan.Counts.Missing));
+        // A corrected birth date with the same address stays the same person, and so does a row with a key of its own.
+        var corrected = Staged("name:muster max", (TakeoverField.LastName, "Muster"), (TakeoverField.BirthDate, "1950-01-02"), (TakeoverField.Email, "alt@example.org"));
+        Assert.Equal(1, TakeoverImport.Plan([corrected], [Stored(source, father)]).Counts.Updated);
+        Assert.Equal(1, TakeoverImport.Plan([son with { Key = "key:7" }], [Stored(source, father with { Key = "key:7" })]).Counts.Updated);
+    }
 }

@@ -252,14 +252,18 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
             open.Remove(row);
             free.Remove(known);
         }
-        void Match(Func<StagedRow, string> rowKey, Func<TakeoverRow, string> storedKey)
+        void Match(Func<StagedRow, string> rowKey, Func<TakeoverRow, string> storedKey, Func<StagedRow, bool> byName)
         {
             var known = free.ToLookup(storedKey);
             foreach (var group in open.GroupBy(rowKey).ToList())
             {
                 var (incoming, candidates) = (group.ToList(), known[group.Key].ToList());
                 if (candidates.Count == 0) continue;
-                if (incoming.Count == 1 && candidates.Count == 1) { Pair(incoming[0], candidates[0]); continue; }
+                if (incoming.Count == 1 && candidates.Count == 1)
+                {
+                    if (!OtherPerson(byName(incoming[0]), incoming[0], candidates[0])) Pair(incoming[0], candidates[0]);
+                    continue;
+                }
                 foreach (var row in incoming.ToList())
                     if (candidates.FirstOrDefault(c => c.ContentHash == row.ContentHash) is { } same)
                     {
@@ -275,15 +279,28 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
                               select (row, c)).ToList();
                 foreach (var (row, c) in scored)
                     if (open.Contains(row) && free.Contains(c)) Pair(row, c);
+                // Nothing is known about finished persons any more. If no more rows are left than finished persons, they are these.
+                var (left, rest) = (incoming.Where(open.Contains).ToList(), candidates.Where(free.Contains).ToList());
+                if (left.Count <= rest.Count && rest.All(c => c.Data == "{}"))
+                    foreach (var (row, c) in left.Zip(rest)) Pair(row, c);
             }
         }
         if (stored.Count > 0)
         {
             var source = stored[0].SourceId;
-            Match(r => KeyHash(source, r.Key), r => r.KeyHash);
-            Match(r => KeyHash(source, r.NaturalKey), r => r.NaturalKeyHash);
+            Match(r => KeyHash(source, r.Key), r => r.KeyHash, r => IsName(r.Key));
+            Match(r => KeyHash(source, r.NaturalKey), r => r.NaturalKeyHash, r => IsName(r.NaturalKey));
+            static bool IsName(string key) => key.StartsWith("name:", StringComparison.Ordinal);
         }
         return new(rows.Select(r => new ImportPair(r, result.GetValueOrDefault(r))).ToList(), free);
+    }
+
+    /// <summary>Only the name is equal, and the birth dates differ: e.g. the son joined and the father is not in the list any more.</summary>
+    private static bool OtherPerson(bool byName, StagedRow row, TakeoverRow known)
+    {
+        if (!byName || known.Data == "{}") return false;
+        var stored = TakeoverValues.Read(known.Data);
+        return row.Data.TryGetValue(TakeoverField.BirthDate, out var a) && stored.TryGetValue(TakeoverField.BirthDate, out var b) && a != b && Similarity(row.Data, stored) == 0;
     }
 
     /// <summary>Number of equal values that say something about the person; the name is equal anyway.</summary>
