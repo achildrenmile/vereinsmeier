@@ -214,7 +214,7 @@ public sealed class TokenValidationTests : IDisposable
     public async Task Public_and_unknown_addresses_answer_as_before()
     {
         Assert.Equal(HttpStatusCode.OK, await CallAsync(null, "/healthz"));
-        Assert.Equal(HttpStatusCode.OK, await CallAsync(null, "/api/applications/challenge"));
+        Assert.Equal(HttpStatusCode.OK, await CallAsync(null, "/api/applications/form"));
         foreach (var token in new[] { null, Token() })
         {
             Assert.Equal(HttpStatusCode.NotFound, await CallAsync(token, "/api/unknown"));

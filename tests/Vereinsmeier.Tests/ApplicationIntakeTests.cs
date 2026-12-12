@@ -42,6 +42,7 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
                 b.UseSetting("PublicUrl", "https://app.example.org");
                 b.UseSetting("Application:ChallengeDifficulty", "0");
                 b.UseSetting("RateLimit:ApplicationsPerHour", "1000");
+                b.UseSetting("Club:Application:OnlineOpen", "true"); // the form is closed by default; later settings override
                 foreach (var (key, value) in settings) b.UseSetting(key, value);
                 b.ConfigureTestServices(s =>
                 {
