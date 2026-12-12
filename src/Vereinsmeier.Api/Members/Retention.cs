@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
@@ -122,7 +123,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
-        var oldEmail = m.Email;
+        var (oldFirstName, oldLastName, oldEmail) = (m.FirstName, m.LastName, m.Email);
         var proofs = new List<string>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         AuditRedaction.Mark(m);
@@ -166,21 +167,53 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(i);
             db.OnboardingItems.Remove(i);
         }
-        if (oldEmail != "")
-        {
-            // A household may share one address: then only the mails about this person lose the recipient.
-            var shared = await db.Members.AnyAsync(o => o.Id != m.Id && o.Email == oldEmail, ct);
-            var related = await db.FeeClaims.Where(c => c.MemberId == m.Id).Select(c => c.Id)
-                .Concat(db.Loans.Where(l => l.MemberId == m.Id).Select(l => l.Id)).ToListAsync(ct);
-            related.Add(m.Id);
-            await db.SentMails.Where(s => s.To == oldEmail && (!shared || (s.RelatedId != null && related.Contains(s.RelatedId.Value))))
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.To, ""), ct);
-        }
+        await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         if (files is not null)
             foreach (var key in proofs) await files.DeleteAsync(key, ct);
     }
+
+    /// <summary>
+    /// Mails in the outbox carry names in text and attachments: those about the person or to the person are deleted.
+    /// The mail log (sent_mails) stays as metadata without address and name.
+    /// </summary>
+    private async Task AnonymiseMailsAsync(Guid memberId, string firstName, string lastName, string email, CancellationToken ct)
+    {
+        var records = await db.FeeClaims.Where(c => c.MemberId == memberId).Select(c => c.Id)
+            .Concat(db.Loans.Where(l => l.MemberId == memberId).Select(l => l.Id)).ToListAsync(ct);
+        var related = new List<Guid>(records) { memberId };
+        related.AddRange(await db.Declarations.Where(d => d.MemberId == memberId).Select(d => d.Id)
+            .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id)).ToListAsync(ct));
+        await db.OutboxMails.Where(o => o.RelatedId != null && related.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
+        // The mails about a family application name every person of the household.
+        await db.OutboxMails.Where(o => o.Status != OutboxStatus.Queued
+            && db.ApplicationPersons.Any(p => p.MemberId == memberId && p.ApplicationId == o.RelatedId)).ExecuteDeleteAsync(ct);
+
+        var address = email.ToLowerInvariant();
+        // A household may share one address: then only the mails about this person lose the recipient.
+        var shared = email == "" || await db.Members.AnyAsync(o => o.Id != memberId && o.Email.ToLower() == address, ct);
+        // Somebody who applies again gets new mails at the old address.
+        if (!shared && !await db.MembershipApplications.AnyAsync(a => a.MemberId != memberId && (a.Email.ToLower() == address || a.GuardianEmail!.ToLower() == address), ct))
+            await db.OutboxMails.Where(o => o.To.ToLower() == address).ExecuteDeleteAsync(ct);
+
+        var fullName = $"{firstName} {lastName}".Trim();
+        var needle = fullName.ToLowerInvariant();
+        var log = await db.SentMails.Where(s => (s.RelatedId != null && related.Contains(s.RelatedId.Value))
+            || (!shared && s.To.ToLower() == address) || (needle != "" && s.Subject.ToLower().Contains(needle))).ToListAsync(ct);
+        foreach (var s in log)
+        {
+            s.Subject = WithoutName(s.Subject, fullName);
+            // A single name is only removed where the mail is known to be about this person.
+            if ((s.RelatedId is { } id && related.Contains(id)) || (!shared && string.Equals(s.To, email, StringComparison.OrdinalIgnoreCase)))
+                s.Subject = WithoutName(WithoutName(s.Subject, lastName), firstName);
+            if (email != "" && string.Equals(s.To, email, StringComparison.OrdinalIgnoreCase) && (!shared || (s.RelatedId is { } r && related.Contains(r))))
+                s.To = "";
+        }
+    }
+
+    private static string WithoutName(string text, string name) => string.IsNullOrWhiteSpace(name) ? text
+        : Regex.Replace(text, $@"(?<!\w){Regex.Escape(name)}(?!\w)", AnonymisedName, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private async Task<List<(Member Member, DateOnly? Reference, DateOnly DueOn)>> PersonalCandidatesAsync(DateOnly horizon, CancellationToken ct)
     {
