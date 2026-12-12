@@ -96,17 +96,17 @@ public static class GovernanceEndpoints
         g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
-            var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).OrderBy(x => x.Number).ToListAsync(ct);
+            var kept = await MinutesPeople.KeptAsync(db, id, ct);
+            var present = await MinutesPeople.PresentAsync(db, m, kept, ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
-            var types = await GovernanceService.TypesAtAsync(db, m, present, ct);
             var voting = club.Value.VotingTypes(m);
             return Results.Ok(new
             {
                 meeting = m,
                 motionDeadline = m.Body == ResolutionBody.GeneralAssembly ? gov.MotionDeadline(m) : (DateTimeOffset?)null,
-                present = present.Select(p => new { p.Id, name = p.FullName, type = types[p.Id].ToString(), canVote = voting.Contains(types[p.Id]), function = p.PraesidiumFunction }),
-                resolutions = await DetailsAsync(db, resolutions, ct),
+                present = present.Select(p => new { p.Id, name = p.Name, type = p.Type.ToString(), canVote = voting.Contains(p.Type), function = p.Function }),
+                resolutions = await DetailsAsync(db, resolutions, ct, kept),
                 motions,
             });
         });
@@ -115,10 +115,10 @@ public static class GovernanceEndpoints
         g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
-            var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
+            var present = await MinutesPeople.PresentAsync(db, m, await MinutesPeople.KeptAsync(db, id, ct), ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
-            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock), await GovernanceService.TypesAtAsync(db, m, present, ct));
+            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock));
             return Results.File(pdf, "application/pdf", $"Protokoll-{Local(m.StartsAt):yyyy-MM-dd}.pdf");
         });
         return api;
@@ -151,9 +151,12 @@ public static class GovernanceEndpoints
     private static List<NamedRef> Refs(IEnumerable<Guid> ids, IReadOnlyDictionary<Guid, string> names) =>
         ids.Select(id => new NamedRef(id, names.GetValueOrDefault(id, "(unbekannt)"))).ToList();
 
-    public static async Task<List<ResolutionDetailDto>> DetailsAsync(VereinsDb db, IReadOnlyCollection<Resolution> rs, CancellationToken ct)
+    /// <param name="kept">Names from closed minutes; they take precedence over the member record.</param>
+    public static async Task<List<ResolutionDetailDto>> DetailsAsync(VereinsDb db, IReadOnlyCollection<Resolution> rs, CancellationToken ct,
+        IReadOnlyDictionary<Guid, MeetingPerson>? kept = null)
     {
         var (members, entries) = await NamesAsync(db, rs, ct);
+        foreach (var p in kept?.Values ?? []) members[p.MemberId] = p.Name;
         return rs.Select(r => new ResolutionDetailDto(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Text, r.Yes, r.No, r.Abstain,
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
             Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries))).ToList();

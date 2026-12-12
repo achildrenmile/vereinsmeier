@@ -87,6 +87,7 @@ public class GovernanceTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         var c = await SetupAsync();
         var m = await c.Gov.CreateAsync(new(ResolutionBody.Praesidium, new DateTimeOffset(2026, 12, 15, 18, 0, 0, TimeSpan.Zero), "Klubheim", null, ["Aufnahmen"]));
         var three = c.Praesidium.Take(3).Select(p => p.Id).ToList();
+        c.Clock.Now = m.StartsAt;
         await c.Gov.SetAttendanceAsync(m.Id, three);
         var input = new MeetingResolutionInput("Aufnahme Fördermitglieder", "", 3, 0, 0, null, false);
 
@@ -116,9 +117,10 @@ public class GovernanceTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         var c = await SetupAsync();
         var ga = await c.Gov.CreateAsync(new(ResolutionBody.GeneralAssembly, new DateTimeOffset(2027, 2, 1, 18, 0, 0, TimeSpan.Zero), "Klubheim", null, ["Wahl"]));
         await c.Gov.InviteAsync(ga.Id);
+        c.Clock.Now = ga.StartsAt;
         await c.Gov.SetAttendanceAsync(ga.Id, [.. c.Praesidium.Select(p => p.Id), .. c.Supporters.Select(s => s.Id)]);
         await Assert.ThrowsAsync<DomainException>(() => c.Gov.ResolveAsync(ga.Id, new("Wahl", "", 5, 0, 0, null, false), c.Res));
         var r = await c.Gov.ResolveAsync(ga.Id, new("Wahl Rechnungsprüfer", "", 4, 0, 0, null, false), c.Res);
-        Assert.StartsWith("GV-2026-", r.Label);
+        Assert.StartsWith("GV-2027-", r.Label);
     }
 }
