@@ -128,9 +128,15 @@ public sealed class TaskService(VereinsDb db, TaskPeople people, TaskMails mails
         return Task.CompletedTask;
     }
 
-    /// <summary>Adopted resolutions for which nobody has said yet whether a task follows.</summary>
+    /// <summary>
+    /// Adopted resolutions for which nobody has said yet whether a task follows. Resolutions that only admit members are left
+    /// out: they are linked to nothing but applicants, or members were admitted with them and nothing else is linked.
+    /// </summary>
     public async Task<List<TaskQuestionDto>> QuestionsAsync(CancellationToken ct = default) =>
         (await db.Resolutions.AsNoTracking().Where(r => db.TaskQuestions.Any(q => q.ResolutionId == r.Id && q.Answer == null))
+            .Where(r => r.CashEntryIds.Count > 0
+                || db.Members.Any(m => r.MemberIds.Contains(m.Id) && m.Status != MemberStatus.Applied && m.AdmissionResolutionId != r.Id)
+                || (r.MemberIds.Count == 0 && !db.Members.Any(m => m.AdmissionResolutionId == r.Id)))
             .OrderBy(r => r.Date).ThenBy(r => r.Number).ToListAsync(ct)).Select(r => new TaskQuestionDto(r.Id, r.Label, r.Title, r.Date, r.MeetingId)).ToList();
 
     public async Task AnswerNoTaskAsync(Guid resolutionId, CancellationToken ct = default)
