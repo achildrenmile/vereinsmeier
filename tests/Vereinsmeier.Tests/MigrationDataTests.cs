@@ -86,4 +86,23 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await db.Database.MigrateAsync();
         Assert.Equal([(2026, 12), (2027, 5)], (await db.ApplicationReferenceCounters.OrderBy(c => c.Year).ToListAsync()).Select(c => (c.Year, c.LastNumber)));
     }
+
+    [Fact]
+    public async Task Members_from_before_the_takeover_keep_their_dates()
+    {
+        await using var db = NewDb();
+        await db.GetService<IMigrator>().MigrateAsync("20261212105641_ApplicationClosedAt");
+        foreach (var (number, entry) in new[] { (1, (DateOnly?)new DateOnly(2026, 2, 1)), (2, null) })
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on, entry_date)
+                VALUES ({Guid.NewGuid()}, {number}, 'Anna', 'Musterfrau', {$"anna{number}@example.org"}, 'Ordinary', 'Active', 'single', '2026-01-01', {entry})
+                """);
+
+        await db.Database.MigrateAsync();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        var members = await db.Members.OrderBy(m => m.Number).ToListAsync();
+        Assert.Equal([new DateOnly(2026, 2, 1), null], members.Select(m => m.EntryDate));
+        Assert.All(members, m => Assert.Equal((new DateOnly(2026, 1, 1), null, null, null), (m.AppliedOn!.Value, m.TakenOverAt, m.TakenOverBy, m.TakeoverResolutionId)));
+        Assert.Equal(0, await db.TakeoverPersons.CountAsync());
+    }
 }
