@@ -77,9 +77,13 @@ public sealed class AuditInterceptor(ICurrentActor actor, TimeProvider clock) : 
             .ToList();
         if (changed.Count == 0) return;
 
-        var previous = db.AuditEntries.Local.OrderByDescending(a => a.Id).FirstOrDefault(a => a.Hash != "")?.Hash
-            ?? db.AuditEntries.OrderByDescending(a => a.Id).Select(a => a.Hash).FirstOrDefault()
-            ?? "";
+        // Left over from a save that failed: their place in the chain may be taken by now.
+        foreach (var stale in db.ChangeTracker.Entries<AuditEntry>().Where(e => e.State == EntityState.Added).ToList())
+            stale.State = EntityState.Detached;
+
+        // Always from the database: another context may have written since this one last saved.
+        // VereinsDb.SaveChangesAsync holds the audit lock, so nobody can add an entry in between.
+        var previous = db.AuditEntries.OrderByDescending(a => a.Id).Select(a => a.Hash).FirstOrDefault() ?? "";
 
         foreach (var entry in changed)
         {
