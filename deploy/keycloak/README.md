@@ -184,7 +184,7 @@ Keycloak version. After a change of colour, logo or font, or after an update of 
 (the env file changes) and the next page load shows the change without clearing any cache. **The env file is therefore
 required** (`--env-file`, passed to the Keycloak container), also if you use no mails. A theme that runs without the variable
 uses `?v=0` and keeps the 30 days of the old behaviour. `--check` also fails when the theme was updated but the script was not
-run again, because the expected `VM_THEME_VERSION` differs. Checked with Keycloak 26.8.2 in one browser profile: a changed
+run again, because the expected `VM_THEME_VERSION` differs. Checked with Keycloak 26.8.2 with the cache times of a production start (`start-dev` switches caching off; the check sets `KC_SPI_THEME__STATIC_MAX_AGE=2592000`, `KC_SPI_THEME__CACHE_THEMES=true`) in one browser profile: a changed
 colour appeared on the next visit without clearing the cache.
 
 When the branding directory changes, run the script again and restart Keycloak (theme files are cached).
