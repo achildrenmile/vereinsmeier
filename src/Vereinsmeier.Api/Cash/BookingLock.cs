@@ -10,7 +10,7 @@ namespace Vereinsmeier.Api.Cash;
 /// </summary>
 public static class BookingLock
 {
-    private const long Key = 7300803;
+    private const long Key = 7300830;
 
     /// <summary>Takes the lock until the end of the current transaction. Can be taken repeatedly.</summary>
     public static Task SharedAsync(VereinsDb db, CancellationToken ct) =>

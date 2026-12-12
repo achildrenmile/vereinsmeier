@@ -18,7 +18,7 @@ Status: accepted (2026-12-07)
 
 ## Addendum: parallel requests and limits (2026-12-12)
 
-- Everything that books takes the Postgres advisory lock 7300803: shared for payments, assignments, receipts and cash lines, exclusive for imports, new accounts and the closing of a year. Within it the bank line and then the claim are locked as rows and read again, so the outstanding amount and the state of the year are current when they are checked. Order of locks: admission, bookings, receipt, bank line, claim, audit log.
+- Everything that books takes the Postgres advisory lock 7300830: shared for payments, assignments, receipts and cash lines, exclusive for imports, new accounts and the closing of a year. Within it the bank line and then the claim are locked as rows and read again, so the outstanding amount and the state of the year are current when they are checked. Order of locks: admission, bookings, receipt, bank line, claim, audit log.
 - A credit can only be assigned to an open claim. If the year of its cash book line is closed, the claim is marked as paid and the line stays as it is.
 - The category "Umbuchung" takes a line out of the statement. An expense above the approval threshold that gets or loses it becomes a draft again and needs the approval of a person other than the one who changed the category (`CashEntry.CategoryChangedBy`).
 - Amounts have at most two decimals and are at most 9,999,999.99; years are between 1900 and 2200.
