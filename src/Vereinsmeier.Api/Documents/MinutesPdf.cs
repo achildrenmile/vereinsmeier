@@ -13,9 +13,10 @@ public static class MinutesPdf
 
     public static byte[] Render(ClubOptions club, Meeting m, IReadOnlyList<Member> present, IReadOnlyList<Motion> motions,
         IReadOnlyList<Resolution> resolutions, DateOnly printedOn,
-        IReadOnlyDictionary<Guid, MemberType>? typesAtMeeting = null)
+        IReadOnlyDictionary<Guid, MemberType>? typesAtMeeting = null, IReadOnlyDictionary<Guid, string?>? functionsAtMeeting = null)
     {
         MemberType TypeOf(Member p) => typesAtMeeting?.TryGetValue(p.Id, out var t) == true ? t : p.Type;
+        string? FunctionOf(Member p) => functionsAtMeeting?.TryGetValue(p.Id, out var f) == true ? f : p.PraesidiumFunction;
         var voting = club.VotingTypes(m);
         var ga = m.Body == ResolutionBody.GeneralAssembly;
         var kind = ga ? "Generalversammlung" : "Präsidiumssitzung";
@@ -46,7 +47,7 @@ public static class MinutesPdf
             var row = t.AddRow();
             row.Cells[0].AddParagraph(p.Number?.ToString(De) ?? "");
             row.Cells[1].AddParagraph(p.FullName);
-            row.Cells[2].AddParagraph(p.PraesidiumFunction ?? MemberTypes.Label(TypeOf(p)));
+            row.Cells[2].AddParagraph(FunctionOf(p) ?? MemberTypes.Label(TypeOf(p)));
             if (ga) row.Cells[3].AddParagraph(voting.Contains(TypeOf(p)) ? "stimmberechtigt" : "nicht stimmberechtigt");
         }
         if (ga)

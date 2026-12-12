@@ -10,6 +10,7 @@ using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
@@ -23,6 +24,7 @@ builder.Services.Configure<ClubOptions>(o =>
     var section = builder.Configuration.GetSection("Club");
     section.Bind(o);
     if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
+    OfficeEndpoints.BindFunctions(o.Offices, section);
     if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
 });
 builder.Services.AddClubSettings();
@@ -68,7 +70,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<MailOutboxWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
-builder.Services.AddScoped<PraesidiumMail>().AddAuditors();
+builder.Services.AddScoped<PraesidiumMail>().AddOffices().AddAuditors();
 builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -281,7 +283,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
-api.MapCashAudit().MapAuditors();
+api.MapCashAudit().MapAuditors().MapOffices();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);

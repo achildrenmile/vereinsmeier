@@ -57,6 +57,8 @@ public sealed class ClubOptions
     public Members.MemberTypeOptions MemberTypes { get; set; } = new();
     /// <summary>Terms of the auditors (UC-K-05).</summary>
     public AuditorOptions Auditors { get; set; } = new();
+    /// <summary>Functions and terms of the Präsidium, reports to the authority (UC-G-01, UC-G-02).</summary>
+    public Offices.OfficeOptions Offices { get; set; } = new();
     /// <summary>Online application: declarations and deadlines (UC-M-01, M-02).</summary>
     public ApplicationOptions Application { get; set; } = new();
     /// <summary>Course open for booking; null: no course open (UC-M-09).</summary>

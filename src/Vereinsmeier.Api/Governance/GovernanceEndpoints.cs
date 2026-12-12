@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
@@ -94,32 +95,34 @@ public static class GovernanceEndpoints
         });
 
         // Meetings: details, minutes (UC-B-01, UC-B-04)
-        g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, CancellationToken ct) =>
+        g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, OfficeDirectory offices, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
             var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).OrderBy(x => x.Number).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var types = await GovernanceService.TypesAtAsync(db, m, present, ct);
+            var functions = await offices.AtMeetingAsync(m, present, ct);
             var voting = club.Value.VotingTypes(m);
             return Results.Ok(new
             {
                 meeting = m,
                 motionDeadline = m.Body == ResolutionBody.GeneralAssembly ? gov.MotionDeadline(m) : (DateTimeOffset?)null,
-                present = present.Select(p => new { p.Id, name = p.FullName, type = types[p.Id].ToString(), canVote = voting.Contains(types[p.Id]), function = p.PraesidiumFunction }),
+                present = present.Select(p => new { p.Id, name = p.FullName, type = types[p.Id].ToString(), canVote = voting.Contains(types[p.Id]), function = functions[p.Id] }),
                 resolutions = await DetailsAsync(db, resolutions, ct),
                 motions,
             });
         });
         g.MapPut("/meetings/{id:guid}/minutes", async (Guid id, MinutesInput input, GovernanceService gov, CancellationToken ct) =>
             await gov.SaveMinutesAsync(id, input.Minutes, ct));
-        g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
+        g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, OfficeDirectory offices, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
             var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
-            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock), await GovernanceService.TypesAtAsync(db, m, present, ct));
+            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock), await GovernanceService.TypesAtAsync(db, m, present, ct),
+                await offices.AtMeetingAsync(m, present, ct));
             return Results.File(pdf, "application/pdf", $"Protokoll-{Local(m.StartsAt):yyyy-MM-dd}.pdf");
         });
         return api;
