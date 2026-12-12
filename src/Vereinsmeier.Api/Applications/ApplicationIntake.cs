@@ -68,7 +68,7 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
 
     public static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    private static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+    public static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
     public ApplicationDraft Validate(ApplicationForm form, bool paper = false) =>
         ApplicationRules.Validate(form, Club, ClubTime.Today(clock), clock.GetUtcNow(), paper);

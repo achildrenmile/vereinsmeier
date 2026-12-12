@@ -15,7 +15,7 @@ public static class MemberCsv
         foreach (var m in members)
             sb.AppendJoin(';', m.Number?.ToString(CultureInfo.InvariantCulture), CashService.Csv(m.FirstName), CashService.Csv(m.LastName), MemberTypes.Label(m.Type),
                 StatusLabel(m.Status), CashService.Csv(m.FeeCategory), CashService.Csv(m.Email), CashService.Csv(m.Phone), CashService.Csv(m.CallSign),
-                CashService.Csv(m.Street), CashService.Csv(m.PostalCode), CashService.Csv(m.City), Date(m.EntryDate), Date(m.ExitDate)).Append('\n');
+                CashService.Csv(m.Street), CashService.Csv(m.PostalCode), CashService.Csv(m.City), m.EntryDate is null && m.Status is (MemberStatus.Active or MemberStatus.Left) ? "unbekannt" : Date(m.EntryDate), Date(m.ExitDate)).Append('\n');
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
     }
 

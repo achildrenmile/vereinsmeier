@@ -35,13 +35,20 @@ public sealed class Member : IAudited
     /// <summary>Proof for a fee exemption (pupil, student) is valid until this date.</summary>
     public DateOnly? ExemptionProofUntil { get; set; }
 
-    public DateOnly AppliedOn { get; set; }
+    /// <summary>Null when the member was taken over from older lists: the application date is not known.</summary>
+    public DateOnly? AppliedOn { get; set; }
     public DateTimeOffset? PrivacyConsentAt { get; set; }
+    /// <summary>Null for an active or former member: the real date is not known ("unbekannt"); never invented.</summary>
     public DateOnly? EntryDate { get; set; }
     public Guid? AdmissionResolutionId { get; set; }
     public DateOnly? ExitDate { get; set; }
     public ExitReason? ExitReason { get; set; }
     public Guid? ExitResolutionId { get; set; }
+    /// <summary>Set when the record was taken over from older lists (UC-T-04) instead of an application.</summary>
+    public DateTimeOffset? TakenOverAt { get; set; }
+    public string? TakenOverBy { get; set; }
+    /// <summary>Optional resolution that confirmed the cleaned list; it keeps its own real date.</summary>
+    public Guid? TakeoverResolutionId { get; set; }
     /// <summary>Set when personal data was removed after the retention period (UC-M-07).</summary>
     public DateTimeOffset? AnonymisedAt { get; set; }
 

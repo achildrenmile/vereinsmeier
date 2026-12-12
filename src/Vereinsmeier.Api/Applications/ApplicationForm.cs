@@ -154,7 +154,7 @@ public static partial class ApplicationRules
     }
 
     /// <summary>Trimmed text or null; too long texts and control characters are errors.</summary>
-    private static string? Text(string? value, string label, int max, List<string> errors)
+    internal static string? Text(string? value, string label, int max, List<string> errors)
     {
         var v = value?.Trim();
         if (string.IsNullOrEmpty(v)) return null;
@@ -164,7 +164,7 @@ public static partial class ApplicationRules
         return null;
     }
 
-    private static string Name(string? value, string label, List<string> errors)
+    internal static string Name(string? value, string label, List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(value)) errors.Add($"{label} fehlt.");
         else if (Text(value, label, 100, errors) is { } v)
@@ -175,7 +175,7 @@ public static partial class ApplicationRules
         return "";
     }
 
-    private static string? Email(string? value, string label, List<string> errors)
+    internal static string? Email(string? value, string label, List<string> errors)
     {
         if (Text(value, label, 254, errors)?.ToLowerInvariant() is not { } v) return null;
         // The mail queue parses with MimeKit; what it would change or reject is not a plain address.
@@ -184,7 +184,7 @@ public static partial class ApplicationRules
         return null;
     }
 
-    private static string? Phone(string? value, string label, List<string> errors)
+    internal static string? Phone(string? value, string label, List<string> errors)
     {
         if (Text(value, label, 40, errors) is not { } v) return null;
         if (PhoneFormat().IsMatch(v) && v.Count(char.IsAsciiDigit) is >= 6 and <= 15) return v;
@@ -192,9 +192,9 @@ public static partial class ApplicationRules
         return null;
     }
 
-    private static string? CallSign(string? value, List<string> errors) => Text(value, "Rufzeichen", 20, errors)?.ToUpperInvariant();
+    internal static string? CallSign(string? value, List<string> errors) => Text(value, "Rufzeichen", 20, errors)?.ToUpperInvariant();
 
-    private static DateOnly? BirthDate(DateOnly? value, string label, DateOnly today, List<string> errors)
+    internal static DateOnly? BirthDate(DateOnly? value, string label, DateOnly today, List<string> errors)
     {
         if (value is null) errors.Add($"{label} fehlt.");
         else if (value > today || value < today.AddYears(-120)) errors.Add($"{label} ist ungültig.");

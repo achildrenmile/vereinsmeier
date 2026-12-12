@@ -41,6 +41,10 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
+| `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
+| `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
+| `Club:Takeover:CompletionDays` | 14 | Validity of the personal link for completing the own data |
+| `Club:Takeover:StatutesText`, `StatutesTextVersion` | see `TakeoverModel.cs` | Declaration on that link; change the version with the text |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ## Documentation

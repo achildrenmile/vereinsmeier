@@ -41,7 +41,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         if (member.Type == to) throw new DomainException("Das Mitglied hat diese Art bereits.");
         var resolution = await db.Resolutions.FindAsync([resolutionId], ct);
         MemberLifecycleRules.RequireAdoptedResolution(resolution, MemberTypes.DecidedBy(Club, member.Type, to), "Die Änderung der Mitgliedsart");
-        if (resolutionId == member.AdmissionResolutionId || await db.MemberTypeChanges.AnyAsync(c => c.MemberId == memberId && c.ResolutionId == resolutionId, ct))
+        if (resolutionId == member.AdmissionResolutionId || resolutionId == member.TakeoverResolutionId || await db.MemberTypeChanges.AnyAsync(c => c.MemberId == memberId && c.ResolutionId == resolutionId, ct))
             throw new DomainException("Dieser Beschluss wurde für dieses Mitglied bereits verwendet.");
         if (member.EntryDate is { } entry && resolution!.Date < entry)
             throw new DomainException("Der Beschluss ist älter als der Eintritt des Mitglieds.");
@@ -54,6 +54,28 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return change;
+    }
+
+    /// <summary>
+    /// Enters or corrects the real entry date of a member taken over from older lists (UC-T-04), or of one whose date is
+    /// unknown. Null: unknown. A date that follows from an admission in the app is never changed.
+    /// </summary>
+    public async Task<Member> SetEntryDateAsync(Guid memberId, DateOnly? date, CancellationToken ct = default)
+    {
+        var m = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
+        if (m.AnonymisedAt is not null || m.Status is not (MemberStatus.Active or MemberStatus.Left)) throw new DomainException("Bei diesem Eintrag gibt es kein Eintrittsdatum.");
+        if (m.TakenOverAt is null && m.EntryDate is not null) throw new DomainException("Das Eintrittsdatum stammt aus der Aufnahme in der App und kann nicht geändert werden.");
+        if (date is { } d)
+        {
+            if (d > Today || d < Today.AddYears(-120)) throw new DomainException("Das Eintrittsdatum ist ungültig.");
+            if (m.TakenOverAt is { } at && d > ClubTime.Date(at))
+                throw new DomainException("Das Eintrittsdatum liegt nach der Übernahme in die App.");
+            if (d < m.BirthDate) throw new DomainException("Das Eintrittsdatum liegt vor dem Geburtsdatum.");
+            if (d > m.ExitDate) throw new DomainException("Das Eintrittsdatum liegt nach dem Austritt.");
+        }
+        m.EntryDate = date;
+        await db.SaveChangesAsync(ct);
+        return m;
     }
 
     /// <summary>What an ordinary member loses with the new type, and what happens to the family fee.</summary>

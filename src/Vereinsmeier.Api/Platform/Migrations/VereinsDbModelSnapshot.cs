@@ -1698,7 +1698,7 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("anonymised_at");
 
-                    b.Property<DateOnly>("AppliedOn")
+                    b.Property<DateOnly?>("AppliedOn")
                         .HasColumnType("date")
                         .HasColumnName("applied_on");
 
@@ -1786,6 +1786,18 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<string>("Street")
                         .HasColumnType("text")
                         .HasColumnName("street");
+
+                    b.Property<DateTimeOffset?>("TakenOverAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("taken_over_at");
+
+                    b.Property<string>("TakenOverBy")
+                        .HasColumnType("text")
+                        .HasColumnName("taken_over_by");
+
+                    b.Property<Guid?>("TakeoverResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("takeover_resolution_id");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -2841,6 +2853,308 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("receipts", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Answers")
+                        .HasColumnType("text")
+                        .HasColumnName("answers");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("Declarations")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("declarations");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("GuardianEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("guardian_email");
+
+                    b.Property<string>("GuardianName")
+                        .HasColumnType("text")
+                        .HasColumnName("guardian_name");
+
+                    b.Property<string>("GuardianTokenHash")
+                        .HasColumnType("text")
+                        .HasColumnName("guardian_token_hash");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("SentBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sent_by");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_takeover_invitations");
+
+                    b.HasIndex("GuardianTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_takeover_invitations_guardian_token_hash");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_takeover_invitations_person_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_takeover_invitations_token_hash");
+
+                    b.ToTable("takeover_invitations", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<string>("Choices")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("choices");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("decided_by");
+
+                    b.Property<DateOnly?>("ExemptionProofUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("exemption_proof_until");
+
+                    b.Property<Guid?>("HouseholdMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_member_id");
+
+                    b.Property<Guid?>("HouseholdPersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_person_id");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("MemberType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("member_type");
+
+                    b.Property<DateTimeOffset?>("MergedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("merged_at");
+
+                    b.Property<Guid?>("MergedIntoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merged_into_id");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_takeover_persons");
+
+                    b.ToTable("takeover_persons", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverRejection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("by");
+
+                    b.Property<Guid>("RowId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("row_id");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_takeover_rejections");
+
+                    b.HasIndex("RowId")
+                        .HasDatabaseName("ix_takeover_rejections_row_id");
+
+                    b.ToTable("takeover_rejections", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_hash");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("data");
+
+                    b.Property<DateTimeOffset>("ImportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("imported_at");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key_hash");
+
+                    b.Property<DateTimeOffset?>("MissingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("missing_since");
+
+                    b.Property<string>("NaturalKeyHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("natural_key_hash");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_takeover_rows");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_takeover_rows_person_id");
+
+                    b.HasIndex("SourceId", "KeyHash")
+                        .HasDatabaseName("ix_takeover_rows_source_id_key_hash");
+
+                    b.ToTable("takeover_rows", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastImportAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_import_at");
+
+                    b.Property<string>("LastImportBy")
+                        .HasColumnType("text")
+                        .HasColumnName("last_import_by");
+
+                    b.Property<string>("Layout")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("layout");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_takeover_sources");
+
+                    b.ToTable("takeover_sources", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Applications.ApplicationPerson", b =>
                 {
                     b.HasOne("Vereinsmeier.Api.Applications.MembershipApplication", null)
@@ -2868,6 +3182,43 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_outbox_attachments_outbox_mails_outbox_mail_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverInvitation", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Takeover.TakeoverPerson", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_takeover_invitations_takeover_persons_person_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverRejection", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Takeover.TakeoverRow", null)
+                        .WithMany()
+                        .HasForeignKey("RowId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_takeover_rejections_takeover_rows_row_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Takeover.TakeoverRow", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Takeover.TakeoverPerson", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_takeover_rows_takeover_persons_person_id");
+
+                    b.HasOne("Vereinsmeier.Api.Takeover.TakeoverSource", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_takeover_rows_takeover_sources_source_id");
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Applications.MembershipApplication", b =>

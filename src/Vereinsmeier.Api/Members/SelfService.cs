@@ -38,7 +38,7 @@ public sealed record ContactInput(string? Phone, string? Street, string? PostalC
 
 public sealed record MyDataDto(Guid Id, int? Number, string FirstName, string LastName, string Email, string? Phone, string? CallSign,
     DateOnly? BirthDate, string? Street, string? PostalCode, string? City, string Type, string Status, string FeeCategory,
-    DateOnly AppliedOn, DateOnly? EntryDate, DateOnly? ExitDate, DateTimeOffset? PrivacyConsentAt, string? RequestedEmail)
+    DateOnly? AppliedOn, DateOnly? EntryDate, DateOnly? ExitDate, DateTimeOffset? PrivacyConsentAt, string? RequestedEmail)
 {
     public static MyDataDto From(Member m, AccountLink? link) => new(m.Id, m.Number, m.FirstName, m.LastName, m.Email, m.Phone, m.CallSign,
         m.BirthDate, m.Street, m.PostalCode, m.City, m.Type.ToString(), m.Status.ToString(), m.FeeCategory,
@@ -154,6 +154,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 member.Id, member.Number, member.FirstName, member.LastName, member.Email, member.Phone, member.CallSign, member.BirthDate,
                 member.Street, member.PostalCode, member.City, Type = member.Type.ToString(), TypeLabel = MemberTypes.Label(member.Type), Status = member.Status.ToString(), member.FeeCategory,
                 member.PraesidiumFunction, member.HouseholdHeadId, member.ExemptionProofUntil, member.AppliedOn, member.EntryDate,
+                entryDateUnknown = member.EntryDate is null && member.Status is MemberStatus.Active or MemberStatus.Left,
+                member.TakenOverAt, member.TakenOverBy, member.TakeoverResolutionId,
                 member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
             },
             typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
