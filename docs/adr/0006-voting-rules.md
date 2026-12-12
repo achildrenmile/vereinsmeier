@@ -26,3 +26,10 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
   - `RequireUnanimity` (default `false`): every vote cast must be yes; otherwise simple majority with casting vote as above.
   - `DefaultDeadlineDays` (default 7): proposal in the UI.
 - Without enough participation no resolution comes about (status "failed", no register entry). A valid result becomes a numbered resolution dated on the real day of the evaluation – never the start date or the deadline.
+
+## Meetings and their minutes (added 2026-12-12)
+- Attendance, resolutions and closing are possible from the start time of the meeting on. Before, planning, invitation, motions and the draft of the minutes are possible. The server decides; the page disables the buttons and names the time. Circular resolutions and resolutions recorded without a meeting are not affected.
+- Closing stores the name and the Präsidium function of everybody the minutes name, as of that moment: the people present and the members with a conflict of interest (`MeetingPerson`, one row per person). The page and the PDF of closed minutes read these rows, so a later marriage or change of function does not alter them. The member type and the right to vote were already fixed (ADR 0009).
+- An open meeting reads the member record. **Meetings closed before this was introduced have no rows and keep reading the member record.** The app does not know the names of that day, so the migration does not fill in anything.
+- The resolution register, its PDFs and the links between a resolution and members are not part of the minutes and show the current member record.
+- An anonymisation replaces the name and removes the function in these rows as well. The minutes then show "Anonymisiert", as they do without the rows (ADR 0005). Both values are `[AuditRedacted]`, so no copy stays in the audit log. Closing takes the same lock as every anonymisation; otherwise a meeting closed during an erasure could bring the name back.

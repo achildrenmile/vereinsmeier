@@ -245,6 +245,13 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
 
         Assert.Equal(HttpStatusCode.OK, (await AsAuditorAsync(app, HttpMethod.Post, "/api/audit/years/2025/findings", body: new { text = "Beleg fehlt." })).StatusCode);
         await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Post, "/api/audit/years/2024/findings", body: new { text = "Beleg fehlt." }));
+        // The overview says so before somebody fills in a form.
+        async Task<string?> RefusedAsync(int year, string roles = Role) =>
+            (await (await AsAuditorAsync(app, HttpMethod.Get, $"/api/audit/years/{year}/overview", roles: roles)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("writeRefusal").GetString();
+        Assert.Null(await RefusedAsync(2025));
+        Assert.Contains("gehört nicht zu deiner Funktionsperiode", await RefusedAsync(2024));
+        Assert.Contains("unabhängig", await RefusedAsync(2025, Role + ",kassier"));
+        Assert.Null(await RefusedAsync(2024, "kassier"));
         // Not together with a finance role, which itself keeps its full view.
         Assert.Contains("unabhängig", await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Post, "/api/audit/years/2025/findings", roles: Role + ",kassier", body: new { text = "x" })));
         Assert.Equal(HttpStatusCode.OK, (await AsAuditorAsync(app, HttpMethod.Get, "/api/cash/years/2026/report", roles: Role + ",kassier")).StatusCode);
@@ -424,6 +431,38 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         await AssertOverdueAsync(false);
         await BookAsync(new(2025, 12, 31));
         await AssertOverdueAsync(true);
+    }
+
+    [Fact]
+    public async Task A_report_on_an_open_year_is_possible_and_carries_a_note_until_it_is_saved_after_the_closing()
+    {
+        await using var app = new OnboardingApp(pg);
+        await StoreAsync(app, t => t.FirstFiscalYear = 2025);
+        var account = new CashAccount { Name = "Konto", Kind = AccountKind.Bank, OpeningDate = new(2025, 1, 1) };
+        await app.InScopeAsync((_, db) =>
+        {
+            db.AddRange(account, new CashEntry { AccountId = account.Id, Date = new(2025, 6, 1), Amount = -1, Category = "Material", Text = "a", CreatedBy = "x" });
+            return db.SaveChangesAsync();
+        });
+        async Task<JsonElement> OverviewOfYearAsync() => await app.JsonAsync(HttpMethod.Get, "/api/audit/years/2025/overview", "kassier");
+        async Task SaveAsync() => Assert.Equal(HttpStatusCode.OK, (await AsAuditorAsync(app, HttpMethod.Put, "/api/audit/years/2025/report",
+            body: new { date = "2026-12-12", result = "In Ordnung", recommendation = "Recommended" })).StatusCode);
+        Assert.Null((await OverviewOfYearAsync()).GetProperty("reportNote").GetString());
+
+        await SaveAsync();
+        var o = await OverviewOfYearAsync();
+        Assert.True(o.GetProperty("statementOverdue").GetBoolean());
+        Assert.Equal("2026-12-12", o.GetProperty("auditedOn").GetString());
+        Assert.Contains("2025 ist noch nicht abgeschlossen", o.GetProperty("reportNote").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await AsAuditorAsync(app, HttpMethod.Get, "/api/audit/years/2025/report.pdf")).StatusCode);
+
+        // Closing does not turn the earlier report into one about the final bookings.
+        app.Clock.Now = app.Clock.Now.AddHours(1);
+        await app.InScopeAsync((_, db) => { db.FiscalYears.Add(new FiscalYear { Year = 2025, ClosedAt = app.Clock.Now }); return db.SaveChangesAsync(); });
+        Assert.Contains("gespeichert, das Rechnungsjahr 2025 aber erst am", (await OverviewOfYearAsync()).GetProperty("reportNote").GetString());
+        app.Clock.Now = app.Clock.Now.AddHours(1);
+        await SaveAsync();
+        Assert.Null((await OverviewOfYearAsync()).GetProperty("reportNote").GetString());
     }
 
     [Fact]

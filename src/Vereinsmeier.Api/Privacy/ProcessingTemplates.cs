@@ -76,7 +76,7 @@ public static class ProcessingTemplates
             "Einladung, Anwesenheit, Anträge, Abstimmungen, Umlaufbeschlüsse, Protokolle und Beschlussregister",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Statuten); Art. 6 Abs. 1 lit. c DSGVO (VerG)",
             "Mitglieder, Präsidium, von Beschlüssen betroffene Personen",
-            "Name, Anwesenheit, Anträge, Stimmabgabe bei Umlaufbeschlüssen, Befangenheit, Beschluss- und Protokolltext",
+            "Name, Anwesenheit, Name und Funktion zum Zeitpunkt des Abschlusses im Protokoll, Anträge, Stimmabgabe bei Umlaufbeschlüssen, Befangenheit, Beschluss- und Protokolltext",
             Hosting),
         new(Inventory, "Inventar und Ausleihe",
             "Verwaltung der Gegenstände des Vereins, Ausleihe mit Rückgabedatum, Erinnerung, Wartung",
