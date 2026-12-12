@@ -24,8 +24,13 @@ public static class ProcessingRecordPdf
             var t = Table(section, ("Angabe", 4.2, false), ("Inhalt", 12.4, false));
             foreach (var (label, value) in rows)
             {
-                var r = Row(t, false, label);
-                foreach (var line in value.Split('\n')) r.Cells[1].AddParagraph(line);
+                var parts = Parts(value).ToList();
+                for (var i = 0; i < parts.Count; i++)
+                {
+                    var r = Row(t, false, i == 0 ? label : "");
+                    foreach (var line in parts[i]) r.Cells[1].AddParagraph(line);
+                    if (i < parts.Count - 1) r.Borders.Bottom.Visible = false;
+                }
             }
         }
 
@@ -43,6 +48,38 @@ public static class ProcessingRecordPdf
                 ("Drittländer", e.ThirdCountries), ("Löschfristen", e.ErasurePeriods), ("Sicherheitsmaßnahmen", e.SecurityMeasures));
         }
         return doc;
+    }
+
+    /// <summary>A table row cannot continue on the next page, what does not fit would be cut off. So long texts are spread over several rows.</summary>
+    private static IEnumerable<List<string>> Parts(string value)
+    {
+        const int maxLines = 15, charsPerLine = 70;
+        var part = new List<string>();
+        var used = 0;
+        foreach (var line in value.Split('\n').SelectMany(l => Wrap(l, maxLines * charsPerLine)))
+        {
+            var lines = line.Length / charsPerLine + 1;
+            if (part.Count > 0 && used + lines > maxLines)
+            {
+                yield return part;
+                (part, used) = ([], 0);
+            }
+            part.Add(line);
+            used += lines;
+        }
+        yield return part;
+    }
+
+    private static IEnumerable<string> Wrap(string line, int max)
+    {
+        while (line.Length > max)
+        {
+            var at = line.LastIndexOf(' ', max - 1);
+            if (at <= 0) at = max;
+            yield return line[..at];
+            line = line[at..].TrimStart();
+        }
+        yield return line;
     }
 
     private static string Describe(SnapshotProcessor p) =>

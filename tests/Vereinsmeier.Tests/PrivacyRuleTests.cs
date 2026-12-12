@@ -102,4 +102,15 @@ public class PrivacyRuleTests
         Assert.Contains("mindestens 7 Jahre ab", RetentionPeriods.For(ProcessingTemplates.Cash, club, settings));
         Assert.Equal("", RetentionPeriods.For(null, club, settings));
     }
+
+    [Fact]
+    public void A_long_entry_continues_on_further_pages_of_the_record()
+    {
+        // About 65 lines fit on a page. A table row cannot continue on the next one, the rest would be cut off.
+        var entry = new SnapshotEntry("Lang", string.Join("\n", Enumerable.Range(1, 400).Select(n => $"Zeile {n}")), "x", "x", "x", "x", [], "x", "x", "x");
+        var version = new RecordVersion { Number = 1, ApprovedOn = new DateOnly(2026, 12, 12), ApprovedBy = "tester" };
+        var pdf = Vereinsmeier.Api.Documents.ProcessingRecordPdf.Render(new ClubOptions { Name = "Testverein" }, version, new RecordSnapshot("Testverein", "", null, null, null, [entry]));
+        using var document = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(pdf), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+        Assert.InRange(document.PageCount, 7, 10);
+    }
 }
