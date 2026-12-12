@@ -73,7 +73,7 @@ export default function Editor({ initial, onSent }: { initial?: CircularMail; on
       </Card>
 
       <Card title="Empfänger">
-        <Field label="An"><select value={f.audience} onChange={e => set({ audience: e.target.value as Audience, removedMemberIds: [] })}>
+        <Field label="Empfängergruppe"><select value={f.audience} onChange={e => set({ audience: e.target.value as Audience, removedMemberIds: [] })}>
           {audienceText.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></Field>
         {f.audience === 'MemberTypes' && <div className="checks">{options.memberTypes.map(t =>
