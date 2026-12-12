@@ -14,6 +14,7 @@ namespace Vereinsmeier.Api.Platform;
 public static class DatabaseAccounts
 {
     private const long GrantLock = 7300820;
+    private const long MigrateLock = 7300821;
 
     /// <summary>What an account, or a role it can switch to, may do. AuditTable is false before the first migration.</summary>
     public sealed record Rights(bool AuditTable, bool ChangesAudit, bool ChangesSchema);
@@ -27,7 +28,7 @@ public static class DatabaseAccounts
         {
             if (owner is not null)
                 throw new InvalidOperationException("ConnectionStrings:Migrations is set, but the app account is unknown. Set Db:AppRole or a user name in ConnectionStrings:Db.");
-            await appDb.Database.MigrateAsync(ct);
+            await UpdateSchemaAsync(appDb, ct);
             return;
         }
 
@@ -36,12 +37,40 @@ public static class DatabaseAccounts
             .UseNpgsql(new NpgsqlConnectionStringBuilder(owner) { Pooling = false }.ConnectionString)
             .UseSnakeCaseNamingConvention().Options);
         var db = own ?? appDb;
-        var creator = db.GetService<IRelationalDatabaseCreator>();
-        if (!await creator.ExistsAsync(ct)) await creator.CreateAsync(ct);
+        await CreateIfMissingAsync(db, ct);
         await CheckAccountAsync(db, account, ct);
-        await db.Database.MigrateAsync(ct);
+        await UpdateSchemaAsync(db, ct);
         await GrantAsync(db, account, ct);
         log.LogInformation("Database migrated, rights of the account {Account} set", account);
+    }
+
+    private static async Task CreateIfMissingAsync(VereinsDb db, CancellationToken ct)
+    {
+        var creator = db.GetService<IRelationalDatabaseCreator>();
+        if (!await creator.ExistsAsync(ct)) await creator.CreateAsync(ct);
+    }
+
+    /// <summary>
+    /// One process after the other, e.g. several pods that start together. EF commits each migration on its own and gives its
+    /// lock back in between, so with more than one pending migration two processes would run the same one.
+    /// </summary>
+    private static async Task UpdateSchemaAsync(VereinsDb db, CancellationToken ct)
+    {
+        await CreateIfMissingAsync(db, ct);
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            // Held by the session, which stays open over all migrations.
+            await using (var wait = new NpgsqlCommand($"SELECT pg_advisory_lock({MigrateLock})", (NpgsqlConnection)db.Database.GetDbConnection()) { CommandTimeout = 600 })
+                await wait.ExecuteNonQueryAsync(ct);
+            await db.Database.MigrateAsync(ct);
+        }
+        finally
+        {
+            if (db.Database.GetDbConnection() is NpgsqlConnection { State: System.Data.ConnectionState.Open } con)
+                await RunAsync(con, $"SELECT pg_advisory_unlock({MigrateLock})", CancellationToken.None);
+            await db.Database.CloseConnectionAsync();
+        }
     }
 
     /// <summary>

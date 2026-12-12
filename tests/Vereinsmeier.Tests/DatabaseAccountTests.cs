@@ -112,7 +112,12 @@ public class DatabaseAccountTests(PostgresFixture pg) : IClassFixture<PostgresFi
         await using (var before = Db(owner))
         {
             await before.GetService<IMigrator>().MigrateAsync("20261212133929_MeetingPersons");
-            before.Members.Add(Person("Bestand", 1));
+            // The member in SQL, because the class may have columns of later migrations; the account for an audit entry from before.
+            await before.Database.ExecuteSqlAsync($"""
+                INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+                VALUES ({Guid.NewGuid()}, 1, 'Test', 'Bestand', 'bestand@example.org', 'Ordinary', 'Active', 'single', '2026-01-01')
+                """);
+            before.CashAccounts.Add(new() { Name = "Girokonto", OpeningDate = new(2026, 1, 1) });
             await before.SaveChangesAsync();
         }
         Assert.Equal(new DatabaseAccounts.Rights(true, true, true), await DatabaseAccounts.RightsAsync(Db(owner)));
