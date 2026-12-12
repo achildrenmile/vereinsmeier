@@ -36,6 +36,7 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
     public const string ReminderKind = "application-payment-reminder";
     public const string LapsedKind = "application-lapsed";
     public const string PaymentWaitingKind = "application-payment-waiting";
+    public const string PossiblePaymentKind = "application-possible-payment";
 
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
     private ClubOptions Club => options.Value;
@@ -121,7 +122,8 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
         return ToApplicantAsync(a, new($"Erinnerung: dein Mitgliedsantrag bei {Club.Name}", body), ReminderKind, PaymentQr(a), ct);
     }
 
-    public async Task LapsedAsync(MembershipApplication a, CancellationToken ct)
+    /// <param name="possiblePayments">Credits with the same name and amount that the deciders have not been told about yet.</param>
+    public async Task LapsedAsync(MembershipApplication a, int possiblePayments, CancellationToken ct)
     {
         await ToApplicantAsync(a, new($"Dein Mitgliedsantrag bei {Club.Name} ist verfallen",
             $"Liebe/r {a.FirstName},\n\nwir haben leider keine Zahlung zu deinem Mitgliedsantrag gefunden. Die Zusage ist damit verfallen und der Antrag ist geschlossen. "
@@ -129,12 +131,31 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
             LapsedKind, null, ct);
         await ToBoardAsync(await mail.DecidersAsync(ct), $"Mitgliedsantrag verfallen: {a.FullName}",
             $"Hallo,\n\nzum angenommenen Antrag von {a.FullName} ist keine Zahlung bestätigt worden. Die Zusage ist verfallen, es wurde nichts vorgeschrieben.\n\n"
+            + (possiblePayments > 0 ? $"Achtung: {possiblePayments} Bankbuchung(en) ohne Verwendungszweck passen zu Name und Betrag. Bitte prüfen, ob etwas zurückzuzahlen ist.\n\n" : "")
             + $"Zum Antrag: {Link(a)}\n\nvereinsmeier", LapsedKind, a, ct);
     }
 
+    /// <summary>Closed by a person. The reason stays in the app.</summary>
+    public async Task ClosedAsync(MembershipApplication a, string closedBy, CancellationToken ct)
+    {
+        await ToApplicantAsync(a, new($"Dein Mitgliedsantrag bei {Club.Name} ist geschlossen",
+            $"Liebe/r {a.FirstName},\n\nwir haben deinen Mitgliedsantrag geschlossen; die Zusage gilt damit nicht mehr. "
+            + $"Es entstehen dir keine Kosten; bitte überweise nichts mehr.\n\nWenn du weiterhin Mitglied werden möchtest, kannst du jederzeit einen neuen Antrag stellen.\n\n{Signature}"),
+            LapsedKind, null, ct);
+        await ToBoardAsync(await mail.AllAsync(ct), $"Mitgliedsantrag geschlossen: {a.FullName}",
+            $"Hallo,\n\n{closedBy} hat den angenommenen Mitgliedsantrag von {a.FullName} geschlossen. Es wurde nichts vorgeschrieben.\n\n"
+            + $"Zum Antrag: {Link(a)}\n\nvereinsmeier", DecisionKind, a, ct);
+    }
+
+    /// <summary>A credit without the payment reference does not stop the lapse, so the deciders have to look at it in time.</summary>
+    public async Task PossiblePaymentAsync(MembershipApplication a, int suggestions, DateOnly lastDay, CancellationToken ct) =>
+        await ToBoardAsync(await mail.DecidersAsync(ct), $"Mögliche Zahlung: Mitgliedsantrag {a.FullName}",
+            $"Hallo,\n\nzum Antrag von {a.FullName} gibt es {suggestions} Bankbuchung(en) mit passendem Namen und Betrag, aber ohne Verwendungszweck. "
+            + $"Ohne Bestätigung verfällt die Zusage nach dem {Date(lastDay)}.\n\nBitte prüfen: {Link(a)}\n\nvereinsmeier", PossiblePaymentKind, a, ct);
+
     public async Task PaymentWaitingAsync(MembershipApplication a, int suggestions, CancellationToken ct) =>
         await ToBoardAsync(await mail.DecidersAsync(ct), $"Zahlung prüfen: Mitgliedsantrag {a.FullName}",
-            $"Hallo,\n\ndie Zahlungsfrist für den Antrag von {a.FullName} ist abgelaufen, aber es gibt {suggestions} passende Bankbuchung(en), die noch niemand bestätigt hat. "
+            $"Hallo,\n\ndie Zahlungsfrist für den Antrag von {a.FullName} ist abgelaufen, aber es gibt {suggestions} Bankbuchung(en) mit dem richtigen Verwendungszweck, die noch niemand bestätigt hat. "
             + $"Der Antrag bleibt deshalb offen.\n\nBitte prüfen: {Link(a)}\n\nvereinsmeier", PaymentWaitingKind, a, ct);
 
     private string Link(MembershipApplication a) => mail.Link($"/antraege/{a.Id}");

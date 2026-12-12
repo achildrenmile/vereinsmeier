@@ -17,6 +17,8 @@ public sealed record AcceptInput(MemberType MemberType, DateOnly? ExemptionProof
 
 public sealed record RejectInput(string? InternalNote, string? Subject, string? Body);
 
+public sealed record CloseInput(string? InternalNote);
+
 public sealed record ConfirmPaymentInput(Guid? TransactionId, PaymentKind? Kind, DateOnly? PaidOn, decimal MembershipFee, decimal CourseFee, Guid? AccountId, string? Note);
 
 /// <summary>
@@ -35,7 +37,9 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
     {
         var a = await LoadForDecisionAsync(id, ct);
         var terms = AdmissionRules.Terms(a, input.ExemptionProofUntil, input.CourseFee, null, Today, Club, reasonRequired: false);
-        var reference = await NextReferenceAsync(terms.FeeYear, ct);
+        // Reads only: the number is taken by the acceptance.
+        var last = await db.ApplicationReferenceCounters.Where(c => c.Year == terms.FeeYear).Select(c => c.LastNumber).SingleOrDefaultAsync(ct);
+        var reference = AdmissionRules.Reference(Club, terms.FeeYear, last + 1);
         var text = mails.AcceptancePreview(a, terms, reference);
         return new(terms.FeeYear, terms.MembershipFee, terms.CourseFee, terms.Total, terms.DueOn, reference, text.Subject, text.Body, terms.Free);
     }
@@ -46,7 +50,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
         var a = await LoadForDecisionAsync(id, ct);
         var terms = AdmissionRules.Terms(a, input.ExemptionProofUntil, input.CourseFee, input.CourseFeeReason, Today, Club, reasonRequired: true);
         var text = MailText.Validated(input.Subject, input.Body);
-        var reference = await NextReferenceAsync(terms.FeeYear, ct);
+        var reference = await TakeReferenceAsync(terms.FeeYear, ct);
         // The text was written with the reference of the preview; another acceptance may have taken it in the meantime.
         if (terms.Total > 0 && !FeeRules.Normalize(text.Body).Contains(FeeRules.Normalize(reference)))
             throw new DomainException($"Im Text fehlt der richtige Verwendungszweck {reference}. Bitte die Vorschau neu laden oder den Text korrigieren.");
@@ -79,6 +83,25 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
         a.InternalNote = note;
         await mails.RejectedAsync(a, text, ct);
         await mails.DecisionAsync(a, ct);
+    }, ct);
+
+    /// <summary>
+    /// Closes an accepted application by hand, with the same result as the lapse after the payment period. The reason is
+    /// kept in <see cref="MembershipApplication.InternalNote"/>.
+    /// </summary>
+    public Task CloseAsync(Guid id, string? internalNote, CancellationToken ct = default) => InTransactionAsync(async () =>
+    {
+        var a = await LoadAsync(id, ct);
+        if (a.Status != ApplicationStatus.Accepted) throw new DomainException("Nur ein angenommener Antrag ohne Zahlung kann geschlossen werden.");
+        if (a.MembershipFeePaidOn is not null || a.CourseFeePaidOn is not null
+            || await db.BankTransactions.AnyAsync(t => t.MatchedApplicationId == id, ct) || await db.CashEntries.AnyAsync(e => e.ApplicationId == id, ct))
+            throw new DomainException("Zu diesem Antrag ist bereits eine Zahlung erfasst; er kann nicht mehr geschlossen werden.");
+        var note = internalNote?.Trim() ?? "";
+        if (note == "") throw new DomainException("Bitte in der internen Notiz begründen, warum der Antrag geschlossen wird.");
+        if (note.Length > MaxNote) throw new DomainException($"Die interne Notiz ist zu lang (max. {MaxNote} Zeichen).");
+        AddNote(a, $"Antrag geschlossen. {note}");
+        a.Status = ApplicationStatus.Lapsed;
+        await mails.ClosedAsync(a, actor.Name, ct);
     }, ct);
 
     public async Task<List<PaymentSuggestion>> SuggestPaymentsAsync(Guid id, CancellationToken ct = default) =>
@@ -134,11 +157,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
         }
 
         if (note is not null)
-        {
-            var line = $"[{Today:dd.MM.yyyy}, {actor.Name}] Zahlung bestätigt: Mitgliedsbeitrag {AdmissionMails.Euro(input.MembershipFee)}, "
-                + $"Kursgebühr {AdmissionMails.Euro(input.CourseFee)}. {note}";
-            a.InternalNote = string.IsNullOrWhiteSpace(a.InternalNote) ? line : $"{a.InternalNote}\n{line}";
-        }
+            AddNote(a, $"Zahlung bestätigt: Mitgliedsbeitrag {AdmissionMails.Euro(input.MembershipFee)}, Kursgebühr {AdmissionMails.Euro(input.CourseFee)}. {note}");
         if (admits) a.MembershipFeePaidOn = paidOn;
         if (paysCourse) a.CourseFeePaidOn = paidOn;
 
@@ -174,6 +193,12 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
             });
         if (admits) await CompleteAsync(a, members, ct);
     }, ct);
+
+    private void AddNote(MembershipApplication a, string text)
+    {
+        var line = $"[{Today:dd.MM.yyyy}, {actor.Name}] {text}";
+        a.InternalNote = string.IsNullOrWhiteSpace(a.InternalNote) ? line : $"{a.InternalNote}\n{line}";
+    }
 
     private void Decide(MembershipApplication a, ApplicationStatus status, string? deciderEmail)
     {
@@ -300,11 +325,13 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
 
     private DateOnly LocalDate(DateTimeOffset t) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t, clock.LocalTimeZone).DateTime);
 
-    private async Task<string> NextReferenceAsync(int year, CancellationToken ct)
+    /// <summary>Under the admission lock; a failed acceptance rolls the counter back.</summary>
+    private async Task<string> TakeReferenceAsync(int year, CancellationToken ct)
     {
-        var stem = AdmissionRules.ReferenceStem(Club, year);
-        var used = await db.MembershipApplications.Where(a => a.Reference != null && a.Reference.StartsWith(stem)).Select(a => a.Reference!).ToListAsync(ct);
-        return AdmissionRules.NextReference(stem, used);
+        var counter = await db.ApplicationReferenceCounters.SingleOrDefaultAsync(c => c.Year == year, ct);
+        if (counter is null) db.ApplicationReferenceCounters.Add(counter = new ApplicationReferenceCounter { Year = year });
+        counter.LastNumber++;
+        return AdmissionRules.Reference(Club, year, counter.LastNumber);
     }
 
     private async Task<MembershipApplication> LoadAsync(Guid id, CancellationToken ct) =>

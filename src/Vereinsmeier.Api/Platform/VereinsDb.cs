@@ -40,6 +40,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<MembershipApplication> MembershipApplications => Set<MembershipApplication>();
     public DbSet<ApplicationPerson> ApplicationPersons => Set<ApplicationPerson>();
     public DbSet<Declaration> Declarations => Set<Declaration>();
+    public DbSet<ApplicationReferenceCounter> ApplicationReferenceCounters => Set<ApplicationReferenceCounter>();
     public DbSet<OnboardingItem> OnboardingItems => Set<OnboardingItem>();
 
     private const long AuditLock = 7300802;
@@ -202,6 +203,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasMany(a => a.Declarations).WithOne().HasForeignKey(d => d.ApplicationId).OnDelete(DeleteBehavior.Cascade);
             // Postgres xmin as row version: two people cannot decide the same application twice.
             e.Property<uint>("Version").IsRowVersion();
+        });
+        b.Entity<ApplicationReferenceCounter>(e =>
+        {
+            e.HasKey(c => c.Year);
+            e.Property(c => c.Year).ValueGeneratedNever();
         });
         b.Entity<Declaration>(e =>
         {

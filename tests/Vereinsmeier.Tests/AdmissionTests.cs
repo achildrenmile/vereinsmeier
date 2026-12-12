@@ -28,14 +28,12 @@ public class AdmissionRuleTests
         Assert.Equal(feeYear, AdmissionRules.FeeYear(new DateOnly(y, m, d)));
 
     [Fact]
-    public void References_count_per_year_and_do_not_collide_with_member_references()
+    public void References_do_not_collide_with_member_references()
     {
         var club = new ClubOptions { ReferencePrefix = "MV" };
-        var stem = AdmissionRules.ReferenceStem(club, 2026);
-        Assert.Equal("MV-A-2026-0001", AdmissionRules.NextReference(stem, []));
-        Assert.Equal("MV-A-2026-0010", AdmissionRules.NextReference(stem, ["MV-A-2026-0009", "MV-A-2026-0002", "MV-A-2027-0044"]));
+        Assert.Equal("MV-A-2026-0042", AdmissionRules.Reference(club, 2026, 42));
 
-        var application = FeeRules.Normalize("MV-A-2026-0042");
+        var application = FeeRules.Normalize(AdmissionRules.Reference(club, 2026, 42));
         var member = FeeRules.Normalize(FeeRules.Reference(club, 2026, 42));
         Assert.DoesNotContain(member, application);
         Assert.DoesNotContain(application, member);
@@ -665,6 +663,138 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task A_credit_without_reference_is_reported_once_and_does_not_stop_the_lapse()
+    {
+        var c = await SetupAsync();
+        var start = c.Clock.Now;
+        var early = await AddAsync(c, Application(c));
+        var late = await AddAsync(c, Application(c, last: "Spaet"));
+        await AcceptAsync(c, early);
+        await AcceptAsync(c, late);
+        await CreditAsync(c, 30m, "Spende");
+
+        c.Clock.Now = start.AddDays(13);
+        Assert.Equal(0, await c.Job.RunAsync());
+        c.Clock.Now = start.AddDays(14);
+        await c.Job.RunAsync();
+        c.Clock.Now = start.AddDays(20);
+        Assert.Equal(0, await c.Job.RunAsync());
+        var report = await c.Db.OutboxMails.SingleAsync(m => m.Kind == AdmissionMails.PossiblePaymentKind);
+        Assert.Equal(("praesidentin@example.org", early), (report.To, report.RelatedId!.Value));
+        Assert.Contains("09.07.2026", report.Body); // last day of the period
+
+        // Arrives after the reminder run and is first seen on the day of the lapse: reported together with it.
+        c.Clock.Now = start.AddDays(30);
+        await CreditAsync(c, 30m, "Danke", "Spaet");
+        Assert.Equal(2, await c.Job.RunAsync());
+        Assert.Equal(ApplicationStatus.Lapsed, (await GetAsync(c, early)).Status);
+        Assert.Equal(ApplicationStatus.Lapsed, (await GetAsync(c, late)).Status);
+        var lapsed = await c.Db.OutboxMails.Where(m => m.Kind == AdmissionMails.LapsedKind && m.To == "praesidentin@example.org").ToListAsync();
+        Assert.DoesNotContain("Achtung", lapsed.Single(m => m.RelatedId == early).Body);
+        Assert.Contains("Achtung: 1 Bankbuchung", lapsed.Single(m => m.RelatedId == late).Body);
+        Assert.All(await c.Db.BankTransactions.ToListAsync(), t => Assert.False(t.IsAssigned()));
+    }
+
+    [Fact]
+    public async Task An_accepted_application_can_be_closed_until_a_payment_is_recorded()
+    {
+        var c = await SetupAsync();
+        var id = await AddAsync(c, Application(c));
+        async Task<string> Refused(string? note = Note)
+        {
+            var message = await FailsAsync(() => c.Service.CloseAsync(id, note));
+            c.Db.ChangeTracker.Clear();
+            return message;
+        }
+
+        Assert.Contains("Nur ein angenommener", await Refused());
+        await AcceptAsync(c, id);
+        Assert.Contains("Notiz", await Refused(" "));
+        Assert.Contains("Notiz", await Refused(null));
+        await CreditAsync(c, 30m, "Anderes");
+        var tx = await c.Db.BankTransactions.SingleAsync();
+        tx.MatchedApplicationId = id;
+        await c.Db.SaveChangesAsync();
+        Assert.Contains("Zahlung erfasst", await Refused());
+        tx = await c.Db.BankTransactions.SingleAsync();
+        tx.MatchedApplicationId = null;
+        await c.Db.SaveChangesAsync();
+        c.Db.ChangeTracker.Clear();
+
+        var before = await c.Db.OutboxMails.CountAsync();
+        await c.Service.CloseAsync(id, Note);
+        c.Db.ChangeTracker.Clear();
+        var a = await GetAsync(c, id);
+        Assert.Equal(ApplicationStatus.Lapsed, a.Status);
+        Assert.Contains(Note, a.InternalNote);
+        Assert.Equal(before + 3, await c.Db.OutboxMails.CountAsync()); // applicant and both Präsidium members
+        Assert.Contains("geschlossen", (await c.Db.OutboxMails.SingleAsync(m => m.To == a.Email && m.Kind == AdmissionMails.LapsedKind)).Subject);
+        await AssertNoteIsInternalAsync(c);
+        await Refused();
+        Assert.Contains("angenommenen", await FailsAsync(() => ConfirmAsync(c, id, Bank(c, null, 30))));
+
+        id = await AddAsync(c, Application(c, last: "Bezahlt"));
+        await AcceptAsync(c, id);
+        await ConfirmAsync(c, id, Bank(c, null, 30));
+        Assert.Contains("Nur ein angenommener", await Refused());
+    }
+
+    [Fact]
+    public async Task References_never_repeat_and_previews_take_none()
+    {
+        var c = await SetupAsync();
+        var first = await AddAsync(c, Application(c));
+        for (var i = 0; i < 3; i++)
+            Assert.Equal("MV-A-2026-0001", (await c.Service.PreviewAcceptanceAsync(first, new(MemberType.Supporting, null, null))).Reference);
+        Assert.Empty(await c.Db.ApplicationReferenceCounters.ToListAsync());
+        await FailsAsync(() => c.Service.AcceptAsync(first, new(MemberType.Supporting, null, null, null, "B", "ohne Verwendungszweck"), null));
+        c.Db.ChangeTracker.Clear();
+        await AcceptAsync(c, first);
+        Assert.Equal("MV-A-2026-0001", (await GetAsync(c, first)).Reference); // the failed attempt took no number
+
+        c.Db.MembershipApplications.Remove(await c.Db.MembershipApplications.SingleAsync());
+        await c.Db.SaveChangesAsync();
+        var second = await AddAsync(c, Application(c, last: "Zweite"));
+        await AcceptAsync(c, second);
+        Assert.Equal("MV-A-2026-0002", (await GetAsync(c, second)).Reference);
+
+        c.Clock.Now = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var nextYear = await AddAsync(c, Application(c, last: "Dritte"));
+        await AcceptAsync(c, nextYear);
+        Assert.Equal("MV-A-2027-0001", (await GetAsync(c, nextYear)).Reference);
+    }
+
+    [Fact]
+    public async Task Two_credits_are_never_linked_to_the_same_recorded_payment()
+    {
+        var c = await SetupAsync();
+        for (var round = 0; round < 5; round++)
+        {
+            var id = await AddAsync(c, Application(c, last: "Runde" + round));
+            await AcceptAsync(c, id);
+            await ConfirmAsync(c, id, Bank(c, null, 30));
+            var payment = await c.Db.FeePayments.AsNoTracking().SingleAsync(p => p.BankTransactionId == null);
+            Guid[] credits = [await CreditAsync(c, 30m, "eins"), await CreditAsync(c, 30m, "zwei"), await CreditAsync(c, 30m, "drei")];
+            async Task<bool> Try(Func<Ctx, Task> link)
+            {
+                try { await link(Build(c.ConnectionString, c.Clock, c.Club)); return true; }
+                catch (DomainException) { return false; }
+            }
+
+            var results = await Task.WhenAll(
+                Task.Run(() => Try(x => x.Service.ConfirmPaymentAsync(id, Bank(x, credits[0], 30)))),
+                Task.Run(() => Try(x => x.Payments.LinkBankTransactionAsync(credits[1], payment.Id))),
+                Task.Run(() => Try(x => x.Payments.LinkBankTransactionAsync(credits[2], payment.Id))));
+            Assert.Single(results, r => r);
+            c.Db.ChangeTracker.Clear();
+            var used = Assert.Single(await c.Db.BankTransactions.Where(t => credits.Contains(t.Id) && (t.MatchedClaimId != null || t.MatchedApplicationId != null)).ToListAsync());
+            Assert.Equal(used.Id, (await c.Db.FeePayments.SingleAsync(p => p.Id == payment.Id)).BankTransactionId);
+            Assert.Equal(1, await c.Db.CashEntries.CountAsync(e => e.FeeClaimId == payment.ClaimId));
+        }
+        Assert.Null(await AuditChain.FirstBrokenAsync(c.Db));
+    }
+
+    [Fact]
     public async Task Concurrent_decisions_succeed_once_and_numbers_stay_unique()
     {
         var c = await SetupAsync();
@@ -747,8 +877,15 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await AcceptAsync(c, id);
         await ConfirmAsync(c, id, Bank(c, await CreditAsync(c, 120m, "MV-A-2026-0001"), 30, 90, Note));
         var member = await MemberAsync(c);
+        c.Db.OnboardingItems.AddRange(
+            new OnboardingItem { MemberId = member.Id, Kind = OnboardingKind.CourseWebsite, CreatedAt = c.Clock.Now, DoneAt = c.Clock.Now, DoneBy = "praesidentin" },
+            new OnboardingItem { MemberId = Guid.NewGuid(), Kind = OnboardingKind.TelegramGroup, CreatedAt = c.Clock.Now });
+        await c.Db.SaveChangesAsync();
         var json = JsonSerializer.Serialize(await new SelfService(c.Db, c.Clock, Options.Create(c.Club)).ExportAsync(member));
         using var doc = JsonDocument.Parse(json);
+        var item = Assert.Single(doc.RootElement.GetProperty("onboarding").EnumerateArray());
+        Assert.Equal(["CreatedAt", "DoneAt", "DoneBy", "Kind"], item.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(("CourseWebsite", "praesidentin"), (item.GetProperty("Kind").GetString(), item.GetProperty("DoneBy").GetString()));
         Assert.Equal("MV-A-2026-0001", doc.RootElement.GetProperty("application").GetProperty("Reference").GetString());
         Assert.Equal(2, doc.RootElement.GetProperty("declarations").GetArrayLength());
         Assert.Equal(1, doc.RootElement.GetProperty("payments").GetProperty("bankTransactions").GetArrayLength());
@@ -806,6 +943,7 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         {
             (HttpMethod.Post, "acceptance-preview", new { memberType = "Ordinary" }), (HttpMethod.Post, "accept", new { subject = "a", body = "b" }),
             (HttpMethod.Get, "rejection-preview", null), (HttpMethod.Post, "reject", new { internalNote = "x", subject = "a", body = "b" }),
+            (HttpMethod.Post, "close", new { internalNote = "x" }),
             (HttpMethod.Get, "payment-suggestions", null), (HttpMethod.Post, "confirm-payment", new { kind = "Bank", paidOn = "2026-01-01", membershipFee = 30 }),
         };
         foreach (var (method, path, body) in all)

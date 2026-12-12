@@ -8,7 +8,10 @@ public static class MemberNumbers
 {
     private const long LockKey = 0x766D_0001;
 
-    /// <summary>Serialises admissions until the end of the current transaction. Can be taken repeatedly.</summary>
+    /// <summary>
+    /// Serialises admissions and payments of applications until the end of the current transaction. Can be taken repeatedly.
+    /// Lock order: this one first, then a bank line (BankCredits.LockAsync), the audit lock of VereinsDb.SaveChangesAsync last.
+    /// </summary>
     public static Task LockAsync(VereinsDb db, CancellationToken ct = default) =>
         db.Database.CurrentTransaction is null
             ? throw new InvalidOperationException("The admission lock needs a transaction.")

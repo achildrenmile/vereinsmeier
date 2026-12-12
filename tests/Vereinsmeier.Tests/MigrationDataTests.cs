@@ -1,0 +1,89 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Platform;
+
+namespace Vereinsmeier.Tests;
+
+/// <summary>Upgrades a database that already holds data, as in production.</summary>
+[Trait("Category", "Integration")]
+public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+{
+    private VereinsDb NewDb()
+    {
+        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "md" + Guid.NewGuid().ToString("N") };
+        return new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention().Options);
+    }
+
+    [Fact]
+    public async Task Data_from_before_the_online_application_survives_the_upgrade()
+    {
+        await using var db = NewDb();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261211200858_DocsInventoryOcr");
+        var (member, claim, tx, account, entry) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        const string categories = """[{"key":"single","label":"Einzel","amount":35}]""";
+        const string templates = """{"feeNoticeSubject":"Eigener Betreff"}""";
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO club_settings (id, name, iban, approval_threshold, fee_categories, dunning_levels, mail_templates, updated_at, updated_by)
+            VALUES ({ClubSettings.SingletonId}, 'Testverein', 'AT611904300234573201', 100, {categories}, '[]',
+                {templates}, now(), 'tester');
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+            VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
+            INSERT INTO fee_claims (id, member_id, year, category, amount, paid_amount, due_date, reference, status, dunning_level, dunning_paused)
+            VALUES ({claim}, {member}, 2026, 'single', 30, 30, '2026-03-01', 'MV-2026-0001', 'Paid', 0, false);
+            INSERT INTO bank_transactions (id, external_id, booking_date, amount, counterparty_name, remittance_info, matched_claim_id, ignored)
+            VALUES ({tx}, 'T1', '2026-02-20', 30, 'Anna Musterfrau', 'MV-2026-0001', {claim}, false);
+            INSERT INTO cash_accounts (id, name, kind, opening_balance, opening_date, is_main_bank)
+            VALUES ({account}, 'Girokonto', 'Bank', 0, '2026-01-01', true);
+            INSERT INTO cash_entries (id, account_id, date, amount, category, counterparty, text, bank_transaction_id, fee_claim_id, status, created_by)
+            VALUES ({entry}, {account}, '2026-02-20', 30, 'Mitgliedsbeiträge', 'Anna Musterfrau', 'MV-2026-0001', {tx}, {claim}, 'Approved', 'bankimport');
+            """);
+
+        await db.Database.MigrateAsync();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+
+        Assert.Equal((member, "Musterfrau"), await db.Members.Select(m => new ValueTuple<Guid, string>(m.Id, m.LastName)).SingleAsync());
+        Assert.Equal((ClaimStatus.Paid, 30m), await db.FeeClaims.Select(c => new ValueTuple<ClaimStatus, decimal>(c.Status, c.PaidAmount)).SingleAsync());
+        var credit = await db.BankTransactions.SingleAsync();
+        Assert.Equal((claim, null), (credit.MatchedClaimId!.Value, credit.MatchedApplicationId));
+        var line = await db.CashEntries.SingleAsync();
+        Assert.Equal((tx, claim, null), (line.BankTransactionId!.Value, line.FeeClaimId!.Value, line.ApplicationId));
+        Assert.Empty(await db.ApplicationReferenceCounters.ToListAsync());
+
+        // Saved settings win; what did not exist then falls back to the defaults.
+        var row = await db.ClubSettings.SingleAsync();
+        Assert.Equal(("", ""), (row.Application, row.Course));
+        var club = new ClubOptions { Course = new CourseOptions { Name = "Aus der Konfiguration" } };
+        row.ApplyTo(club);
+        Assert.Equal(("Testverein", 35m, "Eigener Betreff"), (club.Name, club.FeeCategories.Single().Amount, club.MailTemplates.FeeNoticeSubject));
+        var defaults = new ClubOptions();
+        Assert.Equal(defaults.MailTemplates.AcceptanceBody, club.MailTemplates.AcceptanceBody);
+        Assert.Equal((14, 30, defaults.Application.PrivacyText), (club.Application.PaymentReminderDays, club.Application.PaymentLapseDays, club.Application.PrivacyText));
+        Assert.Equal("Aus der Konfiguration", club.Course!.Name);
+    }
+
+    [Fact]
+    public async Task Reference_counters_continue_after_existing_and_deleted_applications()
+    {
+        await using var db = NewDb();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261212091611_OnlineApplication");
+        foreach (var reference in new[] { "MV-A-2026-0003", "MV-A-2026-0012", "X-Y-A-2027-0001", null })
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO membership_applications (id, status, first_name, last_name, email, phone, birth_date, street, postal_code, city, fee_category,
+                    paper, submitted_at, member_type, membership_fee, course_fee, reference)
+                VALUES ({Guid.NewGuid()}, 'Accepted', '', '', '', '', '1990-01-01', '', '', '', 'single', false, now(), 'Supporting', 30, 0, {reference})
+                """);
+        var changes = """{"Status":["Applied","Accepted"],"Reference":[null,"MV-A-2027-0005"]}""";
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO audit_entries (at, actor, entity, entity_id, action, changes, previous_hash, hash)
+            VALUES (now(), 'tester', {nameof(MembershipApplication)}, {Guid.NewGuid()}, 'Modified', {changes}, '', 'x')
+            """);
+
+        await db.Database.MigrateAsync();
+        Assert.Equal([(2026, 12), (2027, 5)], (await db.ApplicationReferenceCounters.OrderBy(c => c.Year).ToListAsync()).Select(c => (c.Year, c.LastNumber)));
+    }
+}

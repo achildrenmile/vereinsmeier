@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
@@ -213,5 +214,78 @@ public class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal("", (await db.Members.SingleAsync(m => m.Id == rejected.Id)).Email);
         // The partner shares the address; the unrelated mail keeps its recipient.
         Assert.Equal(partner.Email, (await db.SentMails.SingleAsync()).To);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Outbox_mails_about_the_person_are_deleted_and_the_mail_log_loses_the_name(bool sharedAddress)
+    {
+        var (db, clock) = await NewDbAsync();
+        var gone = Person(1, "Gegangen", MemberStatus.Left, new DateOnly(2025, 12, 1));
+        var other = Person(2, "Bleibt", MemberStatus.Active, null);
+        if (sharedAddress) other.Email = gone.Email;
+        db.Members.AddRange(gone, other);
+        var claim = new FeeClaim { MemberId = gone.Id, Year = 2025, Category = "single", Amount = 30m, PaidAmount = 30m, Status = ClaimStatus.Paid, DueDate = new DateOnly(2025, 3, 1), Reference = "MV-2025-0001" };
+        var otherClaim = new FeeClaim { MemberId = other.Id, Year = 2025, Category = "single", Amount = 30m, DueDate = new DateOnly(2025, 3, 1), Reference = "MV-2025-0002" };
+        var item = new InventoryItem { Number = 1, Name = "Messgerät" };
+        var loan = new Loan { ItemId = item.Id, MemberId = gone.Id, LentOn = new DateOnly(2025, 1, 1), DueOn = new DateOnly(2025, 2, 1), ReturnedOn = new DateOnly(2025, 1, 20) };
+        var declaration = new Declaration { MemberId = gone.Id, Kind = DeclarationKind.Photo, Text = "Fotos", TextVersion = "1", GivenAt = clock.Now };
+        var link = new AccountLink { Subject = "u-gone", Username = "u-gone", Email = gone.Email, MemberId = gone.Id, Status = LinkStatus.Confirmed };
+        // The household application of somebody else names this person as well.
+        var family = new MembershipApplication { Status = ApplicationStatus.Completed, MemberId = other.Id, FirstName = "Test", LastName = "Bleibt", Email = "familie@example.org", SubmittedAt = clock.Now };
+        family.Household.Add(new ApplicationPerson { FirstName = "Test", LastName = "Gegangen", BirthDate = new DateOnly(1980, 5, 5), MemberId = gone.Id });
+        db.AddRange(claim, otherClaim, item, loan, declaration, link, family);
+
+        void Mail(string key, string to, string subject, Guid? related)
+        {
+            var o = new OutboxMail
+            {
+                CreatedAt = clock.Now, To = to, Subject = subject, Body = "Test Gegangen", MessageId = key, Kind = key, RelatedId = related, Status = OutboxStatus.Sent, SentAt = clock.Now,
+                Attachments = [new OutboxAttachment { Name = "a.pdf", ContentType = "application/pdf", Content = [1] }],
+            };
+            db.OutboxMails.Add(o);
+            db.SentMails.Add(new SentMail { At = clock.Now, To = to, Subject = subject, Kind = key, RelatedId = related, OutboxMailId = o.Id });
+        }
+        const string board = "praesident@example.org";
+        Mail("member", board, "Nachweis läuft ab: Test Gegangen (01.01.2026)", gone.Id);
+        Mail("claim", gone.Email, "Beitrag für Gegangen", claim.Id);
+        Mail("loan", gone.Email, "Rückgabe, Test!", loan.Id);
+        Mail("declaration", board, "Foto-Einwilligung widerrufen", declaration.Id);
+        Mail("link", board, "Zugang", link.Id);
+        Mail("household", "familie@example.org", "Willkommen", family.Id);
+        Mail("address", gone.Email, "Einladung zur Generalversammlung", null);
+        Mail("circular", board, "Umlaufbeschluss: Austritt TEST GEGANGEN", Guid.NewGuid());
+        Mail("other", other.Email, "Beitrag Testlauf", otherClaim.Id);
+        await db.SaveChangesAsync();
+
+        await new RetentionService(db, clock, Options.Create(Club), NullLogger<RetentionService>.Instance).RunAsync();
+        db.ChangeTracker.Clear();
+
+        // A shared address keeps the mails that are not about this person.
+        Assert.Equal(sharedAddress ? ["address", "circular", "other"] : ["circular", "other"], (await db.OutboxMails.Select(m => m.Kind!).ToListAsync()).Order());
+        Assert.Equal(sharedAddress ? 3 : 2, await db.Set<OutboxAttachment>().CountAsync());
+        var log = await db.SentMails.ToDictionaryAsync(m => m.Kind);
+        Assert.Equal(9, log.Count);
+        Assert.DoesNotContain(log.Values, m => m.Subject.Contains("Gegangen", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Nachweis läuft ab: Anonymisiert (01.01.2026)", log["member"].Subject);
+        Assert.Equal((board, "", ""), (log["member"].To, log["claim"].To, log["loan"].To));
+        Assert.Equal("Rückgabe, Anonymisiert!", log["loan"].Subject);
+        Assert.Equal(sharedAddress ? other.Email : "", log["address"].To);
+        Assert.Equal(("Beitrag Testlauf", other.Email), (log["other"].Subject, log["other"].To));
+        Assert.Null(await AuditChain.FirstBrokenAsync(db));
+    }
+
+    [Fact]
+    public async Task Mails_of_a_new_application_from_the_same_address_stay()
+    {
+        var (db, clock) = await NewDbAsync();
+        var gone = Person(1, "Gegangen", MemberStatus.Left, new DateOnly(2025, 12, 1));
+        var again = new MembershipApplication { FirstName = "Test", LastName = "Gegangen", Email = gone.Email, SubmittedAt = clock.Now };
+        db.AddRange(gone, again);
+        db.OutboxMails.Add(new OutboxMail { CreatedAt = clock.Now, To = gone.Email, Subject = "Bitte bestätigen", Body = "Link", MessageId = "x", RelatedId = again.Id });
+        await db.SaveChangesAsync();
+        Assert.Equal(1, (await new RetentionService(db, clock, Options.Create(Club), NullLogger<RetentionService>.Instance).RunAsync()).MembersAnonymised);
+        Assert.Equal(1, await db.OutboxMails.CountAsync());
     }
 }

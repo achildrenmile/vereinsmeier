@@ -108,6 +108,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         // A household member gets the own entry, not the applicant's data.
         var householdEntry = await db.ApplicationPersons.AsNoTracking().FirstOrDefaultAsync(p => p.MemberId == member.Id, ct);
         var declarations = await db.Declarations.AsNoTracking().Where(d => d.MemberId == member.Id).OrderBy(d => d.GivenAt).ToListAsync(ct);
+        var onboarding = await db.OnboardingItems.AsNoTracking().Where(i => i.MemberId == member.Id).OrderBy(i => i.CreatedAt).ThenBy(i => i.Kind).ToListAsync(ct);
         var entityIds = new List<Guid> { member.Id };
         if (applicationId is { } aid) entityIds.Add(aid);
         if (householdEntry is not null) entityIds.Add(householdEntry.Id);
@@ -166,6 +167,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             {
                 householdEntry.FirstName, householdEntry.LastName, householdEntry.BirthDate, householdEntry.Email, householdEntry.Phone, householdEntry.CallSign,
             },
+            onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, i.DoneBy }),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
             feeClaims = claims.Select(c => new
             {

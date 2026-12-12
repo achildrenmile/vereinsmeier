@@ -4,7 +4,7 @@ import { api, date, eur, openFile, publicRequest } from '../api'
 import { AcceptForm, RejectForm } from '../applications/Decision'
 import { declarationText, openFees, statusText, type ApplicationForm, type Detail } from '../applications/model'
 import Payment from '../applications/Payment'
-import { Badge, Card, ErrorBox, useAction, useLoad } from '../ui'
+import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 const when = (d: string) => new Date(d).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -84,7 +84,36 @@ function View({ id }: { id: string }) {
         {action === 'ablehnen' && <><h3>Antrag ablehnen</h3><RejectForm a={a} onDone={() => finished('Antrag abgelehnt, die E-Mail ist unterwegs.')} /></>}
       </Card>}
       {(a.status === 'Accepted' || a.status === 'Completed') && <Payment key={`${open.membership}|${open.course}`} a={a} onDone={() => finished('Zahlung bestätigt.')} />}
+      {a.status === 'Accepted' && <CloseCard id={a.id} onDone={() => finished('Antrag geschlossen, die E-Mail ist unterwegs.')} />}
       {a.status === 'Completed' && <p><Link className="tap" to="/onboarding">Zur Onboarding-Checkliste</Link></p>}
     </>
+  )
+}
+
+/** Closes an accepted application without a payment; the second step asks for the reason. */
+function CloseCard({ id, onDone }: { id: string; onDone: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [note, setNote] = useState('')
+  const [run, error, busy] = useAction(onDone)
+
+  return (
+    <Card title="Antrag schließen">
+      <p>Wenn die Person doch nicht Mitglied wird, kannst du den Antrag schließen, solange keine Zahlung bestätigt ist.</p>
+      {!asking && <button className="secondary" onClick={() => setAsking(true)}>Antrag schließen …</button>}
+      {asking && <form onSubmit={e => {
+        e.preventDefault()
+        run(() => api.post(`/api/membership-applications/${id}/close`, { internalNote: note.trim() }))
+      }}>
+        <p>Die Zusage gilt dann nicht mehr, und die Person bekommt eine E-Mail. Das lässt sich nicht rückgängig machen.</p>
+        <Field label="Interne Notiz * (sieht nur das Präsidium, steht nicht in der E-Mail)">
+          <textarea required autoFocus maxLength={2000} value={note} onChange={e => setNote(e.target.value)} />
+        </Field>
+        <ErrorBox error={error} />
+        <div className="row">
+          <button type="submit" disabled={busy || !note.trim()}>Endgültig schließen und E-Mail senden</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => setAsking(false)}>Abbrechen</button>
+        </div>
+      </form>}
+    </Card>
   )
 }
