@@ -104,6 +104,10 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 var app = builder.Build();
 ClubTime.UseZone(app.Configuration["Club:TimeZone"]);
 
+if (role is "api" or "all" && !app.Services.GetRequiredService<TrustedProxies>().IsConfigured)
+    app.Logger.LogWarning("RateLimit:TrustedProxies is not set: the header CF-Connecting-IP is accepted from every peer, so a client that "
+        + "reaches the app directly can choose its address for the rate limits. Set the addresses or networks of the reverse proxy.");
+
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     // Rejected input is an ordinary answer, not a crash; visitors must not be able to fill the error log with it.

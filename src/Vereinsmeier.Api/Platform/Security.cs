@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -66,27 +67,41 @@ public static class RateLimits
     public const string Confirmations = "application-confirmations";
 
     /// <summary>
-    /// Key of the client for the limits: CF-Connecting-IP (set by Cloudflare; the app is only reachable through the
-    /// tunnel), else the socket address. An IPv6 client counts by its /64, because it can change the rest at will.
+    /// Key of the client for the limits: CF-Connecting-IP (set by Cloudflare) if the request comes from a trusted proxy,
+    /// else the socket address. An IPv6 client counts by its /64, because it can change the rest at will.
     /// </summary>
-    public static string ClientIp(HttpContext ctx) =>
-        ctx.Request.Headers["CF-Connecting-IP"].FirstOrDefault() is { } h && IPAddress.TryParse(h, out var ip)
-            ? Network(ip)
-            : ctx.Connection.RemoteIpAddress is { } remote ? Network(remote) : "unknown";
+    public static string ClientIp(HttpContext ctx, TrustedProxies? proxies = null, int ipv6Prefix = 64)
+    {
+        var peer = ctx.Connection.RemoteIpAddress;
+        if (proxies?.Trusts(peer) != false && IPAddress.TryParse(ctx.Request.Headers["CF-Connecting-IP"].FirstOrDefault(), out var ip)) return Network(ip, ipv6Prefix);
+        return peer is null ? "unknown" : Network(peer, ipv6Prefix);
+    }
 
-    private static string Network(IPAddress ip)
+    /// <summary>
+    /// Clients share this many counters, so that requests from ever new addresses cannot fill the memory. The hash is
+    /// seeded per process; two clients that meet by chance share their limit until the next start.
+    /// </summary>
+    internal const int Buckets = 1 << 16;
+
+    private static string Bucket(string client) => "ip:" + (client.GetHashCode() & (Buckets - 1));
+
+    private static string Network(IPAddress ip, int ipv6Prefix)
     {
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
         if (ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return ip.ToString();
         var bytes = ip.GetAddressBytes();
-        bytes.AsSpan(8).Clear();
-        return new IPAddress(bytes) + "/64";
+        bytes.AsSpan(ipv6Prefix / 8).Clear();
+        return new IPAddress(bytes) + "/" + ipv6Prefix;
     }
 
     public static void Add(IServiceCollection services, IConfiguration cfg)
     {
         var perMinute = cfg.GetValue("RateLimit:PerMinute", 300);
         var applicationsPerHour = cfg.GetValue("RateLimit:ApplicationsPerHour", 5);
+        var applicationsPerDay = cfg.GetValue("RateLimit:ApplicationsPerDay", 4 * applicationsPerHour);
+        var proxies = new TrustedProxies(cfg);
+        services.AddSingleton(proxies);
+        string Client(HttpContext ctx) => Bucket(ClientIp(ctx, proxies));
         var confirmationsPerHour = cfg.GetValue("RateLimit:ConfirmationsPerHour", 60);
         services.AddRateLimiter(o =>
         {
@@ -94,17 +109,24 @@ public static class RateLimits
             o.OnRejected = async (ctx, ct) =>
                 await ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "Zu viele Anfragen. Bitte später erneut versuchen." }, ct);
             // Every /api request: per signed-in user, otherwise per client IP.
-            o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+            var all = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
                 !ctx.Request.Path.StartsWithSegments("/api")
                     ? RateLimitPartition.GetNoLimiter("none")
                     : RateLimitPartition.GetFixedWindowLimiter(
-                        ctx.User.Identity?.IsAuthenticated == true ? "u:" + ctx.User.Identity.Name : "ip:" + ClientIp(ctx),
+                        ctx.User.Identity?.IsAuthenticated == true ? "u:" + ctx.User.Identity.Name : Client(ctx),
                         _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) }));
-            // Public application form: few per IP and hour (spam).
-            o.AddPolicy(Applications, ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx),
+            // Public application form: few per IP and hour (spam), and few per network and day, so that one sender
+            // cannot use up Application:MaxUnconfirmed. IPv6 counts by /48 here, the size of a customer's network.
+            var applicationsByDay = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+                HttpMethods.IsPost(ctx.Request.Method) && ctx.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == Applications
+                    ? RateLimitPartition.GetFixedWindowLimiter(Bucket(ClientIp(ctx, proxies, 48)),
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = applicationsPerDay, Window = TimeSpan.FromDays(1) })
+                    : RateLimitPartition.GetNoLimiter("none"));
+            o.GlobalLimiter = PartitionedRateLimiter.CreateChained(all, applicationsByDay);
+            o.AddPolicy(Applications, ctx => RateLimitPartition.GetFixedWindowLimiter(Client(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = applicationsPerHour, Window = TimeSpan.FromHours(1) }));
             // A household may share one IP and every link takes two requests.
-            o.AddPolicy(Confirmations, ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx),
+            o.AddPolicy(Confirmations, ctx => RateLimitPartition.GetFixedWindowLimiter(Client(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = confirmationsPerHour, Window = TimeSpan.FromHours(1) }));
         });
     }
