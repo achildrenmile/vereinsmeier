@@ -121,7 +121,11 @@ public static class DocumentBranding
     /// Reads the logo as a MigraDoc image reference ("base64:…"). Returns null if the path is empty, missing,
     /// too large, not PNG/JPEG or cannot be decoded.
     /// </summary>
-    public static string? LoadLogo(string? path)
+    public static string? LoadLogo(string? path) =>
+        LoadLogoBytes(path) is { } bytes ? "base64:" + Convert.ToBase64String(bytes) : null;
+
+    /// <summary>The checked logo file (PNG or JPEG); null under the same conditions as <see cref="LoadLogo"/>.</summary>
+    public static byte[]? LoadLogoBytes(string? path)
     {
         try
         {
@@ -132,7 +136,7 @@ public static class DocumentBranding
             if (!IsPng(bytes) && !IsJpeg(bytes)) return null;
             // Decode once so a broken file falls back here instead of failing while rendering.
             using (XImage.FromStream(new MemoryStream(bytes))) { }
-            return "base64:" + Convert.ToBase64String(bytes);
+            return bytes;
         }
         catch (Exception)
         {
