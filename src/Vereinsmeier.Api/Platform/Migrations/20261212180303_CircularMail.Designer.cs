@@ -13,7 +13,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Platform.Migrations
 {
     [DbContext(typeof(VereinsDb))]
-    [Migration("20261212145523_CircularMail")]
+    [Migration("20261212180303_CircularMail")]
     partial class CircularMail
     {
         /// <inheritdoc />
@@ -1528,6 +1528,43 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasName("pk_meetings");
 
                     b.ToTable("meetings", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Governance.MeetingPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Function")
+                        .HasColumnType("text")
+                        .HasColumnName("function");
+
+                    b.Property<Guid>("MeetingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meeting_persons");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_meeting_persons_member_id");
+
+                    b.HasIndex("MeetingId", "MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meeting_persons_meeting_id_member_id");
+
+                    b.ToTable("meeting_persons", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Governance.Motion", b =>
