@@ -5,7 +5,9 @@
   "loginTheme": "vereinsmeier",
   "emailTheme": "vereinsmeier",
   "internationalizationEnabled": true,
-  "supportedLocales": ["de"],
+  "supportedLocales": [
+    "de"
+  ],
   "defaultLocale": "de",
   "smtpServer": {
     "host": "mailpit",
@@ -51,7 +53,7 @@
       "clientId": "vereinsmeier-web",
       "publicClient": true,
       "standardFlowEnabled": true,
-      "directAccessGrantsEnabled": true,
+      "directAccessGrantsEnabled": false,
       "redirectUris": [
         "http://localhost:5173/*"
       ],
@@ -73,7 +75,8 @@
             "id.token.claim": "false"
           }
         }
-      ]
+      ],
+      "implicitFlowEnabled": false
     },
     {
       "clientId": "vereinsmeier-invitations",
@@ -155,5 +158,23 @@
         "rechnungspruefer"
       ]
     }
-  ]
+  ],
+  "sslRequired": "external",
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900,
+  "waitIncrement": 60,
+  "minimumQuickLoginWaitSeconds": 60,
+  "maxDeltaTimeSeconds": 43200,
+  "passwordPolicy": "length(12) and notUsername and notEmail and passwordHistory(3)",
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "eventsEnabled": true,
+  "eventsExpiration": 2592000,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false
 }
