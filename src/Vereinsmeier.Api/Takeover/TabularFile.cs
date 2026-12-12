@@ -39,6 +39,8 @@ public static partial class TabularFile
     public const int MaxRows = 2000;
     public const int MaxColumns = 100;
     public const int MaxCellLength = 500;
+    /// <summary>Real workbooks stay far below. The XLSX library reads nested elements recursively: a stack overflow would end the whole app.</summary>
+    private const int MaxXmlDepth = 200;
 
     private const string TooManyRows = "Die Datei hat zu viele Zeilen (höchstens 2000).";
     private const string Unreadable = "Die Excel-Datei konnte nicht gelesen werden. Bitte speichere sie neu als .xlsx oder als CSV.";
@@ -161,6 +163,23 @@ public static partial class TabularFile
             for (int read; (read = s.Read(buffer)) > 0;)
                 if ((total += read) > MaxUnpackedBytes) throw new DomainException("Die Excel-Datei ist entpackt zu groß. Bitte speichere nur die Liste als CSV.");
         }
+        foreach (var entry in zip.Entries) CheckDepth(entry);
+    }
+
+    /// <summary>Every entry, because the archive itself decides which name is a worksheet.</summary>
+    private static void CheckDepth(ZipArchiveEntry entry)
+    {
+        using var s = entry.Open();
+        using var reader = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        try
+        {
+            while (reader.Read())
+                if (reader.Depth > MaxXmlDepth) throw new DomainException(Unreadable);
+        }
+        catch (XmlException)
+        {
+            // Not XML, such as a picture, or damaged: the library cannot read further than this either.
+        }
     }
 
     private static Raw ReadWorkbook(SpreadsheetDocument doc, TabularOptions options)
@@ -173,10 +192,11 @@ public static partial class TabularFile
         if (sheet is null) throw new DomainException(options.Sheet is null ? "Die Excel-Datei enthält kein Tabellenblatt." : $"Das Tabellenblatt „{options.Sheet}“ gibt es in dieser Datei nicht.");
 
         var strings = SharedStrings(workbook.SharedStringTablePart);
-        var dates = DateStyles(workbook.WorkbookStylesPart);
+        var styles = ReadStyles(workbook.WorkbookStylesPart);
         var date1904 = workbook.Workbook.WorkbookProperties?.Date1904?.Value == true;
         var rows = new List<TabularRow>();
         int formulas = 0, external = 0, line = 0;
+        var externalShared = new HashSet<uint>();
 
         using var reader = OpenXmlReader.Create((WorksheetPart)workbook.GetPartById(sheet.Id!.Value!));
         while (reader.Read())
@@ -194,10 +214,13 @@ public static partial class TabularFile
                 if (cell.CellFormula is { } formula)
                 {
                     // Only the stored result counts. A result taken from another file is not used at all.
-                    if (formula.Text.Contains('[')) { external++; value = ""; }
-                    else { formulas++; value = Text(cell, strings, dates, date1904); }
+                    // Only the first cell of a shared formula has its text.
+                    var foreign = ExternalReference().IsMatch(formula.Text) || (formula.Text.Length == 0 && formula.SharedIndex is { } shared && externalShared.Contains(shared.Value));
+                    if (foreign && formula.SharedIndex is { } first) externalShared.Add(first.Value);
+                    if (foreign) { external++; value = ""; }
+                    else { formulas++; value = Text(cell, strings, styles, date1904); }
                 }
-                else value = Text(cell, strings, dates, date1904);
+                else value = Text(cell, strings, styles, date1904);
                 while (cells.Count <= column) cells.Add("");
                 cells[column] = Cell(value);
             }
@@ -223,12 +246,17 @@ public static partial class TabularFile
             {
                 var item = (SharedStringItem)reader.LoadCurrentElement()!;
                 // Without phonetic hints, which InnerText would include.
-                result.Add(item.Text is { } t ? t.Text : string.Concat(item.Elements<Run>().Select(r => r.Text?.Text)));
+                // Shortened here already: many cells can refer to one very long text.
+                result.Add(Cell(item.Text is { } t ? t.Text : string.Concat(item.Elements<Run>().Select(r => r.Text?.Text))));
             }
         return result;
     }
 
-    private static string Text(Cell cell, List<string> strings, HashSet<uint> dates, bool date1904)
+    /// <param name="Dates">Indexes of the cell styles that show a date.</param>
+    /// <param name="Digits">Style index → least number of digits, e.g. 5 for "00000" (postal codes with a leading zero).</param>
+    private sealed record Styles(HashSet<uint> Dates, Dictionary<uint, int> Digits);
+
+    private static string Text(Cell cell, List<string> strings, Styles styles, bool date1904)
     {
         var raw = cell.CellValue?.Text ?? "";
         var type = cell.DataType?.Value;
@@ -239,9 +267,11 @@ public static partial class TabularFile
         if (type == CellValues.Error) return "";
         if (type == CellValues.String || type == CellValues.Date) return raw;
         if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) return raw;
-        if (cell.StyleIndex is { } style && dates.Contains(style.Value) && SerialDate(number, date1904) is { } date) return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (cell.StyleIndex is { } style && styles.Dates.Contains(style.Value) && SerialDate(number, date1904) is { } date) return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         // Long numbers such as phone numbers are stored like 4.36601234567E11.
-        return Math.Abs(number) < 1e15 && Math.Floor(number) == number ? number.ToString("0", CultureInfo.InvariantCulture) : raw;
+        if (Math.Abs(number) >= 1e15 || Math.Floor(number) != number) return raw;
+        var digits = cell.StyleIndex is { } index && number >= 0 ? styles.Digits.GetValueOrDefault(index.Value) : 0;
+        return number.ToString("0", CultureInfo.InvariantCulture).PadLeft(digits, '0');
     }
 
     /// <summary>Excel counts days from 1900 (with a 29 Feb 1900 that never existed) or from 1904.</summary>
@@ -252,10 +282,9 @@ public static partial class TabularFile
         return date1904 ? new DateOnly(1904, 1, 1).AddDays(days) : new DateOnly(1899, 12, 31).AddDays(days > 59 ? days - 1 : days);
     }
 
-    /// <summary>Indexes of the cell styles that show a date.</summary>
-    private static HashSet<uint> DateStyles(WorkbookStylesPart? part)
+    private static Styles ReadStyles(WorkbookStylesPart? part)
     {
-        var result = new HashSet<uint>();
+        var result = new Styles([], []);
         if (part?.Stylesheet is not { CellFormats: { } formats } sheet) return result;
         var custom = (sheet.NumberingFormats?.Elements<NumberingFormat>() ?? [])
             .Where(f => f.NumberFormatId is not null).GroupBy(f => f.NumberFormatId!.Value).ToDictionary(g => g.Key, g => g.First().FormatCode?.Value ?? "");
@@ -263,7 +292,8 @@ public static partial class TabularFile
         foreach (var format in formats.Elements<CellFormat>())
         {
             var id = format.NumberFormatId?.Value ?? 0;
-            if (custom.TryGetValue(id, out var code) ? IsDateFormat(code) : id is >= 14 and <= 17 or 22 or (>= 27 and <= 36) or (>= 50 and <= 58)) result.Add(index);
+            if (custom.TryGetValue(id, out var code) ? IsDateFormat(code) : id is >= 14 and <= 17 or 22 or (>= 27 and <= 36) or (>= 50 and <= 58)) result.Dates.Add(index);
+            else if (code is not null && MinDigits(code) is > 1 and <= 15 and var digits) result.Digits.Add(index, digits);
             index++;
         }
         return result;
@@ -273,6 +303,17 @@ public static partial class TabularFile
         "[^"]*"|\\.|\[[^\]]*\]|_.|\*.
         """, RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex FormatLiterals();
+
+    /// <summary>"[1]Tabelle1!A1" or "'[Alt.xlsx]Blatt 1'!A1", but not "Tabelle1[Ort]", which is a column of a table in the same file.</summary>
+    [GeneratedRegex(@"'[^']*\[[^\[\]]+\](?:[^']|'')*'!|(?<![\p{L}\p{N}_.\]])\[[^\[\]]+\][^\[\]!,;()+*/&=<>]*!")]
+    private static partial Regex ExternalReference();
+
+    /// <summary>Number of digits of a format with nothing but zeros, e.g. "00000" or "0000\ 0000000"; else 0.</summary>
+    private static int MinDigits(string code)
+    {
+        var digits = new string(FormatLiterals().Replace(code, "").Where(c => c is not (' ' or '/' or '-' or '(' or ')')).ToArray());
+        return digits.All(c => c == '0') ? digits.Length : 0;
+    }
 
     private static bool IsDateFormat(string code) => FormatLiterals().Replace(code, "").AsSpan().IndexOfAny("dDyY") >= 0;
 

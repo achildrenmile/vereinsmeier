@@ -15,7 +15,7 @@ internal static class Workbooks
     public static Cell T(string text) => new() { DataType = CellValues.InlineString, InlineString = new InlineString(new Text(text)) };
     public static Cell N(string number, uint style = 0) => new() { CellValue = new CellValue(number), StyleIndex = style };
 
-    /// <summary>Style 1 is a built-in date format, style 2 an own one.</summary>
+    /// <summary>Style 1 is a built-in date format, style 2 an own one, style 3 a number with five digits.</summary>
     public static byte[] Create(IEnumerable<Cell[]> rows, Action<WorksheetPart>? more = null)
     {
         using var ms = new MemoryStream();
@@ -24,9 +24,9 @@ internal static class Workbooks
             var workbook = doc.AddWorkbookPart();
             var styles = workbook.AddNewPart<WorkbookStylesPart>();
             styles.Stylesheet = new Stylesheet(
-                new NumberingFormats(new NumberingFormat { NumberFormatId = 170, FormatCode = "dd\\.mm\\.yyyy" }),
+                new NumberingFormats(new NumberingFormat { NumberFormatId = 170, FormatCode = "dd\\.mm\\.yyyy" }, new NumberingFormat { NumberFormatId = 171, FormatCode = "00000" }),
                 new Fonts(new Font()), new Fills(new Fill()), new Borders(new Border()), new CellStyleFormats(new CellFormat()),
-                new CellFormats(new CellFormat(), new CellFormat { NumberFormatId = 14 }, new CellFormat { NumberFormatId = 170 }));
+                new CellFormats(new CellFormat(), new CellFormat { NumberFormatId = 14 }, new CellFormat { NumberFormatId = 170 }, new CellFormat { NumberFormatId = 171 }));
             var sheet = workbook.AddNewPart<WorksheetPart>();
             sheet.Worksheet = new Worksheet(new SheetData(rows.Select(r => new Row(r.Cast<OpenXmlElement>()))));
             more?.Invoke(sheet);
@@ -259,5 +259,41 @@ public class TakeoverFileTests
         // Nothing in common except the name: a new row instead of a guess.
         var stranger = Staged("name:muster max", (TakeoverField.LastName, "Muster"), (TakeoverField.Email, "neu@example.org"));
         Assert.Equal((1, 2), (TakeoverImport.Plan([stranger, father, sonNow], stored).Counts.New, TakeoverImport.Plan([stranger, father, sonNow], stored).Pairs.Count(p => p.Known is not null)));
+    }
+
+    [Fact]
+    public void Formulas_with_table_references_keep_their_result()
+    {
+        static Cell F(string formula) => new() { CellFormula = new CellFormula(formula), CellValue = new CellValue("Ergebnis"), DataType = CellValues.String };
+        var c = TabularFile.Read(Workbooks.Create(
+        [
+            [Workbooks.T("A"), Workbooks.T("B"), Workbooks.T("C"), Workbooks.T("D"), Workbooks.T("E")],
+            [F("Tabelle1[[#This Row],[Vorname]]&\" \"&Tabelle1[[#This Row],[2024]]"), F("COUNTA(Tabelle1[Ort])"), F("[1]Tabelle1!A1"), F("VLOOKUP(A2,'[2]Alte Liste'!A:B,2)"), F("'C:\\Liste\\[Alt.xlsx]Blatt 1'!A1")],
+        ]), new());
+        Assert.Equal(["Ergebnis", "Ergebnis", "", "", ""], Enumerable.Range(0, 5).Select(i => c.Rows.Single()[i]));
+
+        // Excel writes the text of a shared formula only into its first cell.
+        static Cell Shared(string text) => new() { CellFormula = new CellFormula(text) { FormulaType = CellFormulaValues.Shared, SharedIndex = 0 }, CellValue = new CellValue("fremd"), DataType = CellValues.String };
+        c = TabularFile.Read(Workbooks.Create([[Workbooks.T("A"), Workbooks.T("B")], [Workbooks.T("x"), Shared("[1]Tabelle1!A1")], [Workbooks.T("y"), Shared("")]]), new());
+        Assert.All(c.Rows, r => Assert.Equal("", r[1]));
+    }
+
+    [Fact]
+    public void Leading_zeros_shown_by_the_number_format_are_kept()
+    {
+        var c = TabularFile.Read(Workbooks.Create([[Workbooks.T("Name"), Workbooks.T("PLZ"), Workbooks.T("PLZ 2")], [Workbooks.T("Anna"), Workbooks.N("1067", 3), Workbooks.N("9500", 3)]]), new());
+        Assert.Equal(["Anna", "01067", "09500"], c.Rows.Single().Cells);
+    }
+
+    [Fact]
+    public void Deeply_nested_xml_is_refused()
+    {
+        var file = Workbooks.Create([[Workbooks.T("Name"), Workbooks.T("Ort")], [Workbooks.T("Anna"), Workbooks.T("Graz")]]);
+        string sheet;
+        using (var a = new ZipArchive(new MemoryStream(file))) sheet = a.Entries.Single(e => e.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal)).FullName;
+        const int depth = 200_000;
+        var nested = string.Concat(Enumerable.Repeat("<x:is>", depth)) + string.Concat(Enumerable.Repeat("</x:is>", depth));
+        file = Workbooks.WithEntry(file, sheet, old => old!.Replace("</x:row>", nested + "</x:row>"));
+        Assert.Throws<DomainException>(() => TabularFile.Read(file, new()));
     }
 }
