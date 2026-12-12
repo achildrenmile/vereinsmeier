@@ -2,12 +2,19 @@ import { useState } from 'react'
 import { api, date, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import NewTerm from './NewTerm'
-import { endReasons, type EndReason, type OfficeOverview, type OfficeTerm } from './model'
+import { endReasons, type EndReason, type OfficeChange, type OfficeOverview, type OfficeTerm } from './model'
 import { AdoptedResolution } from './shared'
 
 const stateText: Record<OfficeTerm['state'], [string, 'ok' | 'neutral' | 'warn' | 'bad']> = {
   Future: ['beginnt später', 'neutral'], Current: ['laufend', 'ok'], Expired: ['abgelaufen', 'bad'], Resigned: ['Rücktritt erklärt', 'warn'], Ended: ['beendet', 'neutral'],
 }
+
+const changeText: Record<string, string> = {
+  Confirmed: 'Bestätigung', Resigned: 'Rücktritt', Ended: 'Ende', Replaced: 'Ende durch Wiederwahl oder Nachfolge', ResignationUndone: 'Rücktritt zurückgenommen',
+  EndUndone: 'Ende zurückgenommen', HistoryReopened: 'Ende zurückgenommen, war Vereinsgeschichte', RoleGranted: 'Rolle vergeben', RoleWithdrawn: 'Rolle entzogen',
+}
+
+const Backdated = ({ when }: { when: boolean }) => (when ? <> <Badge tone="warn">rückwirkend eingetragen</Badge></> : null)
 
 /** Who holds which function, since when, and what has to be done about it (UC-G-01). */
 export default function TermsTab() {
@@ -53,7 +60,35 @@ export default function TermsTab() {
         <summary>Frühere Funktionsperioden ({past.length})</summary>
         {past.map(t => <TermCard key={t.id} t={t} needsSuccessor={data.resignationNeedsSuccessor} onDone={reload} />)}
       </details>}
+      <Changes />
     </>
+  )
+}
+
+/** Everything people did to the terms, also deleted entries. */
+function Changes() {
+  const [open, setOpen] = useState(false)
+  return (
+    <details onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>Änderungen an Funktionsperioden</summary>
+      {open && <ChangeList />}
+    </details>
+  )
+}
+
+function ChangeList() {
+  const [list, error] = useLoad(() => api.get<OfficeChange[]>('/api/offices/changes'))
+  return (
+    <Card>
+      <p className="muted">Aus dem Änderungsprotokoll, neueste zuerst. Auch gelöschte Einträge bleiben hier sichtbar.</p>
+      <ErrorBox error={error} />
+      {list?.length === 0 && <p className="muted">Noch keine Änderungen.</p>}
+      {(list ?? []).map((c, i) => <div key={i} className="choice">
+        <div><strong>{c.what}</strong>: {c.name}, {c.function}<br />
+          <span className="muted">{new Date(c.at).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}, {c.by}</span>
+          {c.fields.length > 0 && <ul>{c.fields.map(f => <li key={f.field}>{f.field}: {f.from ?? '–'} → {f.to ?? '–'}</li>)}</ul>}</div>
+      </div>)}
+    </Card>
   )
 }
 
@@ -92,16 +127,18 @@ function TermCard({ t, needsSuccessor, onDone }: { t: OfficeTerm; needsSuccessor
     <Card title={t.function} actions={<Badge tone={stateText[t.state][1]}>{stateText[t.state][0]}</Badge>}>
       <p><strong>{t.name}</strong></p>
       <dl className="facts">
-        <dt>Funktionsperiode</dt><dd>{date(t.startsOn)} bis {date(t.plannedEnd)}{open && ' (geplant)'}</dd>
+        <dt>Funktionsperiode</dt><dd>{date(t.startsOn)} bis {date(t.plannedEnd)}{open && ' (geplant)'}<Backdated when={t.startBackdated} /></dd>
         <dt>Bestellung</dt><dd>{t.appointment === 'Elected' ? 'von der Generalversammlung gewählt' : 'vom Präsidium kooptiert'} am {date(t.appointedOn)}{t.resolutionLabel && ` (${t.resolutionLabel})`}{' '}
-          {t.recordedLater && <Badge>nachgetragen</Badge>}</dd>
+          {t.recordedLater && <Badge>nachgetragen</Badge>}<Backdated when={t.appointmentBackdated} /></dd>
         {t.appointment === 'Coopted' && <><dt>Bestätigung</dt><dd>{t.confirmedOn ? `${date(t.confirmedOn)}${t.confirmationLabel ? ` (${t.confirmationLabel})` : ''}`
           : t.confirmationOpen ? <Badge tone="warn">Bestätigung durch Generalversammlung offen</Badge> : 'keine'}</dd></>}
         {t.resignationReceivedOn && <><dt>Rücktritt eingelangt</dt><dd>{date(t.resignationReceivedOn)}</dd></>}
-        {t.endedOn && <><dt>{t.state === 'Ended' ? 'Beendet ab' : 'Endet ab'}</dt><dd>{date(t.endedOn)}{t.endReason && `, ${endReasons[t.endReason]}`}{t.endLabel && ` (${t.endLabel})`}</dd></>}
+        {t.endedOn && <><dt>{t.state === 'Ended' ? 'Beendet ab' : 'Endet ab'}</dt><dd>{date(t.endedOn)}{t.endReason && `, ${endReasons[t.endReason]}`}{t.endLabel && ` (${t.endLabel})`}<Backdated when={t.endBackdated} /></dd></>}
         {t.endNote && <><dt>Anmerkung</dt><dd>{t.endNote}</dd></>}
         {t.roleGrantedAt && <><dt>Rolle vergeben</dt><dd>{date(t.roleGrantedAt)}, {t.roleGrantedBy}</dd></>}
         {t.roleWithdrawnAt && <><dt>Rolle entzogen</dt><dd>{date(t.roleWithdrawnAt)}, {t.roleWithdrawnBy}</dd></>}
+        <dt>Erfasst</dt><dd>{date(t.recordedAt)}, {t.recordedBy}</dd>
+        {t.changedAt && <><dt>Zuletzt geändert</dt><dd>{date(t.changedAt)}, {t.changedBy}: {changeText[t.lastChange ?? ''] ?? t.lastChange}</dd></>}
       </dl>
       {!mode && <div className="row">
         {t.confirmationOpen && <button className="secondary" onClick={() => choose('confirm')}>Bestätigung eintragen</button>}
@@ -132,15 +169,17 @@ function TermCard({ t, needsSuccessor, onDone }: { t: OfficeTerm; needsSuccessor
           <Field label="Erster Tag ohne Funktion"><input type="date" min={t.startsOn} max={today()} value={end.endedOn} onChange={e => setEnd({ ...end, endedOn: e.target.value })} /></Field>
           <Field label="Grund"><select value={end.reason} onChange={e => setEnd({ ...end, reason: e.target.value })}>
             {(Object.keys(endReasons) as EndReason[]).filter(r => r !== 'Resignation' || t.resignationReceivedOn).map(r => <option key={r} value={r}>{endReasons[r]}</option>)}</select></Field>
-          {end.reason === 'Removal' && <AdoptedResolution value={resolutionId} onChange={setResolutionId} label="Beschluss über die Enthebung" />}
+          {end.reason === 'Removal' && <AdoptedResolution value={resolutionId} onChange={setResolutionId} label="Beschluss über die Enthebung (optional)" />}
           <Field label="Anmerkung (optional)"><input maxLength={500} value={end.note} onChange={e => setEnd({ ...end, note: e.target.value })} /></Field>
         </div>
         {warning}
-        <div className="row"><button disabled={blocked || !end.endedOn || (end.reason === 'Removal' && !resolutionId)}
-          onClick={() => run(() => api.post(`/api/offices/${t.id}/end`, { ...end, resolutionId: end.reason === 'Removal' ? resolutionId : null, confirmWarnings: accepted }))}>Ende speichern</button>{cancel}</div>
+        <div className="row"><button disabled={blocked || !end.endedOn}
+          onClick={() => run(() => api.post(`/api/offices/${t.id}/end`, { ...end, resolutionId: end.reason === 'Removal' ? resolutionId || null : null, confirmWarnings: accepted }))}>Ende speichern</button>{cancel}</div>
       </>}
       {mode === 'undo' && <>
-        <p className="warning">Nur für irrtümliche Einträge. Die Funktion läuft danach wieder weiter; das Änderungsprotokoll behält beide Einträge.</p>
+        <p className="warning">{t.history
+          ? `Achtung: Dieser Eintrag ist nur Vereinsgeschichte. Ohne Ende gilt ${t.name} ab sofort wieder als ${t.function}, mit Stimme im Präsidium und allen Erinnerungen. War die Person nur früher im Amt, bitte nicht zurücknehmen.`
+          : 'Nur für irrtümliche Einträge. Die Funktion läuft danach wieder weiter; das Änderungsprotokoll behält beide Einträge.'}</p>
         <div className="row"><button disabled={busy} onClick={() => run(() => api.post(`/api/offices/${t.id}/undo-end`))}>Zurücknehmen</button>{cancel}</div>
       </>}
       {mode === 'delete' && <>

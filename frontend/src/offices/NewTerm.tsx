@@ -52,7 +52,7 @@ export default function NewTerm({ overview, initial, onClose, onSaved }: {
           ? <Field label="Tatsächliches Datum der Bestellung"><input type="date" max={today()} value={f.appointedOn} onChange={e => set({ appointedOn: e.target.value, ...(e.target.value && period(e.target.value)) })} /></Field>
           : <div><AdoptedResolution body={f.appointment === 'Elected' ? 'GeneralAssembly' : 'Praesidium'} value={f.resolutionId} onChange={(id, r) => set({ resolutionId: id, ...(r && period(r.date)) })} /></div>}
       </div>
-      <label className="check"><input type="checkbox" checked={f.recordedLater} onChange={e => set({ recordedLater: e.target.checked })} />Die Bestellung war, bevor es das Beschlussregister in der App gab (wird als „nachgetragen“ gekennzeichnet)</label>
+      <label className="check"><input type="checkbox" checked={f.recordedLater} onChange={e => set({ recordedLater: e.target.checked })} />Ohne Beschluss aus dem Register erfassen, z. B. weil die Bestellung älter ist (wird als „nachgetragen“ gekennzeichnet)</label>
       {f.recordedLater && <label className="check"><input type="checkbox" checked={f.over} onChange={e => set({ over: e.target.checked })} />Die Funktionsperiode ist schon beendet (Vereinsgeschichte)</label>}
       <div className="grid2">
         <Field label="Beginn"><input type="date" value={f.startsOn} onChange={e => set({ startsOn: e.target.value })} /></Field>

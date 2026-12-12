@@ -31,7 +31,7 @@ type Settings = {
   application: ApplicationOptions; course: Course | null
   memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
-  placeholders: Record<string, string[]>
+  placeholders: Record<string, string[]>; warnings?: string[] | null
 }
 
 /** Same check as the server (ISO 13616, mod 97), for immediate feedback while typing. */
@@ -92,7 +92,7 @@ export default function Settings() {
   const logo = logoUrl()
 
   const save = () => run(async () => {
-    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, ...input } = s
+    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, warnings: _w, ...input } = s
     const saved = await api.put<Settings>('/api/settings', input)
     setS(saved)
     setMsg('Gespeichert. Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue Anträge.')
@@ -249,6 +249,7 @@ export default function Settings() {
       <Card>
         <ErrorBox error={actionError} />
         {msg && <p className="ok">{msg}</p>}
+        {msg && s.warnings?.map(w => <p key={w} className="warning">{w}</p>)}
         <div className="row">
           <button disabled={busy || !ibanOk || textsChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
           <button className="secondary" disabled={busy} onClick={() => { setS(null); setMsg(null) }}>Verwerfen</button>

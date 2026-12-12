@@ -24,7 +24,7 @@ export default function ReportsTab() {
         </div>)}
         <ErrorBox error={actionError ?? error} />
       </Card>
-      {open.map(r => <OpenReport key={r.id} r={r} onDone={reload} />)}
+      {open.map(r => <OpenReport key={r.id} r={r} months={data.detailMonths} onDone={reload} />)}
       <ServiceAddress key={data.serviceAddress?.updatedAt} current={data.serviceAddress} onDone={reload} />
       {closed.length > 0 && <details open>
         <summary>Erledigte Meldungen ({closed.length})</summary>
@@ -36,7 +36,7 @@ export default function ReportsTab() {
 
 const heading = (r: Report) => r.title + (r.function ? ` (${r.function})` : '')
 
-function OpenReport({ r, onDone }: { r: Report; onDone: () => void }) {
+function OpenReport({ r, months, onDone }: { r: Report; months: number; onDone: () => void }) {
   const [mode, setMode] = useState<'text' | 'done' | 'not' | null>(null)
   const [text, setText] = useState('')
   const [d, setD] = useState({ birthPlace: r.birthPlace ?? '', birthDate: r.birthDate ?? '', address: r.address ?? '' })
@@ -65,8 +65,8 @@ function OpenReport({ r, onDone }: { r: Report; onDone: () => void }) {
           <Field label={r.memberBirthDate ? `Geburtsdatum (leer = ${date(r.memberBirthDate)})` : 'Geburtsdatum'}><input type="date" max={today()} value={d.birthDate} onChange={e => set({ birthDate: e.target.value })} /></Field>
         </div>
         <Area label="Zustellanschrift" rows={2} value={d.address} onChange={v => set({ address: v })}
-          hint={r.memberAddress ? `Leer = Adresse aus dem Mitgliedseintrag: ${r.memberAddress.replace('\n', ', ')}` : 'Im Mitgliedseintrag fehlt eine vollständige Adresse.'} />
-        <p className="muted">Der Geburtsort wird nur für diese Meldung gefragt. Diese Angaben werden gelöscht, sobald die Meldung erledigt ist.</p>
+          hint={r.memberAddress ? `Leer = Adresse aus dem Mitgliedseintrag: ${r.memberAddress.split('\n').join(', ')}` : 'Im Mitgliedseintrag fehlt eine vollständige Adresse.'} />
+        <p className="muted">Der Geburtsort wird nur für diese Meldung gefragt. Diese Angaben werden gelöscht, sobald die Meldung erledigt ist, {r.detailsDeletedOn ? <>spätestens am <strong>{date(r.detailsDeletedOn)}</strong></> : <>spätestens {months === 1 ? 'einen Monat' : `${months} Monate`} nach der Eingabe</>}, auch wenn die Meldung noch offen ist.</p>
         <button className="secondary" disabled={busy || !changed} onClick={() => run(async () => { await api.put(`/api/authority-reports/${r.id}/details`, { ...d, birthDate: d.birthDate || null }); setSaved(true) })}>Angaben speichern</button>
         {saved && !changed && <span role="status" className="ok"> Gespeichert.</span>}
       </>}

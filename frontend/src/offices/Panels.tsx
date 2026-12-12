@@ -66,6 +66,7 @@ export function OfficeSettingsCard({ value: o, onChange }: { value: OfficeSettin
       <div className="grid2">
         <Field label="Funktionsperiode des Präsidiums (Jahre)"><input type="number" min="1" max="20" value={o.termYears} onChange={e => onChange({ ...o, termYears: +e.target.value })} /></Field>
         <Field label="Erinnerung vor Ablauf und vor der Generalversammlung (Tage)"><input type="number" min="1" max="365" value={o.reminderDays} onChange={e => onChange({ ...o, reminderDays: +e.target.value })} /></Field>
+        <Field label="Geburtsort und Anschrift offener Meldungen löschen nach (Monaten)"><input type="number" min="1" max="24" value={o.reportDetailMonths} onChange={e => onChange({ ...o, reportDetailMonths: +e.target.value })} /></Field>
         <Field label="Generalversammlung mindestens alle (Jahre)"><input type="number" min="1" max="5" value={o.assemblyYears} onChange={e => onChange({ ...o, assemblyYears: +e.target.value })} /></Field>
         <Field label="ZVR-Zahl"><input inputMode="numeric" maxLength={12} value={o.registerNumber ?? ''} onChange={e => onChange({ ...o, registerNumber: e.target.value || null })} /></Field>
       </div>
