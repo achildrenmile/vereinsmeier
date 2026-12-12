@@ -141,6 +141,16 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(link);
             db.AccountLinks.Remove(link);
         }
+        foreach (var d in await db.Declarations.Where(d => d.MemberId == m.Id).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(d);
+            db.Declarations.Remove(d);
+        }
+        foreach (var i in await db.OnboardingItems.Where(i => i.MemberId == m.Id).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(i);
+            db.OnboardingItems.Remove(i);
+        }
         if (oldEmail != "")
         {
             // A household may share one address: then only the mails about this person lose the recipient.

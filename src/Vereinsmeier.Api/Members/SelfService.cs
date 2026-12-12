@@ -103,6 +103,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         entityIds.AddRange(claimIds);
         entityIds.AddRange(loanIds);
         entityIds.AddRange(links.Select(l => l.Id));
+        var declarations = await db.Declarations.AsNoTracking().Where(d => d.MemberId == member.Id).OrderBy(d => d.GivenAt).ToListAsync(ct);
+        entityIds.AddRange(declarations.Select(d => d.Id));
 
         var bank = await db.BankTransactions.AsNoTracking()
             .Where(t => t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value)).OrderBy(t => t.BookingDate).ToListAsync(ct);
@@ -132,6 +134,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
             },
             consents = new { privacyPolicy = member.PrivacyConsentAt },
+            declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.GivenAt, d.RevokedAt }),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
             feeClaims = claims.Select(c => new
             {
