@@ -12,6 +12,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with: { global-json-file: global.json }
+      # Like npm audit: high and critical advisories fail, also in indirect packages. Warnings are errors, so an unreachable advisory source fails as well.
+      - name: NuGet audit
+        run: dotnet restore --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
       - name: Vulnerable NuGet packages (direct and transitive)
