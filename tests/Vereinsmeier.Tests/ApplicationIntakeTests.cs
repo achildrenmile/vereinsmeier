@@ -258,7 +258,7 @@ public class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<Postgres
         Assert.Equal(("Applied", false), (second.GetProperty("status").GetString(), second.GetProperty("waitingForGuardian").GetBoolean()));
         Assert.NotNull((await app.SingleAsync()).GuardianConfirmedAt);
         Assert.Single(await app.MailsAsync("praesidentin@example.org"));
-        Assert.Single((await app.MailsAsync("kind@example.org")).Last().Attachments);
+        Assert.Single(await app.MailsAsync("kind@example.org"), m => m.Kind == ApplicationIntake.ReceivedKind && m.Attachments.Count == 1);
         Assert.False(await app.DbAsync(db => db.OutboxMails.AnyAsync(m => m.Body.Contains("#token="))));
     }
 
@@ -359,8 +359,15 @@ public class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<Postgres
         Assert.Equal(HttpStatusCode.Created, (await app.SubmitAsync(ApplicationForms.Student() with { Proof = ApplicationForms.Proof(proof) })).StatusCode);
         Assert.Equal(proof.Length, new FileInfo(Assert.Single(app.ProofFiles())).Length);
 
-        var tooLarge = ApplicationForms.Student() with { Proof = ApplicationForms.Proof(new byte[ApplicationRules.MaxRequestBytes]) };
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await app.AsAsync("praesident", HttpMethod.Post, "/api/membership-applications", tooLarge)).StatusCode);
+        // Only the announced size is sent: the server answers without reading a body.
+        using var tcp = new System.Net.Sockets.TcpClient();
+        var address = app.Http.BaseAddress!;
+        await tcp.ConnectAsync(address.Host, address.Port);
+        await using var stream = tcp.GetStream();
+        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"POST /api/applications HTTP/1.1\r\nHost: {address.Authority}\r\n"
+            + $"Content-Type: application/json\r\nContent-Length: {ApplicationRules.MaxRequestBytes + 1}\r\n\r\n"));
+        using var reader = new StreamReader(stream);
+        Assert.StartsWith("HTTP/1.1 413", await reader.ReadLineAsync());
     }
 
     [Fact]
