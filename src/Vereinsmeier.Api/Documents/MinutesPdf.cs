@@ -16,6 +16,7 @@ public static class MinutesPdf
         IReadOnlyDictionary<Guid, MemberType>? typesAtMeeting = null)
     {
         MemberType TypeOf(Member p) => typesAtMeeting?.TryGetValue(p.Id, out var t) == true ? t : p.Type;
+        var voting = club.VotingTypes(m);
         var ga = m.Body == ResolutionBody.GeneralAssembly;
         var kind = ga ? "Generalversammlung" : "Präsidiumssitzung";
         var (doc, section) = ResolutionPdf.NewDocument(club, $"Protokoll {kind}");
@@ -46,10 +47,10 @@ public static class MinutesPdf
             row.Cells[0].AddParagraph(p.Number?.ToString(De) ?? "");
             row.Cells[1].AddParagraph(p.FullName);
             row.Cells[2].AddParagraph(p.PraesidiumFunction ?? MemberTypes.Label(TypeOf(p)));
-            if (ga) row.Cells[3].AddParagraph(club.CanVote(TypeOf(p)) ? "stimmberechtigt" : "nicht stimmberechtigt");
+            if (ga) row.Cells[3].AddParagraph(voting.Contains(TypeOf(p)) ? "stimmberechtigt" : "nicht stimmberechtigt");
         }
         if (ga)
-            section.AddParagraph($"Stimmberechtigt ({MemberTypes.VotingTypes(club)}) anwesend: {present.Count(p => club.CanVote(TypeOf(p)))}").Format.SpaceBefore = Unit.FromPoint(4);
+            section.AddParagraph($"Stimmberechtigt ({MemberTypes.PluralLabels(voting)}) anwesend: {present.Count(p => voting.Contains(TypeOf(p)))}").Format.SpaceBefore = Unit.FromPoint(4);
 
         Sub(section, "Tagesordnung");
         for (var i = 0; i < m.Agenda.Count; i++) section.AddParagraph($"{i + 1}. {m.Agenda[i]}");

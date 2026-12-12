@@ -100,12 +100,13 @@ public static class GovernanceEndpoints
             var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).OrderBy(x => x.Number).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
-            var types = await TypesAtAsync(db, m, present, ct);
+            var types = await GovernanceService.TypesAtAsync(db, m, present, ct);
+            var voting = club.Value.VotingTypes(m);
             return Results.Ok(new
             {
                 meeting = m,
                 motionDeadline = m.Body == ResolutionBody.GeneralAssembly ? gov.MotionDeadline(m) : (DateTimeOffset?)null,
-                present = present.Select(p => new { p.Id, name = p.FullName, type = types[p.Id].ToString(), canVote = club.Value.CanVote(types[p.Id]), function = p.PraesidiumFunction }),
+                present = present.Select(p => new { p.Id, name = p.FullName, type = types[p.Id].ToString(), canVote = voting.Contains(types[p.Id]), function = p.PraesidiumFunction }),
                 resolutions = await DetailsAsync(db, resolutions, ct),
                 motions,
             });
@@ -118,7 +119,7 @@ public static class GovernanceEndpoints
             var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
-            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock), await TypesAtAsync(db, m, present, ct));
+            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock), await GovernanceService.TypesAtAsync(db, m, present, ct));
             return Results.File(pdf, "application/pdf", $"Protokoll-{Local(m.StartsAt):yyyy-MM-dd}.pdf");
         });
         return api;
@@ -129,15 +130,6 @@ public static class GovernanceEndpoints
 
     private static DateTime Local(DateTimeOffset t) => ClubTime.Local(t).DateTime;
     private static DateOnly Today(TimeProvider clock) => ClubTime.Today(clock);
-
-    /// <summary>Member types at the start of the meeting, so a later change does not alter old minutes.</summary>
-    private static async Task<Dictionary<Guid, MemberType>> TypesAtAsync(VereinsDb db, Meeting m, IReadOnlyCollection<Member> present, CancellationToken ct)
-    {
-        var day = DateOnly.FromDateTime(Local(m.StartsAt));
-        var ids = present.Select(p => p.Id).ToList();
-        var changes = await db.MemberTypeChanges.AsNoTracking().Where(c => c.Date >= day && ids.Contains(c.MemberId)).ToListAsync(ct);
-        return present.ToDictionary(p => p.Id, p => MemberTypes.At(p, changes, m.StartsAt, day));
-    }
 
     private static async Task<Dictionary<Guid, string>> MemberNamesAsync(VereinsDb db, IEnumerable<Guid> ids, CancellationToken ct)
     {

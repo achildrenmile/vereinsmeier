@@ -9,6 +9,7 @@ Status: accepted (2026-12-12). Requirements: UC-M-11, UC-K-05.
 - Admission knows only `Supporting` and, if the Präsidium decides about it, `Ordinary`. An honorary membership is granted to a member by a resolution of its own. The public form and the paper form have no field for a type; a value sent anyway is ignored.
 - Warnings do not block. The change from ordinary to honorary, the change of an ordinary member with a Präsidium function to any other type, and the change of a paying household head to a type without a fee, need `confirmWarnings`. The app does not touch the Präsidium function.
 - `MemberTypeChange.RecordedAt` was added so that minutes show the type a person had when the meeting started, even if the same assembly changed it. Older entries only have a date; one from the day of the meeting counts as made before it.
+- The vote check and the minutes use the same basis: the type at the start of the meeting and the voting types of the meeting (`Meeting.VotingTypes`). These are copied from the settings with the first resolution of a general assembly, or at closing, and no longer change. Meetings closed before this was stored have no copy and follow the current settings; the app does not guess what applied then.
 - A supporting member can become honorary as well; the use case does not forbid it.
 
 ### Fees

@@ -114,7 +114,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
 
     /// <summary>
     /// Records a resolution in a meeting. Präsidium: invitation sent and quorum present; business with Präsidium members
-    /// needs all of them in favour. GA: only members present whose type has a vote (UC-M-11).
+    /// needs all of them in favour. GA: only members present whose type at the start of the meeting has a vote (UC-M-11).
     /// Members with a conflict of interest do not vote and do not count for quorum and majority.
     /// </summary>
     public async Task<Resolution> ResolveAsync(Guid meetingId, MeetingResolutionInput input, ResolutionService resolutions, CancellationToken ct = default)
@@ -147,8 +147,11 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         }
         else
         {
-            var eligible = presentEligible.Count(x => Club.CanVote(x.Type));
-            if (votes > eligible) throw new DomainException($"Mehr Stimmen als stimmberechtigte Mitglieder anwesend ({eligible}; stimmberechtigt: {MemberTypes.VotingTypes(Club)}).");
+            var voting = Club.VotingTypes(m);
+            var types = await TypesAtAsync(db, m, presentEligible, ct);
+            var eligible = types.Values.Count(voting.Contains);
+            if (votes > eligible) throw new DomainException($"Mehr Stimmen als stimmberechtigte Mitglieder anwesend ({eligible}; stimmberechtigt: {MemberTypes.PluralLabels(voting)}).");
+            m.VotingTypes = voting;
         }
 
         var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,
@@ -156,6 +159,15 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         r.MeetingId = m.Id;
         await db.SaveChangesAsync(ct);
         return r;
+    }
+
+    /// <summary>Member types at the start of the meeting, so a later change alters neither the votes nor old minutes.</summary>
+    public static async Task<Dictionary<Guid, MemberType>> TypesAtAsync(VereinsDb db, Meeting m, IReadOnlyCollection<Member> present, CancellationToken ct)
+    {
+        var day = ClubTime.Date(m.StartsAt);
+        var ids = present.Select(p => p.Id).ToList();
+        var changes = await db.MemberTypeChanges.AsNoTracking().Where(c => c.Date >= day && ids.Contains(c.MemberId)).ToListAsync(ct);
+        return present.ToDictionary(p => p.Id, p => MemberTypes.At(p, changes, m.StartsAt, day));
     }
 
     /// <summary>Saves the minutes text as a draft while the meeting is open.</summary>
@@ -175,6 +187,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         if (string.IsNullOrWhiteSpace(minutes)) throw new DomainException("Das Protokoll fehlt.");
         m.Minutes = minutes;
         m.ClosedAt = clock.GetUtcNow();
+        if (m.Body == ResolutionBody.GeneralAssembly) m.VotingTypes ??= Club.VotingTypes();
         await db.SaveChangesAsync(ct);
         return m;
     }
