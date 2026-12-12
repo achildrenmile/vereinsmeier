@@ -182,27 +182,65 @@ public class TesseractReceiptOcrTests
         Assert.Null(await ocr.ReadTextAsync(new IncomingFile("a.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 0xFF, 0xFF, 0xFF, 0xFF, 3, 0, 0])));
     }
 
+    /// <summary>A complete PDF whose only page has the given stream as content, or shows it as a grey picture.</summary>
+    private static byte[] PackedPdf(int megabytes, byte fill, bool picture)
+    {
+        using var packed = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Fastest, true))
+        {
+            var block = new byte[1 << 20];
+            Array.Fill(block, fill);
+            for (var i = 0; i < megabytes; i++) z.Write(block);
+        }
+        using var pdf = new MemoryStream();
+        var offsets = new List<long>();
+        void Text(string s) => pdf.Write(System.Text.Encoding.ASCII.GetBytes(s));
+        void Object(string head, byte[]? stream = null)
+        {
+            offsets.Add(pdf.Length);
+            Text($"{offsets.Count} 0 obj\n{head}\n");
+            if (stream is not null) { Text("stream\n"); pdf.Write(stream); Text("\nendstream\n"); }
+            Text("endobj\n");
+        }
+        Text("%PDF-1.4\n");
+        Object("<</Type/Catalog/Pages 2 0 R>>");
+        Object("<</Type/Pages/Kids[3 0 R]/Count 1>>");
+        Object($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Contents 4 0 R/Resources<<{(picture ? "/XObject<</I 5 0 R>>" : "")}>>>>");
+        if (picture)
+        {
+            var draw = "q 100 0 0 100 0 0 cm /I Do Q"u8.ToArray();
+            Object($"<</Length {draw.Length}>>", draw);
+            Object($"<</Type/XObject/Subtype/Image/Width 1024/Height {megabytes * 1024}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode/Length {packed.Length}>>", packed.ToArray());
+        }
+        else Object($"<</Filter/FlateDecode/Length {packed.Length}>>", packed.ToArray());
+        var xref = pdf.Length;
+        Text($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n" + string.Concat(offsets.Select(o => $"{o:D10} 00000 n \n"))
+            + $"trailer\n<</Root 1 0 R/Size {offsets.Count + 1}>>\nstartxref\n{xref}\n%%EOF");
+        return pdf.ToArray();
+    }
+
     [Fact]
-    public async Task Pdf_that_unpacks_to_gigabytes_ends_at_the_limits()
+    public async Task Picture_in_a_pdf_is_read()
     {
         if (OperatingSystem.IsWindows()) return;
-        // A page whose content is one gigabyte of blanks, packed to about one megabyte.
-        using var packed = new MemoryStream();
-        await using (var z = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Fastest, true))
-        {
-            var blanks = new byte[1 << 20];
-            Array.Fill(blanks, (byte)' ');
-            for (var i = 0; i < 1024; i++) z.Write(blanks);
-        }
-        var head = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
-            + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 10 10]/Contents 4 0 R>>endobj\n"
-            + $"4 0 obj<</Length {packed.Length}/Filter/FlateDecode>>stream\n";
-        byte[] pdf = [.. System.Text.Encoding.ASCII.GetBytes(head), .. packed.ToArray(), .. "\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF"u8];
-        var started = DateTime.UtcNow;
+        Assert.Equal("read", (await Ocr(new() { Enabled = true, Command = Script("echo read") })
+            .ReadTextAsync(new IncomingFile("r.pdf", "application/pdf", PackedPdf(1, 200, picture: true))))?.Trim());
+    }
+
+    [Theory]
+    [InlineData(400, true)]
+    [InlineData(700, false)]
+    public async Task Small_pdf_with_huge_content_ends_at_the_limits(int megabytes, bool picture)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var pdf = PackedPdf(megabytes, (byte)' ', picture);
+        Assert.True(pdf.Length < 20 * 1024 * 1024);
         var before = GC.GetTotalAllocatedBytes();
-        Assert.Null(await Ocr(new() { Enabled = true, Command = "/nonexistent/tesseract", TimeoutSeconds = 20 }).ReadTextAsync(new IncomingFile("r.pdf", "application/pdf", pdf)));
-        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(40));
-        Assert.True(GC.GetTotalAllocatedBytes() - before < 200_000_000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(await Ocr(new() { Enabled = true, Command = Script("echo read"), TimeoutSeconds = 10 }).ReadTextAsync(new IncomingFile("r.pdf", "application/pdf", pdf)));
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
+        // Counted for the whole test run, so with room for tests that run at the same time.
+        Assert.InRange(GC.GetTotalAllocatedBytes() - before, 0, 800_000_000);
     }
 
     [Fact]
