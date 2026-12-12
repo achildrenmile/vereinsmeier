@@ -136,7 +136,7 @@ public sealed class MailTemplateOptions
         "Liebe/r {vorname},\n\ndanke für deinen Antrag! Wir freuen uns, dich bei {verein} aufzunehmen. "
         + "Deine Mitgliedschaft beginnt, sobald der erste Mitgliedsbeitrag bei uns eingegangen ist.\n\n"
         + "{positionen}\nGesamt: {betrag} €\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\n"
-        + "Bitte überweise den Betrag bis {faellig}.\n\nDanke!\nDas Präsidium von {verein}";
+        + "Bitte überweise den Betrag bis {faellig}. Den QR-Code im Anhang kannst du mit deiner Banking-App scannen.\n\nDanke!\nDas Präsidium von {verein}";
     public string RejectionSubject { get; set; } = "Dein Mitgliedsantrag bei {verein}";
     public string RejectionBody { get; set; } =
         "Liebe/r {vorname},\n\ndanke für dein Interesse an {verein}. "

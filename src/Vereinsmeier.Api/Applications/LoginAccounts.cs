@@ -13,6 +13,11 @@ public sealed class LoginAccountOptions
     public string Realm { get; set; } = "";
     public string ClientId { get; set; } = "";
     public string ClientSecret { get; set; } = "";
+    /// <summary>
+    /// Client of the web app. If set, the page after the password setup links back to the app (<c>PublicUrl</c>),
+    /// which must be a valid redirect URI of that client; otherwise Keycloak refuses the invitation.
+    /// </summary>
+    public string AppClientId { get; set; } = "";
 
     public bool Configured => new[] { BaseUrl, Realm, ClientId, ClientSecret }.All(v => !string.IsNullOrWhiteSpace(v));
 }
@@ -45,7 +50,7 @@ public interface ILoginAccounts
 }
 
 /// <summary>Keycloak admin REST API with a confidential service client (client credentials).</summary>
-public sealed class KeycloakAccounts(HttpClient http, IOptions<LoginAccountOptions> options, TimeProvider clock) : ILoginAccounts
+public sealed class KeycloakAccounts(HttpClient http, IOptions<LoginAccountOptions> options, TimeProvider clock, IConfiguration config) : ILoginAccounts
 {
     /// <summary>User attribute that marks an account as created here for this member; only admins can write it.</summary>
     public const string MemberAttribute = "vereinsmeierMemberId";
@@ -71,8 +76,10 @@ public sealed class KeycloakAccounts(HttpClient http, IOptions<LoginAccountOptio
     public async Task SendInvitationAsync(string subject, bool emailVerified, CancellationToken ct = default)
     {
         string[] actions = emailVerified ? ["UPDATE_PASSWORD"] : ["VERIFY_EMAIL", "UPDATE_PASSWORD"];
+        var back = string.IsNullOrWhiteSpace(O.AppClientId) || string.IsNullOrWhiteSpace(config["PublicUrl"]) ? ""
+            : $"&client_id={Uri.EscapeDataString(O.AppClientId)}&redirect_uri={Uri.EscapeDataString(config["PublicUrl"]!.TrimEnd('/') + "/")}";
         using var _ = await CallAsync("send invitation", HttpMethod.Put,
-            $"/users/{Uri.EscapeDataString(subject)}/execute-actions-email?lifespan={(int)InvitationLifespan.TotalSeconds}", actions, ct);
+            $"/users/{Uri.EscapeDataString(subject)}/execute-actions-email?lifespan={(int)InvitationLifespan.TotalSeconds}{back}", actions, ct);
     }
 
     /// <summary>The id of the account created earlier for this member; null if the address is free.</summary>

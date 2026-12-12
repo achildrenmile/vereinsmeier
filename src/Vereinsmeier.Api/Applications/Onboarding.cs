@@ -8,7 +8,7 @@ namespace Vereinsmeier.Api.Applications;
 
 public sealed record OnboardingItemDto(Guid Id, OnboardingKind Kind, bool Blocked, DateTimeOffset CreatedAt, DateTimeOffset? DoneAt, string? DoneBy);
 
-public sealed record OnboardingDto(Guid MemberId, string MemberName, string? CallSign, string? CourseName, IReadOnlyList<OnboardingItemDto> Items, LoginState Login);
+public sealed record OnboardingDto(Guid MemberId, string MemberName, string? CallSign, string? CourseName, IReadOnlyList<OnboardingItemDto> Items, LoginState Login, bool HasEmail);
 
 /// <summary>UC-M-10: checklist after admission, ticked by hand.</summary>
 public sealed class OnboardingService(VereinsDb db, LoginInvitations invitations, ICurrentActor actor, TimeProvider clock)
@@ -45,7 +45,7 @@ public sealed class OnboardingService(VereinsDb db, LoginInvitations invitations
             var application = applications[m.Id].FirstOrDefault();
             return new OnboardingDto(m.Id, m.FullName, m.CallSign, application?.CourseName,
                 items[m.Id].OrderBy(i => i.Kind).Select(i => new OnboardingItemDto(i.Id, i.Kind, Blocked(i, application), i.CreatedAt, i.DoneAt, i.DoneBy)).ToList(),
-                logins[m.Id]);
+                logins[m.Id], !string.IsNullOrWhiteSpace(m.Email));
         }).ToList();
     }
 
@@ -54,7 +54,7 @@ public sealed class OnboardingService(VereinsDb db, LoginInvitations invitations
         var item = await FindAsync(id, ct);
         if (item.DoneAt is not null) return;
         var application = await db.MembershipApplications.AsNoTracking().FirstOrDefaultAsync(a => a.MemberId == item.MemberId, ct);
-        if (Blocked(item, application)) throw new DomainException("Der Kursbeitrag ist noch nicht bezahlt. Der Punkt ist bis dahin gesperrt.");
+        if (Blocked(item, application)) throw new DomainException("Die Kursgebühr ist noch nicht bezahlt. Der Punkt ist bis dahin gesperrt.");
         item.DoneAt = clock.GetUtcNow();
         item.DoneBy = actor.Name;
         await db.SaveChangesAsync(ct);
@@ -111,7 +111,7 @@ internal static class OnboardingText
             text.Append(m.FullName).Append(string.IsNullOrWhiteSpace(m.CallSign) ? "" : $" ({m.CallSign})").Append('\n');
             foreach (var i in own)
                 text.Append("- ").Append(OnboardingService.Label(i.Kind, application.CourseName))
-                    .Append(OnboardingService.Blocked(i, application) ? " (erst nach Zahlung des Kursbeitrags)" : "").Append('\n');
+                    .Append(OnboardingService.Blocked(i, application) ? " (erst nach Zahlung der Kursgebühr)" : "").Append('\n');
         }
         return text.ToString();
     }

@@ -96,24 +96,29 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 
 var app = builder.Build();
 
-app.UseExceptionHandler(e => e.Run(async ctx =>
+app.UseExceptionHandler(new ExceptionHandlerOptions
 {
-    var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-    if (ex is BadHttpRequestException bad)
+    // Rejected input is an ordinary answer, not a crash; visitors must not be able to fill the error log with it.
+    SuppressDiagnosticsCallback = c => c.Exception is DomainException or BadHttpRequestException,
+    ExceptionHandler = async ctx =>
     {
-        ctx.Response.StatusCode = bad.StatusCode;
-        await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
-        return;
-    }
-    if (ex is DomainException)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-        await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
-        return;
-    }
-    ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-    await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
-}));
+        var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+        if (ex is BadHttpRequestException bad)
+        {
+            ctx.Response.StatusCode = bad.StatusCode;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
+            return;
+        }
+        if (ex is DomainException)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
+            return;
+        }
+        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
+    },
+});
 app.Use(async (ctx, next) =>
 {
     ctx.Response.OnStarting(() =>

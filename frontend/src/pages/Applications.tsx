@@ -39,7 +39,7 @@ export default function Applications() {
               </td>
               <td className="hide-sm">{date(a.submittedAt)}</td>
               <td className="hide-sm">{a.courseName ?? '–'}</td>
-              <td className="hide-sm">{eur(a.total)}</td>
+              <td className="hide-sm">{a.total == null ? '–' : eur(a.total)}</td>
             </tr>
           ))}</tbody>
         </table>}

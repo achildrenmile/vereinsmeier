@@ -33,6 +33,19 @@ public static class AdmissionRules
     public static decimal DefaultCourseFee(MembershipApplication a, ClubOptions club) =>
         a.CourseName is null ? 0 : club.Course is { } c && c.Name == a.CourseName ? c.Fee : a.CourseFee;
 
+    /// <summary>
+    /// Amount for the list: the fixed one after the acceptance, before that the one to expect (a required proof is
+    /// taken as valid). Null if nothing is due or the category no longer exists.
+    /// </summary>
+    public static decimal? ListTotal(MembershipApplication a, DateOnly today, ClubOptions club)
+    {
+        if (a.FeeYear is not null) return a.Total;
+        if (a.Status is ApplicationStatus.Rejected or ApplicationStatus.Lapsed) return null;
+        if (club.FeeCategories.All(c => c.Key != a.FeeCategory)) return null;
+        try { return FeeRules.EffectiveCategory(a.FeeCategory, a.BirthDate, DateOnly.MaxValue, today, club).Amount + DefaultCourseFee(a, club); }
+        catch (InvalidOperationException) { return null; }
+    }
+
     /// <param name="reasonRequired">False for the preview, where the reason may not have been typed yet.</param>
     public static AdmissionTerms Terms(MembershipApplication a, DateOnly? proofUntil, decimal? courseFee, string? courseFeeReason,
         DateOnly today, ClubOptions club, bool reasonRequired)

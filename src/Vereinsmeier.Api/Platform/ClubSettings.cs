@@ -365,7 +365,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
                 if (string.IsNullOrWhiteSpace(course.Name)) errors.Add("Der Kursname fehlt.");
                 else if (course.Name.Length > 200) errors.Add("Der Kursname ist zu lang.");
                 if (course.Fee is < 0 or > 100_000 || decimal.Round(course.Fee, 2) != course.Fee)
-                    errors.Add("Der Kursbeitrag muss zwischen 0 und 100.000 € liegen und höchstens zwei Nachkommastellen haben.");
+                    errors.Add("Die Kursgebühr muss zwischen 0 und 100.000 € liegen und höchstens zwei Nachkommastellen haben.");
             }
         }
         return errors;

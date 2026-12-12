@@ -30,7 +30,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   if (!res.ok) {
     const err = await res.json().catch(() => null)
-    throw new ApiError(err?.error ?? `Fehler ${res.status}`, res.status)
+    throw new ApiError(err?.error ?? (res.status >= 502 && res.status <= 504
+      ? 'Der Server ist gerade nicht erreichbar. Bitte versuche es in ein paar Minuten noch einmal.' : `Das hat nicht geklappt (Fehler ${res.status}).`), res.status)
   }
   if (res.status === 204) return undefined as T
   const type = res.headers.get('content-type') ?? ''
