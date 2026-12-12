@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from 'oidc-client-ts'
-import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, roles, signIn, userManager } from './auth'
+import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, levelTried, roles, signIn, signInWithSecondFactor, useLevelMissing, userManager } from './auth'
 import { getConfig } from './config'
 import { BrandGroup, LegalLinks } from './ui'
 import Dashboard from './pages/Dashboard'
@@ -34,6 +34,20 @@ function Callback({ onUser }: { onUser: (u: User) => void }) {
     finishSignIn().then(({ user, returnTo }) => { if (user) onUser(user); nav(returnTo, { replace: true }) })
   }, [nav, onUser])
   return <p className="center">Anmeldung …</p>
+}
+
+/** The API refused a request because the login was without the authenticator app (Auth:SecondFactor=Enforce). */
+function SecondFactorNotice() {
+  if (!useLevelMissing()) return null
+  return (
+    <div className="warning signin-again" role="alert">
+      <p><strong>Bitte melde dich mit der Authenticator-App neu an.</strong></p>
+      {levelTried()
+        ? <p>Deine letzte Anmeldung gilt noch nicht als Anmeldung mit der App. Wenn du die App gerade erst eingerichtet hast, melde dich noch einmal an. Kommt diese Meldung danach wieder, wende dich an die Person, die eure Anmeldung betreut.</p>
+        : <p>Mit deiner Funktion brauchst du hier einen Code aus der App. Deine jetzige Anmeldung ist noch ohne diesen Code. Nicht gespeicherte Eingaben gehen beim Anmelden verloren.</p>}
+      <button onClick={() => signInWithSecondFactor()}>Neu anmelden</button>
+    </div>
+  )
 }
 
 export default function App() {
@@ -107,6 +121,7 @@ export default function App() {
         <LegalLinks />
       </nav>
       <main>
+        <SecondFactorNotice />
         <Routes>
           <Route path="/" element={<Dashboard roles={r} />} />
           <Route path="/mitglieder" element={<Members />} />

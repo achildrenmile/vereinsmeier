@@ -6,36 +6,6 @@ using Microsoft.AspNetCore.Authorization.Policy;
 
 namespace Vereinsmeier.Api.Platform;
 
-/// <summary>
-/// Optional second check of the second factor: with Auth:RequireMfa the "amr" claim must contain "otp".
-/// Off by default: Keycloak 26 only emits amr values for configurable authenticators, and its OTP form
-/// is not. The primary enforcement is the Keycloak flow from deploy/keycloak/configure-mfa.sh.
-/// </summary>
-public sealed class MfaRequirement : IAuthorizationRequirement
-{
-    public static readonly string[] PrivilegedRoles =
-        [Roles.Praesident, Roles.Vizepraesident, Roles.Kassier, Roles.Rechnungspruefer, Roles.Admin];
-}
-
-public sealed class MfaHandler(IConfiguration cfg) : AuthorizationHandler<MfaRequirement>
-{
-    public const string FailureMessage = "Zweiter Faktor erforderlich. Bitte mit Authenticator-App anmelden.";
-
-    protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, MfaRequirement requirement)
-    {
-        var required = cfg.GetValue("Auth:RequireMfa", false);
-        var privileged = MfaRequirement.PrivilegedRoles.Any(context.User.IsInRole);
-        if (!required || !privileged || HasOtp(context.User))
-            context.Succeed(requirement);
-        else
-            context.Fail(new AuthorizationFailureReason(this, FailureMessage));
-        return Task.CompletedTask;
-    }
-
-    public static bool HasOtp(ClaimsPrincipal user) =>
-        user.FindAll("amr").Any(c => c.Value.Contains("otp", StringComparison.OrdinalIgnoreCase));
-}
-
 /// <summary>Writes a JSON body for 403s caused by the missing second factor or by the term of an auditor.</summary>
 public sealed class MfaResultHandler : IAuthorizationMiddlewareResultHandler
 {
@@ -46,7 +16,7 @@ public sealed class MfaResultHandler : IAuthorizationMiddlewareResultHandler
         if (result.Forbidden && result.AuthorizationFailure?.FailureReasons.Any(r => r.Handler is MfaHandler) == true)
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { error = MfaHandler.FailureMessage, code = "mfa_required" });
+            await context.Response.WriteAsJsonAsync(new { error = MfaHandler.FailureMessage, code = MfaHandler.Code });
             return;
         }
         if (result.Forbidden && result.AuthorizationFailure?.FailureReasons.FirstOrDefault(r => r.Handler is Auditors.AuditorTermHandler) is { } refused)
