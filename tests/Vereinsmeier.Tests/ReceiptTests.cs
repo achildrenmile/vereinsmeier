@@ -86,7 +86,7 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
     public async Task Photo_mail_becomes_a_pending_receipt_with_reply_and_duplicate_detection()
     {
         var root = Directory.CreateTempSubdirectory("vm-test").FullName;
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "r" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("r");
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
         var mailOptions = new MailOptions
         {
@@ -101,7 +101,7 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
         services.AddSingleton<ICurrentActor, SystemActor>();
         services.AddSingleton(Options.Create(mailOptions));
         services.AddScoped<AuditInterceptor>();
-        services.AddDbContext<VereinsDb>((sp, o) => o.UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        services.AddDbContext<VereinsDb>((sp, o) => o.UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
         services.AddSingleton<IFileStore>(new LocalFileStore(root));
         services.AddScoped<IMailSender, OutboxMailSender>();
@@ -110,8 +110,6 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
         services.AddScoped<ReceiptService>();
         services.AddSingleton<ReceiptMailbox>();
         await using var sp = services.BuildServiceProvider();
-        await using (var scope = sp.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.EnsureCreatedAsync();
 
         var photo = new byte[30_000];
         new Random(42).NextBytes(photo);

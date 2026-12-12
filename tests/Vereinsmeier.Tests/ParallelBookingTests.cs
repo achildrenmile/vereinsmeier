@@ -143,7 +143,7 @@ public class ParallelBookingTests(PostgresFixture pg) : IClassFixture<PostgresFi
         var t = await TestDatabase.CreateAsync(pg);
         await using var db = t.Db();
         var r = (await t.Receipts(db).IngestAsync(new("b.pdf", "application/pdf", "%PDF-1.4"u8.ToArray()), ReceiptSource.Upload, "kassier", "Bank")).Receipt!;
-        await db.Database.ExecuteSqlRawAsync("ALTER TABLE receipts ADD CONSTRAINT refuse CHECK (status <> 'Confirmed')");
+        t.AsOwner("ALTER TABLE receipts ADD CONSTRAINT refuse CHECK (status <> 'Confirmed')");
 
         await Assert.ThrowsAnyAsync<Exception>(() => t.Receipts(db).ConfirmAsync(r.Id, new(Day, 12.5m, "Bank", null, null)));
 
@@ -160,10 +160,10 @@ public class ParallelBookingTests(PostgresFixture pg) : IClassFixture<PostgresFi
         IncomingFile file = new("b.pdf", "application/pdf", "%PDF-1.4"u8.ToArray());
         await using (var db = t.Db())
         {
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE receipts ADD CONSTRAINT refuse CHECK (false)");
+            t.AsOwner("ALTER TABLE receipts ADD CONSTRAINT refuse CHECK (false)");
             await Assert.ThrowsAnyAsync<Exception>(() => t.Receipts(db).IngestAsync(file, ReceiptSource.Upload, "kassier", "Bank"));
             Assert.Empty(Directory.GetFiles(t.Root, "*", SearchOption.AllDirectories));
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE receipts DROP CONSTRAINT refuse");
+            t.AsOwner("ALTER TABLE receipts DROP CONSTRAINT refuse");
         }
         await using var again = t.Db();
         Assert.NotNull((await t.Receipts(again).IngestAsync(file, ReceiptSource.Upload, "kassier", "Bank")).Receipt);

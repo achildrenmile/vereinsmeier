@@ -22,45 +22,98 @@ Tick every line or write down why it does not apply.
       passes on `CF-Connecting-IP` only as set by the CDN.
 - [ ] `Mail:ReceiptAuthServId` is set to the name in the `Authentication-Results` header of the own mail server (ADR 0004).
 
-## 2. Database: separate roles for migration and operation
+## 2. Database: one account to migrate, one to run
 
-The migration needs DDL rights; the running application does not. Use two roles so that a SQL injection or a stolen
-runtime secret cannot change the schema or the audit trail. Replace names and passwords; the passwords come from the
-secret store, not from this file.
+Two accounts, two rules: only the **owner account** changes the schema, and the running application can add entries to
+the audit log but never change or delete them.
 
-> **DRAFT, NOT TESTED.** The SQL below is a sketch of the intended design. It has not been run against this
-> application's schema and must not be used as it is. A tested version will replace it. Until then test every statement
-> on a copy of the database: the application must start, a smoke test must pass and `GET /api/audit/verify` must stay valid.
+| Account | Used by | Rights |
+|---|---|---|
+| owner, e.g. `vereinsmeier` (the account that created the tables) | only `VM_ROLE=migrate` | owns database and tables |
+| `vm_app` | API and worker | read and write the tables; audit log: read and add only; no DDL, no `TRUNCATE`, no migration history |
 
-```sql
--- as the database owner / superuser
-CREATE ROLE vm_migrator LOGIN PASSWORD :'migrator_password';
-CREATE ROLE vm_app      LOGIN PASSWORD :'app_password';
+| Setting | Where | Meaning |
+|---|---|---|
+| `ConnectionStrings__Migrations` | migrate job or init container only | connection string of the owner account |
+| `Db__AppRole` | migrate job or init container | name of the app account that receives the rights (name only, no password) |
+| `ConnectionStrings__Db` | API and worker | connection string of `vm_app` |
+| `Db__RequireLimitedAccount` | API and worker, default `false` | `true`: do not start with an account that could change the audit log or the schema, or if that cannot be checked |
 
-CREATE DATABASE vereinsmeier OWNER vm_migrator;
-REVOKE ALL ON DATABASE vereinsmeier FROM PUBLIC;
-GRANT CONNECT ON DATABASE vereinsmeier TO vm_app;
+Without these settings the application uses one account for everything, as before. It then logs one warning at start.
 
-\c vereinsmeier
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO vm_app;
+`VM_ROLE=migrate` applies the migrations, sets the rights of `vm_app` and exits. It sets exactly the rights in the table
+above in one transaction, so it can run any number of times, and it includes the tables of new versions. It stops before
+the migration if `vm_app` does not exist, is a superuser or is a member of the owner account, and it fails if `vm_app` has
+wider rights from somewhere else. It needs no rights beyond those of the owner. There are no default privileges on purpose:
+a new table stays closed until the command has run. It also takes the right to create objects in the schema from `PUBLIC`;
+an account of another tool that creates objects there needs its own grant.
 
--- objects the migrator creates from now on are usable by the app
-ALTER DEFAULT PRIVILEGES FOR ROLE vm_migrator IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO vm_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE vm_migrator IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO vm_app;
-```
+A separate command is used instead of a migration inside the running application, so that the password of the owner is not
+in the container that answers requests. (For development, `Db__MigrateOnStart=true` together with
+`ConnectionStrings__Migrations` migrates at start; the application then reports that it knows the owner account.)
 
-- [ ] The migration runs as `vm_migrator` in its own short-lived job (`VM_ROLE=migrate`), the API and the worker
-      run as `vm_app` (`ConnectionStrings__Db`). Never give the running application the migration credentials.
-- [ ] After a migration check that the app role has the rights it needs: the application must start and a smoke test
-      must pass (draft, see above). Revoke `UPDATE`/`DELETE` on the audit table if the migration of your version allows it
-      (`REVOKE UPDATE, DELETE, TRUNCATE ON <audit table> FROM vm_app`), and test again; the audit chain
-      (`GET /api/audit/verify`) must stay valid.
-- [ ] `vm_app` is neither superuser nor `CREATEDB`/`CREATEROLE`; `pg_hba.conf` allows only the application network and
-      requires TLS (`hostssl`) when the database is not on the same host.
-- [ ] Keycloak has its own database and its own role; it never shares a role with the application.
+### Switching an existing installation
+
+1. Update to a version with this feature and let it run as before. Check `GET /api/audit/verify`. Make a backup.
+2. Create the account as a database administrator. `\password` asks for the password and sends only its hash, so it
+   appears in no file, history or log:
+
+   ```
+   CREATE ROLE vm_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+   \password vm_app
+   ```
+3. Put the connection string of `vm_app` into the secret store as a secret of its own.
+4. Run the migrate command once with the owner account. Nothing changes for the running application:
+
+   ```yaml
+   # Job, or an init container of the API and the worker
+   env:
+     - { name: VM_ROLE, value: migrate }
+     - { name: Db__AppRole, value: vm_app }
+     - name: ConnectionStrings__Migrations
+       valueFrom: { secretKeyRef: { name: vereinsmeier-db-owner, key: connection } }
+   ```
+
+   It must end with exit code 0 and the line `Database migrated, rights of the account vm_app set`.
+5. Switch `ConnectionStrings__Db` of the worker and the API to the secret of `vm_app` and remove `Db__MigrateOnStart` from
+   both. They must not have the owner's secret. At start they log `The database account of the app is limited`.
+6. Check: `GET /api/audit/verify` is valid, a change can be saved, a mail is sent, the daily jobs ran. The Präsidium sees
+   the state on the page *Prüfung* after *Änderungsprotokoll prüfen*.
+7. Set `Db__RequireLimitedAccount=true` for both.
+8. Change the password of the owner account, because the application knew it until now.
+
+From then on run the migrate command **before** every new version. A job is better than an init container: the secret of
+the owner is then not part of the pods that run permanently. In Kubernetes the service account of these pods must not be
+able to read secrets (`automountServiceAccountToken: false`).
+
+### The way back
+
+Set `ConnectionStrings__Db` back to the owner account, remove `Db__RequireLimitedAccount` and restart. No data and no schema
+changes, and `vm_app` may stay. To switch again, start at step 4. A version without this feature ignores
+`ConnectionStrings__Migrations` and sets no rights: before going back to such a version, do the way back first and give its
+migrate command the owner account in `ConnectionStrings__Db`.
+
+### Backup and restore
+
+- [ ] Back up with the owner account or with a separate read-only account (member of `pg_read_all_data`). `vm_app` cannot
+      read the migration history, so `pg_dump` refuses to run with it.
+- [ ] Accounts are not part of a dump. Restore: create the owner account and `vm_app` (step 2), create an empty
+      database that belongs to the owner, restore as the owner without accounts and rights, then run the migrate command
+      (step 4). Until then `vm_app` has no access:
+
+      ```bash
+      pg_dump    --format=custom --no-owner --no-privileges --file=backup.dump vereinsmeier
+      pg_restore --exit-on-error --no-owner --no-privileges --dbname=vereinsmeier backup.dump
+      ```
+
+### Rules
+
+- [ ] `vm_app` is used by the API and the worker only, is in no other role and owns nothing.
+- [ ] Both connection strings use TLS when the database is not on the same host: `SSL Mode=VerifyFull;Root Certificate=<path of
+      the CA file>`. `SSL Mode=Require` encrypts but does not check the server. `pg_hba.conf` allows only the application
+      network and only `hostssl` with `scram-sha-256`.
+- [ ] Keycloak has its own database and its own account; it never shares one with the application.
+- [ ] The owner account can still change everything. Its use is limited to the migrate command, backup and restore, and is logged.
 
 ## 3. Containers and pods
 
@@ -108,7 +161,7 @@ resources:
 | Secret | Where it is used | Rotate | How |
 |---|---|---|---|
 | Database password `vm_app` | API, worker | every 12 months and after any suspicion | set the new password in the database and the store, restart API and worker one after the other |
-| Database password `vm_migrator` | migration job | every 12 months | change role password and the job's secret |
+| Database password of the owner account | migrate command, backup | every 12 months, and after switching to two accounts | change the password of the role and the secret of the job |
 | Invitation client secret | API, worker, Keycloak client | every 12 months and when an administrator leaves | *Credentials → Regenerate* in Keycloak, update the secret, restart |
 | Keycloak admin accounts | Keycloak | on role change; MFA on every account | personal accounts, no shared account |
 | Keycloak database password | Keycloak | every 12 months | change in the database and the store, restart Keycloak |

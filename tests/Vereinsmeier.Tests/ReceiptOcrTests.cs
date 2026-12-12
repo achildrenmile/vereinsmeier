@@ -120,6 +120,7 @@ public class TesseractReceiptOcrTests
     /// <summary>A stand-in for the tesseract binary: a shell script.</summary>
     private static string Script(string body)
     {
+        ExternalProgram.Require("sh");
         var path = Path.Combine(Directory.CreateTempSubdirectory("vm-ocr").FullName, "fake-tesseract");
         File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -132,7 +133,7 @@ public class TesseractReceiptOcrTests
         Assert.Null(await Ocr(new ReceiptOcrOptions()).ReadTextAsync(new IncomingFile("a.png", "image/png", Png)));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Runs_the_command_with_languages_and_cleans_up_the_temp_file()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -146,7 +147,7 @@ public class TesseractReceiptOcrTests
         Assert.Empty(Directory.GetFiles(tmp));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Times_out_and_returns_null()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -157,7 +158,7 @@ public class TesseractReceiptOcrTests
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Cancelled_caller_leaves_no_process_and_no_early_free_slot()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -171,7 +172,7 @@ public class TesseractReceiptOcrTests
         Assert.False(Directory.Exists("/proc/" + (await File.ReadAllTextAsync(pid)).Trim()));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Huge_pictures_are_not_decoded()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -219,7 +220,7 @@ public class TesseractReceiptOcrTests
         return pdf.ToArray();
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Picture_in_a_pdf_is_read()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -227,7 +228,7 @@ public class TesseractReceiptOcrTests
             .ReadTextAsync(new IncomingFile("r.pdf", "application/pdf", PackedPdf(1, 200, picture: true))))?.Trim());
     }
 
-    [Theory]
+    [RequiresProgramTheory("sh")]
     [InlineData(400, true)]
     [InlineData(700, false)]
     public async Task Small_pdf_with_huge_content_ends_at_the_limits(int megabytes, bool picture)
@@ -243,7 +244,7 @@ public class TesseractReceiptOcrTests
         Assert.InRange(GC.GetTotalAllocatedBytes() - before, 0, 800_000_000);
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Helper_programs_do_not_see_the_configuration()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -255,7 +256,7 @@ public class TesseractReceiptOcrTests
         await Assert.ThrowsAsync<InvalidDataException>(() => ExternalProcess.RunAsync("yes", [], new Dictionary<string, string>(), null, 100_000, default));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Failing_or_missing_command_returns_null()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -263,7 +264,7 @@ public class TesseractReceiptOcrTests
         Assert.Null(await Ocr(new() { Enabled = true, Command = "/nonexistent/tesseract" }).ReadTextAsync(new IncomingFile("a.png", "image/png", Png)));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Heic_is_skipped()
     {
         byte[] heic = [0, 0, 0, 24, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c', 0, 0, 0, 0];
@@ -301,13 +302,12 @@ public class ReceiptOcrIngestTests(PostgresFixture pg) : IClassFixture<PostgresF
 {
     private const string OcrText = "Baumarkt Muster GmbH\nDatum 03.12.2026\nSUMME EUR 12,90";
 
-    private async Task<VereinsDb> NewDbAsync(TimeProvider clock)
+    private Task<VereinsDb> NewDbAsync(TimeProvider clock)
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "o" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("o");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
-        await db.Database.EnsureCreatedAsync();
-        return db;
+        return Task.FromResult(db);
     }
 
     private static IncomingFile Photo(int seed)

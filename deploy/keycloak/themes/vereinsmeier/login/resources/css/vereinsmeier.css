@@ -40,12 +40,13 @@
   width: 5.5rem; height: 5.5rem;
   background: var(--club-logo) center / contain no-repeat;
 }
-/* The emblem is tall and narrow (about 3:5): the same height as the logo, never cropped or stretched. */
+/* The emblem is tall and narrow (3:5 up to 4:5): the box is as wide as 4:5 needs, the image keeps its proportions
+   inside (contain), the same height as the logo, never cropped or stretched. */
 #kc-header-wrapper::after {
   content: "";
   display: var(--club-emblem-display);
   flex: none;
-  width: 3.3rem; height: 5.5rem;
+  width: 4.4rem; height: 5.5rem;
   background: var(--club-emblem) center / contain no-repeat;
 }
 .pf-v5-c-login__main {
@@ -63,7 +64,7 @@
   #kc-header { padding-top: 1rem; }
   #kc-header-wrapper { font-size: 18px; gap: .6rem; padding: 0 .5rem; }
   #kc-header-wrapper::before { width: 3.2rem; height: 3.2rem; }
-  #kc-header-wrapper::after { width: 1.9rem; height: 3.2rem; }
+  #kc-header-wrapper::after { width: 2.6rem; height: 3.2rem; }
   .pf-v5-c-login__main { border-radius: 0; }
   /* The hidden tooltip of the "restart login" button would make the page wider than the screen. */
   .kc-login-tooltip .kc-tooltip-text { left: auto; right: 160%; }

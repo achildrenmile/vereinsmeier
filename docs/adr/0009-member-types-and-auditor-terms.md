@@ -42,7 +42,7 @@ The independence is checked again later: a member who takes on a function loses 
 - The account is matched to a term by the `AccountLink` the Präsidium confirmed (members, never by address) or by the login address (external persons). The address counts only if the token says `email_verified: true`; a missing claim counts as not verified.
 - Reading: fiscal years up to the last one covered by a term that has started, and all earlier ones. After the end of a term this stays until a person withdraws the role, because the last audit often happens after it. Later years are refused. Writing findings and the report: only years within a term. For other years the overview names the reason (`writeRefusal`) and the page shows it instead of the forms.
 - The year comes from `{year}` in the path. Other endpoints name their source with `.FiscalYear(...)`: query parameter, finding, receipt (earliest booking that uses it), or "any term" for data that belongs to no year. An endpoint that names nothing refuses auditors. A test walks through all registered endpoints of both policies.
-- `/api/cash/accounts` hides accounts opened after the last covered year. `/api/audit/verify` returns only whether the audit log is intact.
+- `/api/cash/accounts` hides accounts opened after the last covered year. `/api/audit/verify` returns only whether the audit log is intact, and to the Präsidium whether the database account of the app can only add entries.
 - Refusals are `403 { error, code: "auditor_term" }` with a German text, which the web app shows.
 
 ### Roles, reminder, report

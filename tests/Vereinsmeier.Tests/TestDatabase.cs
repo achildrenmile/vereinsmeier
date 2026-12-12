@@ -8,7 +8,7 @@ using Vereinsmeier.Api.Receipts;
 
 namespace Vereinsmeier.Tests;
 
-/// <summary>One database used by several contexts, like parallel requests of different people.</summary>
+/// <summary>One database, connected with the account of the app and used by several contexts, like parallel requests of different people.</summary>
 internal sealed class TestDatabase
 {
     public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero));
@@ -17,19 +17,19 @@ internal sealed class TestDatabase
     public string ConnectionString { get; }
     public IFileStore Store { get; set; }
 
+    private readonly PostgresFixture pg;
+
     private TestDatabase(PostgresFixture pg)
     {
-        ConnectionString = new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "x" + Guid.NewGuid().ToString("N") }.ConnectionString;
+        this.pg = pg;
+        ConnectionString = pg.NewDatabase("x");
         Store = new LocalFileStore(Root);
     }
 
-    public static async Task<TestDatabase> CreateAsync(PostgresFixture pg)
-    {
-        var t = new TestDatabase(pg);
-        await using var db = t.Db();
-        await db.Database.EnsureCreatedAsync();
-        return t;
-    }
+    public static Task<TestDatabase> CreateAsync(PostgresFixture pg) => Task.FromResult(new TestDatabase(pg));
+
+    /// <summary>For changes to the tables, which the app itself may not make.</summary>
+    public void AsOwner(string sql) => pg.AsOwner(new NpgsqlConnectionStringBuilder(ConnectionString).Database!, sql);
 
     public VereinsDb Db(string actor = "kassier") => new(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention()
         .AddInterceptors(new AuditInterceptor(new SwitchableActor(actor), Clock)).Options);
