@@ -96,13 +96,38 @@ public sealed class DataRequestService(VereinsDb db, MemberDeclarations declarat
     {
         var r = await FindAsync(id, ct);
         if (r.Kind != RequestKind.ConsentWithdrawal) throw new DomainException("Diese Anfrage ist kein Widerruf einer Einwilligung.");
-        if (r.IdentityCheckedOn is null) throw new DomainException("Bitte prüfe zuerst die Identität der Person.");
-        var member = r.MemberId is { } m ? await db.Members.FindAsync([m], ct) : null;
-        if (member is null) throw new DomainException("Bitte ordne die Anfrage zuerst einem Mitglied zu.");
+        var member = await CheckedMemberAsync(r, ct);
         var open = await db.Declarations.Where(d => d.MemberId == member.Id && d.Kind == DeclarationKind.Photo && d.RevokedAt == null).Select(d => d.Id).ToListAsync(ct);
         if (open.Count == 0) throw new DomainException("Es gibt keine aufrechte Foto-Einwilligung.");
         foreach (var d in open) await declarations.RevokeAsync(member, d, ct);
         return open.Count;
+    }
+
+    /// <summary>
+    /// For members who withdraw the consent to advertising or object to mails outside the app (UC-N-01). An objection ends the
+    /// voluntary club information as well; notices the club has to send go on.
+    /// </summary>
+    public async Task StopMailsAsync(Guid id, CancellationToken ct = default)
+    {
+        var r = await FindAsync(id, ct);
+        if (r.Kind is not (RequestKind.ConsentWithdrawal or RequestKind.Objection)) throw new DomainException("Diese Anfrage ist weder ein Widerruf noch ein Widerspruch.");
+        var member = await CheckedMemberAsync(r, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var changed = await declarations.RevokeAdvertisingAsync(member, ct) > 0;
+        if (r.Kind == RequestKind.Objection && member.InformationMailsOffAt is null)
+        {
+            member.InformationMailsOffAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            changed = true;
+        }
+        if (!changed) throw new DomainException("Dieses Mitglied bekommt solche E-Mails schon jetzt nicht.");
+        await tx.CommitAsync(ct);
+    }
+
+    private async Task<Member> CheckedMemberAsync(DataSubjectRequest r, CancellationToken ct)
+    {
+        if (r.IdentityCheckedOn is null) throw new DomainException("Bitte prüfe zuerst die Identität der Person.");
+        return (r.MemberId is { } m ? await db.Members.FindAsync([m], ct) : null) ?? throw new DomainException("Bitte ordne die Anfrage zuerst einem Mitglied zu.");
     }
 
     private async Task ApplyAsync(DataSubjectRequest r, RequestInput i, CancellationToken ct)

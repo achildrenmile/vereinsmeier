@@ -114,6 +114,11 @@ public static class PrivacyEndpoints
         requests.MapPost("/{id:guid}/answer", (Guid id, AnswerInput input, DataRequestService s, CancellationToken ct) => s.AnswerAsync(id, input, ct));
         requests.MapPost("/{id:guid}/withdraw-photo-consent", async (Guid id, DataRequestService s, CancellationToken ct) =>
             new { withdrawn = await s.WithdrawPhotoConsentAsync(id, ct) });
+        requests.MapPost("/{id:guid}/stop-mails", async (Guid id, DataRequestService s, CancellationToken ct) =>
+        {
+            await s.StopMailsAsync(id, ct);
+            return Results.NoContent();
+        });
         requests.MapGet("/{id:guid}/export", async (Guid id, RequestFulfilment s, TimeProvider clock, IOptions<JsonOptions> json, CancellationToken ct) =>
         {
             var data = await s.ExportAsync(id, ct);

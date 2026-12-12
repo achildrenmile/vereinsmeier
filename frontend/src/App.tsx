@@ -26,6 +26,8 @@ import Privacy from './pages/Privacy'
 import PrivacyInformation from './pages/PrivacyInformation'
 import Takeover from './pages/Takeover'
 import CompleteData from './pages/CompleteData'
+import CircularMails from './pages/CircularMails'
+import StopMails from './pages/StopMails'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -56,6 +58,7 @@ export default function App() {
   const information = /^\/datenschutzinformation(?:\/(\d+))?$/.exec(path)
   if (information) return <PrivacyInformation club={club} number={information[1]} />
   if (path === '/meine-angaben') return <CompleteData />
+  if (path === '/abmelden') return <StopMails club={club} />
   if (path === '/callback') return <Callback onUser={setUser} />
   if (!ready) return null
   if (!user)
@@ -84,6 +87,7 @@ export default function App() {
     ['/rechnungspruefer', 'Rechnungsprüfer/innen', isPraesidium(r)],
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
+    ['/rundschreiben', 'Rundschreiben', isPraesidium(r)],
     ['/inventar', 'Inventar', isPraesidium(r)],
     ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
     ['/datenschutz', 'Datenschutz', isFinance(r)],
@@ -101,7 +105,7 @@ export default function App() {
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
-        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={to !== '/antraege' && to !== '/datenschutz'}>{label}</NavLink>)}
+        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={!['/antraege', '/datenschutz', '/rundschreiben'].includes(to)}>{label}</NavLink>)}
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -115,8 +119,9 @@ export default function App() {
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/uebernahme" element={<Takeover />} />
             <Route path="/rechnungspruefer" element={<Auditors />} />
+            <Route path="/rundschreiben/*" element={<CircularMails />} />
           </>}
-          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/rechnungspruefer'].map(p =>
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/rechnungspruefer', '/rundschreiben/*'].map(p =>
             <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />

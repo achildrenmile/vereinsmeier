@@ -1,7 +1,9 @@
 import type { MemberType } from '../memberTypes'
 export type FormCategory = { key: string; label: string; amount: number; maxAge: number | null; requiresProof: boolean }
-export type DeclarationKind = 'Statutes' | 'Privacy' | 'Photo'
-export type FormDeclaration = { kind: DeclarationKind; text: string; required: boolean; url: string | null }
+/** Advertising is given in the own area, never with an application. */
+export type DeclarationKind = 'Statutes' | 'Privacy' | 'Photo' | 'Advertising'
+export type FormDeclarationKind = Exclude<DeclarationKind, 'Advertising'>
+export type FormDeclaration = { kind: FormDeclarationKind; text: string; required: boolean; url: string | null }
 export type ApplicationForm = {
   feeCategories: FormCategory[]
   declarations: FormDeclaration[]
@@ -20,7 +22,7 @@ export type Draft = {
   street: string; postalCode: string; city: string
   feeCategory: string; proof: Proof | null; household: (Person & { key: number })[]; course: boolean
   guardianName: string; guardianEmail: string
-  accepted: Record<DeclarationKind, boolean>
+  accepted: Record<FormDeclarationKind, boolean>
 }
 
 export const emptyDraft: Draft = {
@@ -97,7 +99,7 @@ export const statusText: Record<ApplicationStatus, [string, 'ok' | 'warn' | 'bad
   Lapsed: ['verfallen', 'neutral'],
 }
 
-export const declarationText: Record<DeclarationKind, string> = { Statutes: 'Statuten', Privacy: 'Datenschutz', Photo: 'Fotos' }
+export const declarationText: Record<DeclarationKind, string> = { Statutes: 'Statuten', Privacy: 'Datenschutz', Photo: 'Fotos', Advertising: 'Werbung per E-Mail' }
 
 /** What is still to be paid; the parts are confirmed separately (UC-M-09). */
 export const openFees = (a: Detail) => ({

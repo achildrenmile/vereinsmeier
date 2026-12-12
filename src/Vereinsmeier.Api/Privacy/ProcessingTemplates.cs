@@ -18,6 +18,7 @@ public static class ProcessingTemplates
     public const string Governance = "governance";
     public const string Inventory = "inventory";
     public const string Mail = "mail";
+    public const string CircularMails = "circular-mails";
     public const string Login = "login";
     public const string Privacy = "privacy";
 
@@ -89,6 +90,12 @@ public static class ProcessingTemplates
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. f DSGVO (Nachweis des Versands)",
             "Mitglieder, Antragstellende, erziehungsberechtigte Personen, Präsidium, Einsendende von Belegen",
             "E-Mail-Adresse, Betreff, Text, Anhänge, Zeitpunkt und Ergebnis des Versands",
+            "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für E-Mail]"),
+        new(CircularMails, "Rundschreiben an Mitglieder",
+            "Versand von Vereinsinformationen an Mitglieder; Versand von Werbung nur an Mitglieder mit Einwilligung; Beachtung von Abbestellung und Widerruf; Nachweis des Versands. Öffnen und Anklicken werden nicht gemessen.",
+            "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft) und lit. f DSGVO (Information über das Vereinsleben, Nachweis des Versands); Art. 6 Abs. 1 lit. a DSGVO und § 174 Abs. 3 TKG 2021 für Werbung",
+            "Aktive Mitglieder, absendende Personen im Präsidium",
+            "Name, E-Mail-Adresse, Mitgliedsart, gebuchter Kurs und Funktion für die Auswahl, Abbestellung, Einwilligung mit Textversion und Zeitpunkt, Text und Anhänge, Zeitpunkt und Ergebnis des Versands; bei Test-E-Mails Kontokennung und Zeitpunkt",
             "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für E-Mail]"),
         new(Login, "Anmeldung und Änderungsprotokoll",
             "Anmeldung mit persönlichem Konto, Rollen und zweitem Faktor, Einladung neuer Mitglieder, Schutz vor Missbrauch, Nachvollziehbarkeit von Änderungen",

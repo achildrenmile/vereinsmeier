@@ -63,6 +63,8 @@ public sealed class ClubOptions
     public CourseOptions? Course { get; set; }
     /// <summary>Taking over existing member data (UC-T-01 to UC-T-04).</summary>
     public Takeover.TakeoverOptions Takeover { get; set; } = new();
+    /// <summary>Circular mails to members (UC-N-01).</summary>
+    public CircularMails.CircularMailOptions CircularMail { get; set; } = new();
 }
 
 public sealed class ApplicationOptions

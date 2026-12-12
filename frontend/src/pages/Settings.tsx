@@ -23,11 +23,12 @@ type Course = { name: string; fee: number; startsOn: string | null }
 type TypeRule = { decidedBy: string; canVote: boolean; paysFee: boolean }
 type TypeRules = { supporting: TypeRule; ordinary: TypeRule; honorary: TypeRule }
 type AuditorSettings = { termYears: number; reminderDays: number; changeHintAfterTerms: number }
+type CircularMailSettings = { replyTo: string | null; recipientRetentionMonths: number; consentText: string; consentTextVersion: string }
 type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
-  memberTypes: TypeRules; auditors: AuditorSettings
+  memberTypes: TypeRules; auditors: AuditorSettings; circularMail: CircularMailSettings
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>
 }
@@ -85,6 +86,8 @@ export default function Settings() {
   const setLevel = (i: number, patch: Partial<DunningLevel>) => set({ dunningLevels: s.dunningLevels.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
   const setApp = (patch: Partial<ApplicationOptions>) => set({ application: { ...s.application, ...patch } })
   const textsChanged = loaded != null && declarationFields.some(([k]) => loaded.application[k] !== s.application[k]) && loaded.application.textVersion === s.application.textVersion
+  const setCircular = (patch: Partial<CircularMailSettings>) => set({ circularMail: { ...s.circularMail, ...patch } })
+  const consentChanged = loaded != null && loaded.circularMail.consentText !== s.circularMail.consentText && loaded.circularMail.consentTextVersion === s.circularMail.consentTextVersion
   const ibanOk = ibanValid(s.iban)
   const branding = getConfig()
   const logo = logoUrl()
@@ -172,6 +175,16 @@ export default function Settings() {
         <p className="muted">Fest vorgegeben durch das Vereinsgesetz: mindestens zwei Rechnungsprüfer/innen (§ 5 Abs. 5) und die Fristen für Abschluss und Prüfung (§ 21).</p>
       </Card>
 
+      <Card title="Rundschreiben">
+        <div className="grid2">
+          <Field label="Antwortadresse (leer = Absenderadresse der App)"><input type="email" value={s.circularMail.replyTo ?? ''} onChange={e => setCircular({ replyTo: e.target.value || null })} /></Field>
+          <Field label="Empfängerlisten löschen nach (Monaten)"><input type="number" min="1" max="120" value={s.circularMail.recipientRetentionMonths} onChange={e => setCircular({ recipientRetentionMonths: +e.target.value })} /></Field>
+        </div>
+        <Field label="Einwilligung zu Werbung (freiwillig, im Mitgliederbereich)"><textarea rows={4} value={s.circularMail.consentText} onChange={e => setCircular({ consentText: e.target.value })} /></Field>
+        <Field label="Textversion der Einwilligung zu Werbung"><input value={s.circularMail.consentTextVersion} onChange={e => setCircular({ consentTextVersion: e.target.value })} /></Field>
+        {consentChanged && <p className="warning">Der Text ist geändert. Bitte vergib eine neue Textversion. Frühere Einwilligungen behalten ihren Text.</p>}
+      </Card>
+
       <Card title="Mahnstufen" actions={<button className="secondary" onClick={() => {
         const last = s.dunningLevels[s.dunningLevels.length - 1]
         set({ dunningLevels: [...s.dunningLevels, { level: (last?.level ?? 0) + 1, daysAfterDue: (last?.daysAfterDue ?? 0) + 14, label: '', text: null }] })
@@ -246,7 +259,7 @@ export default function Settings() {
         <ErrorBox error={actionError} />
         {msg && <p className="ok">{msg}</p>}
         <div className="row">
-          <button disabled={busy || !ibanOk || textsChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
+          <button disabled={busy || !ibanOk || textsChanged || consentChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
           <button className="secondary" disabled={busy} onClick={() => { setS(null); setMsg(null) }}>Verwerfen</button>
         </div>
       </Card>

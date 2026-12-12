@@ -65,6 +65,13 @@ public static class RetentionPeriods
                 "E-Mails zu Anträgen: Löschung gemeinsam mit dem Antrag.",
                 "Übrige E-Mails löscht die App nicht automatisch.",
             ],
+            ProcessingTemplates.CircularMails =>
+            [
+                $"Empfängerliste, einzelne E-Mails und ihr Eintrag im Versandprotokoll: Löschung {Months(Math.Max(1, club.CircularMail.RecipientRetentionMonths))} nach dem Versand, Einträge zu einer Person früher mit deren Anonymisierung.",
+                $"Entwürfe: Löschung {Months(Math.Max(1, club.CircularMail.RecipientRetentionMonths))} nach der letzten Änderung.",
+                "Zähler der Test-E-Mails je Zugang: Löschung nach einem Tag.",
+                "Text, Anhänge, Zeitpunkt, absendende Person und Anzahl der E-Mails: dauerhaft im Archiv, ohne Empfänger.",
+            ],
             ProcessingTemplates.Login =>
             [
                 "Verknüpfung zwischen Login und Mitglied: Löschung mit der Anonymisierung des Mitglieds. Das Konto im Anmeldedienst löscht die App nicht, das erfolgt von Hand.",

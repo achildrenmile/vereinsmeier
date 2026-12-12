@@ -172,4 +172,33 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.All(members, m => Assert.Equal((new DateOnly(2026, 1, 1), null, null, null), (m.AppliedOn!.Value, m.TakenOverAt, m.TakenOverBy, m.TakeoverResolutionId)));
         Assert.Equal(0, await db.TakeoverPersons.CountAsync());
     }
+
+    [Fact]
+    public async Task Queued_mails_and_settings_from_before_the_circular_mails_go_on_unchanged()
+    {
+        await using var db = NewDb();
+        var migrator = db.GetService<IMigrator>();
+        var all = db.Database.GetMigrations().ToList();
+        await migrator.MigrateAsync(all[all.FindIndex(m => m.EndsWith("_CircularMail", StringComparison.Ordinal)) - 1]);
+        var (member, mail) = (Guid.NewGuid(), Guid.NewGuid());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+            VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
+            INSERT INTO club_settings (id, name, iban, approval_threshold, fee_categories, dunning_levels, mail_templates, updated_at, updated_by)
+            VALUES ({ClubSettings.SingletonId}, 'Testverein', 'AT611904300234573201', 100, '[]', '[]', '', now(), 'tester');
+            INSERT INTO outbox_mails (id, created_at, "to", subject, body, message_id, status, attempts, next_attempt_at)
+            VALUES ({mail}, now(), 'anna@example.org', 'Betreff', 'Text', 'x@example.org', 'Queued', 0, now());
+            """);
+
+        await db.Database.MigrateAsync();
+        Assert.Null((await db.Members.SingleAsync()).InformationMailsOffAt);
+        var queued = await db.OutboxMails.SingleAsync();
+        Assert.Equal((OutboxStatus.Queued, false, null, null), (queued.Status, queued.DeliveryOpen, queued.CircularMailId, queued.ReplyTo));
+        Assert.Equal("", (await db.ClubSettings.SingleAsync()).CircularMail);
+        Assert.Equal(0, await db.CircularMails.CountAsync());
+
+        await migrator.MigrateAsync(all[all.FindIndex(m => m.EndsWith("_CircularMail", StringComparison.Ordinal)) - 1]);
+        await db.Database.MigrateAsync();
+        Assert.Equal(1, await db.OutboxMails.CountAsync());
+    }
 }

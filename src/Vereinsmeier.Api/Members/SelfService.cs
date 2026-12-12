@@ -160,7 +160,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             },
             typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
             auditorTerms = auditorTerms.Select(AuditorService.Describe),
-            consents = new { privacyPolicy = member.PrivacyConsentAt },
+            consents = new { privacyPolicy = member.PrivacyConsentAt, informationMailsOffSince = member.InformationMailsOffAt },
             declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.PrivacyInformationNumber, d.GivenAt, d.RevokedAt }),
             application = application is null ? null : new
             {
