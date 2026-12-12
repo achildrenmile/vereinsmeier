@@ -48,6 +48,11 @@ public static partial class TakeoverColumns
         ["betrag"] = TakeoverField.LastPaymentAmount,
     };
 
+    private static string Key(string column) =>
+        new(column.ToLowerInvariant().Replace("ß", "ss").Replace("ä", "ae").Replace("ö", "oe").Replace("ü", "ue").Where(char.IsLetter).ToArray());
+
+    public static bool IsKnown(string column) => Known.ContainsKey(Key(column));
+
     /// <summary>Proposal for a file that was never mapped; the person checks it in the preview.</summary>
     public static Dictionary<string, TakeoverField> Suggest(TakeoverSourceKind kind, IEnumerable<string> columns)
     {
@@ -55,8 +60,7 @@ public static partial class TakeoverColumns
         var list = columns.ToList();
         foreach (var column in list)
         {
-            var key = new string(column.ToLowerInvariant().Replace("ß", "ss").Replace("ä", "ae").Replace("ö", "oe").Replace("ü", "ue").Where(char.IsLetter).ToArray());
-            if (!Known.TryGetValue(key, out var field)) continue;
+            if (!Known.TryGetValue(Key(column), out var field)) continue;
             if (field == TakeoverField.FullNameFirstLast && kind is TakeoverSourceKind.ChatGroup or TakeoverSourceKind.BankStatement) field = TakeoverField.DisplayName;
             if (!result.ContainsValue(field)) result[column] = field;
         }

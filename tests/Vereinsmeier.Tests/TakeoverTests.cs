@@ -255,6 +255,21 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await app.FailsAsync(HttpMethod.Post, $"/takeover/sources/{other}/bank-import", new { }, "Kontoauszug");
     }
 
+    [Fact]
+    public async Task Chat_list_without_a_heading_loses_nobody()
+    {
+        await using var app = new App(pg);
+        var chat = await app.SourceAsync(TakeoverSourceKind.ChatGroup, "Chat");
+        var rows = (await app.PostAsync($"/takeover/sources/{chat}/preview", App.File("Anna Muster\nBert Berger\n"))).GetProperty("counts").GetProperty("rows").GetInt32();
+        Assert.Equal(2, rows);
+        await app.ImportAsync(chat, "Anna Muster\nBert Berger\n");
+        await app.ImportAsync(chat, "Clara Huber\nAnna Muster\nBert Berger\n");
+        Assert.Equal(["Anna Muster", "Bert Berger", "Clara Huber"], (await app.PersonsAsync()).Select(p => p.GetProperty("name").GetString()));
+        // A known heading is still one.
+        var other = await app.SourceAsync(TakeoverSourceKind.ChatGroup, "Chat 2");
+        Assert.Equal(1, (await app.PostAsync($"/takeover/sources/{other}/preview", App.File("Name\nDora Antrag\n"))).GetProperty("counts").GetProperty("rows").GetInt32());
+    }
+
     // UC-T-02
 
     [Fact]

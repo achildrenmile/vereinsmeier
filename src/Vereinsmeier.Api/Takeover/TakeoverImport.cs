@@ -139,6 +139,9 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
         var remembered = source.Layout == "" ? null : System.Text.Json.JsonSerializer.Deserialize<ImportLayout>(source.Layout, TakeoverValues.Json);
         // The encoding and delimiter belong to one file; only sheet and header row are worth remembering, and only if they fit.
         var content = requested?.File is { } options ? TabularFile.Read(file, options) : ReadRemembered(file, remembered?.File);
+        // A plain list of names has no heading; the first person must not be taken for one.
+        if (source.Kind == TakeoverSourceKind.ChatGroup && (requested?.File ?? remembered?.File)?.HeaderRow is null && content.Headers.Count == 1 && !TakeoverColumns.IsKnown(content.Headers[0]))
+            content = TabularFile.Read(file, content.Options with { HeaderRow = 0 });
         var index = content.Headers.Select((h, i) => (h, i)).ToDictionary(x => x.h, x => x.i, StringComparer.OrdinalIgnoreCase);
         var hidden = index.Where(x => TakeoverColumns.IsSecret(content, x.Value)).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var offered = content.Headers.Where(h => !hidden.Contains(h)).ToList();
