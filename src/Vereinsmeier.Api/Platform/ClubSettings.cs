@@ -227,7 +227,7 @@ public sealed record ClubSettingsDto(
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
-    IReadOnlyDictionary<string, string[]>? Placeholders = null, List<string>? Warnings = null);
+    IReadOnlyDictionary<string, string[]>? Placeholders = null, BrandingStatus? Branding = null, List<string>? Warnings = null);
 
 /// <param name="Application">Omitted: the stored values stay.</param>
 /// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
@@ -252,7 +252,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o));
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -320,7 +320,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         row.ApplyTo(o);
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, true, row.UpdatedAt, row.UpdatedBy,
-            MailTemplate.Placeholders, input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct));
+            MailTemplate.Placeholders, ClubBranding.Inspect(o), input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct));
     }
 
     /// <summary>Fewer seats than people are allowed, because only the Präsidium knows who has to go; it has to be told.</summary>

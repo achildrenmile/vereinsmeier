@@ -7,8 +7,15 @@ public sealed class ClubOptions
     public string Iban { get; set; } = "";
     public string? Bic { get; set; }
     public string ReferencePrefix { get; set; } = "MV";
+    /// <summary>
+    /// Directory with the club's config.json (the one the web app serves) and its logo, favicon and fonts: the one source
+    /// for the branding. <see cref="LogoPath"/> and <see cref="PrimaryColor"/> win where set. Empty: no branding directory.
+    /// </summary>
+    public string? BrandingPath { get; set; }
     /// <summary>Logo for PDF documents and mails: path to a mounted PNG or JPEG file (square, at least 1024 px). Empty: no logo.</summary>
     public string? LogoPath { get; set; }
+    /// <summary>Emblem for PDF documents and mails, right of the club name: path to a mounted PNG or JPEG file (tall and narrow). Empty: none.</summary>
+    public string? EmblemPath { get; set; }
     /// <summary>Primary colour for PDF documents and mails as hex, e.g. "#1d4ed8". Empty or invalid: neutral dark grey.</summary>
     public string? PrimaryColor { get; set; }
     public int PraesidiumQuorum { get; set; } = 3;
