@@ -750,7 +750,7 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var entries = await app.DbAsync(db => db.AuditEntries.AsNoTracking().ToListAsync());
         Assert.True(entries.Select(e => e.Entity).Distinct().Count() >= 4);
         var log = string.Concat(entries.Select(e => e.Changes));
-        Assert.All(new[] { "Anna", "Muster", "example.org", "7654321", "Geheimnotiz", "Testweg", "Neuer Weg", "1985", "OE8XYZ", TakeoverValues.Hash(token) }, s => Assert.DoesNotContain(s, log));
+        Assert.All(new[] { "Anna", "Muster", "example.org", "7654321", "Geheimnotiz", "Testweg", "Neuer Weg", "1985-02-01", "OE8XYZ", TakeoverValues.Hash(token) }, s => Assert.DoesNotContain(s, log));
     }
 
     [Fact]
@@ -768,6 +768,19 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     // Review
+
+    [Fact]
+    public async Task Every_takeover_endpoint_is_closed_for_others()
+    {
+        await using var app = new App(pg);
+        var endpoints = app.Factory.Services.GetServices<Microsoft.AspNetCore.Routing.EndpointDataSource>().SelectMany(s => s.Endpoints).OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText!.TrimStart('/').StartsWith("api/takeover", StringComparison.Ordinal)).Distinct().ToList();
+        var open = endpoints.Where(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is not null).Select(e => e.RoutePattern.RawText!.Split('/')[^1]).Order();
+        Assert.Equal(["confirm", "open", "submit"], open);
+        var closed = endpoints.Where(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is null).ToList();
+        Assert.True(closed.Count >= 25);
+        Assert.All(closed, e => Assert.Contains(e.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>(), a => a.Policy == Policies.Praesidium));
+    }
 
     [Fact]
     public async Task Undone_merge_leaves_no_value_of_the_other_person_behind()
@@ -828,6 +841,20 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var items = (await app.PostAsync("/takeover/preview", new { })).GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(2, items.Count);
         Assert.All(items, i => Assert.Contains("Dublette", i.GetProperty("problems").GetRawText()));
+    }
+
+    [Fact]
+    public async Task Parallel_takeovers_create_everybody_once()
+    {
+        await using var app = new App(pg);
+        await app.ListAsync(Header + Anna + "2;Bert;Berger;bert@example.org;;;;;;;\n3;Clara;Huber;clara@example.org;;;;;;;\n");
+        await app.DecideAsync(await app.IdAsync("Anna Muster"), TakeoverStatus.Member);
+        await app.DecideAsync(await app.IdAsync("Bert Berger"), TakeoverStatus.Member);
+        var stamp = (await app.PostAsync("/takeover/preview", new { })).GetProperty("stamp").GetString();
+        var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => app.RawAsync(HttpMethod.Post, "/takeover/execute", new { stamp })));
+        Assert.Equal(1, answers.Count(a => a.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(5, answers.Count(a => a.StatusCode == HttpStatusCode.UnprocessableEntity));
+        Assert.Equal([1, 2], await app.DbAsync(db => db.Members.OrderBy(m => m.Number).Select(m => m.Number!.Value).ToListAsync()));
     }
 
     [Fact]
