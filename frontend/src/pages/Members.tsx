@@ -29,6 +29,7 @@ export default function Members() {
     type: (a: Member, b: Member) => typeShort(a.type).localeCompare(typeShort(b.type), 'de') || byName(a, b) }
   const shown = (members ?? []).filter(m => (!type || m.type === type)
     && `${m.firstName} ${m.lastName} ${m.email} ${m.callSign ?? ''}`.toLowerCase().includes(q.toLowerCase())).sort(order[sort])
+  const csv = new URLSearchParams(Object.entries({ status: filter, type, q }).filter(([, v]) => v))
   const head = (key: typeof sort, label: string) => (
     <th aria-sort={sort === key ? 'ascending' : undefined}><button className="link sort" onClick={() => setSort(key)}>{label}{sort === key && ' ↑'}</button></th>
   )
@@ -61,7 +62,7 @@ export default function Members() {
             ))}
           </tbody>
         </table>
-        <button className="secondary" disabled={busy} onClick={() => run(() => download(`/api/members/export.csv${filter ? `?status=${filter}` : ''}`, 'mitglieder.csv'))}>Liste als CSV</button>
+        <button className="secondary" disabled={busy} onClick={() => run(() => download(`/api/members/export.csv?${csv}`, 'mitglieder.csv'))}>Liste als CSV</button>
         <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a> und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
       </Card>
       {selected && <MemberDetail key={selected.id} m={members?.find(x => x.id === selected.id) ?? selected} onChanged={reload} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
