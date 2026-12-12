@@ -36,7 +36,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
     public async Task<AcceptancePreview> PreviewAcceptanceAsync(Guid id, AcceptancePreviewInput input, CancellationToken ct = default)
     {
         var a = await LoadForDecisionAsync(id, ct);
-        var terms = AdmissionRules.Terms(a, input.ExemptionProofUntil, input.CourseFee, null, Today, Club, reasonRequired: false);
+        var terms = AdmissionRules.Terms(a, input.ExemptionProofUntil, input.CourseFee, null, Today, Club, reasonRequired: false, input.MemberType);
         // Reads only: the number is taken by the acceptance.
         var last = await db.ApplicationReferenceCounters.Where(c => c.Year == terms.FeeYear).Select(c => c.LastNumber).SingleOrDefaultAsync(ct);
         var reference = AdmissionRules.Reference(Club, terms.FeeYear, last + 1);
@@ -48,7 +48,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
     public Task AcceptAsync(Guid id, AcceptInput input, string? deciderEmail, CancellationToken ct = default) => InTransactionAsync(async () =>
     {
         var a = await LoadForDecisionAsync(id, ct);
-        var terms = AdmissionRules.Terms(a, input.ExemptionProofUntil, input.CourseFee, input.CourseFeeReason, Today, Club, reasonRequired: true);
+        var terms = AdmissionRules.Terms(a, input.ExemptionProofUntil, input.CourseFee, input.CourseFeeReason, Today, Club, reasonRequired: true, input.MemberType);
         var text = MailText.Validated(input.Subject, input.Body);
         var reference = await TakeReferenceAsync(terms.FeeYear, ct);
         // The text was written with the reference of the preview; another acceptance may have taken it in the meantime.

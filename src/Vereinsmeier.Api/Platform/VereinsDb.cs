@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
@@ -41,6 +42,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<ApplicationPerson> ApplicationPersons => Set<ApplicationPerson>();
     public DbSet<Declaration> Declarations => Set<Declaration>();
     public DbSet<ApplicationReferenceCounter> ApplicationReferenceCounters => Set<ApplicationReferenceCounter>();
+    public DbSet<AuditorTerm> AuditorTerms => Set<AuditorTerm>();
     public DbSet<OnboardingItem> OnboardingItems => Set<OnboardingItem>();
 
     private const long AuditLock = 7300802;
@@ -183,6 +185,8 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.MailTemplates).HasColumnType("text");
             e.Property(s => s.Application).HasColumnType("text");
             e.Property(s => s.Course).HasColumnType("text");
+            e.Property(s => s.MemberTypes).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Auditors).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
         {
@@ -233,6 +237,15 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(l => l.ReturnCondition).HasConversion<string>();
         });
         b.Entity<MaintenanceRecord>(e => e.HasIndex(r => r.ItemId));
+        b.Entity<AuditorTerm>(e =>
+        {
+            e.HasIndex(t => t.MemberId);
+            e.HasIndex(t => t.Email);
+            e.HasIndex(t => t.ResolutionId);
+            e.Property(t => t.Appointment).HasConversion<string>();
+            // Postgres xmin as row version: two people cannot end or change the same term at once.
+            e.Property<uint>("Version").IsRowVersion();
+        });
         b.Entity<MemberTypeChange>(e =>
         {
             e.HasIndex(c => c.MemberId);

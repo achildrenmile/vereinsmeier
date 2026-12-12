@@ -153,7 +153,8 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
     }
 
-    private static string Csv(string? s)
+    /// <summary>One CSV cell: quoted if needed, spreadsheet formulas defused.</summary>
+    internal static string Csv(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
         s = s.Replace("\r", " ").Replace("\n", " ");

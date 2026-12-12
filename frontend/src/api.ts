@@ -9,6 +9,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Only refusals that tell the user what to do are shown as they are. */
+const refusal = (err: { code?: string; error?: string } | null) =>
+  (err?.code === 'mfa_required' || err?.code === 'auditor_term') && err.error ? err.error : 'Keine Berechtigung'
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const user = await userManager().getUser()
   const headers: Record<string, string> = {}
@@ -26,7 +30,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   if (res.status === 403) {
     const err = await res.json().catch(() => null)
-    throw new ApiError(err?.code === 'mfa_required' ? err.error : 'Keine Berechtigung')
+    throw new ApiError(refusal(err))
   }
   if (!res.ok) {
     const err = await res.json().catch(() => null)
@@ -59,11 +63,28 @@ export async function publicRequest<T>(method: 'GET' | 'POST', url: string, body
     res.status)
 }
 
-/** Opens a protected file (PDF, image) in a new tab. */
-export async function openFile(url: string) {
+async function fetchFile(url: string) {
   const user = await userManager().getUser()
   const res = await fetch(url, { headers: user ? { Authorization: `Bearer ${user.access_token}` } : {} })
+  if (res.status === 403) throw new ApiError(refusal(await res.json().catch(() => null)))
   if (!res.ok) throw new ApiError(`Fehler ${res.status}`)
+  return res
+}
+
+/** Downloads a protected file under its server-side name. */
+export async function download(url: string, fallbackName: string) {
+  const res = await fetchFile(url)
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(await res.blob())
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+/** Opens a protected file (PDF, image) in a new tab. */
+export async function openFile(url: string) {
+  const res = await fetchFile(url)
   const blob = await res.blob()
   // A blob page runs in this app's origin, so an uploaded file must never open as a web page.
   if (/html|xml/i.test(blob.type)) throw new ApiError('Dieser Dateityp kann nicht angezeigt werden.')
