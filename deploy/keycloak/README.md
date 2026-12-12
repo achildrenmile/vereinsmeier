@@ -10,6 +10,17 @@ version, see [Upgrading from 26.0](#upgrading-from-260).
 2. Run `configure-mfa.sh` against the realm. It enforces TOTP for every user holding a privileged
    role (setup is forced at the first login) and leaves plain members with password login.
 
+The script can be run again at any time, also after an abort (network error, expired token):
+
+- It binds the flow `browser-mfa` to the realm only after checking it: subflow "MFA by role" after the password form,
+  its condition on the role `mfa-pflicht`, OTP form *Required*.
+- An incomplete `browser-mfa` that is not in use is deleted and built again.
+- An incomplete `browser-mfa` that is in use (realm or a single client) is left alone: the script names the problem and
+  stops with exit code 1 before changing anything. TOTP may not be enforced then. Bind the flow `browser` (*Authentication
+  → browser → Action → Bind flow*), remove client overrides, and run the script again at once; until it has finished,
+  privileged users sign in without a forced second factor.
+- A correct realm stays unchanged. Own changes to `browser-mfa` that weaken these points count as incomplete.
+
 Checked 2026-12-12 against Keycloak 26.8.2, with a new realm and with a realm upgraded from 26.0.8: a Kassier without
 TOTP is sent to the authenticator setup and is asked for the code at the next login; a member without a privileged role
 signs in with the password only.
