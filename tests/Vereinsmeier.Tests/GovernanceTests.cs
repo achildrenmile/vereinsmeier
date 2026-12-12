@@ -28,10 +28,9 @@ public class GovernanceTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     private async Task<Ctx> SetupAsync()
     {
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "g" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("g");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
-        await db.Database.EnsureCreatedAsync();
 
         string[] functions = ["Präsident", "1. Vizepräsident", "2. Vizepräsident", "3. Vizepräsident"];
         var praesidium = functions.Select((f, i) => new Member

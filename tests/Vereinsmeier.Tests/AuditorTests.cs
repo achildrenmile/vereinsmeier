@@ -301,7 +301,7 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         var id = await app.InScopeAsync(async (_, db) =>
         {
             var first = await db.AuditEntries.MinAsync(a => a.Id);
-            await db.Database.ExecuteSqlAsync($"UPDATE audit_entries SET actor = 'mallory' WHERE id = {first}");
+            pg.AsOwner(db.Database.GetDbConnection().Database, $"UPDATE audit_entries SET actor = 'mallory' WHERE id = {first}");
             return first;
         });
         await AssertResultAsync(id);

@@ -39,7 +39,7 @@ internal sealed class OnboardingApp : WebApplicationFactory<Program>
 
     public OnboardingApp(PostgresFixture pg, HttpMessageHandler? keycloak = null)
     {
-        connection = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "n" + Guid.NewGuid().ToString("N") }.ConnectionString;
+        connection = pg.NewDatabase("n");
         this.keycloak = keycloak;
     }
 
@@ -47,7 +47,7 @@ internal sealed class OnboardingApp : WebApplicationFactory<Program>
     {
         b.UseSetting("ConnectionStrings:Db", connection);
         b.UseSetting("VM_ROLE", "api");
-        b.UseSetting("Db:MigrateOnStart", "true");
+        b.UseSetting("Db:MigrateOnStart", "false");
         b.UseSetting("Club:Iban", "AT611904300234573201");
         b.UseSetting("PublicUrl", "https://app.example.org");
         if (keycloak is not null)

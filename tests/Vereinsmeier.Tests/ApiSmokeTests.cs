@@ -47,12 +47,12 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
     private WebApplicationFactory<Program> Factory()
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "a" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("a");
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+            b.UseSetting("ConnectionStrings:Db", connection);
             b.UseSetting("VM_ROLE", "api");
-            b.UseSetting("Db:MigrateOnStart", "true");
+            b.UseSetting("Db:MigrateOnStart", "false");
             b.UseSetting("Club:Iban", "AT611904300234573201");
             b.UseSetting("Auth:RequireMfa", "true");
             b.ConfigureServices(s => s.AddAuthentication(o =>

@@ -195,13 +195,12 @@ public class ReceiptOcrIngestTests(PostgresFixture pg) : IClassFixture<PostgresF
 {
     private const string OcrText = "Baumarkt Muster GmbH\nDatum 03.12.2026\nSUMME EUR 12,90";
 
-    private async Task<VereinsDb> NewDbAsync(TimeProvider clock)
+    private Task<VereinsDb> NewDbAsync(TimeProvider clock)
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "o" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("o");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
-        await db.Database.EnsureCreatedAsync();
-        return db;
+        return Task.FromResult(db);
     }
 
     private static IncomingFile Photo(int seed)
