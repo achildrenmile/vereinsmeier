@@ -40,6 +40,8 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxMaxAttempts` | 8 | Attempts before a mail is marked failed |
 | `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
+| `Mail:CircularMailsPerHour` | 100 | Circular mails per hour; set it below the limit of the mail provider (ADR 0013) |
+| `Mail:CircularAttachmentsMaxMb` | 5 | All attachments of one circular mail together (at most 25) |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
