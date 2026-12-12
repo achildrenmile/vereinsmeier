@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from 'oidc-client-ts'
-import { isFinance, isFinanceRead, isMember, isPraesidium, roles, userManager } from './auth'
+import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, roles, signIn, userManager } from './auth'
 import { getConfig } from './config'
 import { LegalLinks, Logo } from './ui'
 import Dashboard from './pages/Dashboard'
@@ -21,7 +21,7 @@ import Settings from './pages/Settings'
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
   useEffect(() => {
-    userManager().signinRedirectCallback().then(u => { onUser(u); nav('/', { replace: true }) }).catch(() => nav('/', { replace: true }))
+    finishSignIn().then(({ user, returnTo }) => { if (user) onUser(user); nav(returnTo, { replace: true }) })
   }, [nav, onUser])
   return <p className="center">Anmeldung …</p>
 }
@@ -31,6 +31,7 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState(false)
   const club = getConfig().clubName
+  const path = useLocation().pathname.replace(/\/+$/, '')
 
   useEffect(() => {
     userManager().getUser().then(u => { setUser(u && !u.expired ? u : null); setReady(true) })
@@ -40,7 +41,6 @@ export default function App() {
   }, [])
 
   const r = roles(user)
-  const path = location.pathname
 
   if (path === '/antrag') return <Application club={club} />
   if (path === '/callback') return <Callback onUser={setUser} />
@@ -51,7 +51,7 @@ export default function App() {
         <Logo className="logo-big" />
         <h1>{club}</h1>
         <p>Vereinsverwaltung</p>
-        <button onClick={() => userManager().signinRedirect()}>Anmelden</button>
+        <button onClick={() => signIn()}>Anmelden</button>
         <p className="muted"><a href="/antrag">Mitgliedsantrag stellen</a></p>
         <LegalLinks />
       </div>

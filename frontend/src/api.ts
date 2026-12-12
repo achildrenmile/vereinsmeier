@@ -1,6 +1,13 @@
-import { userManager } from './auth'
+import { signIn, userManager } from './auth'
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** HTTP status; undefined when no answer arrived. */
+  status?: number
+  constructor(message: string, status?: number) {
+    super(message)
+    this.status = status
+  }
+}
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const user = await userManager().getUser()
@@ -14,7 +21,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   const res = await fetch(url, { method, headers, body: payload })
   if (res.status === 401) {
-    await userManager().signinRedirect()
+    await signIn()
     throw new ApiError('Nicht angemeldet')
   }
   if (res.status === 403) {
@@ -23,7 +30,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   if (!res.ok) {
     const err = await res.json().catch(() => null)
-    throw new ApiError(err?.error ?? `Fehler ${res.status}`)
+    throw new ApiError(err?.error ?? `Fehler ${res.status}`, res.status)
   }
   if (res.status === 204) return undefined as T
   const type = res.headers.get('content-type') ?? ''
@@ -35,6 +42,20 @@ export const api = {
   post: <T,>(url: string, body?: unknown) => request<T>('POST', url, body ?? {}),
   put: <T,>(url: string, body?: unknown) => request<T>('PUT', url, body),
   del: <T,>(url: string) => request<T>('DELETE', url),
+}
+
+/** Request from a public page: no login, no token and no redirect to the login. */
+export async function publicRequest<T>(method: 'GET' | 'POST', url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  }).catch(() => { throw new ApiError('Keine Verbindung zum Server. Bitte prüfe deine Internetverbindung und versuche es noch einmal.') })
+  const data = await res.json().catch(() => null)
+  if (res.ok) return data as T
+  throw new ApiError(
+    data?.error ?? (res.status === 429 ? 'Zu viele Anfragen von deinem Anschluss. Bitte versuche es später noch einmal.'
+      : res.status === 413 ? 'Die hochgeladene Datei ist zu groß.' : `Das hat leider nicht geklappt (Fehler ${res.status}). Bitte versuche es später noch einmal.`),
+    res.status)
 }
 
 /** Opens a protected file (PDF, image) in a new tab. */
