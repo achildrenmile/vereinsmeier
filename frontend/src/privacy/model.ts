@@ -29,8 +29,8 @@ export type DataRequest = {
 }
 export type Erasable = { id: string; name: string; text: string; blocker: string | null }
 export type ErasurePreview = {
-  member: Erasable | null; auditor: Erasable | null; applications: Erasable[]; removed: string[]; stays: { what: string; reason: string; until: string | null }[]
-  manual: string[]; others: string[]; answerText: string
+  member: Erasable | null; auditor: Erasable | null; takeover: Erasable | null; applications: Erasable[]; removed: string[]; stays: { what: string; reason: string; until: string | null }[]
+  manual: string[]; others: string[]; unclear: string[]; answerText: string
 }
 
 export type Risk = 'NotAssessed' | 'Unlikely' | 'Likely' | 'High'

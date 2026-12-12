@@ -4,6 +4,7 @@ using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Privacy;
 
@@ -14,17 +15,23 @@ public sealed record StaysDto(string What, string Reason, DateOnly? Until);
 public sealed record ErasableDto(Guid Id, string Name, string Text, string? Blocker);
 
 /// <param name="Auditor">Terms of an external auditor (UC-K-05).</param>
+/// <param name="Takeover">Records in the staging area of the takeover (UC-T-01).</param>
+/// <param name="Unclear">Staged records that may belong to the person; somebody has to look at them.</param>
 /// <param name="Removed">What the erasure removes.</param>
 /// <param name="Manual">What a person has to do outside this function.</param>
 /// <param name="Others">Records with the same address but another name; they are not part of the request.</param>
 /// <param name="AnswerText">Suggested answer with the reasons for what stays.</param>
 public sealed record ErasurePreviewDto(ErasableDto? Member, ErasableDto? Auditor, List<ErasableDto> Applications, List<string> Removed, List<StaysDto> Stays, List<string> Manual, List<string> Others,
-    string AnswerText);
+    string AnswerText, ErasableDto? Takeover, List<string> Unclear);
+
+/// <summary>For the person handling an access request: what the export leaves out on purpose.</summary>
+public sealed record ExportHintsDto(List<string> Others, List<string> Unclear);
 
 /// <param name="Member">Anonymise the member record of the request.</param>
 /// <param name="ApplicationIds">Applications to delete, from the preview.</param>
 /// <param name="Auditor">Anonymise the terms as external auditor.</param>
-public sealed record EraseInput(bool Member, List<Guid>? ApplicationIds, bool Auditor = false);
+/// <param name="Takeover">Empty the records in the staging area of the takeover.</param>
+public sealed record EraseInput(bool Member, List<Guid>? ApplicationIds, bool Auditor = false, bool Takeover = false);
 
 /// <summary>Access export and erasure for a data subject request. Both need a checked identity; nothing is erased without a person choosing it.</summary>
 public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionService retention, ApplicationDeletionJob applications, IFileStore files, ProcessingRecord record,
@@ -50,14 +57,14 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             {
                 e.Title, e.Purpose, e.LegalBasis, e.DataCategories, e.Recipients, externalServices = e.Processors.Select(p => p.Name), e.ThirdCountries, e.ErasurePeriods,
             }),
-            source = "Die Daten stammen von dir selbst, von der Person, die einen Antrag für deinen Haushalt gestellt hat, von Kontoauszügen und aus der Arbeit des Vereins.",
+            source = "Die Daten stammen von dir selbst, von der Person, die einen Antrag für deinen Haushalt gestellt hat, von Kontoauszügen, aus früheren Listen des Vereins und aus der Arbeit des Vereins.",
             automatedDecisions = "Es gibt keine automatisierten Entscheidungen.",
             rights = Rights,
         };
         if (member is not null)
         {
             // The request may name an earlier address; the member export only knows the current one.
-            var other = string.Equals(r.Email, member.Email, StringComparison.OrdinalIgnoreCase) ? null : await PersonalData.FindAsync(db, [r.Email], [r.Name, member.FullName], ct);
+            var other = string.Equals(r.Email, member.Email, StringComparison.OrdinalIgnoreCase) ? null : await PersonalData.FindAsync(db, [r.Email], [r.Name, member.FullName], ct, member.Id);
             return new { exportedAt = clock.GetUtcNow(), information = info, data = await self.ExportAsync(member, ct), otherAddress = other is null ? null : PersonalData.Export(other) };
         }
 
@@ -73,7 +80,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             data = new
             {
                 applications = PersonalData.Export(found),
-                internalNotes = PersonalData.InternalNotes(found.Applications.Any(a => a.InternalNote is not null)),
+                internalNotes = PersonalData.InternalNotes(found.Staged.HasNote || found.Applications.Any(a => a.InternalNote is not null)),
                 accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt }),
                 receiptsSent = email == "" ? [] : await PersonalData.ReceiptsAsync(db, email, ct),
                 mailsAndReceipts = email == "" ? "Nicht enthalten, weil keine E-Mail-Adresse angegeben ist oder auch andere Personen sie verwenden." : null,
@@ -83,6 +90,13 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 dataSubjectRequests = new[] { PersonalData.ExportRequest(r) },
             },
         };
+    }
+
+    public async Task<ExportHintsDto> HintsAsync(Guid id, CancellationToken ct = default)
+    {
+        var (r, member) = await LoadAsync(id, ct);
+        var found = await FindAsync(r, member, ct);
+        return new(found.Others, found.Staged.Unclear);
     }
 
     public async Task<ErasurePreviewDto> PreviewAsync(Guid id, CancellationToken ct = default)
@@ -101,25 +115,29 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // A second erasure waits here and then sees that the first one is done; nobody can confirm an application meanwhile.
         await ApplicationIntake.LockAsync(db, ct);
+        await TakeoverModel.LockAsync(db, ct);
         var (r, member) = await LoadAsync(id, ct);
         RequireErasure(r);
         var chosen = (input.ApplicationIds ?? []).Distinct().ToList();
-        if (!input.Member && !input.Auditor && chosen.Count == 0) throw new DomainException("Bitte wähle aus, was gelöscht werden soll.");
+        if (!input.Member && !input.Auditor && !input.Takeover && chosen.Count == 0) throw new DomainException("Bitte wähle aus, was gelöscht werden soll.");
         var preview = await PreviewAsync(r, member, input, ct);
         if (input.Member && preview.Member is null) throw new DomainException("Die Anfrage ist keinem Mitglied zugeordnet.");
         if (input.Auditor && preview.Auditor is null) throw new DomainException("Zu dieser Anfrage gibt es keine Funktionsperiode als Rechnungsprüfer/in.");
+        if (input.Takeover && preview.Takeover is null) throw new DomainException("Zu dieser Anfrage gibt es keine Daten in der Übernahme.");
         var targets = chosen.Select(a => preview.Applications.SingleOrDefault(x => x.Id == a) ?? throw new DomainException("Der Antrag gehört nicht zu dieser Anfrage.")).ToList();
         if (input.Member) targets.Add(preview.Member!);
         if (input.Auditor) targets.Add(preview.Auditor!);
         if (targets.FirstOrDefault(t => t.Blocker is not null) is { } blocked) throw new DomainException($"{blocked.Text}: {blocked.Blocker}");
 
-        var terms = input.Auditor ? (await FindAsync(r, member, ct)).AuditorTerms.Select(t => t.Id).ToList() : [];
+        var found = await FindAsync(r, member, ct);
+        var terms = input.Auditor ? found.AuditorTerms.Select(t => t.Id).ToList() : [];
         var keys = new List<string>();
         foreach (var application in chosen)
             if (await applications.RemoveAsync(application, ct) is { ProofStorageKey: { } key }) keys.Add(key);
         r.ErasedAt = clock.GetUtcNow();
         r.ErasedBy = actor.Name;
         r.Answer = preview.AnswerText;
+        if (input.Takeover) await TakeoverPersonalData.EraseAsync(db, found.Staged.Own, ct);
         if (input.Auditor) await retention.AnonymiseAuditorNowAsync(terms, ct);
         if (input.Member) keys.AddRange(await retention.AnonymiseNowAsync(member!.Id, ct));
         await db.SaveChangesAsync(ct);
@@ -158,6 +176,21 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Zeitraum, Rechnungsjahre und Beschluss der Funktionsperioden", "Im Eintrag steht danach kein Name mehr.", null));
             }
         }
+
+        ErasableDto? takeover = null;
+        if (found.Staged is { Own.Count: > 0 } staged)
+        {
+            takeover = new(staged.Own[0], member?.FullName ?? r.Name, "Angaben in der Übernahme bestehender Daten", null);
+            // Records linked to the member go with the member record.
+            var withMember = choice?.Member == true && staged.Linked.Count == staged.Own.Count;
+            if (withMember || Erases(takeover, choice?.Takeover == true))
+            {
+                removed.Add("Angaben aus früheren Listen des Vereins, persönlicher Link und E-Mails dazu");
+                stays.Add(new("Prüfwerte (Hash) der Einträge aus früheren Listen", "Damit ein erneuter Import dieser Listen dich nicht wieder anlegt (Art. 6 Abs. 1 lit. f DSGVO).", staged.DeletesOn));
+            }
+        }
+        if (found.Staged.GuardianIn.Count > 0)
+            stays.Add(new("Angaben als erziehungsberechtigte Person in der Übernahme", "Sie gehören zu den Angaben der minderjährigen Person und werden mit diesen gelöscht.", found.Staged.DeletesOn));
 
         ErasableDto? erasable = null;
         var applicationIds = found.Applications.Select(a => a.Id).ToList();
@@ -210,7 +243,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             stays.Add(new("Eingesandte Belege", "Belege sind mindestens sieben Jahre aufzubewahren (§ 132 BAO).", null));
         stays.Add(new("Diese Anfrage samt Antwort", "Nachweis, dass die Anfrage beantwortet wurde (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO). "
             + $"Löschung {settings.RequestRetentionMonths} Monate nach der Antwort.", null));
-        return new(erasable, auditor, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays));
+        return new(erasable, auditor, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays), takeover, found.Staged.Unclear);
     }
 
     private string AnswerText(DataSubjectRequest r, List<string> removed, List<StaysDto> stays) =>
@@ -220,10 +253,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         + string.Concat(stays.Select(s => $"- {s.What}{(s.Until is { } u ? $" (bis {ClubTime.Text(u)})" : "")}: {s.Reason}\n"))
         + $"\nBist du damit nicht einverstanden, kannst du dich bei der Österreichischen Datenschutzbehörde beschweren (dsb.gv.at) oder einen gerichtlichen Rechtsbehelf einlegen.\n\n{club.Value.Name}";
 
-    private static Task<PersonalData.Found> FindAsync(VereinsDb db, DataSubjectRequest r, Member? m, CancellationToken ct) =>
-        PersonalData.FindAsync(db, [r.Email, m?.Email], m is null ? [r.Name] : [r.Name, m.FullName], ct);
-
-    private Task<PersonalData.Found> FindAsync(DataSubjectRequest r, Member? m, CancellationToken ct) => FindAsync(db, r, m, ct);
+    private Task<PersonalData.Found> FindAsync(DataSubjectRequest r, Member? m, CancellationToken ct) =>
+        PersonalData.FindAsync(db, [r.Email, m?.Email], m is null ? [r.Name] : [r.Name, m.FullName], ct, m?.Id, club.Value.Takeover);
 
     private static void RequireErasure(DataSubjectRequest r)
     {

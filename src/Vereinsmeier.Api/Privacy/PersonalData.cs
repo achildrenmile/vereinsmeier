@@ -3,6 +3,7 @@ using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Privacy;
 
@@ -17,16 +18,18 @@ public static class PersonalData
     /// <paramref name="Others"/> names the records with the same address and another name, for the person handling the request.
     /// </summary>
     public sealed record Found(List<MembershipApplication> Applications, List<MembershipApplication> GuardianOf, List<ApplicationPerson> HouseholdEntries,
-        List<AuditorTerm> AuditorTerms, List<string> Others);
+        List<AuditorTerm> AuditorTerms, StagedData Staged, List<string> Others);
 
     private static bool Same(string? a, string? b) => !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
         && string.Equals(string.Join(' ', a.Split(' ', StringSplitOptions.RemoveEmptyEntries)), string.Join(' ', b.Split(' ', StringSplitOptions.RemoveEmptyEntries)), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Applications without a member record; those of a member belong to the member export.</summary>
-    public static async Task<Found> FindAsync(VereinsDb db, IEnumerable<string?> emails, IReadOnlyCollection<string> names, CancellationToken ct)
+    /// <param name="member">Staged records linked to this member count as well (UC-T-02).</param>
+    public static async Task<Found> FindAsync(VereinsDb db, IEnumerable<string?> emails, IReadOnlyCollection<string> names, CancellationToken ct, Guid? member = null, TakeoverOptions? takeover = null)
     {
         var addresses = emails.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e!.Trim().ToLowerInvariant()).Distinct().ToList();
-        if (addresses.Count == 0) return new([], [], [], [], []);
+        var staged = await TakeoverPersonalData.FindAsync(db, addresses, names, member, takeover ?? new(), ct);
+        if (addresses.Count == 0) return new([], [], [], [], staged, []);
         bool Known(string? name) => names.Any(n => Same(n, name));
         var applications = await db.MembershipApplications.AsNoTracking().Include(a => a.Household).Include(a => a.Declarations).AsSplitQuery()
             .Where(a => a.MemberId == null && addresses.Contains(a.Email.ToLower())).OrderBy(a => a.SubmittedAt).ToListAsync(ct);
@@ -39,9 +42,10 @@ public static class PersonalData
         var others = applications.Where(a => !Known(a.FullName)).Select(a => $"Antrag von {a.FullName}")
             .Concat(guardian.Where(a => !Known(a.GuardianName)).Select(a => $"{a.GuardianName} als erziehungsberechtigte Person"))
             .Concat(persons.Where(p => !Known($"{p.FirstName} {p.LastName}")).Select(p => $"{p.FirstName} {p.LastName} als Person im Haushalt eines Antrags"))
-            .Concat(terms.Where(t => !Known(t.Name)).Select(t => $"{t.Name} als Rechnungsprüfer/in").Distinct()).ToList();
+            .Concat(terms.Where(t => !Known(t.Name)).Select(t => $"{t.Name} als Rechnungsprüfer/in").Distinct())
+            .Concat(staged.Others).ToList();
         return new(applications.Where(a => Known(a.FullName)).ToList(), guardian.Where(a => Known(a.GuardianName)).ToList(),
-            persons.Where(p => Known($"{p.FirstName} {p.LastName}")).ToList(), terms.Where(t => Known(t.Name)).ToList(), others);
+            persons.Where(p => Known($"{p.FirstName} {p.LastName}")).ToList(), terms.Where(t => Known(t.Name)).ToList(), staged, others);
     }
 
     /// <summary>
@@ -52,7 +56,7 @@ public static class PersonalData
     {
         var (id, email) = (member.Id, member.Email.ToLowerInvariant());
         return email == "" || await db.Members.AnyAsync(m => m.Id != id && m.Email.ToLower() == email, ct)
-            || (await FindAsync(db, [email], [member.FullName], ct)).Others.Count > 0;
+            || (await FindAsync(db, [email], [member.FullName], ct, id)).Others.Count > 0;
     }
 
     public sealed record NamedReport(int Year, DateOnly Date);
@@ -76,6 +80,8 @@ public static class PersonalData
         guardianIn = f.GuardianOf.Select(a => new { name = a.GuardianName, email = a.GuardianEmail, applicationSubmittedAt = a.SubmittedAt, confirmedAt = a.GuardianConfirmedAt }),
         householdEntries = f.HouseholdEntries.Select(p => new { p.FirstName, p.LastName, p.BirthDate, p.Email, p.Phone, p.CallSign }),
         auditorTerms = f.AuditorTerms.Select(AuditorService.Describe),
+        takeover = f.Staged.Export,
+        guardianInTakeover = f.Staged.GuardianIn,
     };
 
     public static object InternalNotes(bool exist) => new { exist, statement = exist ? NotesExist : NoNotes };
@@ -86,8 +92,8 @@ public static class PersonalData
         var (id, email) = (member.Id, member.Email.ToLowerInvariant());
         var shared = await SharedAddressAsync(db, member, ct);
         var claimIds = db.FeeClaims.Where(c => c.MemberId == id).Select(c => c.Id);
-        var found = await FindAsync(db, [email], [member.FullName], ct);
-        var notes = found.Applications.Any(a => a.InternalNote is not null)
+        var found = await FindAsync(db, [email], [member.FullName], ct, id);
+        var notes = found.Staged.HasNote || found.Applications.Any(a => a.InternalNote is not null)
             || await db.MembershipApplications.AnyAsync(a => a.MemberId == id && a.InternalNote != null, ct);
         var settings = await PrivacySettingsService.LoadAsync(db, ct);
         return new

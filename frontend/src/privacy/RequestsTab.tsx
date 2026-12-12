@@ -106,7 +106,7 @@ export function RequestDetail() {
         <p>{kindHint[r.kind]}</p>
         {!checked && <p className="muted">Möglich nach der Prüfung der Identität.</p>}
         {checked && (r.kind === 'Access' || r.kind === 'Portability') &&
-          <button className="secondary" disabled={busy} onClick={() => run(() => download(`${url}/export`, 'datenauskunft.json'))}>Daten herunterladen (JSON)</button>}
+          <Export url={url} />}
         {checked && r.kind === 'ConsentWithdrawal' && r.memberId && <Confirm label="Foto-Einwilligung widerrufen" yes="Ja, widerrufen" disabled={busy}
           question="Die Foto-Einwilligung dieses Mitglieds jetzt widerrufen?" onYes={() => run(async () => { await api.post(`${url}/withdraw-photo-consent`); setInfo('Die Einwilligung ist widerrufen.') })} />}
         {info && <p className="ok" role="status">{info}</p>}
@@ -123,6 +123,25 @@ export function RequestDetail() {
     </>
   )
 }
+
+function Export({ url }: { url: string }) {
+  const [h, error] = useLoad(() => api.get<HintLists>(`${url}/hints`), [url])
+  const [run, actionError, busy] = useAction()
+  return <>
+    {h && <Hints h={h} />}
+    <ErrorBox error={error ?? actionError} />
+    <button className="secondary" disabled={busy} onClick={() => run(() => download(`${url}/export`, 'datenauskunft.json'))}>Daten herunterladen (JSON)</button>
+  </>
+}
+
+type HintLists = Pick<ErasurePreview, 'others' | 'unclear'>
+
+/** Records that are not part of the request, because the app cannot tell whose they are. */
+const Hints = ({ h }: { h: HintLists }) => <>
+  {h.others.length > 0 && <div className="notice"><p>Dieselbe E-Mail-Adresse, aber ein anderer Name. Diese Daten gehören nicht zur Anfrage: {h.others.join(', ')}</p></div>}
+  {h.unclear.length > 0 && <div className="notice"><p>Bitte prüfe diese Einträge unter „Übernahme“. Die App kann nicht entscheiden, ob sie zu dieser Person gehören:</p>
+    <ul>{h.unclear.map(x => <li key={x}>{x}</li>)}</ul></div>}
+</>
 
 function Extension({ r, url, onDone }: { r: DataRequest; url: string; onDone: () => void }) {
   const lastNotice = today() < r.firstDueOn ? today() : r.firstDueOn
@@ -149,26 +168,28 @@ function Erasure({ url, onDone }: { url: string; onDone: () => void }) {
   const [p, error] = useLoad(() => api.get<ErasurePreview>(`${url}/erasure`), [url])
   const [member, setMember] = useState(false)
   const [auditor, setAuditor] = useState(false)
+  const [takeover, setTakeover] = useState(false)
   const [ids, setIds] = useState<string[]>([])
   const [run, actionError, busy] = useAction(onDone)
   if (!p) return <ErrorBox error={error} />
-  const none = !p.member && !p.auditor && p.applications.length === 0
+  const none = !p.member && !p.auditor && !p.takeover && p.applications.length === 0
   return (
     <>
       <h3>Was soll gelöscht werden?</h3>
-      {none && <p>Zu dieser Person gibt es weder einen Mitgliedseintrag noch einen Antrag oder eine Funktionsperiode als Rechnungsprüfer/in.</p>}
+      {none && <p>Zu dieser Person gibt es keinen Mitgliedseintrag, keinen Antrag, keine Funktionsperiode als Rechnungsprüfer/in und keine Angaben in der Übernahme.</p>}
       {p.member && <Choice e={p.member} checked={member} onChange={setMember} />}
       {p.auditor && <Choice e={p.auditor} checked={auditor} onChange={setAuditor} />}
+      {p.takeover && <Choice e={p.takeover} checked={takeover} onChange={setTakeover} />}
       {p.applications.map(a => <Choice key={a.id} e={a} checked={ids.includes(a.id)} onChange={on => setIds(on ? [...ids, a.id] : ids.filter(x => x !== a.id))} />)}
       {p.removed.length > 0 && <><h3>Das wird entfernt</h3><ul>{p.removed.map(x => <li key={x}>{x}</li>)}</ul></>}
       <h3>Das bleibt</h3>
       <ul>{p.stays.map(s => <li key={s.what}><strong>{s.what}</strong>{s.until && ` bis ${date(s.until)}`}: {s.reason}</li>)}</ul>
       <h3>Von Hand zu erledigen</h3>
       <ul>{p.manual.map(x => <li key={x}>{x}</li>)}</ul>
-      {p.others.length > 0 && <div className="notice"><p>Dieselbe E-Mail-Adresse, aber ein anderer Name. Diese Daten gehören nicht zur Anfrage: {p.others.join(', ')}</p></div>}
-      {!none && <Confirm label="Ausgewählte Daten löschen" yes="Ja, endgültig löschen" disabled={busy || (!member && !auditor && ids.length === 0)}
-        question="Das lässt sich nicht rückgängig machen. Wirklich löschen?" onYes={() => run(() => api.post(`${url}/erasure`, { member, auditor, applicationIds: ids }))} />}
-      {![p.member, p.auditor, ...p.applications].some(e => e && !e.blocker) && <CopyText label="Vorschlag für die Antwort" text={p.answerText} />}
+      <Hints h={p} />
+      {!none && <Confirm label="Ausgewählte Daten löschen" yes="Ja, endgültig löschen" disabled={busy || (!member && !auditor && !takeover && ids.length === 0)}
+        question="Das lässt sich nicht rückgängig machen. Wirklich löschen?" onYes={() => run(() => api.post(`${url}/erasure`, { member, auditor, takeover, applicationIds: ids }))} />}
+      {![p.member, p.auditor, p.takeover, ...p.applications].some(e => e && !e.blocker) && <CopyText label="Vorschlag für die Antwort" text={p.answerText} />}
       <ErrorBox error={actionError} />
     </>
   )

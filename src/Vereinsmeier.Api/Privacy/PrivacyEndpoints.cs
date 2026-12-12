@@ -109,6 +109,7 @@ public static class PrivacyEndpoints
             await s.GetAsync(id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound());
         requests.MapPut("/{id:guid}", (Guid id, RequestInput input, DataRequestService s, CancellationToken ct) => s.UpdateAsync(id, input, ct));
         requests.MapPost("/{id:guid}/identity", (Guid id, IdentityInput input, DataRequestService s, CancellationToken ct) => s.CheckIdentityAsync(id, input, ct));
+        requests.MapGet("/{id:guid}/hints", (Guid id, RequestFulfilment f, CancellationToken ct) => f.HintsAsync(id, ct));
         requests.MapPost("/{id:guid}/extension", (Guid id, ExtensionInput input, DataRequestService s, CancellationToken ct) => s.ExtendAsync(id, input, ct));
         requests.MapPost("/{id:guid}/answer", (Guid id, AnswerInput input, DataRequestService s, CancellationToken ct) => s.AnswerAsync(id, input, ct));
         requests.MapPost("/{id:guid}/withdraw-photo-consent", async (Guid id, DataRequestService s, CancellationToken ct) =>

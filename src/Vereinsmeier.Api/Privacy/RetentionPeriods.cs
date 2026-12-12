@@ -28,6 +28,12 @@ public static class RetentionPeriods
                 $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern keine Forderung, Ausleihe oder Betroffenenanfrage offen ist und keine Funktionsperiode als Rechnungsprüfer läuft.",
                 "Danach bleiben nur Mitgliedsnummer, Daten der Mitgliedschaft und Beträge ohne Namen.",
             ],
+            ProcessingTemplates.Takeover =>
+            [
+                "Übernommene Personen und Personen, die kein Mitglied sind: Löschung der Angaben mit der Übernahme. Bis zum Ende der Frist bleiben nur Prüfwerte (Hash), damit ein erneuter Import die Person nicht wieder anlegt.",
+                $"Alles Übrige samt E-Mails zum persönlichen Link: Löschung {Days(Math.Max(1, club.Takeover.RetentionDays))} nach dem letzten Import oder sobald niemand mehr offen ist.",
+                "Hochgeladene Dateien speichert die App nicht. Die Listen außerhalb der App löscht der Verein von Hand.",
+            ],
             ProcessingTemplates.Fees =>
             [
                 $"Zahlername, IBAN und Verwendungszweck zugeordneter Zahlungen: Entfernung nach {Years(financial)} ab Ende des Kalenderjahres (§ 132 BAO), sofern das Mitglied anonymisiert ist.",

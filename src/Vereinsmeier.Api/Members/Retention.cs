@@ -6,6 +6,7 @@ using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
+using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Members;
 
@@ -191,7 +192,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
     /// <summary>
     /// Anonymises a former member before the period ends, after a person confirmed an erasure request (UC-P-03).
-    /// The caller holds the transaction and deletes the returned files.
+    /// The caller holds the transaction and the lock of the takeover, and deletes the returned files.
     /// </summary>
     public async Task<List<string>> AnonymiseNowAsync(Guid memberId, CancellationToken ct = default)
     {
@@ -220,6 +221,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await TakeoverModel.LockAsync(db, ct);
         var proofs = await RemovePersonalDataAsync(m, ct);
         await tx.CommitAsync(ct);
         if (files is not null)
@@ -279,6 +281,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             t.EndNote = null;
         }
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
+        await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);
         return proofs;
     }

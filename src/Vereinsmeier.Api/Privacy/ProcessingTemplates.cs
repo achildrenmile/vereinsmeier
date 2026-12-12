@@ -5,13 +5,13 @@ public sealed record ProcessingTemplate(string Key, string Title, string Purpose
 /// <summary>
 /// Generic entries for what this app processes, derived from its entities, mails and jobs. Whoever adds processing of
 /// personal data to the app extends them. What only the club can know is marked with <see cref="Todo"/> and blocks the approval.
-/// To add one: an entry in <see cref="All"/> and its periods in <see cref="RetentionPeriods.For"/>. Still to come once
-/// its feature is merged: the takeover of member data (UC-T).
+/// To add one: an entry in <see cref="All"/> and its periods in <see cref="RetentionPeriods.For"/>.
 /// </summary>
 public static class ProcessingTemplates
 {
     public const string Applications = "applications";
     public const string Members = "members";
+    public const string Takeover = "takeover";
     public const string Fees = "fees";
     public const string Cash = "cash";
     public const string Auditors = "auditors";
@@ -47,6 +47,12 @@ public static class ProcessingTemplates
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. a DSGVO für die freiwillige Foto-Einwilligung",
             "Aktive und ehemalige Mitglieder",
             "Mitgliedsnummer, Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen, Mitgliedsart und deren Änderungen, Funktion im Präsidium, Haushalt, Eintritt und Austritt mit Grund, Beitragskategorie und Gültigkeit des Nachweises, Erklärungen und Einwilligungen, Onboarding-Punkte",
+            Hosting),
+        new(Takeover, "Übernahme bestehender Mitgliederdaten",
+            "Einmalige Zusammenführung der bisherigen Listen, Klärung von Dubletten und Widersprüchen, Feststellung der Mitglieder, Ergänzung der eigenen Daten über einen persönlichen Link, Anlage der Mitglieder in der App",
+            "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. f DSGVO (richtige und vollständige Mitgliederliste); Art. 6 Abs. 1 lit. a DSGVO für die freiwillige Foto-Einwilligung",
+            "Mitglieder und mögliche Mitglieder aus den bisherigen Listen, erziehungsberechtigte Personen",
+            "Aus Mitgliederliste, Website-Konten, E-Mail-Kontakten, Chatgruppe, Kontoauszügen und Antragsformularen: Name, E-Mail, Telefon, Rufzeichen, Geburtsdatum, Adresse, Eintritt, Beitragskategorie, Benutzername, Rolle und Tag der Registrierung, letzte Zahlung mit Betrag; Haushalt, interne Notiz, Entscheidung; Angaben und Erklärungen über den persönlichen Link",
             Hosting),
         new(Fees, "Mitgliedsbeiträge, Zahlungen und Mahnungen",
             "Vorschreibung der Beiträge mit Zahlungscode, Einlesen von Kontoauszügen, Zuordnung von Zahlungen, Erinnerungen und Mahnungen",
