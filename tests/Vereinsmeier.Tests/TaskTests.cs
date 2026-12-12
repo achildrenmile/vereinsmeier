@@ -122,6 +122,32 @@ public class TaskTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Resolutions_that_only_admit_members_are_not_asked_about()
+    {
+        await using var app = new OnboardingApp(pg);
+        var p = await SeedAsync(app);
+        var (nina, lena) = (OnboardingApp.Member(0, "Nina", "Neu", "nina@example.org", MemberStatus.Applied), OnboardingApp.Member(0, "Lena", "Neu", "lena@example.org", MemberStatus.Applied));
+        (nina.Number, nina.EntryDate, lena.Number, lena.EntryDate) = (null, null, null, null);
+        await app.InScopeAsync((_, db) =>
+        {
+            db.Members.AddRange(nina, lena);
+            return db.SaveChangesAsync();
+        });
+        async Task<Guid> Linked(string title, params Guid[] members) =>
+            Id(await app.JsonAsync(Post, "/api/resolutions", P, new { body = "Praesidium", title, text = "", yes = 3, no = 0, abstain = 0, memberIds = members }));
+        async Task<List<string?>> AskedAsync() => All(await app.JsonAsync(Get, "/api/tasks/questions", P), "title");
+
+        var linked = await Linked("Aufnahme Nina", nina.Id);
+        await Linked("Aufnahme und Ehrung", lena.Id, p.Max.Id);
+        var unlinked = await Linked("Aufnahme ohne Verknüpfung");
+        Assert.Equal(["Aufnahme und Ehrung", "Aufnahme ohne Verknüpfung"], await AskedAsync());
+
+        foreach (var (member, resolution) in new[] { (nina, linked), (lena, unlinked) })
+            await app.JsonAsync(Post, $"/api/members/{member.Id}/admit", P, new { resolutionId = resolution, type = "Supporting" });
+        Assert.Equal(["Aufnahme und Ehrung"], await AskedAsync());
+    }
+
+    [Fact]
     public async Task Open_and_overdue_tasks_are_suggested_for_the_agenda_of_the_next_meeting()
     {
         await using var app = new OnboardingApp(pg);
@@ -343,7 +369,7 @@ public class TaskTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         // Vera shares her address with Max.
         await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == p.Vera.Id).ExecuteUpdateAsync(x => x.SetProperty(m => m.Email, "max@example.org")));
         var open = Id(await CreateAsync(app, p.Max.Id, title: "Kassa übergeben"));
-        var done = Id(await CreateAsync(app, p.Max.Id, title: "Zelt holen"));
+        var done = Id(await CreateAsync(app, p.Max.Id, title: "Zelt holen", note: "Schlüssel bei Paula Beispiel, Muster-Anhänger"));
         Assert.True((await app.SendAsync(Post, $"/api/me/tasks/{done}/done", "mitglied", new { text = "Mit Otto Offline geholt", revision = 1 }, "max")).IsSuccessStatusCode);
         var named = Id(await CreateAsync(app, p.Vera.Id, title: "Nachfolge suchen", note: "Nachfolge für Max Muster, nicht Max Musterlich"));
         await app.InScopeAsync(async (_, db) =>
@@ -362,8 +388,11 @@ public class TaskTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var access = await RequestAsync("Access");
         var tasks = (await app.JsonAsync(Get, access + "/export", P)).GetProperty("data").GetProperty("further").GetProperty("tasks");
         Assert.Equal(["Kassa übergeben", "Zelt holen"], All(tasks, "title").Order());
-        Assert.DoesNotContain("Otto", tasks.GetRawText());
-        Assert.Contains("Nachfolge suchen", (await app.JsonAsync(Get, access + "/hints", P)).GetProperty("unclear").ToString());
+        var zelt = tasks.EnumerateArray().Single(t => S(t, "title") == "Zelt holen");
+        Assert.Equal(("Mit [andere Person] geholt", "Schlüssel bei [andere Person], Muster-Anhänger"), (S(zelt, "closingText"), S(zelt, "note")));
+        var hints = await app.JsonAsync(Get, access + "/hints", P);
+        Assert.Contains("Nachfolge suchen", hints.GetProperty("unclear").ToString());
+        Assert.True(B(hints, "taskTexts"));
 
         // An open request would block the erasure.
         Assert.True((await app.SendAsync(Post, access + "/answer", P, new { answeredOn = "2026-12-12", outcome = "Fulfilled", answer = "Beantwortet" })).IsSuccessStatusCode);

@@ -75,6 +75,23 @@ public class TaskRuleTests
         Assert.Null(TaskRules.DeletedFrom(t, club));
     }
 
+    [Theory]
+    [InlineData("Mit Otto Offline geholt", "Mit [andere Person] geholt")]
+    [InlineData("Otto hat Offlines Zelt, Max Muster die Plane", "[andere Person] hat [andere Person] Zelt, Max Muster die Plane")]
+    [InlineData("max berger und Anna Muster, nicht Muster", "[andere Person] und [andere Person], nicht Muster")]
+    [InlineData("Ernst fragen, es ist ernst", "[andere Person] fragen, es ist ernst")]
+    [InlineData("otto@example.org oder max@example.org", "[andere Person] oder max@example.org")]
+    [InlineData("Tel. 0660 1234567, meine: 0660/765 43 21", "Tel. [andere Person], meine: 0660/765 43 21")]
+    [InlineData("Rückruf +43 660 1234567 am 31.03.2027 um 18:00, 2027-03-31, 1200 €", "Rückruf [andere Person] am 31.03.2027 um 18:00, 2027-03-31, 1200 €")]
+    [InlineData("IBAN AT61 1904 3002 3457 3201 von OE0ABC", "IBAN [andere Person] von [andere Person]")]
+    [InlineData("Ottomane kaufen", "Ottomane kaufen")]
+    [InlineData(null, null)]
+    public void Other_people_are_masked_in_the_export(string? text, string? expected)
+    {
+        var max = new Vereinsmeier.Api.Members.Member { FirstName = "Max", LastName = "Muster", Email = "max@example.org", Phone = "0660 7654321", CallSign = "OE0MAX" };
+        Assert.Equal(expected, TaskPersonalData.Masker(max, ["Otto Offline", "Max Berger", "Anna Muster", "Ernst von Beispiel", "Max Muster"], ["OE0ABC", "OE0MAX"])(text));
+    }
+
     [Fact]
     public void The_record_of_processing_names_the_configured_period()
     {
