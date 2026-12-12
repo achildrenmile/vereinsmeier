@@ -62,6 +62,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<DataBreach> DataBreaches => Set<DataBreach>();
     public DbSet<PrivacyInformation> PrivacyInformation => Set<PrivacyInformation>();
     public DbSet<ConsentTextVersion> ConsentTextVersions => Set<ConsentTextVersion>();
+    public DbSet<PrivacyReview> PrivacyReviews => Set<PrivacyReview>();
 
     public DbSet<OfficeTerm> OfficeTerms => Set<OfficeTerm>();
     public DbSet<AuthorityReport> AuthorityReports => Set<AuthorityReport>();
@@ -293,6 +294,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(l => l.Status).HasConversion<string>();
         });
         b.AddPrivacy();
+        b.AddReviews();
         b.AddOffices();
         b.Entity<AuditEntry>(e =>
         {
