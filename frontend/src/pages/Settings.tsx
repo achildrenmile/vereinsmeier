@@ -10,10 +10,19 @@ type Templates = {
   feeNoticeSubject: string; feeNoticeBody: string
   dunningSubject: string; dunningBody: string
   loanReminderSubject: string; loanReminderBody: string
+  acceptanceSubject: string; acceptanceBody: string
+  rejectionSubject: string; rejectionBody: string
 }
+type ApplicationOptions = {
+  frameworkResolution: string | null; statutesUrl: string | null; privacyUrl: string | null
+  textVersion: string; statutesText: string; privacyText: string; photoText: string
+  confirmationDays: number; paymentReminderDays: number; paymentLapseDays: number; closedRetentionMonths: number; onboardingReminderDays: number
+}
+type Course = { name: string; fee: number; startsOn: string | null }
 type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
+  application: ApplicationOptions; course: Course | null
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>
 }
@@ -37,6 +46,23 @@ const templateFields: [keyof Templates, string, string][] = [
   ['dunningBody', 'Mahnung – Text', 'Dunning'],
   ['loanReminderSubject', 'Rückgabe-Erinnerung – Betreff', 'LoanReminder'],
   ['loanReminderBody', 'Rückgabe-Erinnerung – Text', 'LoanReminder'],
+  ['acceptanceSubject', 'Aufnahme – Betreff', 'Acceptance'],
+  ['acceptanceBody', 'Aufnahme – Text', 'Acceptance'],
+  ['rejectionSubject', 'Ablehnung – Betreff', 'Rejection'],
+  ['rejectionBody', 'Ablehnung – Text', 'Rejection'],
+]
+
+const declarationFields: ['statutesText' | 'privacyText' | 'photoText', string][] = [
+  ['statutesText', 'Erklärung Statuten (Pflicht)'],
+  ['privacyText', 'Erklärung Datenschutz (Pflicht)'],
+  ['photoText', 'Einwilligung Fotos (freiwillig)'],
+]
+const dayFields: ['confirmationDays' | 'paymentReminderDays' | 'paymentLapseDays' | 'closedRetentionMonths' | 'onboardingReminderDays', string][] = [
+  ['confirmationDays', 'Bestätigungslink gültig (Tage)'],
+  ['paymentReminderDays', 'Zahlungserinnerung nach (Tagen)'],
+  ['paymentLapseDays', 'Aufnahme verfällt ohne Zahlung nach (Tagen)'],
+  ['closedRetentionMonths', 'Abgelehnte und verfallene Anträge löschen nach (Monaten)'],
+  ['onboardingReminderDays', 'Erinnerung an offene Onboarding-Punkte nach (Tagen)'],
 ]
 
 export default function Settings() {
@@ -50,6 +76,8 @@ export default function Settings() {
   const set = (patch: Partial<Settings>) => { setS({ ...s, ...patch }); setMsg(null) }
   const setCat = (i: number, patch: Partial<FeeCategory>) => set({ feeCategories: s.feeCategories.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
   const setLevel = (i: number, patch: Partial<DunningLevel>) => set({ dunningLevels: s.dunningLevels.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
+  const setApp = (patch: Partial<ApplicationOptions>) => set({ application: { ...s.application, ...patch } })
+  const textsChanged = loaded != null && declarationFields.some(([k]) => loaded.application[k] !== s.application[k]) && loaded.application.textVersion === s.application.textVersion
   const ibanOk = ibanValid(s.iban)
   const branding = getConfig()
   const logo = logoUrl()
@@ -58,7 +86,7 @@ export default function Settings() {
     const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, ...input } = s
     const saved = await api.put<Settings>('/api/settings', input)
     setS(saved)
-    setMsg('Gespeichert. Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen und Kassa.')
+    setMsg('Gespeichert. Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue Anträge.')
   })
 
   return (
@@ -128,6 +156,45 @@ export default function Settings() {
         ))}
       </Card>
 
+      <Card title="Online-Antrag">
+        <Field label="Grundsatzbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">
+          <input value={s.application.frameworkResolution ?? ''} onChange={e => setApp({ frameworkResolution: e.target.value || null })} />
+        </Field>
+        <p className="muted">Das Aktenzeichen wird bei jeder Entscheidung mitgespeichert. Ob der Beschluss vorliegt, prüft die App nicht.</p>
+        <div className="grid2">
+          <Field label="Link zu den Statuten"><input type="url" placeholder="https://" value={s.application.statutesUrl ?? ''} onChange={e => setApp({ statutesUrl: e.target.value || null })} /></Field>
+          <Field label="Link zur Datenschutzinformation"><input type="url" placeholder="https://" value={s.application.privacyUrl ?? ''} onChange={e => setApp({ privacyUrl: e.target.value || null })} /></Field>
+        </div>
+        {declarationFields.map(([key, label]) => (
+          <Field key={key} label={label}><textarea rows={3} value={s.application[key]} onChange={e => setApp({ [key]: e.target.value })} /></Field>
+        ))}
+        <Field label="Textversion (wird mit jeder Erklärung gespeichert)">
+          <input value={s.application.textVersion} onChange={e => setApp({ textVersion: e.target.value })} />
+        </Field>
+        {textsChanged && <p className="error" role="alert">Du hast einen Erklärungstext geändert. Bitte vergib auch eine neue Textversion, damit nachvollziehbar bleibt, wer welchem Text zugestimmt hat.</p>}
+        <div className="grid2">
+          {dayFields.map(([key, label]) => (
+            <Field key={key} label={label}><input type="number" min="1" value={s.application[key]} onChange={e => setApp({ [key]: +e.target.value })} /></Field>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Kurs">
+        <Field label="Anmeldung im Mitgliedsantrag">
+          <select value={s.course ? 'open' : 'none'} onChange={e => set({ course: e.target.value === 'open' ? loaded?.course ?? { name: '', fee: 0, startsOn: null } : null })}>
+            <option value="none">kein Kurs offen</option>
+            <option value="open">Kurs offen</option>
+          </select>
+        </Field>
+        {s.course
+          ? <div className="grid3">
+            <Field label="Kursname"><input value={s.course.name} onChange={e => set({ course: { ...s.course!, name: e.target.value } })} /></Field>
+            <Field label="Kursbeitrag (€)"><input type="number" min="0" step="0.01" value={s.course.fee} onChange={e => set({ course: { ...s.course!, fee: +e.target.value } })} /></Field>
+            <Field label="Beginn (optional)"><input type="date" value={s.course.startsOn ?? ''} onChange={e => set({ course: { ...s.course!, startsOn: e.target.value || null } })} /></Field>
+          </div>
+          : <p className="muted">Im Mitgliedsantrag erscheint keine Kursanmeldung.</p>}
+      </Card>
+
       <Card title="Mailtexte">
         <p className="muted">Platzhalter in geschwungenen Klammern werden beim Versand ersetzt, z. B. {'{vorname}'}.</p>
         {templateFields.map(([key, label, kind]) => (
@@ -144,7 +211,7 @@ export default function Settings() {
         <ErrorBox error={actionError} />
         {msg && <p className="ok">{msg}</p>}
         <div className="row">
-          <button disabled={busy || !ibanOk} onClick={save}>Speichern</button>
+          <button disabled={busy || !ibanOk || textsChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
           <button className="secondary" disabled={busy} onClick={() => { setS(null); setMsg(null) }}>Verwerfen</button>
         </div>
       </Card>
