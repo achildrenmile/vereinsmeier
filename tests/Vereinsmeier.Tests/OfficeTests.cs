@@ -884,6 +884,43 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Sync_worker_locks_and_deletions_work_with_the_limited_account()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (anna, bert) = (await MemberAsync(app, 1, "Anna"), await MemberAsync(app, 2, "Bert"));
+        await app.InScopeAsync(async (_, db) =>
+        {
+            Assert.Equal(PostgresFixture.AppAccount, await db.Database.SqlQuery<string>($"SELECT current_user::text AS \"Value\"").SingleAsync());
+            Assert.Equal(new DatabaseAccounts.Rights(true, false, false), await DatabaseAccounts.RightsAsync(db));
+        });
+        // Recorded in advance; only the worker itself changes the stored function at midnight.
+        await StoreAsync(app, anna.Id, t => (t.EndedOn, t.EndReason) = (new(2026, 12, 13), OfficeEndReason.EndOfTerm));
+        app.Clock.Now = new(2026, 12, 12, 23, 0, 0, TimeSpan.Zero);
+        Assert.Equal("Präsident", await FunctionAsync(app, anna.Id));
+        using (var worker = new OfficeSyncWorker(app.Services.GetRequiredService<IServiceScopeFactory>(), app.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<OfficeSyncWorker>.Instance))
+        {
+            await worker.StartAsync(default);
+            for (var i = 0; i < 300 && await FunctionAsync(app, anna.Id) is not null; i++) await Task.Delay(100);
+            await worker.StopAsync(default);
+        }
+        Assert.Null(await FunctionAsync(app, anna.Id));
+
+        // Details of a report, then the mistaken entry together with its open report.
+        app.Clock.Now = new(2026, 12, 13, 9, 0, 0, TimeSpan.Zero);
+        var id = await CreateAsync(app, Input(bert.Id, await ResolutionAsync(app, date: new(2026, 12, 13)), start: new(2026, 12, 13)));
+        await OkAsync(app, Put, $"/api/authority-reports/{Assert.Single(await ReportsAsync(app)).GetProperty("id").GetGuid()}/details", new { birthPlace = "Geheimstadt" });
+        app.Clock.Now = app.Clock.Now.AddMonths(7);
+        Assert.Equal(1, await RunAsync<ReportDetailDeletionJob>(app));
+        await OkAsync(app, Delete, $"/api/offices/{id}");
+        await app.InScopeAsync(async (_, db) =>
+        {
+            Assert.False(await db.OfficeTerms.AnyAsync(t => t.Id == id));
+            Assert.Empty(await db.AuthorityReports.ToListAsync());
+            Assert.Null(await AuditChain.FirstBrokenAsync(db));
+        });
+    }
+
+    [Fact]
     public async Task Report_text_puts_an_address_with_several_lines_into_one_line()
     {
         await using var app = new OnboardingApp(pg);
