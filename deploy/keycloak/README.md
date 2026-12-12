@@ -10,7 +10,9 @@ version, see [Upgrading from 26.0](#upgrading-from-260).
 2. Run `configure-mfa.sh` against the realm. It enforces TOTP for every user holding a privileged
    role (setup is forced at the first login) and leaves plain members with password login.
 3. Run `configure-reset.sh` (see [Password reset](#password-reset)), also if "Forgot password" stays off.
-4. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
+4. Run `configure-level.sh` (see [Second factor checked by the API](#second-factor-checked-by-the-api)), so that the API
+   can check the second factor itself.
+5. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
 
 `configure-mfa.sh` can be run again at any time, also after an abort (network error, expired token):
 
@@ -22,13 +24,67 @@ version, see [Upgrading from 26.0](#upgrading-from-260).
   → browser → Action → Bind flow*), remove client overrides, and run the script again at once; until it has finished,
   privileged users sign in without a forced second factor.
 - A correct realm stays unchanged. Own changes to `browser-mfa` that weaken these points count as incomplete.
+- If the flow `browser-mfa-level` is bound (next section), it stays bound.
 
 Checked 2026-12-12 against Keycloak 26.8.2, with a new realm and with a realm upgraded from 26.0.8: a Kassier without
 TOTP is sent to the authenticator setup and is asked for the code at the next login; a member without a privileged role
 signs in with the password only.
 
-The API can additionally require `amr` to contain `otp` (`Auth:RequireMfa=true`), but Keycloak 26
-does not emit an `otp` value for its OTP form, so this stays off.
+## Second factor checked by the API
+
+`configure-mfa.sh` makes Keycloak ask for the code. The API can also check that it happened, so that one wrong setting in
+Keycloak (another flow bound, a flow override on a client, password grant switched on) does not open the app with a
+password alone. `configure-level.sh` prepares the realm, the API setting `Auth__SecondFactor` switches the check on:
+
+| `Auth__SecondFactor` | Request of a privileged role without a proven second factor |
+|---|---|
+| `Off` (default) | allowed, as before |
+| `Report` | allowed; the log gets `Second factor missing: account <id>, ...`, at most one line per account and hour, with the number of requests. Counter for metrics: `vereinsmeier.second_factor.missing` (meter `Vereinsmeier.Security`) |
+| `Enforce` | refused with 403 and `"code": "mfa_required"`; the web app shows a notice with the button *Neu anmelden* |
+
+Any other value stops the start of the API. Members without a function, public pages and *Mein Bereich* are never affected.
+The order for an installation that is already in use is in
+[docs/operations/hardening.md](../../docs/operations/hardening.md#switching-on-the-check-of-the-second-factor).
+
+```sh
+export KC_URL=https://login.example.org KC_REALM=myrealm KC_TOKEN=<admin access token>
+DRY_RUN=1 deploy/keycloak/configure-level.sh   # prints what would change, sends only GET requests
+deploy/keycloak/configure-level.sh
+REQUIRE_LEVEL=1 deploy/keycloak/check-realm.sh
+```
+
+The script copies `browser-mfa` to `browser-mfa-level` and adds one subflow at the end: *if a TOTP code was entered in this
+login* (Condition - credential), the session gets level 2 (Condition - Level of Authentication). The realm calls this level
+`mfa`, and the token carries it as `"acr": "mfa"`. It also adds the default client scope `acr` to the app's public client if it is missing,
+and lets the account console always ask for a new login before a TOTP device is added or removed.
+Who is asked for a code does not change. The script follows the same rules as `configure-reset.sh`: the flow is bound last
+and only after a complete check, an unexpected flow in use is left alone (exit code 1), a correct realm stays unchanged.
+
+- The condition looks at the code that was entered and not at the role. With a condition on the role, the password alone
+  would give the level as soon as somebody disables the step that asks for the code (tried out).
+- Do not put a condition for the level **into** "MFA by role": the code would then be asked only if the app requests it.
+
+| Login | `acr` in the token |
+|---|---|
+| Password and TOTP code, also with "remember me"; tokens renewed from it; single sign-on from or to the account console | `mfa` |
+| First login in which the TOTP device is set up | `1`: no code was entered at the login form yet. With `Enforce` this person signs in once more |
+| Password only (member) | `1`, after single sign-on `0` |
+| Session from before `configure-level.sh` | `1` or `0`, until the next login |
+| Role given while the person is signed in | `0` or `1`, until a login with code |
+| Role no longer part of `mfa-pflicht` | `mfa` if the person has TOTP and enters the code, otherwise `1`: refused until the role is part of it again |
+| Password grant, also with a TOTP code | `1` |
+| Service account | none |
+| Impersonation by an administrator | `0` |
+
+Way back: set `Auth__SecondFactor` to `Report` or `Off`; nothing has to be changed in Keycloak. To remove the level from the realm, do
+that **first**, then bind `browser-mfa` (*Authentication → browser-mfa → Action → Bind flow*).
+
+`Auth__RequireMfa` is deprecated. It looked for `otp` in the claim `amr`, which the OTP form of Keycloak 26 does not write,
+so it locked out everybody with a privileged role. `true` still works, like `Enforce` but also accepting that claim, and the API logs a warning at start.
+`Auth__SecondFactor` wins if both are set.
+
+Checked 2026-12-12 against Keycloak 26.8.2: every row of the table, the scripts (dry run, second run, rebuild, 16 wrong settings), and in a
+browser the way from `Off` to `Report` and `Enforce` and back.
 
 ## Password reset
 
@@ -70,8 +126,10 @@ Two other ways lead around the second factor and are not covered by the flow:
 - *Users → Credentials → Credential reset* with the action *Configure OTP* sends a link that adds a TOTP device without
   asking for the existing one. Do not use it for accounts with a privileged role. With *Update password* alone, the
   existing device stays and the link does not sign in.
-- A signed-in user can delete the TOTP device in the account console right after the login without entering a code again.
-  A privileged user must then set up a new one at the next login.
+- With Keycloak's default, a signed-in user can remove the TOTP device in the account console within 5 minutes after the
+  login without entering a code again. `configure-level.sh` sets *Maximum Age of Authentication* to 0 for the actions *Delete Credential* and
+  *Configure OTP* (*Authentication → Required actions*): password and code are then always asked again. A privileged
+  user without a device must set up a new one at the next login.
 
 Checked 2026-12-12 against Keycloak 26.8.2 in a browser, for the three kinds of users in the table.
 
@@ -100,7 +158,8 @@ It uses the same REST calls as `configure-mfa.sh` (the `kcadm` commands are wrap
 | Lifetimes | access token at most 900 s, SSO idle at most 3600 s, SSO max at most 43200 s (`MAX_ACCESS_TOKEN_SECONDS`, `MAX_SSO_IDLE_SECONDS`, `MAX_SSO_MAX_SECONDS`) |
 | Events | login events and admin events on |
 | `sslRequired` | `external` or `all` |
-| MFA | realm browser flow is `browser-mfa` with the same structure that `configure-mfa.sh` builds, every privileged role covered by `mfa-pflicht`, **no client overrides the browser flow** |
+| MFA | realm browser flow is `browser-mfa` or `browser-mfa-level` with the same structure that `configure-mfa.sh` builds, every privileged role covered by `mfa-pflicht`, **no client overrides the browser flow** |
+| Second factor in the token | only if `browser-mfa-level` is bound: the level depends on an entered TOTP code and lasts as long as the session, only level 2 is called `mfa`, the app's clients have the scope `acr`, the account console asks for a new login before TOTP changes. Without this flow it is an `INFO` line; `REQUIRE_LEVEL=1` makes it a `FAIL` (use it once the API runs with `Enforce`) |
 | Service accounts | confidential, no direct grants, no standard flow, only `realm-management` / `manage-users` and no realm role besides the default roles |
 | Password reset | off, or on with a flow that forces a new login after the reset, has no "Reset OTP" step and excludes privileged users without TOTP (see [Password reset](#password-reset)) |
 | Registration | self-registration off, duplicate emails off |
@@ -113,7 +172,7 @@ secrets of changed objects to the log.
 The dev realm (`deploy/dev/realm-musterverein.json`) follows the baseline except for the password length: the dev users
 have the password `dev-only` (8 characters) and Keycloak validates passwords of imported users against the policy, so
 the dev realm uses `length(8)`. Run the check against a dev Keycloak with `MIN_PASSWORD_LENGTH=8`, after
-`configure-mfa.sh` and `configure-reset.sh` (the flows are not part of the import; *Forgot password* is off there). The dev realm no longer allows the password grant for
+`configure-mfa.sh`, `configure-reset.sh` and, to try `Auth__SecondFactor`, `configure-level.sh` (the flows are not part of the import; *Forgot password* is off there). The dev realm no longer allows the password grant for
 `vereinsmeier-web` or `admin-cli`. Scripts that fetched tokens of dev users with the password grant must use the
 authorization code flow with PKCE, or a confidential dev client of their own.
 

@@ -210,8 +210,42 @@ Write the date of the last rotation next to each line in your own copy of this t
       [deploy/keycloak/README.md](../../deploy/keycloak/README.md)). Run it after every change of the realm and from a
       scheduled job; alert on exit code 1.
 - [ ] Keycloak runs a supported version, updated within one month of a security release.
+- [ ] The API checks the second factor itself: `Auth__SecondFactor=Enforce` (next part), and the scheduled `check-realm.sh` runs
+      with `REQUIRE_LEVEL=1`.
 - [ ] Production uses a real hostname and TLS (`start`, not `start-dev`), `KC_HOSTNAME` is fixed, the management
       interface is separate and not public.
+
+### Switching on the check of the second factor
+
+What the check does and which logins pass it: [deploy/keycloak/README.md](../../deploy/keycloak/README.md#second-factor-checked-by-the-api).
+
+**Risk:** with `Enforce`, everybody with a function is refused if the tokens do not carry the level, for example because another
+flow is bound. **Way back at any time: set `Auth__SecondFactor=Report` and restart the API.** This is an environment variable on
+purpose: it needs no login to the app. Everybody can go on working at once, without a new login. Nothing in Keycloak has to be
+changed. The admin console of the realm `master` does not depend on any of this.
+
+1. Update API **and** web app to a version with this feature. Leave `Auth__SecondFactor` unset (`Off`). If `Auth__RequireMfa` is set,
+   remove it. Nothing changes.
+2. Set `Auth__SecondFactor=Report` on the API and restart it. The log shows `Second factor check of the API: Report` and then one
+   `Second factor missing` line per account and hour. These are expected now, because the realm gives no level yet.
+3. Make a backup of the Keycloak database. Keep an admin console session open. Run `configure-level.sh` with `DRY_RUN=1`, read the output,
+   run it without, then `REQUIRE_LEVEL=1 check-realm.sh`. Nobody is signed out.
+4. Sign out and in again with a privileged account of your own, with TOTP code, and open a page for this role. The log must
+   get no new line for this account id: wait for more than one hour after its last line, or restart the API first, because the log repeats
+   an account only once per hour.
+5. Let everybody with a function sign in again, e.g. within one to two weeks, and watch the log. A line with `acr 0` or `acr 1` is an old login
+   or a first login with TOTP setup. No line only proves something if the person really used the app: compare with the
+   login events in Keycloak. Who still has no TOTP device should set it up now.
+6. Set `Auth__SecondFactor=Enforce` and restart. Not on the day of a meeting or a fee run, and with somebody present who can do the way back.
+   Test at once with your own account.
+7. Add `REQUIRE_LEVEL=1` to the scheduled `check-realm.sh`.
+
+People who are signed in at step 6 without the level see the notice *Bitte melde dich mit der Authenticator-App neu an* and the button
+*Neu anmelden*. They enter password and code once and are back on the same page; input that was not saved is lost.
+Who signed in with a code after step 3 notices nothing. Ending all sessions in Keycloak is not necessary.
+
+With `Enforce` set, never bind another browser flow: first `Report`, then the flow. The same holds before a Keycloak upgrade or a
+restore of the Keycloak database from before step 3: set `Report`, check a login, set `Enforce` again.
 
 ## 8. Supply chain: what the image builder does
 
