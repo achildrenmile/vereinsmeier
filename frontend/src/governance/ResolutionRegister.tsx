@@ -42,7 +42,7 @@ export default function ResolutionRegister({ version }: { version: number }) {
       </form>
       <ErrorBox error={error ?? pdfError} />
       <table>
-        <thead><tr><th>Nr.</th><th className="hide-sm">Datum</th><th>Titel</th><th className="hide-sm">Stimmen</th><th>Ergebnis</th></tr></thead>
+        <thead><tr><th>Nr.</th><th className="hide-sm">Datum</th><th>Titel</th><th className="hide-sm">Stimmen</th><th className="hide-sm">Ergebnis</th></tr></thead>
         <tbody>{(list ?? []).map(r => (
           <RegisterRow key={r.id} r={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} onChanged={reload} />
         ))}</tbody>
@@ -53,12 +53,13 @@ export default function ResolutionRegister({ version }: { version: number }) {
 }
 
 function RegisterRow({ r, open, onToggle, onChanged }: { r: ResolutionDetail; open: boolean; onToggle: () => void; onChanged: () => void }) {
+  const outcome = <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
   return <>
     <tr className="clickable" onClick={onToggle}>
-      <td>{r.label}<div className="only-sm muted">{date(r.date)}</div></td><td className="hide-sm">{date(r.date)}</td>
+      <td>{r.label}<div className="only-sm muted">{date(r.date)}</div><div className="only-sm">{outcome}</div></td><td className="hide-sm">{date(r.date)}</td>
       <td className="wrap">{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.withoutMeetingReason && <> <Badge tone="warn">ohne Sitzung erfasst</Badge></>}{r.requirement && <div className="muted">{r.requirement}</div>}</td>
       <td className="hide-sm">{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</td>
-      <td><Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge></td>
+      <td className="hide-sm">{outcome}</td>
     </tr>
     {open && <tr><td colSpan={5} className="wrap"><ResolutionDetails r={r} onChanged={onChanged} /></td></tr>}
   </>

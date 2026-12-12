@@ -22,11 +22,21 @@ export default function ClaimList({ year, claims, people, writeOffs, praesidium,
   return (
     <Card title={`Forderungen ${year}`}>
       <table>
-        <thead><tr><th>Mitglied</th><th>Betrag</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Mitglied</th><th>Betrag</th><th>Status</th><th className="hide-sm"></th></tr></thead>
         <tbody>{claims.map(c => {
           const person = people.find(p => p.memberId === c.memberId)
           const pause = person?.pause
           const off = writeOffs.find(w => w.claimId === c.id)
+          // On a phone the actions get a line of their own below the claim.
+          const actions = <>
+            <button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
+            {c.status === 'Open' && <>
+              <button className="link" onClick={() => toggle(c.id, 'pay')}>Zahlung erfassen</button>
+              {!person?.left && <button className="link" onClick={() => toggle(c.id, 'pause')}>{pause ? 'Mahnpause beenden' : 'Mahnpause'}</button>}
+              {praesidium && <button className="link" onClick={() => toggle(c.id, 'writeOff')}>Abschreiben</button>}
+            </>}
+            {c.status === 'Cancelled' && c.paidAmount < c.amount && <button className="link" onClick={() => toggle(c.id, 'pay')}>Späte Zahlung erfassen</button>}
+          </>
           return (
             <Fragment key={c.id}>
               <tr>
@@ -37,14 +47,9 @@ export default function ClaimList({ year, claims, people, writeOffs, praesidium,
                 <td className="wrap"><ClaimStatus c={c} />{c.status === 'Open' && pause && <> <Badge>Mahnpause{pause.until && ` bis ${date(pause.until)}`}</Badge></>}
                   {c.notifiedOn && <div className="muted">{c.notifiedByLetter ? 'Brief' : 'E-Mail'} am {date(c.notifiedOn)}</div>}
                   {off && <div className="muted">{eur(off.amount)} am {date(off.at)} von {off.by}: {off.reason}{off.resolution && ` (${off.resolution})`}</div>}</td>
-                <td className="wrap"><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
-                  {c.status === 'Open' && <>
-                    <button className="link" onClick={() => toggle(c.id, 'pay')}>Zahlung erfassen</button>
-                    {!person?.left && <button className="link" onClick={() => toggle(c.id, 'pause')}>{pause ? 'Mahnpause beenden' : 'Mahnpause'}</button>}
-                    {praesidium && <button className="link" onClick={() => toggle(c.id, 'writeOff')}>Abschreiben</button>}
-                  </>}
-                  {c.status === 'Cancelled' && c.paidAmount < c.amount && <button className="link" onClick={() => toggle(c.id, 'pay')}>Späte Zahlung erfassen</button>}</td>
+                <td className="wrap hide-sm">{actions}</td>
               </tr>
+              <tr className="only-sm"><td colSpan={3} className="wrap">{actions}</td></tr>
               {open?.id === c.id && <tr><td colSpan={4} className="wrap">
                 {open.form === 'pay' && <PaymentForm claim={c} writtenOff={c.status === 'Cancelled'} onCancel={() => setOpen(null)} onDone={done} />}
                 {open.form === 'pause' && <PauseForm memberId={c.memberId} name={person?.name ?? ''} pause={pause ?? null} onCancel={() => setOpen(null)} onDone={done} />}
