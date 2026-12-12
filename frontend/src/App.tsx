@@ -72,7 +72,8 @@ export default function App() {
 
   const links: [string, string, boolean][] = [
     ['/', 'Übersicht', true],
-    ['/mein-bereich', 'Mein Bereich', isMember(r) || r.includes('rechnungspruefer')],
+    // Everybody with a function needs it as well: the own account is linked to the member record there.
+    ['/mein-bereich', 'Mein Bereich', isMember(r) || isFinanceRead(r)],
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
     ['/antraege', 'Anträge', isPraesidium(r)],
     ['/onboarding', 'Onboarding', isPraesidium(r)],

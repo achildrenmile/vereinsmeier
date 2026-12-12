@@ -66,6 +66,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<DailyJobWorker>();
     builder.Services.AddHostedService<RetentionWorker>();
     builder.Services.AddHostedService<MailOutboxWorker>();
+    builder.Services.AddHostedService<CircularClosingWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>().AddAuditors();
