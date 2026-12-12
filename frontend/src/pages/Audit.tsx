@@ -11,6 +11,10 @@ type Finding = {
   resolvedBy: string | null; resolvedAt: string | null
 }
 type Report = { year: number; date: string; auditors: string; result: string; recommendation: 'Recommended' | 'NotRecommended'; remarks: string | null; updatedBy: string | null; createdBy: string }
+type Overview = {
+  auditors: string[]; statementDue: string; statementOn: string | null; statementOverdue: boolean
+  auditDue: string; auditedOn: string | null; auditOverdue: boolean
+}
 type ReceiptRef = { id: string; date: string | null; amount: number | null; supplier: string | null; category: string | null; filedName: string | null; originalFileName: string }
 
 /** Audit by the Rechnungsprüfer (UC-K-04): findings with answers, audit report and its PDF. */
@@ -20,6 +24,7 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
   const [entries] = useLoad(() => api.get<Entry[]>(`/api/cash/entries?year=${year}`), [year])
   const [receipts] = useLoad(() => api.get<ReceiptRef[]>(`/api/audit/years/${year}/receipts`), [year])
   const [report, , reloadReport] = useLoad(() => api.get<Report | undefined>(`/api/audit/years/${year}/report`), [year])
+  const [overview] = useLoad(() => api.get<Overview>(`/api/audit/years/${year}/overview`), [year, report?.date])
   const [text, setText] = useState('')
   const [entryId, setEntryId] = useState('')
   const [run, actionError, busy] = useAction(() => { setText(''); setEntryId(''); reload() })
@@ -29,7 +34,13 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
   return (
     <>
       <Card title={`Rechnungsprüfung ${year}`} actions={<input type="number" className="short" value={year} onChange={e => setYear(+e.target.value)} />}>
-        <p className="muted">{(findings ?? []).length} Befund(e), davon {open} offen. Abgeschlossene Jahre bleiben für Buchungen gesperrt; Befunde und Bericht sind weiterhin möglich.</p>
+        {overview && <dl className="facts">
+          <dt>Rechnungsprüfer/innen</dt><dd>{overview.auditors.join(', ') || 'keine Funktionsperiode für dieses Jahr erfasst'}</dd>
+          <dt>Abschluss bis</dt><dd>{date(overview.statementDue)} {overview.statementOn ? <Badge tone="ok">abgeschlossen am {date(overview.statementOn)}</Badge> : overview.statementOverdue && <Badge tone="bad">überfällig</Badge>}</dd>
+          <dt>Prüfung bis</dt><dd>{date(overview.auditDue)} {overview.auditedOn ? <Badge tone="ok">geprüft am {date(overview.auditedOn)}</Badge> : overview.auditOverdue && <Badge tone="bad">überfällig</Badge>}</dd>
+        </dl>}
+        {overview && <p className="muted">Fristen nach § 21 VerG: Abschluss fünf Monate nach Jahresende, Prüfung vier Monate nach dem Abschluss.</p>}
+        {findings && <p className="muted">{findings.length} Befund(e), davon {open} offen. Abgeschlossene Jahre bleiben für Buchungen gesperrt; Befunde und Bericht sind weiterhin möglich.</p>}
         <div className="row">
           <button className="secondary" onClick={() => openFile(`/api/cash/years/${year}/statement.pdf`).catch(e => setFileError(String(e.message ?? e)))}>Einnahmen-Ausgaben-Rechnung (PDF)</button>
           <button className="secondary" onClick={() => openFile(`/api/cash/years/${year}/export.csv`).catch(e => setFileError(String(e.message ?? e)))}>Kassabuch (CSV)</button>
@@ -38,6 +49,7 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
         <ErrorBox error={fileError ?? error} />
       </Card>
 
+      {findings && <>
       {canAudit && <Card title="Befund erfassen">
         <Field label="Befund"><textarea value={text} onChange={e => setText(e.target.value)} /></Field>
         <Field label="Betrifft Buchung (optional)">
@@ -51,11 +63,11 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
       </Card>}
 
       <Card title="Prüfbefunde">
-        {(findings ?? []).length === 0 && <p className="muted">Keine Befunde.</p>}
-        {(findings ?? []).map(f => <FindingItem key={f.id} f={f} canAudit={canAudit} canAnswer={canAnswer} onDone={reload} />)}
+        {findings.length === 0 && <p className="muted">Keine Befunde.</p>}
+        {findings.map(f => <FindingItem key={f.id} f={f} canAudit={canAudit} canAnswer={canAnswer} onDone={reload} />)}
       </Card>
 
-      <ReportCard key={`${year}-${report?.date ?? ''}`} year={year} report={report ?? null} canAudit={canAudit} onDone={reloadReport} />
+      <ReportCard key={`${year}-${report?.date ?? ''}`} year={year} report={report ?? null} auditors={overview?.auditors ?? []} canAudit={canAudit} onDone={reloadReport} />
 
       {(receipts ?? []).length > 0 && <Card title="Belege des Jahres">
         <table><tbody>{receipts!.map(r => <tr key={r.id}>
@@ -63,6 +75,7 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
           <td><button className="link" onClick={() => openFile(`/api/audit/receipts/${r.id}/file`).catch(e => setFileError(String(e.message ?? e)))}>{r.filedName?.split('/').pop() ?? r.originalFileName}</button></td>
         </tr>)}</tbody></table>
       </Card>}
+      </>}
     </>
   )
 }
@@ -99,19 +112,20 @@ function FindingItem({ f, canAudit, canAnswer, onDone }: { f: Finding; canAudit:
   )
 }
 
-function ReportCard({ year, report, canAudit, onDone }: { year: number; report: Report | null; canAudit: boolean; onDone: () => void }) {
+function ReportCard({ year, report, auditors, canAudit, onDone }: { year: number; report: Report | null; auditors: string[]; canAudit: boolean; onDone: () => void }) {
   const [r, setR] = useState({
-    date: report?.date ?? today(), auditors: report?.auditors ?? '', result: report?.result ?? '',
-    recommendation: report?.recommendation ?? 'Recommended', remarks: report?.remarks ?? '',
+    date: report?.date ?? today(), result: report?.result ?? '',
+    recommendation: report?.recommendation ?? 'Recommended', remarks: report?.remarks ?? '', refreshAuditors: false,
   })
   const [run, error, busy] = useAction(onDone)
+  const current = auditors.join(', ')
 
   if (!canAudit)
     return (
       <Card title="Prüfbericht">
         {!report ? <p className="muted">Noch kein Prüfbericht.</p> : <dl className="facts">
           <dt>Prüfdatum</dt><dd>{date(report.date)}</dd>
-          <dt>Rechnungsprüfer</dt><dd>{report.auditors}</dd>
+          <dt>Rechnungsprüfer/innen</dt><dd>{report.auditors}</dd>
           <dt>Ergebnis</dt><dd style={pre}>{report.result}</dd>
           <dt>Empfehlung</dt><dd>{report.recommendation === 'Recommended' ? 'Entlastung empfohlen' : 'Entlastung nicht empfohlen'}</dd>
           {report.remarks && <><dt>Anmerkungen</dt><dd style={pre}>{report.remarks}</dd></>}
@@ -123,8 +137,10 @@ function ReportCard({ year, report, canAudit, onDone }: { year: number; report: 
     <Card title={`Prüfbericht ${year}`}>
       <div className="grid2">
         <Field label="Prüfdatum"><input type="date" value={r.date} max={today()} onChange={e => setR({ ...r, date: e.target.value })} /></Field>
-        <Field label="Rechnungsprüfer"><input value={r.auditors} onChange={e => setR({ ...r, auditors: e.target.value })} placeholder="Namen, mit Komma getrennt" /></Field>
+        <div className="field"><span>Rechnungsprüfer/innen (aus den Funktionsperioden)</span>{(report && !r.refreshAuditors ? report.auditors : current) || 'keine erfasst'}</div>
       </div>
+      {report && current !== '' && current !== report.auditors && <label className="check"><input type="checkbox" checked={r.refreshAuditors} onChange={e => setR({ ...r, refreshAuditors: e.target.checked })} />
+        Namen aus den aktuellen Funktionsperioden übernehmen: {current}</label>}
       <Field label="Prüfergebnis"><textarea value={r.result} onChange={e => setR({ ...r, result: e.target.value })} /></Field>
       <Field label="Empfehlung an die Generalversammlung">
         <select value={r.recommendation} onChange={e => setR({ ...r, recommendation: e.target.value as Report['recommendation'] })}>
@@ -133,7 +149,7 @@ function ReportCard({ year, report, canAudit, onDone }: { year: number; report: 
         </select>
       </Field>
       <Field label="Anmerkungen (optional)"><textarea value={r.remarks} onChange={e => setR({ ...r, remarks: e.target.value })} /></Field>
-      <button disabled={busy || !r.auditors.trim() || !r.result.trim()} onClick={() => run(() => api.put(`/api/audit/years/${year}/report`, { ...r, remarks: r.remarks || null }))}>
+      <button disabled={busy || (!report && !current) || !r.result.trim()} onClick={() => run(() => api.put(`/api/audit/years/${year}/report`, { ...r, remarks: r.remarks || null }))}>
         {report ? 'Bericht aktualisieren' : 'Bericht speichern'}</button>
       <ErrorBox error={error} />
     </Card>

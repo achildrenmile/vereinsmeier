@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { api, ApiError, date, eur, openFile } from '../api'
-import { userManager } from '../auth'
+import { api, date, download, eur, openFile } from '../api'
 import { declarationText, type DeclarationKind } from '../applications/model'
+import { typeLabel } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type MyData = {
@@ -12,19 +12,6 @@ type MyData = {
 type Me = { link: 'Pending' | 'Confirmed' | 'Rejected' | null; email: string | null; member: MyData | null }
 type Claim = { id: string; year: number; amount: number; paidAmount: number; outstanding: number; dueDate: string; reference: string; status: string }
 type Loan = { id: string; item: string; label: string; lentOn: string; dueOn: string; returnedOn: string | null; overdue: boolean }
-
-/** Downloads a protected file under its server-side name. */
-async function download(url: string) {
-  const user = await userManager().getUser()
-  const res = await fetch(url, { headers: user ? { Authorization: `Bearer ${user.access_token}` } : {} })
-  if (!res.ok) throw new ApiError(`Fehler ${res.status}`)
-  const name = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'datenauskunft.json'
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(await res.blob())
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(a.href)
-}
 
 export default function MyArea() {
   const [me, error, reload] = useLoad(() => api.get<Me>('/api/me'))
@@ -54,7 +41,7 @@ export default function MyArea() {
       <MyDeclarations />
       <Card title="Datenauskunft">
         <p>Lade alle Daten herunter, die der Verein über dich gespeichert hat (Mitgliedsdaten, Verlauf, Beiträge, Zahlungen, Ausleihen, Einwilligungen, versendete E-Mails).</p>
-        <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export'))}>Meine Daten herunterladen (JSON)</button>
+        <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export', 'datenauskunft.json'))}>Meine Daten herunterladen (JSON)</button>
         <ErrorBox error={actionError} />
       </Card>
     </>
@@ -73,7 +60,7 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
     <Card title={`${member.firstName} ${member.lastName}`}>
       <dl className="facts">
         {member.number != null && <><dt>Mitgliedsnummer</dt><dd>{member.number}</dd></>}
-        <dt>Status</dt><dd><Badge tone={member.status === 'Active' ? 'ok' : 'neutral'}>{member.status === 'Active' ? (member.type === 'Ordinary' ? 'ordentliches Mitglied' : 'Fördermitglied') : 'ausgetreten'}</Badge></dd>
+        <dt>Status</dt><dd><Badge tone={member.status === 'Active' ? 'ok' : 'neutral'}>{member.status === 'Active' ? typeLabel(member.type) : 'ausgetreten'}</Badge></dd>
         {member.entryDate && <><dt>Eintritt</dt><dd>{date(member.entryDate)}</dd></>}
         {member.exitDate && <><dt>Austritt</dt><dd>{date(member.exitDate)}</dd></>}
         {member.callSign && <><dt>Rufzeichen</dt><dd>{member.callSign}</dd></>}

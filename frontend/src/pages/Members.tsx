@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, date } from '../api'
+import { api, date, download } from '../api'
+import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MemberLifecycle from './MemberLifecycle'
 
@@ -17,7 +18,17 @@ export default function Members() {
   const [resolutions] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
   const [selected, setSelected] = useState<Member | null>(null)
   const [q, setQ] = useState('')
-  const shown = (members ?? []).filter(m => `${m.firstName} ${m.lastName} ${m.email} ${m.callSign ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+  const [type, setType] = useState('')
+  const [sort, setSort] = useState<'number' | 'name' | 'type'>('number')
+  const [run, downloadError, busy] = useAction()
+  const byName = (a: Member, b: Member) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'de')
+  const order = { number: (a: Member, b: Member) => (a.number ?? Infinity) - (b.number ?? Infinity) || byName(a, b), name: byName,
+    type: (a: Member, b: Member) => typeShort(a.type).localeCompare(typeShort(b.type), 'de') || byName(a, b) }
+  const shown = (members ?? []).filter(m => (!type || m.type === type)
+    && `${m.firstName} ${m.lastName} ${m.email} ${m.callSign ?? ''}`.toLowerCase().includes(q.toLowerCase())).sort(order[sort])
+  const head = (key: typeof sort, label: string) => (
+    <th aria-sort={sort === key ? 'ascending' : undefined}><button className="link sort" onClick={() => setSort(key)}>{label}{sort === key && ' ↑'}</button></th>
+  )
 
   return (
     <>
@@ -26,32 +37,38 @@ export default function Members() {
           <option value="Active">aktiv</option><option value="Applied">Anträge (vor dem Online-Antrag)</option><option value="Left">ausgetreten</option><option value="">alle</option>
         </select>}>
         <input type="search" aria-label="Mitglieder suchen" placeholder="Suchen …" value={q} onChange={e => setQ(e.target.value)} />
-        <ErrorBox error={error} />
+        <div className="chips" role="group" aria-label="Nach Mitgliedsart filtern">
+          {['', ...memberTypes].map(t => <button key={t} className={type === t ? '' : 'secondary'} aria-pressed={type === t} onClick={() => setType(t)}>
+            {t ? typePlural(t) : 'Alle Arten'} ({(members ?? []).filter(m => !t || m.type === t).length})</button>)}
+        </div>
+        <ErrorBox error={error ?? downloadError} />
         <table>
-          <thead><tr><th>Nr.</th><th>Name</th><th className="hide-sm">E-Mail</th><th>Art</th><th>Status</th></tr></thead>
+          <thead><tr>{head('number', 'Nr.')}{head('name', 'Name')}<th className="hide-sm">E-Mail</th>{head('type', 'Art')}<th>Status</th></tr></thead>
           <tbody>
             {shown.map(m => (
               <tr key={m.id} onClick={() => setSelected(m)} className="clickable">
                 <td>{m.number ?? '–'}</td>
                 <td>{m.firstName} {m.lastName}{m.callSign && <span className="muted"> {m.callSign}</span>}</td>
                 <td className="hide-sm">{m.email}</td>
-                <td>{m.type === 'Ordinary' ? 'ordentlich' : 'Förder'}</td>
+                <td><Badge>{typeShort(m.type)}</Badge></td>
                 <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge></td>
               </tr>
             ))}
           </tbody>
         </table>
+        <button className="secondary" disabled={busy} onClick={() => run(() => download(`/api/members/export.csv${filter ? `?status=${filter}` : ''}`, 'mitglieder.csv'))}>Liste als CSV</button>
         <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a> und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
       </Card>
-      {selected && <MemberDetail m={selected} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
+      {selected && <MemberDetail key={selected.id} m={members?.find(x => x.id === selected.id) ?? selected} onChanged={reload} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
     </>
   )
 }
 
-function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Resolution[]; onDone: () => void }) {
+function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
   const adopted = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium')
   const [resolutionId, setResolutionId] = useState(adopted[0]?.id ?? '')
   const [type, setType] = useState('Supporting')
+  const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
   const [exitReason, setExitReason] = useState('Voluntary')
   const [exitDate, setExitDate] = useState(new Date().toISOString().slice(0, 10))
   const [run, error, busy] = useAction(onDone)
@@ -60,6 +77,7 @@ function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Reso
     <Card title={`${m.firstName} ${m.lastName}`} actions={<button className="link" onClick={onDone}>Schließen</button>}>
       <dl className="facts">
         <dt>E-Mail</dt><dd>{m.email}</dd>
+        <dt>Mitgliedsart</dt><dd>{typeLabel(m.type)}</dd>
         <dt>Beitrag</dt><dd>{m.feeCategory}</dd>
         <dt>Antrag</dt><dd>{date(m.appliedOn)}</dd>
         {m.entryDate && <><dt>Eintritt</dt><dd>{date(m.entryDate)}</dd></>}
@@ -72,7 +90,8 @@ function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Reso
           <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
             {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>
           <Field label="Art"><select value={type} onChange={e => setType(e.target.value)}>
-            <option value="Supporting">Fördermitglied</option><option value="Ordinary">ordentliches Mitglied</option></select></Field>
+            <option value="Supporting">{typeLabel('Supporting')}</option>
+            {types?.some(t => t.type === 'Ordinary' && t.decidedBy === 'Praesidium') && <option value="Ordinary">{typeLabel('Ordinary')}</option>}</select></Field>
           <div className="row">
             <button disabled={busy} onClick={() => run(() => api.post(`/api/members/${m.id}/admit`, { resolutionId, type }))}>Aufnehmen</button>
             <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${m.id}/reject`, { resolutionId }))}>Ablehnen</button>
@@ -93,7 +112,7 @@ function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Reso
           reason: exitReason, date: exitDate, resolutionId: exitReason === 'Arrears' || exitReason === 'Expelled' ? resolutionId : null,
         }))}>Beenden</button>
       </>}
-      {(m.status === 'Active' || m.status === 'Left') && <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} />}
+      {(m.status === 'Active' || m.status === 'Left') && <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />}
       <ErrorBox error={error} />
     </Card>
   )

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, date, openFile } from '../api'
+import { typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { ConflictPicker } from './shared'
 import { outcomeText, type ResolutionDetail } from './model'
@@ -8,7 +9,7 @@ type Motion = { id: string; title: string; text: string; submittedAt: string }
 type MeetingDetail = {
   meeting: { id: string; body: string; minutes: string | null; closedAt: string | null }
   motionDeadline: string | null
-  present: { id: string; name: string; type: string; function: string | null }[]
+  present: { id: string; name: string; type: string; canVote: boolean; function: string | null }[]
   resolutions: ResolutionDetail[]
   motions: Motion[]
 }
@@ -20,6 +21,8 @@ export function MeetingResolutionForm({ meetingId, body, onSaved }: { meetingId:
   const [run, error, busy] = useAction(() => { setR(empty); onSaved() })
   const tie = r.yes === r.no && r.yes > 0
   const praesidium = body === 'Praesidium'
+  const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
+  const voting = (types ?? []).filter(t => t.canVote).map(t => typePlural(t.type)).join(', ')
   return (
     <>
       <h3>Beschluss</h3>
@@ -38,7 +41,7 @@ export function MeetingResolutionForm({ meetingId, body, onSaved }: { meetingId:
           Geschäft mit einem Präsidiumsmitglied (§ 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
         <ConflictPicker value={r.conflicted} onChange={ids => setR({ ...r, conflicted: ids })} />
       </>}
-      {!praesidium && <p className="muted">Stimmberechtigt sind nur anwesende ordentliche Mitglieder.</p>}
+      {!praesidium && <p className="muted">Stimmberechtigt sind nur Anwesende, deren Mitgliedsart laut Einstellungen ein Stimmrecht hat{voting && ` (${voting})`}.</p>}
       <ErrorBox error={error} />
       <button disabled={busy || !r.title} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/resolutions`, {
         title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
@@ -60,9 +63,9 @@ export function MeetingRecord({ meetingId, version, onClosed }: { meetingId: str
 
   return (
     <>
-      <h3>Anwesenheitsliste ({d.present.length}{ga && `, davon ${d.present.filter(p => p.type === 'Ordinary').length} stimmberechtigt`})</h3>
+      <h3>Anwesenheitsliste ({d.present.length}{ga && `, davon ${d.present.filter(p => p.canVote).length} stimmberechtigt`})</h3>
       {d.present.length === 0 ? <p className="muted">Noch niemand erfasst.</p> :
-        <p>{d.present.map(p => p.name + (ga && p.type !== 'Ordinary' ? ' (Förder)' : '')).join(', ')}</p>}
+        <p>{d.present.map(p => p.name + (ga ? ` (${typeShort(p.type)}${p.canVote ? '' : ', ohne Stimme'})` : '')).join(', ')}</p>}
       {ga && <>
         <h3>Anträge</h3>
         {d.motionDeadline && <p className="muted">Antragsfrist bis {new Date(d.motionDeadline).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
