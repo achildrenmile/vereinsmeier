@@ -101,6 +101,8 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
             INSERT INTO member_type_changes (id, member_id, "from", "to", date, resolution_id)
             VALUES ({change}, {member}, 'Supporting', 'Ordinary', '2026-12-01', {Guid.NewGuid()});
+            INSERT INTO meetings (id, body, starts_at, agenda, invited_count, present_member_ids, minutes, closed_at)
+            VALUES ({Guid.NewGuid()}, 'GeneralAssembly', '2026-03-01 17:00+00', ARRAY['Wahl'], 1, ARRAY[{member}]::uuid[], 'Protokoll', '2026-03-02 17:00+00');
             INSERT INTO audit_reports (id, year, date, auditors, result, recommendation, created_at, created_by)
             VALUES ({report}, 2025, '2026-03-01', 'Erika Prüferin, Max Prüfer', 'Ordnungsgemäß.', 'Recommended', now(), 'pruefer');
             """);
@@ -113,6 +115,8 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal((MemberType.Supporting, MemberType.Ordinary, null), (old.From, old.To, old.RecordedAt));
         Assert.Equal("Erika Prüferin, Max Prüfer", (await db.AuditReports.SingleAsync()).Auditors);
         Assert.Empty(await db.AuditorTerms.ToListAsync());
+        var meeting = await db.Meetings.SingleAsync();
+        Assert.Null(meeting.VotingTypes);
 
         // Settings saved before the upgrade: the configured or default rules apply.
         var row = await db.ClubSettings.SingleAsync();
@@ -121,6 +125,7 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         row.ApplyTo(club);
         Assert.True(club.CanVote(MemberType.Ordinary));
         Assert.False(club.CanVote(MemberType.Honorary));
+        Assert.Equal([MemberType.Ordinary], club.VotingTypes(meeting));
         Assert.False(club.PaysFee(MemberType.Honorary));
         Assert.Equal(5, club.Auditors.TermYears);
     }
@@ -129,7 +134,7 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     public async Task Members_from_before_the_takeover_keep_their_dates()
     {
         await using var db = NewDb();
-        await db.GetService<IMigrator>().MigrateAsync("20261212112406_MemberTypesAndAuditorTerms");
+        await db.GetService<IMigrator>().MigrateAsync("20261212123023_MeetingVotingTypes");
         foreach (var (number, entry) in new[] { (1, (DateOnly?)new DateOnly(2026, 2, 1)), (2, null) })
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on, entry_date)

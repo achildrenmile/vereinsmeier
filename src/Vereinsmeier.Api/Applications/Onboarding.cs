@@ -131,7 +131,7 @@ public sealed class OnboardingReminderJob(VereinsDb db, PraesidiumMail mail, IOp
 
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var today = ClubTime.Today(clock);
         var days = club.Value.Application.OnboardingReminderDays;
         var open = await db.OnboardingItems.AsNoTracking()
             .Where(i => i.DoneAt == null && db.Members.Any(m => m.Id == i.MemberId && m.Status == MemberStatus.Active)).ToListAsync(ct);
@@ -148,7 +148,7 @@ public sealed class OnboardingReminderJob(VereinsDb db, PraesidiumMail mail, IOp
             var items = open.Where(i => memberIds.Contains(i.MemberId) && !OnboardingService.Blocked(i, a)).ToList();
             bool Old(OnboardingItem i, DateOnly? unblocked = null)
             {
-                var from = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(i.CreatedAt, clock.LocalTimeZone).DateTime);
+                var from = ClubTime.Date(i.CreatedAt);
                 return (unblocked > from ? unblocked.Value : from).AddDays(days) <= today;
             }
             var course = items.Where(i => OnboardingService.IsCourse(i.Kind)).ToList();

@@ -53,7 +53,7 @@ public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club,
         var apps = await db.MembershipApplications.AsNoTracking().Where(a => status == null || a.Status == status)
             .OrderByDescending(a => a.SubmittedAt).ToListAsync(ct);
         var suggested = await suggestions.CountSuggestionsAsync(ct);
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var today = ClubTime.Today(clock);
         return apps.Select(a => new ApplicationListItem(a.Id, a.Status, a.FullName, a.CallSign, a.FeeCategory, a.CourseName,
             a.SubmittedAt, a.DecidedAt, AdmissionRules.ListTotal(a, today, club.Value), suggested.GetValueOrDefault(a.Id))).ToList();
     }
@@ -63,7 +63,7 @@ public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club,
         if (await LoadAsync(id, ct) is not { } x) return null;
         var (a, declarations) = x;
         return new(a.Id, a.Status, a.FirstName, a.LastName, a.Email, a.Phone, a.CallSign, a.BirthDate,
-            FeeRules.Age(a.BirthDate, DateOnly.FromDateTime(clock.GetLocalNow().DateTime)),
+            FeeRules.Age(a.BirthDate, ClubTime.Today(clock)),
             a.Street, a.PostalCode, a.City, a.FeeCategory, a.ProofStorageKey is not null,
             club.Value.FeeCategories.Any(c => c.Key == a.FeeCategory && c.RequiresProof), a.Paper,
             a.SubmittedAt, a.ConfirmedAt, a.GuardianName, a.GuardianEmail, a.GuardianConfirmedAt,

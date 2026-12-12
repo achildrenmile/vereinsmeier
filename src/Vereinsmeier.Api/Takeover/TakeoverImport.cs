@@ -44,7 +44,7 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
     private const int MaxNotes = 50;
     public const int MaxStagedRows = 5000;
 
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     public async Task<Guid> CreateSourceAsync(TakeoverSourceKind kind, string? name, CancellationToken ct = default)
     {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, date, download } from '../api'
+import { api, date, download, today } from '../api'
 import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MemberLifecycle from './MemberLifecycle'
@@ -89,7 +89,7 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
   const [type, setType] = useState('Supporting')
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
   const [exitReason, setExitReason] = useState('Voluntary')
-  const [exitDate, setExitDate] = useState(new Date().toISOString().slice(0, 10))
+  const [exitDate, setExitDate] = useState(today())
   const [run, error, busy] = useAction(onDone)
 
   return (

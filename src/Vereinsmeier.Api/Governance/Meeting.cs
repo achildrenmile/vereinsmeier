@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
@@ -15,6 +16,11 @@ public sealed class Meeting : IAudited
     public int InvitedCount { get; set; }
     public List<Guid> PresentMemberIds { get; set; } = [];
     public string? Minutes { get; set; }
+    /// <summary>
+    /// Member types with a vote in this general assembly, fixed at its first resolution or at closing, so later settings
+    /// do not change it. Null: not fixed yet, or closed before this was stored; then the settings apply.
+    /// </summary>
+    public List<MemberType>? VotingTypes { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }
 }
 

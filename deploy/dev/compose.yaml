@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: dev-only
     ports: ["5433:5432"]
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
     command: start-dev --import-realm
     volumes:
       - ./realm-musterverein.json:/opt/keycloak/data/import/realm-musterverein.json:ro

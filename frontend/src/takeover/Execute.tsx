@@ -18,7 +18,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
   const [result, setResult] = useState<string | null>(null)
   const [run, actionError, busy] = useAction()
 
-  const start = overview.sources.map(s => s.createdAt.slice(0, 10)).sort()[0] ?? ''
+  const start = overview.sources.map(s => new Date(s.createdAt).toLocaleDateString('sv-SE')).sort()[0] ?? ''
   const usable = (resolutions ?? []).filter(r => r.outcome === 'Adopted' && r.date >= start)
   const ready = (preview?.items ?? []).filter(i => i.problems.length === 0)
   const blocked = (preview?.items ?? []).filter(i => i.problems.length > 0)

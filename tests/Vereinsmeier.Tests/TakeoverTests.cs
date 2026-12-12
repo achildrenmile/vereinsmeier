@@ -723,6 +723,24 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await app.FailsAsync(HttpMethod.Put, $"/members/{admitted.Id}/entry-date", new { date = "2020-03-01" }, "Aufnahme in der App");
     }
 
+    [Fact]
+    public async Task Dates_follow_the_club_time_shortly_after_local_midnight()
+    {
+        await using var app = new App(pg);
+        app.Clock.Now = new(2026, 12, 12, 23, 30, 0, TimeSpan.Zero); // 13 December, 00:30 in Vienna
+        var (before, after) = (new Resolution { Number = 1, Date = new(2026, 12, 12), Title = "Vortag", Outcome = ResolutionOutcome.Adopted },
+            new Resolution { Number = 2, Date = new(2026, 12, 13), Title = "Heute", Outcome = ResolutionOutcome.Adopted });
+        await app.DbAsync(db => { db.Resolutions.AddRange(before, after); return db.SaveChangesAsync(); });
+        await app.ListAsync("Vorname;Nachname;Eintritt\nAnna;Muster;13.12.2026\n");
+        await app.DecideAsync(await app.IdAsync("Anna Muster"), TakeoverStatus.Member);
+        await app.FailsAsync(HttpMethod.Post, "/takeover/preview", new { resolutionId = before.Id }, "älter");
+        await app.TakeOverAsync(after.Id);
+        var m = await app.DbAsync(db => db.Members.AsNoTracking().SingleAsync());
+        Assert.Equal(new DateOnly(2026, 12, 13), m.EntryDate);
+        await app.PutAsync($"/members/{m.Id}/entry-date", new { date = "2026-12-13" });
+        await app.FailsAsync(HttpMethod.Put, $"/members/{m.Id}/entry-date", new { date = "2026-12-14" }, "ungültig");
+    }
+
     // Deletion and audit
 
     [Fact]

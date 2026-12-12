@@ -132,7 +132,7 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["PublicUrl"] = "https://verein.example.org" }).Build();
         var mails = new AdmissionMails(new PraesidiumMail(db, sender, options, clock, config), options, NullLogger<AdmissionMails>.Instance);
         var cash = new CashService(db, actor, clock, options);
-        var suggestions = new PaymentSuggestions(db, clock);
+        var suggestions = new PaymentSuggestions(db);
         var followUp = new FollowUp();
         return new Ctx
         {

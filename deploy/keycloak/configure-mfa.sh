@@ -32,7 +32,9 @@ for r in $ROLES; do api POST "/roles/$r/composites" -d "[$MFA]"; done
 if ! api GET "/authentication/flows" | grep -q "\"alias\":\"$FLOW\""; then
   api POST "/authentication/flows/browser/copy" -d "{\"newName\":\"$FLOW\"}"
   FORMS="$FLOW forms"
-  COND="$FLOW Browser - Conditional OTP"
+  # Realms created with Keycloak 26.3 or later call the subflow "Conditional 2FA", older ones "Conditional OTP".
+  COND="$FLOW Browser - Conditional 2FA"
+  [ -n "$(exec_id "$FLOW" "$COND" 1)" ] || COND="$FLOW Browser - Conditional OTP"
   # 2a. Existing conditional OTP: only for users WITHOUT mfa-pflicht (avoids a double prompt)
   api POST "/authentication/flows/$(urlenc "$COND")/executions/execution" -d '{"provider":"conditional-user-role"}'
   E=$(exec_id "$FLOW" "Condition - user role" 2)

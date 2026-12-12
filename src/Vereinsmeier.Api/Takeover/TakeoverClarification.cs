@@ -20,7 +20,7 @@ public sealed class TakeoverClarification(VereinsDb db, IOptions<ClubOptions> cl
 {
     private const int MaxNote = 2000;
 
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     private Task ChangeAsync(Guid personId, Func<TakeoverState, TakeoverPerson, Task> change, CancellationToken ct) => TakeoverModel.LockedAsync(db, async () =>
     {

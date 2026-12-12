@@ -23,7 +23,7 @@ public sealed record MemberLifecycleDto(
 public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club)
 {
     private ClubOptions Club => club.Value;
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>
     /// The type changes only by an adopted resolution of the body the settings name (UC-M-04, UC-M-11). The history
@@ -68,7 +68,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         if (date is { } d)
         {
             if (d > Today || d < Today.AddYears(-120)) throw new DomainException("Das Eintrittsdatum ist ungültig.");
-            if (m.TakenOverAt is { } at && d > DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, clock.LocalTimeZone).DateTime))
+            if (m.TakenOverAt is { } at && d > ClubTime.Date(at))
                 throw new DomainException("Das Eintrittsdatum liegt nach der Übernahme in die App.");
             if (d < m.BirthDate) throw new DomainException("Das Eintrittsdatum liegt vor dem Geburtsdatum.");
             if (d > m.ExitDate) throw new DomainException("Das Eintrittsdatum liegt nach dem Austritt.");
@@ -78,16 +78,16 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         return m;
     }
 
-    /// <summary>What an honorary membership takes away from an ordinary member, and what happens to the family fee.</summary>
+    /// <summary>What an ordinary member loses with the new type, and what happens to the family fee.</summary>
     private async Task<List<string>> WarningsAsync(Member m, MemberType to, CancellationToken ct)
     {
         var warnings = new List<string>();
-        if (m.Type == MemberType.Ordinary && to == MemberType.Honorary)
+        if (m.Type == MemberType.Ordinary)
         {
             if (!string.IsNullOrWhiteSpace(m.PraesidiumFunction))
                 warnings.Add($"Achtung: {m.FullName} hat derzeit die Funktion „{m.PraesidiumFunction}“ im Präsidium. Nur ordentliche Mitglieder können gewählt werden; "
                     + "bitte vorher laut Statuten klären, was mit der Funktion geschieht. Die App ändert die Funktion nicht.");
-            warnings.Add(Club.CanVote(to)
+            if (to == MemberType.Honorary) warnings.Add(Club.CanVote(to)
                 ? "Ehrenmitglieder können nicht ins Präsidium gewählt werden."
                 : "Ehrenmitglieder haben in der Generalversammlung kein Stimmrecht und können nicht ins Präsidium gewählt werden.");
         }

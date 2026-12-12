@@ -1258,6 +1258,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("starts_at");
 
+                    b.PrimitiveCollection<string[]>("VotingTypes")
+                        .HasColumnType("text[]")
+                        .HasColumnName("voting_types");
+
                     b.HasKey("Id")
                         .HasName("pk_meetings");
 

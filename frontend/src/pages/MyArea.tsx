@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, date, download, eur, openFile } from '../api'
+import { api, date, download, eur, openFile, today } from '../api'
 import { declarationText, type DeclarationKind } from '../applications/model'
 import { typeLabel } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
@@ -93,7 +93,7 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
 }
 
 const claimStatus = (c: Claim): [string, 'ok' | 'warn' | 'bad' | 'neutral'] =>
-  c.status === 'Paid' ? ['bezahlt', 'ok'] : c.status === 'Cancelled' ? ['storniert', 'neutral'] : new Date(c.dueDate) < new Date() ? ['überfällig', 'bad'] : ['offen', 'warn']
+  c.status === 'Paid' ? ['bezahlt', 'ok'] : c.status === 'Cancelled' ? ['storniert', 'neutral'] : c.dueDate < today() ? ['überfällig', 'bad'] : ['offen', 'warn']
 
 function MyFees() {
   const [claims, error] = useLoad(() => api.get<Claim[]>('/api/me/claims'))

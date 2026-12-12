@@ -32,7 +32,7 @@ public sealed record TakeoverResult(int Created, int Updated, int Deleted, bool 
 public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> options, ICurrentActor actor, TimeProvider clock)
 {
     private ClubOptions Club => options.Value;
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>The resolution of this request, once it was checked.</summary>
     private Resolution? resolution;
@@ -157,7 +157,7 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
         MemberLifecycleRules.RequireAdoptedResolution(r, r?.Body ?? ResolutionBody.Praesidium, "Die Übernahme");
         resolution = r;
         var start = state.Sources.Values.Select(s => (DateTimeOffset?)s.CreatedAt).Min();
-        if (start is { } s && r!.Date < DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(s, clock.LocalTimeZone).DateTime))
+        if (start is { } s && r!.Date < ClubTime.Date(s))
             throw new DomainException("Der Beschluss ist älter als diese Liste. Nötig ist ein Beschluss über die bereinigte Liste.");
         if (r!.Date > Today) throw new DomainException("Das Datum des Beschlusses liegt in der Zukunft.");
     }

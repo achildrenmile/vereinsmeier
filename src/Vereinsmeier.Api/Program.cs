@@ -98,6 +98,7 @@ RateLimits.Add(builder.Services, builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
 var app = builder.Build();
+ClubTime.UseZone(app.Configuration["Club:TimeZone"]);
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
@@ -197,7 +198,7 @@ fees.MapGet("/claims/{id:guid}/notice.pdf", async (Guid id, VereinsDb db, IOptio
     var c = await db.FeeClaims.FindAsync([id], ct);
     var m = c is null ? null : await db.Members.FindAsync([c.MemberId], ct);
     if (c is null || m is null) return Results.NotFound();
-    var pdf = Vereinsmeier.Api.Documents.FeeNoticePdf.Render(club.Value, m, c, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), null);
+    var pdf = Vereinsmeier.Api.Documents.FeeNoticePdf.Render(club.Value, m, c, ClubTime.Today(clock), null);
     return Results.File(pdf, "application/pdf", $"Beitrag-{c.Year}-{c.Reference}.pdf");
 });
 fees.MapGet("/claims", async (VereinsDb db, int? year, CancellationToken ct) =>
@@ -228,7 +229,7 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
     return Results.NoContent();
 });
 fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
-    await s.TerminationSuggestionsAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct));
+    await s.TerminationSuggestionsAsync(ClubTime.Today(clock), ct));
 api.MapPaymentEndpoints();
 
 // Receipts

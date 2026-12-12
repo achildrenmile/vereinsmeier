@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
@@ -40,11 +39,9 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
     public const string UsedLinkBody = "Der persönliche Link aus dieser Nachricht gilt nicht mehr und wurde hier entfernt.";
 
     private const string InvalidLink = "Der Link ist ungültig oder abgelaufen. Hast du mehrere Nachrichten von uns bekommen, dann verwende den Link aus der neuesten. Sonst melde dich bitte beim Präsidium.";
-    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
     private ClubOptions Club => options.Value;
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
     private string TextVersion => $"{Club.Takeover.StatutesTextVersion}/{Club.Application.TextVersion}";
 
     // Präsidium
@@ -108,15 +105,13 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
         var firstName = state.Field(p, TakeoverField.FirstName).Value;
         return ($"Bitte prüfe deine Daten bei {Club.Name}",
             $"Hallo{(firstName is null ? "" : " " + firstName)},\n\n{Club.Name} überträgt die bisherige Mitgliederliste in eine neue Mitgliederverwaltung. "
-            + $"Bitte prüfe und ergänze deine Daten bis {Local(until)} über deinen persönlichen Link:\n\n{link}\n\n"
+            + $"Bitte prüfe und ergänze deine Daten bis {ClubTime.Text(until)} über deinen persönlichen Link:\n\n{link}\n\n"
             + "Gib den Link nicht weiter: Er zeigt deine Daten. Nach dem Absenden prüft das Präsidium deine Angaben.\n\n"
             + $"Betrifft dich das nicht, dann gib uns bitte kurz Bescheid.\n\nDas Präsidium von {Club.Name}");
     }
 
     /// <summary>The token is in the fragment, so it reaches neither server logs nor referrers.</summary>
     private string Link(string token) => mail.Link("/meine-angaben#token=" + token);
-
-    private static string Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Vienna).ToString("dd.MM.yyyy, HH:mm 'Uhr'", De);
 
     // Public, by token
 
@@ -246,7 +241,7 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
         if (now.AddDays(ApplicationIntake.GuardianDays) is var end && end > i.ExpiresAt) i.ExpiresAt = end;
         await mail.QueueAsync(i.GuardianEmail!, $"Bitte bestätige die Angaben von {name}",
             $"Hallo,\n\n{name} hat Daten für die Mitgliederverwaltung von {Club.Name} ergänzt, ist noch nicht volljährig und hat dich als "
-            + $"erziehungsberechtigte Person angegeben. Bitte prüfe und bestätige die Angaben bis {Local(i.ExpiresAt)}:\n\n{Link(token)}\n\n"
+            + $"erziehungsberechtigte Person angegeben. Bitte prüfe und bestätige die Angaben bis {ClubTime.Text(i.ExpiresAt)}:\n\n{Link(token)}\n\n"
             + "Ohne deine Bestätigung werden die Angaben nicht verwendet und gelöscht.\n\n"
             + $"Betrifft dich das nicht, kannst du diese Nachricht ignorieren.\n\n{Club.Name}", GuardianKind, i.Id, ct: ct);
         limits.Record(ApplicationIntake.GuardianKind, i.GuardianEmail!);
