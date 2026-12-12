@@ -80,6 +80,8 @@ public sealed class AuditorDirectory(VereinsDb db, TimeProvider clock)
                 ? "Die E-Mail-Adresse deines Zugangs ist noch nicht bestätigt. Bitte bestätige sie und melde dich neu an."
                 : NoTerm);
         }
+        if (terms.Any(t => t.MemberId is null) && await AuditorIndependence.PraesidiumAddressAsync(db, address!, ct))
+            return AuditorAccess.Refused("Die E-Mail-Adresse deines Zugangs gehört zu einem Präsidiumsmitglied. Rechnungsprüfer/innen müssen unabhängig sein; bitte wende dich an das Präsidium.");
         terms = terms.Where(t => t.StartsOn <= today).ToList();
         if (terms.Count == 0) return AuditorAccess.Refused("Deine Funktionsperiode als Rechnungsprüfer/in hat noch nicht begonnen.");
         var assemblies = await AssembliesAsync(ct);

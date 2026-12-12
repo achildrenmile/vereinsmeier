@@ -286,7 +286,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
     {
         if (t.MemberId is { } id)
             return await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct) is { } m ? AuditorIndependence.FunctionConflict(m) : null;
-        return t.Email is { } email && await db.Members.AnyAsync(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.PraesidiumFunction != "" && m.Email.ToLower() == email, ct)
+        return t.Email is { } email && await AuditorIndependence.PraesidiumAddressAsync(db, email, ct)
             ? "Die E-Mail-Adresse gehört zu einem Präsidiumsmitglied." : null;
     }
 

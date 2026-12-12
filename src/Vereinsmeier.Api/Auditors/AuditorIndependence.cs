@@ -24,7 +24,7 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
         var address = (member?.Email ?? email ?? "").Trim().ToLowerInvariant();
         if (address != "" && club.Value.KassierEmails.Any(k => string.Equals(k.Trim(), address, StringComparison.OrdinalIgnoreCase)))
             return ("Die E-Mail-Adresse ist als Adresse des Kassiers eingetragen. Rechnungsprüfer/innen müssen unabhängig sein.", false);
-        if (member is null && address != "" && await db.Members.AnyAsync(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.Email.ToLower() == address, ct))
+        if (member is null && address != "" && await PraesidiumAddressAsync(db, address, ct))
             return ("Die E-Mail-Adresse gehört zu einem Präsidiumsmitglied. Rechnungsprüfer/innen dürfen nicht dem Präsidium angehören.", false);
 
         if (!accounts.Available) return (null, false);
@@ -46,6 +46,10 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
             return (null, false);
         }
     }
+
+    /// <param name="address">Lower case.</param>
+    public static Task<bool> PraesidiumAddressAsync(VereinsDb db, string address, CancellationToken ct = default) =>
+        db.Members.AnyAsync(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.PraesidiumFunction != "" && m.Email.ToLower() == address, ct);
 
     public static string? FunctionConflict(Member m) => m.Status == MemberStatus.Active && !string.IsNullOrWhiteSpace(m.PraesidiumFunction)
         ? $"{m.FullName} hat die Funktion „{m.PraesidiumFunction}“ im Präsidium. Rechnungsprüfer/innen dürfen nicht dem Präsidium angehören."

@@ -473,4 +473,20 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal(HttpStatusCode.NoContent, (await app.SendAsync(HttpMethod.Delete, $"/api/auditors/{t.Id}", "praesident")).StatusCode);
         Assert.Empty((await OverviewAsync(app)).GetProperty("terms").EnumerateArray());
     }
+
+    [Fact]
+    public async Task External_auditor_whose_address_belongs_to_a_function_loses_the_access()
+    {
+        await using var app = new OnboardingApp(pg);
+        const string url = "/api/cash/years/2026/report";
+        await StoreAsync(app);
+        var erika = await MemberAsync(app, 2, "Erika"); // the same address as the external term
+        Assert.Equal(HttpStatusCode.OK, (await AsAuditorAsync(app, HttpMethod.Get, url)).StatusCode);
+        await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == erika.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.PraesidiumFunction, "Kassierin")));
+
+        var term = (await OverviewAsync(app)).GetProperty("terms")[0];
+        Assert.Contains("keinen Zugriff", Text(term.GetProperty("hints")));
+        Assert.Contains("unabhängig", await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Get, url)));
+        await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Post, "/api/audit/years/2026/findings", body: new { text = "Beleg fehlt." }));
+    }
 }
