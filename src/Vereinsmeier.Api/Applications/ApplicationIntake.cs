@@ -147,7 +147,7 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
         Add("Rufzeichen", app.CallSign);
         Add("Beitragskategorie", Club.FeeCategories.FirstOrDefault(c => c.Key == app.FeeCategory)?.Label ?? app.FeeCategory);
         Add("Kurs", app.CourseName);
-        Add("Weitere Personen", string.Join(", ", app.Household.Select(p => $"{p.FirstName} {p.LastName}")));
+        Add("Weitere Personen", string.Join(", ", app.Household.OrderBy(p => p.BirthDate).ThenBy(p => p.FirstName).Select(p => $"{p.FirstName} {p.LastName}")));
         if (!guardian && app.GuardianEmail is not null) Add("Erziehungsberechtigte Person", $"{app.GuardianName}, {app.GuardianEmail}");
         return details;
     }

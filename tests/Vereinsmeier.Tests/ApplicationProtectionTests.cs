@@ -187,7 +187,7 @@ public partial class ApplicationIntakeTests
                 .Select(d => $"{d.GetProperty("label").GetString()}: {d.GetProperty("value").GetString()}").ToArray();
 
         string[] common = ["Name: Mia Probemann", "Adresse: Testgasse 7, 9999 Musterdorf", "Geburtsdatum: 04.03.2012", "Telefon: +43 660 1234567", "Rufzeichen: OE8XYZ",
-            "Beitragskategorie: Familie", "Kurs: Testkurs", "Weitere Personen: Tom Probemann, Eva Beispiel"];
+            "Beitragskategorie: Familie", "Kurs: Testkurs", "Weitere Personen: Eva Beispiel, Tom Probemann"];
         var applicant = await app.TokenAsync("familie@example.org");
         string[] own = [.. common, "Erziehungsberechtigte Person: Vera Vormund, vera@example.org"];
         Assert.Equal(own, await DetailsAsync(applicant));
