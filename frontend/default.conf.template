@@ -1,3 +1,10 @@
+# Files below /club/ (logo, fonts) are also loaded by mails of the identity provider, in a mail client's browser from
+# another origin, so they are cross-origin readable. Everything else, including the fallback to index.html, is not.
+map $uri $corp {
+  default same-origin;
+  ~^/club/ cross-origin;
+}
+
 server {
   listen 8080;
   root /usr/share/nginx/html;
@@ -8,7 +15,7 @@ server {
   add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
   add_header Permissions-Policy "camera=(self), geolocation=(), microphone=(), payment=()" always;
   add_header Cross-Origin-Opener-Policy same-origin always;
-  add_header Cross-Origin-Resource-Policy same-origin always;
+  add_header Cross-Origin-Resource-Policy $corp always;
   # style-src keeps 'unsafe-inline' on purpose: with 'self' only, login, dashboard and the cash page rendered without CSP
   # violations, but the PDF viewer tab (blob) could not be checked in the test browser. Switch it to 'self' after
   # opening a generated PDF once in a normal browser without console errors.
@@ -21,5 +28,7 @@ server {
   location = /config.json { expires -1; }
   location = /index.html { expires -1; }
   location /assets/ { expires 1y; }
+  # A missing club file answers 404 instead of falling back to index.html.
+  location /club/ { try_files $uri =404; }
   location / { try_files $uri /index.html; }
 }

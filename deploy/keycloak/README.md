@@ -184,7 +184,12 @@ The web app reads its branding from `config.json` (mounted per club):
 ```
 
 Logo, favicon and stylesheet must be served by the web app itself (mount them under `/usr/share/nginx/html/club/`);
-the CSP allows no images or styles from other origins. Without `branding` the app uses a neutral default theme.
+the CSP allows no images or styles from other origins.
+
+The web server answers every file with `Cross-Origin-Resource-Policy: same-origin`, except files below `/club/`, which get
+`cross-origin`. The reason: the mails of the identity provider load the club logo (`VM_THEME_LOGO_URL`, e.g.
+`https://app.example.org/club/logo.png`) in the browser of a webmail client, which is another origin. So put the logo for the
+mails below `/club/`; a file anywhere else is not shown in mails. A missing file below `/club/` answers 404. Without `branding` the app uses a neutral default theme.
 
 ## PDF and mail branding
 

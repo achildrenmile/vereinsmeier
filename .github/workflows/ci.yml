@@ -36,6 +36,14 @@ jobs:
         with: { persist-credentials: false }
       - run: docker build -t vereinsmeier-api:ci .
       - run: docker build -t vereinsmeier-web:ci frontend
+      - name: Web headers
+        run: |
+          mkdir "$RUNNER_TEMP/club" && printf x > "$RUNNER_TEMP/club/logo.png"
+          docker run -d --name web -p 8080:8080 --read-only --tmpfs /tmp -v "$RUNNER_TEMP/club:/usr/share/nginx/html/club:ro" vereinsmeier-web:ci
+          for _ in $(seq 20); do curl -fs -o /dev/null http://localhost:8080/ && break; sleep 1; done
+          asset=$(docker exec web ls /usr/share/nginx/html/assets | grep '\.js$' | head -n1)
+          frontend/check-headers.sh http://localhost:8080 "/assets/$asset"
+          docker rm -f web
       - name: Trivy
         run: |
           for i in vereinsmeier-api:ci vereinsmeier-web:ci; do
