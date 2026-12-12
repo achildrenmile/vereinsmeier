@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, date } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import type { PhotoConsent } from '../privacy/model'
 import MemberLifecycle from './MemberLifecycle'
 
 export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string; entryDate: string | null; exitDate: string | null }
@@ -14,6 +15,8 @@ const statusText: Record<string, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = 
 export default function Members() {
   const [filter, setFilter] = useState('Active')
   const [members, error, reload] = useLoad(() => api.get<Member[]>(`/api/members${filter ? `?status=${filter}` : ''}`), [filter])
+  const [photos] = useLoad(() => api.get<PhotoConsent[]>('/api/privacy/photo-consents'), [filter])
+  const photo = new Map(photos?.map(p => [p.memberId, p]))
   const [resolutions] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
   const [selected, setSelected] = useState<Member | null>(null)
   const [q, setQ] = useState('')
@@ -28,7 +31,7 @@ export default function Members() {
         <input type="search" aria-label="Mitglieder suchen" placeholder="Suchen …" value={q} onChange={e => setQ(e.target.value)} />
         <ErrorBox error={error} />
         <table>
-          <thead><tr><th>Nr.</th><th>Name</th><th className="hide-sm">E-Mail</th><th>Art</th><th>Status</th></tr></thead>
+          <thead><tr><th>Nr.</th><th>Name</th><th className="hide-sm">E-Mail</th><th>Art</th><th>Status</th><th>Fotos</th></tr></thead>
           <tbody>
             {shown.map(m => (
               <tr key={m.id} onClick={() => setSelected(m)} className="clickable">
@@ -37,6 +40,7 @@ export default function Members() {
                 <td className="hide-sm">{m.email}</td>
                 <td>{m.type === 'Ordinary' ? 'ordentlich' : 'Förder'}</td>
                 <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge></td>
+                <td>{photos && <PhotoBadge consent={photo.get(m.id)} />}</td>
               </tr>
             ))}
           </tbody>
@@ -46,6 +50,12 @@ export default function Members() {
       {selected && <MemberDetail m={selected} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
     </>
   )
+}
+
+/** Photo consent: only "ja" allows publishing photos. */
+function PhotoBadge({ consent }: { consent?: PhotoConsent }) {
+  if (consent?.state === 'Given') return <Badge tone="ok">ja</Badge>
+  return consent?.state === 'Withdrawn' ? <Badge tone="bad">widerrufen</Badge> : <Badge>keine</Badge>
 }
 
 function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Resolution[]; onDone: () => void }) {

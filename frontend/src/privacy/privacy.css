@@ -1,0 +1,17 @@
+/* Data protection pages. */
+.tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: 1rem; }
+.tabs a { padding: .45rem .8rem; border-radius: 6px; background: var(--card); border: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.tabs a.active { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.legal-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.entry { border-bottom: 1px solid var(--line); padding: .6rem 0; }
+.entry summary { cursor: pointer; overflow-wrap: anywhere; }
+.entry summary .badge { margin-left: .4rem; }
+.privacy dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.privacy .badge { white-space: normal; }
+@media (max-width: 760px) {
+  .privacy th, .privacy td { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (pointer: coarse) {
+  .tabs a, .entry summary { min-height: 44px; }
+  .tabs a { display: inline-flex; align-items: center; }
+}

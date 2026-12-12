@@ -21,6 +21,8 @@ import Settings from './pages/Settings'
 import Applications from './pages/Applications'
 import ApplicationDetail from './pages/ApplicationDetail'
 import Onboarding from './pages/Onboarding'
+import Privacy from './pages/Privacy'
+import PrivacyInformation from './pages/PrivacyInformation'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -48,6 +50,8 @@ export default function App() {
 
   if (path === '/antrag') return <Application club={club} />
   if (path === '/antrag/bestaetigen') return <ConfirmApplication />
+  const information = /^\/datenschutzinformation(?:\/(\d+))?$/.exec(path)
+  if (information) return <PrivacyInformation club={club} number={information[1]} />
   if (path === '/callback') return <Callback onUser={setUser} />
   if (!ready) return null
   if (!user)
@@ -76,6 +80,7 @@ export default function App() {
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
     ['/inventar', 'Inventar', isPraesidium(r)],
     ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
+    ['/datenschutz', 'Datenschutz', isFinance(r)],
     ['/einstellungen', 'Einstellungen', isPraesidium(r)],
   ]
 
@@ -90,7 +95,7 @@ export default function App() {
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
-        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={to !== '/antraege'}>{label}</NavLink>)}
+        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={to !== '/antraege' && to !== '/datenschutz'}>{label}</NavLink>)}
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -115,6 +120,7 @@ export default function App() {
           <Route path="/inventar/:id" element={<Inventory />} />
           <Route path="/mein-bereich" element={<MyArea />} />
           <Route path="/zugaenge" element={<AccountLinks />} />
+          <Route path="/datenschutz/*" element={isFinance(r) ? <Privacy praesidium={isPraesidium(r)} /> : <p>Diese Seite ist nur für das Präsidium.</p>} />
           <Route path="/einstellungen" element={<Settings />} />
         </Routes>
       </main>

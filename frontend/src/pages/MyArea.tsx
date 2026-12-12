@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { api, ApiError, date, eur, openFile } from '../api'
-import { userManager } from '../auth'
+import { api, date, eur, openFile } from '../api'
 import { declarationText, type DeclarationKind } from '../applications/model'
+import { download } from '../download'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type MyData = {
@@ -12,19 +12,6 @@ type MyData = {
 type Me = { link: 'Pending' | 'Confirmed' | 'Rejected' | null; email: string | null; member: MyData | null }
 type Claim = { id: string; year: number; amount: number; paidAmount: number; outstanding: number; dueDate: string; reference: string; status: string }
 type Loan = { id: string; item: string; label: string; lentOn: string; dueOn: string; returnedOn: string | null; overdue: boolean }
-
-/** Downloads a protected file under its server-side name. */
-async function download(url: string) {
-  const user = await userManager().getUser()
-  const res = await fetch(url, { headers: user ? { Authorization: `Bearer ${user.access_token}` } : {} })
-  if (!res.ok) throw new ApiError(`Fehler ${res.status}`)
-  const name = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'datenauskunft.json'
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(await res.blob())
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(a.href)
-}
 
 export default function MyArea() {
   const [me, error, reload] = useLoad(() => api.get<Me>('/api/me'))
@@ -146,7 +133,7 @@ function MyLoans() {
   )
 }
 
-type MyDeclaration = { id: string; kind: DeclarationKind; text: string; textVersion: string; givenAt: string; revokedAt: string | null }
+type MyDeclaration = { id: string; kind: DeclarationKind; text: string; textVersion: string; privacyInformationNumber: number | null; givenAt: string; revokedAt: string | null }
 
 /** Declarations from the application; only the photo consent can be revoked (Art. 7 GDPR). */
 function MyDeclarations() {
@@ -162,7 +149,7 @@ function MyDeclarations() {
           <div>
             <strong>{declarationText[d.kind] ?? d.kind}</strong> {d.revokedAt && <Badge>widerrufen am {date(d.revokedAt)}</Badge>}
             <div>{d.text}</div>
-            <div className="muted">Abgegeben am {date(d.givenAt)}, Textversion {d.textVersion}</div>
+            <div className="muted">Abgegeben am {date(d.givenAt)}, Textversion {d.textVersion}{d.privacyInformationNumber != null && <>, <a href={`/datenschutzinformation/${d.privacyInformationNumber}`} target="_blank" rel="noopener">Datenschutzinformation Version {d.privacyInformationNumber}</a></>}</div>
           </div>
           {d.kind === 'Photo' && !d.revokedAt && (asking === d.id
             ? <div role="group" aria-label="Widerruf bestätigen">

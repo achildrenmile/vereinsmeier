@@ -7,6 +7,8 @@ export type ApplicationForm = {
   textVersion: string
   course: { name: string; fee: number; startsOn: string | null } | null
   confirmationDays: number
+  /** Published version of the privacy information the form refers to. */
+  privacyInformation: number | null
 }
 
 export type Person = { firstName: string; lastName: string; birthDate: string; email: string; phone: string; callSign: string }
@@ -62,6 +64,7 @@ export function toRequest(d: Draft, form: ApplicationForm) {
     guardianEmail: minor ? orNull(d.guardianEmail) : null,
     statutesAccepted: d.accepted.Statutes, privacyAccepted: d.accepted.Privacy, photoConsent: d.accepted.Photo,
     textVersion: form.textVersion,
+    privacyInformation: form.privacyInformation,
   }
 }
 
