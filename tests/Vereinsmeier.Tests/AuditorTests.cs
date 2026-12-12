@@ -373,6 +373,33 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     }
 
     [Fact]
+    public async Task A_year_without_bookings_is_never_overdue()
+    {
+        await using var app = new OnboardingApp(pg);
+        async Task AssertOverdueAsync(bool expected)
+        {
+            // 2025: statement due by 31 May 2026, long gone at the fixed time in December 2026.
+            foreach (var o in new[] { await app.JsonAsync(HttpMethod.Get, "/api/audit/years/2025/overview", "kassier"), (await OverviewAsync(app)).GetProperty("lastYear") })
+            {
+                Assert.Equal((2025, "2026-05-31"), (o.GetProperty("year").GetInt32(), o.GetProperty("statementDue").GetString()));
+                Assert.Equal((expected, expected), (o.GetProperty("statementOverdue").GetBoolean(), o.GetProperty("auditOverdue").GetBoolean()));
+            }
+        }
+        Task BookAsync(DateOnly date) => app.InScopeAsync((_, db) =>
+        {
+            var account = new CashAccount { Name = "Konto " + date.Year, Kind = AccountKind.Bank, OpeningDate = new(2025, 1, 1) };
+            db.AddRange(account, new CashEntry { AccountId = account.Id, Date = date, Amount = -1, Category = "Material", Text = "a", CreatedBy = "x" });
+            return db.SaveChangesAsync();
+        });
+
+        await AssertOverdueAsync(false);
+        await BookAsync(new(2026, 1, 1)); // another year does not count
+        await AssertOverdueAsync(false);
+        await BookAsync(new(2025, 12, 31));
+        await AssertOverdueAsync(true);
+    }
+
+    [Fact]
     public async Task Reminder_goes_to_the_Praesidium_once_per_term()
     {
         await using var app = new OnboardingApp(pg);
