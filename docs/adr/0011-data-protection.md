@@ -12,7 +12,7 @@ Legal basis of the deadlines: Art. 12(3) GDPR (one month, extension by up to two
 
 **Record (UC-P-01).** Templates describe what this app does. Erasure periods come from the settings at every read; only the text a person last checked is stored. If both differ, the entry shows "prüfen" and blocks the approval. An approval stores the whole content as an immutable version with a hash, the date of that day and the approver. The client sends the hash it has shown, so nobody approves a change they have not seen. Approved versions keep the contact person's name after an anonymisation, as evidence.
 
-New processing in the app needs a template in `ProcessingTemplates.All` and its periods in `RetentionPeriods.For`. The member takeover (UC-T) and the auditor terms (UC-K-05) are not covered yet; their templates follow once those features are merged.
+New processing in the app needs a template in `ProcessingTemplates.All` and its periods in `RetentionPeriods.For`. The member takeover (UC-T) is not covered yet; its template follows once the feature is merged.
 
 **Processors (UC-P-02).** `ExternalServiceGate` decides whether an optional service may be used. It fails closed: unknown service, no entry, missing content, ended contract or no release all mean no. Every change to an entry withdraws the release. A feature calls `RequireAsync` right before each use. The app calls no external service yet.
 

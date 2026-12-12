@@ -25,7 +25,7 @@ public static class RetentionPeriods
             ],
             ProcessingTemplates.Members =>
             [
-                $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern keine Forderung, Ausleihe oder Betroffenenanfrage offen ist.",
+                $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern keine Forderung, Ausleihe oder Betroffenenanfrage offen ist und keine Funktionsperiode als Rechnungsprüfer läuft.",
                 "Danach bleiben nur Mitgliedsnummer, Daten der Mitgliedschaft und Beträge ohne Namen.",
             ],
             ProcessingTemplates.Fees =>
@@ -38,6 +38,12 @@ public static class RetentionPeriods
             [
                 $"Buchungen und Belege: Aufbewahrung mindestens {financial} Jahre ab Ende des Kalenderjahres (§ 132 BAO).",
                 "Belege und Buchungen ohne Bezug zu einem Mitglied löscht die App danach nicht automatisch; die Löschung erfolgt von Hand.",
+            ],
+            ProcessingTemplates.Auditors =>
+            [
+                $"Externe Personen: Entfernung von Name, E-Mail und Notiz {Months(Math.Max(0, club.PersonalDataRetentionMonths))} nach dem letzten Tag der letzten Funktionsperiode.",
+                "Mitglieder: gemeinsam mit den Personendaten des Mitglieds, frühestens nach dem Ende der Funktionsperiode.",
+                "Zeitraum, Rechnungsjahre und Beschluss bleiben ohne Namen. In gespeicherten Prüfberichten bleiben die Namen als Teil des Berichts.",
             ],
             ProcessingTemplates.Governance =>
             [

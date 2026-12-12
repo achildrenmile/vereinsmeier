@@ -5,8 +5,8 @@ public sealed record ProcessingTemplate(string Key, string Title, string Purpose
 /// <summary>
 /// Generic entries for what this app processes, derived from its entities, mails and jobs. Whoever adds processing of
 /// personal data to the app extends them. What only the club can know is marked with <see cref="Todo"/> and blocks the approval.
-/// To add one: an entry in <see cref="All"/> and its periods in <see cref="RetentionPeriods.For"/>. Still to come once their
-/// features are merged: the takeover of member data (UC-T) and the terms of the auditors (UC-K-05).
+/// To add one: an entry in <see cref="All"/> and its periods in <see cref="RetentionPeriods.For"/>. Still to come once
+/// its feature is merged: the takeover of member data (UC-T).
 /// </summary>
 public static class ProcessingTemplates
 {
@@ -14,6 +14,7 @@ public static class ProcessingTemplates
     public const string Members = "members";
     public const string Fees = "fees";
     public const string Cash = "cash";
+    public const string Auditors = "auditors";
     public const string Governance = "governance";
     public const string Inventory = "inventory";
     public const string Mail = "mail";
@@ -59,6 +60,12 @@ public static class ProcessingTemplates
             "Mitglieder, Lieferanten, Einreichende von Belegen, Kassier, Präsidium, Rechnungsprüfer",
             "Datum, Betrag, Kategorie, Gegenpartei, Buchungstext, Belegbild samt Inhalt, Absenderadresse des Belegs, Namen der freigebenden und prüfenden Personen, Prüfbefunde und Prüfbericht",
             "Intern: Präsidium, Kassier, Rechnungsprüfer. Extern: auf Verlangen die Abgabenbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
+        new(Auditors, "Funktionsperioden der Rechnungsprüfung",
+            "Nachweis von Wahl oder Auswahl der Rechnungsprüfer, Prüfung der Unabhängigkeit, Zugang zu den Finanzdaten der zu prüfenden Jahre, Erinnerung vor dem Ende der Funktionsperiode",
+            "Art. 6 Abs. 1 lit. c DSGVO (§ 5 Abs. 5 und § 21 VerG); Art. 6 Abs. 1 lit. f DSGVO (Verwaltung des Zugangs)",
+            "Rechnungsprüfer, die Mitglied sind oder von außen kommen",
+            "Name und E-Mail externer Personen oder Bezug zum Mitglied, Tag der Wahl oder Auswahl, Beschluss, Beginn und Ende, Rechnungsjahre, Notiz zum vorzeitigen Ende, Vermerke zur Rolle im Anmeldedienst",
+            Hosting),
         new(Governance, "Beschlüsse, Sitzungen und Generalversammlung",
             "Einladung, Anwesenheit, Anträge, Abstimmungen, Umlaufbeschlüsse, Protokolle und Beschlussregister",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Statuten); Art. 6 Abs. 1 lit. c DSGVO (VerG)",

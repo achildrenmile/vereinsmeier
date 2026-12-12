@@ -95,6 +95,9 @@ public class PrivacyRuleTests
         Assert.Contains("17 Monate nach dem Austritt", RetentionPeriods.For(ProcessingTemplates.Members, club, settings));
         Assert.Contains("5 Monate nach dem Abschluss", RetentionPeriods.For(ProcessingTemplates.Applications, club, settings));
         Assert.Contains("29 Monate nach der Beantwortung", RetentionPeriods.For(ProcessingTemplates.Privacy, club, settings));
+        // External auditors follow the same setting as former members (RetentionService), names in reports stay.
+        Assert.Contains("17 Monate nach dem letzten Tag der letzten Funktionsperiode", RetentionPeriods.For(ProcessingTemplates.Auditors, club, settings));
+        Assert.Contains("Prüfberichten bleiben die Namen", RetentionPeriods.For(ProcessingTemplates.Auditors, club, settings));
         // Never less than the legal minimum.
         Assert.Contains("mindestens 7 Jahre ab", RetentionPeriods.For(ProcessingTemplates.Cash, club, settings));
         Assert.Equal("", RetentionPeriods.For(null, club, settings));
