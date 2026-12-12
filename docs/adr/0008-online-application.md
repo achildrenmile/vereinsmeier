@@ -9,6 +9,8 @@ Status: accepted (2026-12-12). Requirements: UC-M-01, M-02, M-02a, M-06, M-08, M
 - `Declaration` stores the exact text shown, its version and the time. On admission it moves to the member (`MemberId` set, `ApplicationId` cleared). Photo consent can be revoked.
 - The first membership fee lives on the application until it is paid. The admission then creates the member(s), a paid `FeeClaim` for `FeeYear` for the applicant (so the fee run does not charge again) and the cash book lines.
 - Entry date: the day the payment is confirmed in the app, never backdated. `MembershipFeePaidOn` holds the real payment date.
+- Payment references are counted per fee year in `application_reference_counters` and never repeat, even after applications were deleted.
+- After `PaymentLapseDays` an unpaid acceptance lapses. Only an unassigned credit with the payment reference holds this back; a credit that matches by name and amount is reported to the deciders once.
 - `Member.Status = Applied` and the resolution-based admit/reject stay only for records that existed before this change.
 
 ## Bot protection
@@ -46,6 +48,7 @@ Enums are JSON strings, dates `yyyy-MM-dd`, errors `422 {error}`. Property names
 - `POST /api/membership-applications/{id}/accept` `{ memberType, exemptionProofUntil, courseFee, courseFeeReason, subject, body }`
 - `GET /api/membership-applications/{id}/rejection-preview` → `{ subject, body }`
 - `POST /api/membership-applications/{id}/reject` `{ internalNote, subject, body }`
+- `POST /api/membership-applications/{id}/close` `{ internalNote }`: closes an `Accepted` application without any recorded payment by hand (status `Lapsed`, mail to the applicant, Präsidium informed)
 - `GET /api/membership-applications/{id}/payment-suggestions` → `[{ transactionId, bookingDate, amount, counterpartyName, remittanceInfo, byReference, difference }]`
 - `POST /api/membership-applications/{id}/confirm-payment` `{ transactionId|null, kind: "Bank"|"Cash", paidOn, membershipFee, courseFee, accountId|null, note }`: the person decides how the amount is split. `membershipFee > 0` makes the accepted application effective; `courseFee` can be confirmed later on a `Completed` application.
 - `GET /api/onboarding` → `[{ memberId, memberName, callSign, courseName, items: [{ id, kind, blocked, createdAt, doneAt, doneBy }], login: "None"|"Invited"|"Linked"|"Unavailable" }]`

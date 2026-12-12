@@ -73,6 +73,22 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("application_persons", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.ApplicationReferenceCounter", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.Property<int>("LastNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_number");
+
+                    b.HasKey("Year")
+                        .HasName("pk_application_reference_counters");
+
+                    b.ToTable("application_reference_counters", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Applications.Declaration", b =>
                 {
                     b.Property<Guid>("Id")

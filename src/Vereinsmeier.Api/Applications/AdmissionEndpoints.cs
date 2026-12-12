@@ -28,6 +28,11 @@ public static class AdmissionEndpoints
             await s.RejectAsync(id, input, user.FindFirst("email")?.Value, ct);
             return Results.NoContent();
         });
+        application.MapPost("/close", async (Guid id, CloseInput input, AdmissionService s, CancellationToken ct) =>
+        {
+            await s.CloseAsync(id, input.InternalNote, ct);
+            return Results.NoContent();
+        });
         application.MapGet("/payment-suggestions", async (Guid id, AdmissionService s, CancellationToken ct) => await s.SuggestPaymentsAsync(id, ct));
         application.MapPost("/confirm-payment", async (Guid id, ConfirmPaymentInput input, AdmissionService s, CancellationToken ct) =>
         {

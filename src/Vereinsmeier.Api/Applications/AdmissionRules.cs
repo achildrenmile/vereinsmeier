@@ -20,18 +20,11 @@ public static class AdmissionRules
     public static int FeeYear(DateOnly decidedOn) => decidedOn.Month == 12 ? decidedOn.Year + 1 : decidedOn.Year;
 
     /// <summary>
-    /// "MV-A-2026-": the letter keeps the normalised form apart from member references ("MV20260007" is not
+    /// "MV-A-2026-0007": the letter keeps the normalised form apart from member references ("MV20260007" is not
     /// contained in "MVA20260007"). Only a prefix that is empty or made of the letter A could still collide;
     /// the claim matching therefore skips every credit that carries a known application reference.
     /// </summary>
-    public static string ReferenceStem(ClubOptions club, int year) => $"{club.ReferencePrefix}-A-{year}-";
-
-    public static string NextReference(string stem, IEnumerable<string> used)
-    {
-        var last = used.Select(r => r.StartsWith(stem, StringComparison.Ordinal) && int.TryParse(r.AsSpan(stem.Length), out var n) ? n : 0)
-            .DefaultIfEmpty().Max();
-        return $"{stem}{last + 1:0000}";
-    }
+    public static string Reference(ClubOptions club, int year, int number) => $"{club.ReferencePrefix}-A-{year}-{number:0000}";
 
     /// <summary>The payment is due when the reminder would go out.</summary>
     public static DateOnly DueOn(DateOnly mailSentOn, ClubOptions club) => mailSentOn.AddDays(club.Application.PaymentReminderDays);
