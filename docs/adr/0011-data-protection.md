@@ -26,7 +26,7 @@ New processing in the app needs a template in `ProcessingTemplates.All` and its 
 1. Answered requests are deleted after **36 months**. This is a setting (Datenschutz → Kontakt). The law names no period; 36 months follow the general limitation period for damages (§ 1489 ABGB).
 2. The Kassier sees and edits the breach register, but not the other data protection pages.
 3. Breach register, approved records and published privacy information are kept without an end date.
-4. An erasure on request anonymises a former member at once instead of after the normal period. Bookings stay until the end of the BAO period; resolutions, minutes and earlier values in the audit log stay.
+4. An erasure on request anonymises a former member at once instead of after the normal period. Bookings stay until the end of the BAO period; resolutions, minutes and earlier values in the audit log stay. In the minutes this means the text: the name in the attendance list becomes "Anonymisiert" (ADR 0006).
 5. The contact person gets the mails but no access without a Präsidium role.
 6. All texts: templates of the record, draft of the privacy information, suggested answer to an erasure request and text for the authority.
 7. **OPEN, needs a legal opinion:** the legal basis for keeping resolutions, minutes and earlier values in the audit log after an erasure. The app names Art. 6(1)(f), Art. 5(2) and Art. 17(3)(e) GDPR as a working assumption.

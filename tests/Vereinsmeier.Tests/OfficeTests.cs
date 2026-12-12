@@ -543,6 +543,35 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Closed_minutes_keep_the_function_of_the_meeting_day_and_the_free_text_of_old_members()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (anna, bert, carla) = (await MemberAsync(app, 1, "Anna"), await MemberAsync(app, 2, "Bert"), await MemberAsync(app, 3, "Carla", function: "Schriftführer"));
+        await StoreAsync(app, anna.Id, t => t.EndedOn = new(2026, 11, 20));
+        await StoreAsync(app, bert.Id, t => (t.AppointedOn, t.StartsOn) = (new(2026, 11, 20), new(2026, 11, 20)));
+        var id = await app.InScopeAsync(async (_, db) =>
+        {
+            var m = new Meeting { Body = ResolutionBody.Praesidium, StartsAt = new(2026, 11, 10, 17, 0, 0, TimeSpan.Zero), PresentMemberIds = [anna.Id, bert.Id, carla.Id] };
+            db.Meetings.Add(m);
+            await db.SaveChangesAsync();
+            return m.Id;
+        });
+        async Task<string> NamedAsync() => string.Join("|", (await app.JsonAsync(Get, $"/api/meetings/{id}/detail", P)).GetProperty("present").EnumerateArray()
+            .Select(p => p.GetProperty("function").GetString() ?? "-"));
+
+        // The term of Anna ended and the one of Bert began between the meeting and the closing.
+        Assert.Equal("Präsident|-|Schriftführer", await NamedAsync());
+        await OkAsync(app, Post, $"/api/meetings/{id}/close", new { minutes = "Protokoll" });
+        Assert.Equal("Präsident|-|Schriftführer", await NamedAsync());
+        Assert.Equal("Präsident|-|Schriftführer", string.Join("|", (await app.InScopeAsync((_, db) => db.MeetingPersons.Where(p => p.MeetingId == id).ToListAsync()))
+            .OrderBy(p => p.Name).Select(p => p.Function ?? "-")));
+
+        // Later changes do not reach closed minutes.
+        await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == carla.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.PraesidiumFunction, (string?)null)));
+        Assert.Equal("Präsident|-|Schriftführer", await NamedAsync());
+    }
+
+    [Fact]
     public async Task Export_and_erasure_cover_terms_and_reports()
     {
         await using var app = new OnboardingApp(pg);

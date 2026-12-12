@@ -11,6 +11,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with: { global-json-file: global.json }
+      # Like npm audit: high and critical advisories fail, also in indirect packages. Warnings are errors, so an unreachable advisory source fails as well.
+      - name: NuGet audit
+        run: dotnet restore --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
   frontend:

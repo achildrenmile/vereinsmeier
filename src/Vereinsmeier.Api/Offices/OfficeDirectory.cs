@@ -28,7 +28,9 @@ public sealed class OfficeDirectory(VereinsDb db, AuditorDirectory auditors, IOp
 
     public int Seats(string function) => Options.Functions.FirstOrDefault(f => OfficeFunctions.Same(f.Name, function))?.Seats ?? 1;
 
-    private int Order(string function) => Options.Functions.FindIndex(f => OfficeFunctions.Same(f.Name, function)) is var i and >= 0 ? i : int.MaxValue;
+    private int Order(string function) => Order(function, Options);
+
+    private static int Order(string function, OfficeOptions options) => options.Functions.FindIndex(f => OfficeFunctions.Same(f.Name, function)) is var i and >= 0 ? i : int.MaxValue;
 
     /// <summary>
     /// Sets the current function of everyone with a term. Members whose function was entered before there were terms keep
@@ -62,14 +64,16 @@ public sealed class OfficeDirectory(VereinsDb db, AuditorDirectory auditors, IOp
     /// Function of each person at a meeting, so old minutes do not change with a later election. A general assembly counts
     /// as it was at its start, before its own elections. Without recorded terms the current entry is the only one known.
     /// </summary>
-    public async Task<Dictionary<Guid, string?>> AtMeetingAsync(Meeting m, IReadOnlyCollection<Member> present, CancellationToken ct = default)
+    public Task<Dictionary<Guid, string?>> AtMeetingAsync(Meeting m, IReadOnlyCollection<Member> present, CancellationToken ct = default) => AtMeetingAsync(db, m, present, Options, ct);
+
+    public static async Task<Dictionary<Guid, string?>> AtMeetingAsync(VereinsDb db, Meeting m, IReadOnlyCollection<Member> present, OfficeOptions options, CancellationToken ct = default)
     {
         var day = ClubTime.Date(m.StartsAt);
         var ids = present.Select(p => p.Id).ToList();
         var terms = (await db.OfficeTerms.AsNoTracking().Where(t => ids.Contains(t.MemberId)).ToListAsync(ct)).ToLookup(t => t.MemberId);
         return present.ToDictionary(p => p.Id, p => terms[p.Id].Any(t => !t.EndedWhenRecorded)
             ? OfficeFunctions.Join(terms[p.Id].Where(t => m.Body == ResolutionBody.GeneralAssembly ? OfficeRules.HeldBefore(t, day) : OfficeRules.HoldsOn(t, day))
-                .Select(t => t.Function).Distinct().OrderBy(Order))
+                .Select(t => t.Function).Distinct().OrderBy(f => Order(f, options)))
             : p.PraesidiumFunction);
     }
 

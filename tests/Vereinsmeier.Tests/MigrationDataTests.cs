@@ -118,7 +118,7 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await using var db = NewDb();
         var all = db.Database.GetMigrations().ToList();
         await db.GetService<IMigrator>().MigrateAsync(all[all.FindIndex(m => m.EndsWith("_OfficesAndReports", StringComparison.Ordinal)) - 1]);
-        Assert.EndsWith("_DataProtection", (await db.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.EndsWith("_MeetingPersons", (await db.Database.GetAppliedMigrationsAsync()).Last());
         const string templates = "{}";
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on, praesidium_function)

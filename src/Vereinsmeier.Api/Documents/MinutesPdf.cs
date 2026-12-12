@@ -11,12 +11,15 @@ public static class MinutesPdf
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
 
-    public static byte[] Render(ClubOptions club, Meeting m, IReadOnlyList<Member> present, IReadOnlyList<Motion> motions,
-        IReadOnlyList<Resolution> resolutions, DateOnly printedOn,
-        IReadOnlyDictionary<Guid, MemberType>? typesAtMeeting = null, IReadOnlyDictionary<Guid, string?>? functionsAtMeeting = null)
+    public static byte[] Render(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn) => ResolutionPdf.Save(Build(club, m, present, motions, resolutions, printedOn));
+
+    public static string PlainText(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn) => ReportLayout.PlainText(Build(club, m, present, motions, resolutions, printedOn));
+
+    private static Document Build(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn)
     {
-        MemberType TypeOf(Member p) => typesAtMeeting?.TryGetValue(p.Id, out var t) == true ? t : p.Type;
-        string? FunctionOf(Member p) => functionsAtMeeting?.TryGetValue(p.Id, out var f) == true ? f : p.PraesidiumFunction;
         var voting = club.VotingTypes(m);
         var ga = m.Body == ResolutionBody.GeneralAssembly;
         var kind = ga ? "Generalversammlung" : "Präsidiumssitzung";
@@ -46,12 +49,12 @@ public static class MinutesPdf
         {
             var row = t.AddRow();
             row.Cells[0].AddParagraph(p.Number?.ToString(De) ?? "");
-            row.Cells[1].AddParagraph(p.FullName);
-            row.Cells[2].AddParagraph(FunctionOf(p) ?? MemberTypes.Label(TypeOf(p)));
-            if (ga) row.Cells[3].AddParagraph(voting.Contains(TypeOf(p)) ? "stimmberechtigt" : "nicht stimmberechtigt");
+            row.Cells[1].AddParagraph(p.Name);
+            row.Cells[2].AddParagraph(p.Function ?? MemberTypes.Label(p.Type));
+            if (ga) row.Cells[3].AddParagraph(voting.Contains(p.Type) ? "stimmberechtigt" : "nicht stimmberechtigt");
         }
         if (ga)
-            section.AddParagraph($"Stimmberechtigt ({MemberTypes.PluralLabels(voting)}) anwesend: {present.Count(p => voting.Contains(TypeOf(p)))}").Format.SpaceBefore = Unit.FromPoint(4);
+            section.AddParagraph($"Stimmberechtigt ({MemberTypes.PluralLabels(voting)}) anwesend: {present.Count(p => voting.Contains(p.Type))}").Format.SpaceBefore = Unit.FromPoint(4);
 
         Sub(section, "Tagesordnung");
         for (var i = 0; i < m.Agenda.Count; i++) section.AddParagraph($"{i + 1}. {m.Agenda[i]}");
@@ -80,7 +83,9 @@ public static class MinutesPdf
         if (string.IsNullOrWhiteSpace(m.Minutes)) section.AddParagraph("(noch kein Protokolltext)").Format.Font.Italic = true;
         else foreach (var line in m.Minutes.Replace("\r", "").Split('\n')) section.AddParagraph(line);
 
-        var sign = section.AddParagraph("\n\n______________________________          ______________________________\nVorsitz                                                               Protokoll");
+        // Tab stop: repeated spaces are printed as one, which moved both names under the first line.
+        var sign = section.AddParagraph("\n\n______________________________\t______________________________\nVorsitz\tProtokoll");
+        sign.Format.AddTabStop(Unit.FromCentimeter(8.5));
         sign.Format.SpaceBefore = Unit.FromCentimeter(1);
         sign.Format.Font.Size = 9;
         var foot = section.AddParagraph(m.ClosedAt is { } closed
@@ -88,7 +93,7 @@ public static class MinutesPdf
             : $"Entwurf – Sitzung noch nicht abgeschlossen. Ausdruck vom {printedOn.ToString("dd.MM.yyyy", De)}.");
         foot.Format.SpaceBefore = Unit.FromCentimeter(0.6);
         foot.Format.Font.Size = 8;
-        return ResolutionPdf.Save(doc);
+        return doc;
     }
 
     private static void Sub(Section s, string text)

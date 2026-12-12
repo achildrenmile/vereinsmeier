@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Takeover;
@@ -274,6 +275,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(i);
             db.OnboardingItems.Remove(i);
         }
+        await MinutesPeople.AnonymiseAsync(db, m.Id, ct);
         await PersonalData.AnonymiseAsync(db, m.Id, oldEmail, await db.Members.AnyAsync(o => o.Id != m.Id && o.Email.ToLower() == oldEmail.ToLower(), ct), ct);
         foreach (var t in await db.AuditorTerms.Where(t => t.MemberId == m.Id && t.EndNote != null).ToListAsync(ct))
         {

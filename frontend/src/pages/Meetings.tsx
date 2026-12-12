@@ -4,7 +4,7 @@ import type { Member } from './Members'
 import { typeShort } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { AgendaSuggestions } from '../offices/Panels'
-import { MeetingRecord, MeetingResolutionForm } from '../governance/MeetingExtras'
+import { MeetingRecord, MeetingResolutionForm, NotStarted, useStarted } from '../governance/MeetingExtras'
 
 type Meeting = { id: string; body: string; startsAt: string; location: string | null; onlineLink: string | null; agenda: string[]; invitationSentAt: string | null; invitedCount: number; presentMemberIds: string[]; votingTypes: string[] | null; closedAt: string | null }
 
@@ -55,6 +55,7 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
   const [present, setPresent] = useState<string[]>(m.presentMemberIds)
   const [version, setVersion] = useState(0)
   const [run, error, busy] = useAction(() => setVersion(v => v + 1))
+  const started = useStarted(m.startsAt)
   const toggle = (id: string) => setPresent(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
 
   return (
@@ -67,12 +68,13 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
       {m.invitationSentAt && !m.closedAt && <>
         <h3>Anwesenheit</h3>
         <div className="checks">{(members ?? []).map(x => (
-          <label key={x.id} className="check"><input type="checkbox" checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
+          <label key={x.id} className="check"><input type="checkbox" disabled={!started} checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
             <span>{x.firstName} {x.lastName} <span className="muted">{typeShort(x.type)}</span></span></label>))}</div>
-        <button className="secondary" disabled={busy} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
-        <MeetingResolutionForm meetingId={m.id} body={m.body} votingTypes={m.votingTypes} onSaved={() => setVersion(v => v + 1)} />
+        {!started && <NotStarted startsAt={m.startsAt} what="Anwesenheit speichern ist" />}
+        <button className="secondary" disabled={busy || !started} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
+        <MeetingResolutionForm meetingId={m.id} startsAt={m.startsAt} body={m.body} votingTypes={m.votingTypes} onSaved={() => setVersion(v => v + 1)} />
       </>}
-      {m.invitationSentAt && <MeetingRecord meetingId={m.id} version={version} onClosed={onDone} />}
+      {m.invitationSentAt && <MeetingRecord meetingId={m.id} startsAt={m.startsAt} version={version} onClosed={onDone} />}
       <ErrorBox error={error} />
     </Card>
   )

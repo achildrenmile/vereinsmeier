@@ -61,6 +61,7 @@ public static class RetentionPeriods
             ProcessingTemplates.Governance =>
             [
                 "Beschlüsse und Protokolle: dauerhafte Aufbewahrung als Nachweis der Vereinsgebarung; keine automatische Löschung.",
+                "Name und Funktion in Anwesenheitsliste und Befangenheit: Entfernung mit der Anonymisierung des Mitglieds. Namen, die im Text von Beschlüssen und Protokollen stehen, bleiben.",
             ],
             ProcessingTemplates.Inventory =>
             [
