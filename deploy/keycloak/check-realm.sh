@@ -10,6 +10,10 @@
 set -eu
 : "${KC_URL:?}" "${KC_REALM:?}" "${KC_TOKEN:?}"
 A="$KC_URL/admin/realms/$KC_REALM"
+# Python on Windows ends its lines with CRLF; the CR must not get into ids and URLs.
+KC_TOKEN=$(printf %s "$KC_TOKEN" | tr -d '\r')
+export PYTHONUTF8=1
+py() { rc=0; o=$(python3 "$@") || rc=$?; printf "%s\n" "$o" | tr -d "\r"; return $rc; }
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 # GET only. The token goes through a curl config on stdin, so it is not visible in the process list.
@@ -20,7 +24,7 @@ urlenc() { printf %s "$1" | sed 's/ /%20/g'; }
 get "" "$T/realm.json"
 get "/clients?max=-1" "$T/clients.json"
 get "/roles?max=-1" "$T/roles.json"
-FLOW=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('browserFlow',''))" "$T/realm.json")
+FLOW=$(py -c "import json,sys; print(json.load(open(sys.argv[1])).get('browserFlow',''))" "$T/realm.json")
 echo "$FLOW" > "$T/flowname"
 if [ -n "$FLOW" ] && curl -fsS -o /dev/null -K - "$A/authentication/flows/$(urlenc "$FLOW")/executions" <<EOC 2>/dev/null
 header = "Authorization: Bearer $KC_TOKEN"
@@ -28,7 +32,7 @@ EOC
 then
   get "/authentication/flows/$(urlenc "$FLOW")/executions" "$T/exec.json"
   mkdir "$T/cfg"
-  for c in $(python3 -c "
+  for c in $(py -c "
 import sys,json
 for e in json.load(open(sys.argv[1])):
     if e.get('providerId')=='conditional-user-role' and e.get('authenticationConfig'): print(e['authenticationConfig'])" "$T/exec.json"); do
@@ -42,18 +46,33 @@ for r in ${MFA_ROLES:-praesident vizepraesident kassier rechnungspruefer admin};
 header = "Authorization: Bearer $KC_TOKEN"
 EOC
 done
+# Password reset flow with the settings of its steps
+mkdir "$T/rcfg"
+RESET=$(py -c "
+import json,sys
+r=json.load(open(sys.argv[1]))
+print(r.get('resetCredentialsFlow','') if r.get('resetPasswordAllowed') else '')" "$T/realm.json")
+if [ -n "$RESET" ]; then
+  get "/authentication/flows/$(urlenc "$RESET")/executions" "$T/reset.json"
+  for c in $(py -c "
+import sys,json
+for e in json.load(open(sys.argv[1])):
+    if e.get('authenticationConfig'): print(e['authenticationConfig'])" "$T/reset.json"); do
+    get "/authentication/config/$c" "$T/rcfg/$c.json"
+  done
+fi
 # Service accounts: user and role mappings
 mkdir "$T/sa"
-for id in $(python3 -c "
+for id in $(py -c "
 import sys,json
 for c in json.load(open(sys.argv[1])):
     if c.get('serviceAccountsEnabled'): print(c['id'])" "$T/clients.json"); do
   get "/clients/$id/service-account-user" "$T/sa/$id.user.json"
-  uid=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['id'])" "$T/sa/$id.user.json")
+  uid=$(py -c "import json,sys; print(json.load(open(sys.argv[1]))['id'])" "$T/sa/$id.user.json")
   get "/users/$uid/role-mappings" "$T/sa/$id.roles.json"
 done
 
-python3 - "$T" "${MFA_FLOW:-browser-mfa}" "${MFA_ROLES:-praesident vizepraesident kassier rechnungspruefer admin}" <<'PY'
+py - "$T" "${MFA_FLOW:-browser-mfa}" "${MFA_ROLES:-praesident vizepraesident kassier rechnungspruefer admin}" <<'PY'
 import sys, os, json, re
 from urllib.parse import urlsplit
 T, WANT_FLOW, ROLES = sys.argv[1], sys.argv[2], sys.argv[3].split()
@@ -168,6 +187,34 @@ for r in ROLES:
     if not any(c['name'] == 'mfa-pflicht' for c in (load('comp/' + r + '.json') if os.path.exists(p) else [])):
         mfa.append('role %s is not covered by mfa-pflicht (or does not exist)' % r)
 check('MFA flow bound and enforced, no client override', mfa)
+
+# Password reset: off, or a flow in which the mailbox alone never replaces the second factor (configure-reset.sh)
+rp = []
+if realm.get('resetPasswordAllowed'):
+    root = {'children': []}; path = [root]
+    for e in load('reset.json') if os.path.exists(os.path.join(T, 'reset.json')) else []:
+        c = e.get('authenticationConfig')
+        node = {'name': e.get('displayName'), 'provider': e.get('providerId'), 'req': e.get('requirement'),
+                'config': load('rcfg/' + c + '.json').get('config', {}) if c else {}, 'children': []}
+        del path[e['level'] + 1:]; path[-1]['children'].append(node); path.append(node)
+    def enabled(n):
+        for c in n['children']:
+            if c['req'] != 'DISABLED': yield c; yield from enabled(c)
+    top = [n for n in root['children'] if n['req'] != 'DISABLED']
+    mail = next((n for n in top if n['provider'] == 'reset-credential-email'), None)
+    if not mail or mail['req'] != 'REQUIRED': rp.append('"Send Reset Email" is missing or not REQUIRED')
+    elif mail['config'].get('force-login') != 'true': rp.append('"Send Reset Email" does not force a new login: the mail link signs in without the second factor')
+    if any(n['provider'] == 'reset-otp' for n in enabled(root)): rp.append('"Reset OTP" is enabled: the mail link lets the user set up a new second factor')
+    has, guard = 'Reset - has TOTP', 'Reset - privileged without TOTP'
+    def subflow(name, want):
+        n = next((n for n in top if n['name'] == name and n['req'] == 'CONDITIONAL'), None)
+        have = [(c['provider'], {k: v for k, v in c['config'].items() if k != 'denyErrorMessage'}) for c in n['children'] if c['req'] == 'REQUIRED'] if n else []
+        return top.index(n) if n and len(have) == len(n['children']) and sorted(have, key=str) == sorted(want, key=str) else -1
+    h = subflow(has, [('conditional-user-configured', {}), ('auth-conditional-otp-form', {'defaultOtpOutcome': 'skip'})])
+    g = subflow(guard, [('conditional-user-role', {'condUserRole': 'mfa-pflicht', 'negate': 'false'}),
+                        ('conditional-sub-flow-executed', {'flow_to_check': has, 'check_result': 'not-executed'}), ('deny-access-authenticator', {})])
+    if not (mail and top.index(mail) < h < g): rp.append('privileged users without TOTP are not excluded: they could set it up with the mail alone')
+check('password reset off or safe', rp)
 
 # Service accounts (invitation client): confidential, no browser flows, only manage-users of realm-management
 sa = []
