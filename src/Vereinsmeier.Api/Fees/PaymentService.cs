@@ -101,8 +101,12 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
     public async Task LinkBankTransactionAsync(Guid transactionId, Guid paymentId, CancellationToken ct = default)
     {
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
+        // Same locks in the same order as the payment of an application (AdmissionService): admission, bank line, audit.
+        // Both can link the recorded payment, and only the lock in front keeps them from doing it twice.
+        await MemberNumbers.LockAsync(db, ct);
         var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
         var payment = await db.FeePayments.FindAsync([paymentId], ct) ?? throw new DomainException("Zahlung nicht gefunden.");
+        await db.Entry(payment).ReloadAsync(ct);
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (payment.Kind != PaymentKind.Bank) throw new DomainException("Nur Bankzahlungen können mit einer Kontobuchung verknüpft werden.");
         if (payment.BankTransactionId is not null) throw new DomainException("Die Zahlung ist bereits mit einer Kontobuchung verknüpft.");
