@@ -66,7 +66,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         {
             // The request may name an earlier address; the member export only knows the current one.
             var other = string.Equals(r.Email, member.Email, StringComparison.OrdinalIgnoreCase) ? null : await PersonalData.FindAsync(db, [r.Email], [r.Name, member.FullName], ct, member.Id);
-            return new { exportedAt = clock.GetUtcNow(), information = info, data = await self.ExportAsync(member, ct), otherAddress = other is null ? null : PersonalData.Export(other) };
+            return new { exportedAt = clock.GetUtcNow(), information = info, data = await self.ExportAsync(member, ct, readByPraesidium: true), otherAddress = other is null ? null : PersonalData.Export(other) };
         }
 
         var found = await FindAsync(r, member, ct);

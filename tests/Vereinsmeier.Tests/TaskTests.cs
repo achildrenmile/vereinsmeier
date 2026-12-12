@@ -369,9 +369,19 @@ public class TaskTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         // Vera shares her address with Max.
         await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == p.Vera.Id).ExecuteUpdateAsync(x => x.SetProperty(m => m.Email, "max@example.org")));
         var open = Id(await CreateAsync(app, p.Max.Id, title: "Kassa übergeben"));
-        var done = Id(await CreateAsync(app, p.Max.Id, title: "Zelt holen", note: "Schlüssel bei Paula Beispiel, Muster-Anhänger"));
+        var done = Id(await CreateAsync(app, p.Max.Id, title: "Zelt mit Otto Offline holen", note: "Schlüssel bei Paula Beispiel, Muster-Anhänger"));
         Assert.True((await app.SendAsync(Post, $"/api/me/tasks/{done}/done", "mitglied", new { text = "Mit Otto Offline geholt", revision = 1 }, "max")).IsSuccessStatusCode);
         var named = Id(await CreateAsync(app, p.Vera.Id, title: "Nachfolge suchen", note: "Nachfolge für Max Muster, nicht Max Musterlich"));
+        // The self-service export goes out unread: no free texts, but a hint where to get them.
+        var own = (await app.JsonAsync(Get, "/api/me/export", "mitglied", sub: "max")).GetProperty("further").GetProperty("tasks");
+        Assert.Equal(["Kassa übergeben", "Zelt mit [andere Person] holen"], All(own, "title").Order());
+        var ownDone = own.EnumerateArray().Single(t => S(t, "status") == "Done");
+        Assert.Equal(("2027-03-31", "2026-12-12", TaskPersonalData.TextsOnRequest), (S(ownDone, "dueOn"), S(ownDone, "closedOn"), S(ownDone, "furtherTexts")));
+        Assert.Null(S(own.EnumerateArray().Single(t => S(t, "status") == "Open"), "furtherTexts"));
+        foreach (var t in own.EnumerateArray())
+            Assert.DoesNotContain(t.EnumerateObject(), x => x.Name is "note" or "closingText" or "agendaItem");
+        Assert.DoesNotContain(own.EnumerateArray().SelectMany(t => t.EnumerateObject()), x => x.Value.ToString() is var v && (v.Contains("geholt") || v.Contains("Anhänger") || v.Contains("Otto")));
+
         await app.InScopeAsync(async (_, db) =>
         {
             var m = await db.Members.SingleAsync(x => x.Id == p.Max.Id);
@@ -387,8 +397,8 @@ public class TaskTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         }
         var access = await RequestAsync("Access");
         var tasks = (await app.JsonAsync(Get, access + "/export", P)).GetProperty("data").GetProperty("further").GetProperty("tasks");
-        Assert.Equal(["Kassa übergeben", "Zelt holen"], All(tasks, "title").Order());
-        var zelt = tasks.EnumerateArray().Single(t => S(t, "title") == "Zelt holen");
+        Assert.Equal(["Kassa übergeben", "Zelt mit [andere Person] holen"], All(tasks, "title").Order());
+        var zelt = tasks.EnumerateArray().Single(t => S(t, "title") == "Zelt mit [andere Person] holen");
         Assert.Equal(("Mit [andere Person] geholt", "Schlüssel bei [andere Person], Muster-Anhänger"), (S(zelt, "closingText"), S(zelt, "note")));
         var hints = await app.JsonAsync(Get, access + "/hints", P);
         Assert.Contains("Nachfolge suchen", hints.GetProperty("unclear").ToString());

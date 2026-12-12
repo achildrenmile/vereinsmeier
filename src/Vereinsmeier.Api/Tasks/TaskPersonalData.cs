@@ -10,16 +10,26 @@ public static class TaskPersonalData
 {
     public const string OtherPerson = "[andere Person]";
 
+    public const string TextsOnRequest = "Zu deinen Aufgaben gibt es weitere Texte (Notiz, Ergebnis), die auch andere Personen betreffen können. Du bekommst sie auf Anfrage vom Präsidium, das sie vorher durchliest.";
+
     /// <summary>
-    /// The tasks the member is responsible for or closed, with their texts. Other people the app knows are masked in them,
+    /// The tasks the member is responsible for or closed. The self-service export goes out unread, so it holds only title, dates
+    /// and status and says where to get the rest. Other people the app knows are masked in them,
     /// see <see cref="MaskAsync"/>. The note belongs to the responsible person; whoever closed the task wrote the closing text.
     /// </summary>
-    public static async Task<object> ExportAsync(VereinsDb db, Member member, CancellationToken ct)
+    public static async Task<object> ExportAsync(VereinsDb db, Member member, bool withTexts, CancellationToken ct)
     {
         var id = member.Id;
         var tasks = await db.Tasks.AsNoTracking().Where(t => t.ResponsibleId == id || t.ClosedByMemberId == id).OrderBy(t => t.CreatedOn).ToListAsync(ct);
         if (tasks.Count == 0) return Array.Empty<object>();
         var mask = await MaskAsync(db, member, ct);
+        if (!withTexts)
+            return tasks.Select(t => new
+            {
+                title = mask(t.Title), responsible = t.ResponsibleId == id, assignedOn = t.ResponsibleId == id ? t.AssignedOn : (DateOnly?)null, t.DueOn, status = t.Status.ToString(),
+                t.ClosedOn, closedByYou = t.ClosedByMemberId == id,
+                furtherTexts = t.ClosingText is not null || t.AgendaItem is not null || (t.ResponsibleId == id && t.Note is not null) ? TextsOnRequest : null,
+            }).ToList();
         return tasks.Select(t => new
         {
             title = mask(t.Title), responsible = t.ResponsibleId == id, assignedOn = t.ResponsibleId == id ? t.AssignedOn : (DateOnly?)null, t.DueOn, status = t.Status.ToString(),

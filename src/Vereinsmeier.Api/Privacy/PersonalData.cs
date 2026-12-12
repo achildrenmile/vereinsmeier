@@ -87,7 +87,7 @@ public static class PersonalData
     public static object InternalNotes(bool exist) => new { exist, statement = exist ? NotesExist : NoNotes };
 
     /// <summary>The parts of the member export that other modules hold.</summary>
-    public static async Task<object> ForMemberAsync(VereinsDb db, Member member, CancellationToken ct)
+    public static async Task<object> ForMemberAsync(VereinsDb db, Member member, bool readByPraesidium, CancellationToken ct)
     {
         var (id, email) = (member.Id, member.Email.ToLowerInvariant());
         var shared = await SharedAddressAsync(db, member, ct);
@@ -108,7 +108,7 @@ public static class PersonalData
             circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))
                 .Select(v => new { v.CircularId, Choice = v.Choice.ToString(), v.At }),
             responsibleFor = await db.InventoryItems.AsNoTracking().Where(i => i.ResponsibleMemberId == id).OrderBy(i => i.Number).Select(i => new { i.Number, i.Name }).ToListAsync(ct),
-            tasks = await Tasks.TaskPersonalData.ExportAsync(db, member, ct),
+            tasks = await Tasks.TaskPersonalData.ExportAsync(db, member, readByPraesidium, ct),
             receiptsSent = shared ? [] : await ReceiptsAsync(db, email, ct),
             dataSubjectRequests = (await db.DataSubjectRequests.AsNoTracking().Where(r => r.MemberId == id).OrderBy(r => r.ReceivedOn).ToListAsync(ct)).Select(ExportRequest),
             dataProtectionContact = !shared && string.Equals(settings.ContactEmail, email, StringComparison.OrdinalIgnoreCase)
