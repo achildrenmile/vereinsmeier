@@ -16,6 +16,7 @@ public static class ProcessingTemplates
     public const string Cash = "cash";
     public const string Auditors = "auditors";
     public const string Offices = "offices";
+    public const string Handover = "handover";
     public const string Governance = "governance";
     public const string Inventory = "inventory";
     public const string Mail = "mail";
@@ -79,6 +80,12 @@ public static class ProcessingTemplates
             "Aktive und ehemalige Mitglieder des Präsidiums",
             "Bezug zum Mitglied, Funktion, Tag der Wahl oder Kooptierung, Beschluss, Beginn und Ende mit Grund, Notiz, Vermerke zur Rolle im Anmeldedienst; für eine offene Meldung zusätzlich Geburtsdatum, Geburtsort und Zustellanschrift; Datum, Weg und Bestätigung der Meldung; Zustellanschrift des Vereins",
             "Intern: Präsidium; aktuelle Funktionen mit Namen auch alle Mitglieder. Extern: Vereinsbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
+        new(Handover, "Übergabe von Funktionen und Zugängen",
+            "Liste dessen, was Personen anvertraut ist (Zeichnungsberechtigung, Konten, Domains, Schlüssel, Geräte, Unterlagen, Social Media, Chatgruppen), Übergabe-Checkliste beim Ende einer Funktion oder Mitgliedschaft, Erinnerung und Protokoll, Warnung bei nur einem Halter",
+            "Art. 6 Abs. 1 lit. f DSGVO (Schutz des Vereinsvermögens und Handlungsfähigkeit des Vereins); Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Funktion)",
+            "Mitglieder mit Zugängen, Schlüsseln, Geräten oder Unterlagen des Vereins, ausscheidende Personen, Nachfolger/innen",
+            "Bezug zum Mitglied als Halter, Vertretung oder Nachfolge, Bezeichnung des Zugangs, Ort der Verwahrung, Anlass, Datum und Person von Beginn, Erledigung und Abschluss, Vermerke zu Punkten, die nicht übergeben werden können. Keine Passwörter, PINs oder Wiederherstellungscodes",
+            "Intern: Präsidium; die ausscheidende Person sieht die eigene Checkliste. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
         new(Governance, "Beschlüsse, Sitzungen und Generalversammlung",
             "Einladung, Anwesenheit, Anträge, Abstimmungen, Umlaufbeschlüsse, Protokolle und Beschlussregister",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Statuten); Art. 6 Abs. 1 lit. c DSGVO (VerG)",

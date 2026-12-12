@@ -1491,6 +1491,186 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("sent_mails", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Handover.EntrustedEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("DeputyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deputy_id");
+
+                    b.PrimitiveCollection<List<Guid>>("HolderIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("holder_ids");
+
+                    b.Property<bool>("Important")
+                        .HasColumnType("boolean")
+                        .HasColumnName("important");
+
+                    b.Property<string>("KeptAt")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kept_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entrusted_entries");
+
+                    b.ToTable("entrusted_entries", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Handover.HandoverChecklist", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClosedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("closed_by");
+
+                    b.Property<Guid?>("ClosedByMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_member_id");
+
+                    b.Property<DateOnly?>("ClosedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("closed_on");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ends_on");
+
+                    b.Property<string>("Function")
+                        .HasColumnType("text")
+                        .HasColumnName("function");
+
+                    b.Property<DateOnly?>("LastReminderOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_reminder_on");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<Guid?>("OfficeTermId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_term_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("started_by");
+
+                    b.Property<DateOnly>("StartedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("started_on");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_handover_checklists");
+
+                    b.HasIndex("MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_handover_checklists_open_member")
+                        .HasFilter("status = 'Open'");
+
+                    b.HasIndex("OfficeTermId")
+                        .HasDatabaseName("ix_handover_checklists_office_term_id");
+
+                    b.ToTable("handover_checklists", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Handover.HandoverItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChecklistId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("checklist_id");
+
+                    b.Property<string>("DoneBy")
+                        .HasColumnType("text")
+                        .HasColumnName("done_by");
+
+                    b.Property<DateOnly?>("DoneOn")
+                        .HasColumnType("date")
+                        .HasColumnName("done_on");
+
+                    b.Property<string>("Hint")
+                        .HasColumnType("text")
+                        .HasColumnName("hint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<int>("Sort")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<Guid?>("SuccessorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("successor_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_handover_items");
+
+                    b.HasIndex("ChecklistId")
+                        .HasDatabaseName("ix_handover_items_checklist_id");
+
+                    b.ToTable("handover_items", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Inventory.InventoryItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2295,6 +2475,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("fee_categories");
+
+                    b.Property<string>("Handover")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("handover");
 
                     b.Property<string>("Iban")
                         .IsRequired()
@@ -3519,6 +3706,16 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasConstraintName("fk_declarations_membership_applications_application_id");
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Handover.HandoverItem", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Handover.HandoverChecklist", null)
+                        .WithMany("Items")
+                        .HasForeignKey("ChecklistId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_handover_items_handover_checklists_checklist_id");
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxAttachment", b =>
                 {
                     b.HasOne("Vereinsmeier.Api.Platform.OutboxMail", null)
@@ -3571,6 +3768,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Navigation("Declarations");
 
                     b.Navigation("Household");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Handover.HandoverChecklist", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxMail", b =>

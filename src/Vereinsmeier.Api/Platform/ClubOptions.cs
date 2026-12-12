@@ -66,6 +66,8 @@ public sealed class ClubOptions
     public AuditorOptions Auditors { get; set; } = new();
     /// <summary>Functions and terms of the Präsidium, reports to the authority (UC-G-01, UC-G-02).</summary>
     public Offices.OfficeOptions Offices { get; set; } = new();
+    /// <summary>What is entrusted to people and the handover when somebody leaves (UC-G-03).</summary>
+    public Handover.HandoverOptions Handover { get; set; } = new();
     /// <summary>Online application: declarations and deadlines (UC-M-01, M-02).</summary>
     public ApplicationOptions Application { get; set; } = new();
     /// <summary>Course open for booking; null: no course open (UC-M-09).</summary>

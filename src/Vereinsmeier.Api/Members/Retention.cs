@@ -283,6 +283,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             t.EndNote = null;
         }
         await Offices.OfficePersonalData.AnonymiseAsync(db, m.Id, ct);
+        await Handover.HandoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);
@@ -302,6 +303,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id))
             .Concat(db.AuditorTerms.Where(t => t.MemberId == memberId).Select(t => t.Id)).ToListAsync(ct));
         related.AddRange(await Offices.OfficePersonalData.IdsAsync(db, memberId, ct));
+        related.AddRange(await db.HandoverChecklists.Where(c => c.MemberId == memberId).Select(c => c.Id).ToListAsync(ct));
         await db.OutboxMails.Where(o => o.RelatedId != null && related.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
         // The mails about a family application name every person of the household.
         await db.OutboxMails.Where(o => o.Status != OutboxStatus.Queued
@@ -361,6 +363,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct)) reasons.Add("Nicht zurückgegebener Gegenstand");
         if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct)) reasons.Add("Offene Anfrage zum Datenschutz");
         reasons.AddRange(await Offices.OfficePersonalData.BlockersAsync(db, m.Id, Today, ct));
+        reasons.AddRange(await Handover.HandoverPersonalData.BlockersAsync(db, m.Id, ct));
         var terms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == m.Id).ToListAsync(ct);
         if (terms.Count > 0)
         {

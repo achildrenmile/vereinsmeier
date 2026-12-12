@@ -4,6 +4,7 @@ using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Handover;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Offices;
@@ -66,6 +67,10 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<OfficeTerm> OfficeTerms => Set<OfficeTerm>();
     public DbSet<AuthorityReport> AuthorityReports => Set<AuthorityReport>();
     public DbSet<ClubServiceAddress> ClubServiceAddresses => Set<ClubServiceAddress>();
+
+    public DbSet<EntrustedEntry> EntrustedEntries => Set<EntrustedEntry>();
+    public DbSet<HandoverChecklist> HandoverChecklists => Set<HandoverChecklist>();
+    public DbSet<HandoverItem> HandoverItems => Set<HandoverItem>();
 
     private const long AuditLock = 7300802;
 
@@ -220,6 +225,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.MemberTypes).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Auditors).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Offices).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Handover).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
         {
@@ -294,6 +300,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         });
         b.AddPrivacy();
         b.AddOffices();
+        b.AddHandover();
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

@@ -8,6 +8,7 @@ using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Handover;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Offices;
@@ -25,6 +26,7 @@ builder.Services.Configure<ClubOptions>(o =>
     section.Bind(o);
     if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
     OfficeEndpoints.BindFunctions(o.Offices, section);
+    if (section.GetSection("Handover:StandardItems").Exists()) o.Handover.StandardItems = section.GetSection("Handover:StandardItems").Get<List<StandardHandoverItem>>()!;
     if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
     ClubBranding.Apply(o);
 });
@@ -76,7 +78,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<CircularClosingWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
-builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors();
+builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors().AddHandover();
 builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -290,7 +292,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
-api.MapCashAudit().MapAuditors().MapOffices();
+api.MapCashAudit().MapAuditors().MapOffices().MapHandover();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
