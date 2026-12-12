@@ -57,8 +57,7 @@ public sealed class AuditorDirectory(VereinsDb db, TimeProvider clock)
     {
         var subject = user.FindFirst("sub")?.Value;
         var email = user.FindFirst("email")?.Value.Trim().ToLowerInvariant();
-        // Stricter than AccountIdentity: without the claim the address counts as not verified.
-        var verified = string.Equals(user.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+        var verified = AccountIdentity.HasVerifiedEmail(user);
 
         Member? member = null;
         if (!string.IsNullOrEmpty(subject)

@@ -41,7 +41,7 @@ Enums are JSON strings, dates `yyyy-MM-dd`, errors `422 {error}`. Property names
 - `GET /api/applications/form` → `{ feeCategories: [{key,label,amount,maxAge,requiresProof}], declarations: [{kind,text,required,url}], textVersion, course: {name,fee,startsOn}|null, confirmationDays }`
 - `GET /api/applications/challenge` → `{ challenge, difficulty }`
 - `POST /api/applications` (rate limited) → `201 {}`, `503 {error}` when too many are unconfirmed. Body: `{ firstName, lastName, email, phone, callSign, birthDate, street, postalCode, city, feeCategory, proof: {fileName, contentBase64}|null, household: [{firstName,lastName,birthDate,email,phone,callSign}], course: bool, guardianName, guardianEmail, statutesAccepted, privacyAccepted, photoConsent, textVersion, challenge, nonce, website }`
-- `POST /api/applications/confirmation` `{token}` → `{ role: "Applicant"|"Guardian", applicantName, confirmed, declarations: [{kind,text}], details: [{label,value}] }` (reads only). `details` is what was entered, with German labels; empty once this person has confirmed
+- `POST /api/applications/confirmation` `{token}` → `{ role: "Applicant"|"Guardian", applicantName, confirmed, declarations: [{kind,text}], details: [{label,value}] }` (reads only). `details` is what was entered, with German labels. Once this person has confirmed, only `role` and `confirmed: true` are left: no name, declarations or details
 - `POST /api/applications/confirm` `{token}` → `{ status, waitingForGuardian }`, `429 {error}` when the guardian's address got too many mails
 
 ### Präsidium (`Policies.Praesidium`)

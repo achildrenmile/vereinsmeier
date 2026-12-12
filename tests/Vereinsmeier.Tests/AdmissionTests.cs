@@ -959,6 +959,7 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             var r = new HttpRequestMessage(m, $"/api/membership-applications/{id}/{path}");
             if (role is not null) r.Headers.Add("X-Test-Roles", role);
             r.Headers.Add("X-Test-Email", "vize@example.org");
+            r.Headers.Add("X-Test-Email-Verified", "true");
             if (body is not null) r.Content = JsonContent.Create(body);
             return r;
         }

@@ -546,7 +546,10 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(2, await app.DbAsync(db => db.TakeoverRows.CountAsync()));
         Assert.Null(await app.DbAsync(db => db.TakeoverInvitations.Select(i => i.Answers).SingleAsync()));
         Assert.Equal("ToReview", (await app.GetAsync($"/takeover/persons/{anna}")).GetProperty("link").GetProperty("state").GetString());
-        Assert.DoesNotContain("Neuer Weg", (await app.CallAsync(HttpMethod.Post, "/takeover-completion/open", new { token = guardian }, null)).GetRawText());
+        var used = await app.CallAsync(HttpMethod.Post, "/takeover-completion/open", new { token = guardian }, null);
+        Assert.True(used.GetProperty("done").GetBoolean());
+        Assert.DoesNotContain("Neuer Weg", used.GetRawText());
+        Assert.Equal(0, used.GetProperty("declarations").GetArrayLength()); // what was agreed to, e.g. photos
     }
 
     // UC-T-04: takeover
