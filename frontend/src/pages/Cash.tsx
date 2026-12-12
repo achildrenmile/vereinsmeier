@@ -67,7 +67,11 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
           <Field label="Stichtag"><input type="date" value={acc.openingDate} onChange={e => setAcc({ ...acc, openingDate: e.target.value })} /></Field>
         </div>
         {acc.kind === 'Bank' && <label className="check"><input type="checkbox" checked={acc.isMainBank} onChange={e => setAcc({ ...acc, isMainBank: e.target.checked })} />Hauptkonto (Kontoauszug-Import bucht hierher)</label>}
-        <button className="secondary" disabled={busy || !acc.name} onClick={() => run(() => api.post('/api/cash/accounts', { ...acc, openingBalance: +acc.openingBalance }))}>Anlegen</button>
+        <button className="secondary" disabled={busy || !acc.name} onClick={() => run(async () => {
+          // The checkbox is hidden for a cash account, so a tick from before must not be sent.
+          await api.post('/api/cash/accounts', { ...acc, openingBalance: +acc.openingBalance, isMainBank: acc.kind === 'Bank' && acc.isMainBank })
+          setAcc({ ...acc, name: '', openingBalance: '0', isMainBank: false })
+        })}>Anlegen</button>
       </Card>}
     </>
   )
