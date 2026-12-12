@@ -15,6 +15,9 @@ using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
 
+// Reads one PDF in a process of its own, see PdfContent.
+if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<ClubOptions>(o =>
@@ -310,10 +313,11 @@ if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))
 {
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.MigrateAsync();
-    if (role == "migrate") return;
+    if (role == "migrate") return 0;
 }
 
 app.Run();
+return 0;
 
 public sealed record AdmitInput(Guid ResolutionId, MemberType Type);
 public sealed record ResolutionRef(Guid ResolutionId);

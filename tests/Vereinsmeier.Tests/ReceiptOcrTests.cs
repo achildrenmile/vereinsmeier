@@ -107,7 +107,15 @@ public class TesseractReceiptOcrTests
 {
     private static TesseractReceiptOcr Ocr(ReceiptOcrOptions o) => new(Options.Create(o), NullLogger<TesseractReceiptOcr>.Instance);
 
-    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+    private static readonly byte[] Png = PngHeader(100, 100);
+
+    private static byte[] PngHeader(uint width, uint height)
+    {
+        byte[] b = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, .. "IHDR"u8, 0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(b.AsSpan(16), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(b.AsSpan(20), height);
+        return b;
+    }
 
     /// <summary>A stand-in for the tesseract binary: a shell script.</summary>
     private static string Script(string body)
@@ -147,6 +155,66 @@ public class TesseractReceiptOcrTests
         var text = await Ocr(new() { Enabled = true, Command = cmd, TimeoutSeconds = 1 }).ReadTextAsync(new IncomingFile("a.png", "image/png", Png));
         Assert.Null(text);
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Cancelled_caller_leaves_no_process_and_no_early_free_slot()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var pid = Path.Combine(Directory.CreateTempSubdirectory("vm-ocr-pid").FullName, "pid");
+        var ocr = Ocr(new() { Enabled = true, Command = Script($"echo $$ > {pid}.tmp; mv {pid}.tmp {pid}; exec sleep 30"), MaxParallel = 1 });
+        using var cts = new CancellationTokenSource();
+        var run = ocr.ReadTextAsync(new IncomingFile("a.png", "image/png", Png), cts.Token);
+        for (var i = 0; i < 300 && !File.Exists(pid); i++) await Task.Delay(50);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.False(Directory.Exists("/proc/" + (await File.ReadAllTextAsync(pid)).Trim()));
+    }
+
+    [Fact]
+    public async Task Huge_pictures_are_not_decoded()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var ocr = Ocr(new() { Enabled = true, Command = Script("echo read") });
+        Assert.NotNull(await ocr.ReadTextAsync(new IncomingFile("a.png", "image/png", PngHeader(5000, 10_000))));
+        Assert.Null(await ocr.ReadTextAsync(new IncomingFile("a.png", "image/png", PngHeader(5001, 10_000))));
+        Assert.Null(await ocr.ReadTextAsync(new IncomingFile("a.png", "image/png", PngHeader(uint.MaxValue, uint.MaxValue))));
+        Assert.Null(await ocr.ReadTextAsync(new IncomingFile("a.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 0xFF, 0xFF, 0xFF, 0xFF, 3, 0, 0])));
+    }
+
+    [Fact]
+    public async Task Pdf_that_unpacks_to_gigabytes_ends_at_the_limits()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        // A page whose content is one gigabyte of blanks, packed to about one megabyte.
+        using var packed = new MemoryStream();
+        await using (var z = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Fastest, true))
+        {
+            var blanks = new byte[1 << 20];
+            Array.Fill(blanks, (byte)' ');
+            for (var i = 0; i < 1024; i++) z.Write(blanks);
+        }
+        var head = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+            + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 10 10]/Contents 4 0 R>>endobj\n"
+            + $"4 0 obj<</Length {packed.Length}/Filter/FlateDecode>>stream\n";
+        byte[] pdf = [.. System.Text.Encoding.ASCII.GetBytes(head), .. packed.ToArray(), .. "\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF"u8];
+        var started = DateTime.UtcNow;
+        var before = GC.GetTotalAllocatedBytes();
+        Assert.Null(await Ocr(new() { Enabled = true, Command = "/nonexistent/tesseract", TimeoutSeconds = 20 }).ReadTextAsync(new IncomingFile("r.pdf", "application/pdf", pdf)));
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(40));
+        Assert.True(GC.GetTotalAllocatedBytes() - before < 200_000_000);
+    }
+
+    [Fact]
+    public async Task Helper_programs_do_not_see_the_configuration()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Environment.SetEnvironmentVariable("ConnectionStrings__Test", "secret");
+        var r = await ExternalProcess.RunAsync("env", [], new Dictionary<string, string> { ["EXTRA"] = "1" }, null, 100_000, default);
+        var env = System.Text.Encoding.UTF8.GetString(r.Output);
+        Assert.Contains("EXTRA=1", env);
+        Assert.DoesNotContain("ConnectionStrings", env);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ExternalProcess.RunAsync("yes", [], new Dictionary<string, string>(), null, 100_000, default));
     }
 
     [Fact]
