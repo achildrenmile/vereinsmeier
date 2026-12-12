@@ -139,14 +139,26 @@ Open for this section:
 - ASSUMPTION: club information to members is no direct marketing. The law has no rule for clubs; a mixed mail with advertising is treated as advertising.
 - The deployment's sending limit of the mail provider has to be found out before the first circular mail to all members.
 
+### Security
+Status: mandatory since 2026-12-12; scope and depth below are proposed. Findings are never published in this repo before they are fixed: no details in issues, commits or pull requests; reports are kept privately.
+
+**UC-S-01 Penetration test** – a structured test against OWASP ASVS level 2 and the OWASP Top 10, run against a test instance with invented data and a production-like setup (reverse proxy, login provider, second factor). Scope: login and sessions, access per role and per record, public pages (application form, personal links, privacy information), uploads (receipts, lists, images, agreements), generated files (PDF, CSV formulas), mail (header injection, content), background jobs, limits against abuse, audit log. Each finding gets a severity, steps to reproduce, a fix and an automated test that fails without the fix; then a retest. The production system is tested only non-destructively, after approval by the operator and with a fresh backup. The testers are not the authors of the code; an external test by a person or company is recommended in addition. AC: Given a finding of severity critical or high, Then no go-live and no release until the retest passes; Given a medium finding, Then it has a fix or a written, dated decision by the Präsidium. Mandatory.
+
+**UC-S-02 Hardening** – application, containers, login provider, database, reverse proxy and operation are checked against a written baseline (CIS benchmarks and vendor guides where they exist): least privilege for the database user and service accounts, security headers and CSP, TLS, cookie and token lifetimes, brute force protection, second factor for privileged roles, read-only containers without root, network rules between the parts, secrets outside the repo with a rotation plan, pinned and signed images with an SBOM, supported versions, encrypted backups with a tested restore, central logs and alerts without personal data. Generic parts live in this repo, the state of a deployment is documented privately by its operator. AC: Given the baseline, Then every point is met or has a written reason; Given a restore test, Then the app runs with the restored data. Mandatory.
+
+**UC-S-03 Continuous security** – every change is scanned in CI (code, dependencies, images, secrets) and dynamic scans run regularly against a test instance; access tests cover every endpoint and role, and a new endpoint without such a test fails the build. Vulnerability reports arrive through the private channel in `SECURITY.md`. Known critical or high vulnerabilities in used components are fixed or mitigated within 7 days. Penetration test and hardening check are repeated once a year and after large changes to login, public pages or uploads. A short emergency plan names who blocks access, restores and informs (with UC-P-04 for personal data breaches). AC: Given a new endpoint without an access rule, Then the build fails; Given a year since the last test, Then the contact person is reminded. Mandatory.
+
 ### Cross-cutting
 - Audit log for every change to personal or financial data (user, time, old and new value), append-only with hash chain.
 - Mails through a job queue with retry; every mail stored as sent.
 - German UI, mobile-first. Settings per club: name, logo, IBAN, fee categories, dunning levels, mail texts.
 - Go-live gates for the online application (UC-M-01/02): an end-to-end test mail through the app's outbox arrived and SPF, DKIM and DMARC of the sender domain pass; the app's privacy information is approved by the Präsidium (UC-D-02); the framework resolution delegating admission exists (club's responsibility).
+- Go-live gate for every club: penetration test and hardening (UC-S-01, UC-S-02) are done and no critical or high finding is open, before real member data is entered and before the application form is linked publicly.
 
 ### Implementation order
 Confirmed 2026-12-12, after the online application: (1) member types and auditor terms (UC-M-11, UC-K-05); (2) taking over members without AI (UC-T-01 to UC-T-04); (3) data protection (UC-P-01 to UC-P-05); (4) offices and reports to the authority (UC-G-01, UC-G-02) and circular mail (UC-N-01); (5) tasks and handover (UC-B-05, UC-G-03); (6) image recognition (UC-T-05); (7) help and videos (UC-H-01, UC-H-02). Offices and mail come before image recognition because of legal deadlines and because both are needed for the next general assembly. Later: UC-P-06, UC-T-06.
+
+Security (UC-S-01, UC-S-02) runs across this order: a first full round after step 4 and before go-live, then a check of every later feature before its release. UC-S-03 starts with the first round.
 
 ### Open
 - Record of processing activities (Art. 30 GDPR): kept by the club outside the app until UC-P-01 exists; the entry "member admission and administration" is needed before the online application goes live.
