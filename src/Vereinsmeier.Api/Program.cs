@@ -11,6 +11,7 @@ using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Receipts;
+using Vereinsmeier.Api.Takeover;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -66,7 +67,7 @@ if (role is "worker" or "all")
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>();
-builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding();
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -135,7 +136,7 @@ app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api");
 api.MapMemberLifecycle();
-api.MapApplicationIntake().MapAdmission().MapOnboarding();
+api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
 api.MapGovernance();
 
 // Members
@@ -320,10 +321,11 @@ public sealed record CloseMeetingInput(string Minutes);
 public sealed record CategorizeInput(string Category, Guid? ReceiptId);
 
 public sealed record MemberDto(Guid Id, int? Number, string FirstName, string LastName, string Email, string? CallSign,
-    string Type, string Status, string FeeCategory, DateOnly AppliedOn, DateOnly? EntryDate, DateOnly? ExitDate)
+    string Type, string Status, string FeeCategory, DateOnly? AppliedOn, DateOnly? EntryDate, DateOnly? ExitDate,
+    DateTimeOffset? TakenOverAt = null, string? TakenOverBy = null)
 {
     public static MemberDto From(Member m) => new(m.Id, m.Number, m.FirstName, m.LastName, m.Email, m.CallSign,
-        m.Type.ToString(), m.Status.ToString(), m.FeeCategory, m.AppliedOn, m.EntryDate, m.ExitDate);
+        m.Type.ToString(), m.Status.ToString(), m.FeeCategory, m.AppliedOn, m.EntryDate, m.ExitDate, m.TakenOverAt, m.TakenOverBy);
 }
 
 public sealed record ResolutionDto(Guid Id, string Label, string Body, DateOnly Date, string Title, int Yes, int No, int Abstain, string Outcome, bool CastingVoteUsed)

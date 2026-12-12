@@ -6,6 +6,7 @@ using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Receipts;
+using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -42,6 +43,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Declaration> Declarations => Set<Declaration>();
     public DbSet<ApplicationReferenceCounter> ApplicationReferenceCounters => Set<ApplicationReferenceCounter>();
     public DbSet<OnboardingItem> OnboardingItems => Set<OnboardingItem>();
+    public DbSet<TakeoverSource> TakeoverSources => Set<TakeoverSource>();
+    public DbSet<TakeoverRow> TakeoverRows => Set<TakeoverRow>();
+    public DbSet<TakeoverPerson> TakeoverPersons => Set<TakeoverPerson>();
+    public DbSet<TakeoverRejection> TakeoverRejections => Set<TakeoverRejection>();
+    public DbSet<TakeoverInvitation> TakeoverInvitations => Set<TakeoverInvitation>();
 
     private const long AuditLock = 7300802;
 
@@ -239,6 +245,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(c => c.From).HasConversion<string>();
             e.Property(c => c.To).HasConversion<string>();
         });
+        TakeoverModel.Configure(b);
         b.Entity<AccountLink>(e =>
         {
             e.HasIndex(l => l.Subject).IsUnique();
