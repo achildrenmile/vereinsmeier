@@ -47,9 +47,9 @@ public static class IntakeEndpoints
             return Results.Created("", new { });
         }).RequireRateLimiting(RateLimits.Applications).WithMetadata(new RequestSizeLimitAttribute(ApplicationRules.MaxRequestBytes));
         open.MapPost("/confirmation", (TokenInput input, ApplicationIntake intake, CancellationToken ct) => intake.DescribeAsync(input.Token, ct))
-            .RequireRateLimiting(RateLimits.Confirmations);
+            .RequireRateLimiting(RateLimits.Confirmations).WithMetadata(new RequestSizeLimitAttribute(RequestLimits.Token));
         open.MapPost("/confirm", (TokenInput input, ApplicationIntake intake, CancellationToken ct) => intake.ConfirmAsync(input.Token, ct))
-            .RequireRateLimiting(RateLimits.Confirmations);
+            .RequireRateLimiting(RateLimits.Confirmations).WithMetadata(new RequestSizeLimitAttribute(RequestLimits.Token));
 
         var applications = api.MapGroup("/membership-applications").RequireAuthorization(Policies.Praesidium);
         applications.MapGet("/", (ApplicationStatus? status, ApplicationQueries q, CancellationToken ct) => q.ListAsync(status, ct));

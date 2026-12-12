@@ -19,6 +19,8 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
 
     public async Task<List<FeeRunPreviewLine>> PreviewAsync(int year, DateOnly dueDate, CancellationToken ct = default)
     {
+        InputRules.RequireYear(year);
+        InputRules.RequireDate(dueDate, "Fälligkeitsdatum");
         var existing = await db.FeeClaims.Where(c => c.Year == year).Select(c => c.MemberId).ToListAsync(ct);
         // The first fee of an online application is for its fee year; earlier years are never charged (UC-M-02).
         existing.AddRange(await db.MembershipApplications.Where(a => a.MemberId != null && a.FeeYear > year).Select(a => a.MemberId!.Value).ToListAsync(ct));

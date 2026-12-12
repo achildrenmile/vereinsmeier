@@ -19,6 +19,12 @@ using Vereinsmeier.Api.Takeover;
 if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.AddServerHeader = false;
+    // Enough for every JSON request; endpoints that take files have their own limit.
+    o.Limits.MaxRequestBodySize = RequestLimits.Default;
+});
 
 builder.Services.Configure<ClubOptions>(o =>
 {
@@ -110,26 +116,8 @@ if (role is "api" or "all" && !app.Services.GetRequiredService<TrustedProxies>()
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
-    // Rejected input is an ordinary answer, not a crash; visitors must not be able to fill the error log with it.
-    SuppressDiagnosticsCallback = c => c.Exception is DomainException or BadHttpRequestException,
-    ExceptionHandler = async ctx =>
-    {
-        var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-        if (ex is BadHttpRequestException bad)
-        {
-            ctx.Response.StatusCode = bad.StatusCode;
-            await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
-            return;
-        }
-        if (ex is DomainException)
-        {
-            ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
-            return;
-        }
-        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
-    },
+    SuppressDiagnosticsCallback = c => ApiErrors.IsExpected(c.Exception),
+    ExceptionHandler = ApiErrors.WriteAsync,
 });
 app.Use(async (ctx, next) =>
 {
@@ -139,6 +127,9 @@ app.Use(async (ctx, next) =>
         h.XContentTypeOptions = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
         h.XFrameOptions = "DENY";
+        // The API never answers with a page; if a browser opens a file of it directly, nothing in it may run or be embedded.
+        h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+        h["Cross-Origin-Resource-Policy"] = "same-origin";
         if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
         return Task.CompletedTask;
     });
@@ -150,7 +141,7 @@ app.UseAuthorization();
 
 app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
-var api = app.MapGroup("/api");
+var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.CheckYear);
 api.MapMemberLifecycle();
 api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
 api.MapGovernance();
@@ -229,7 +220,7 @@ fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEn
     stream.Position = 0;
     await y.RecordStatementBalancesAsync(Camt053.ParseClosingBalances(stream), ct);
     return result;
-}).DisableAntiforgery();
+}).DisableAntiforgery().WithMetadata(RequestLimits.File(Camt053.MaxBytes));
 fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
     await db.BankTransactions.Where(BankCredits.Unassigned).OrderBy(t => t.BookingDate).ToListAsync(ct));
 fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput input, FeeService s, CancellationToken ct) =>
@@ -251,7 +242,7 @@ receipts.MapPost("/", async (IFormFile file, string? note, ReceiptService s, ICu
     await file.CopyToAsync(ms, ct);
     var r = await s.IngestAsync(new IncomingFile(file.FileName, file.ContentType, ms.ToArray()), ReceiptSource.Upload, actor.Name, note, ct);
     return r.Rejected is not null ? Results.UnprocessableEntity(new { error = r.Rejected }) : Results.Ok(new { r.Receipt, r.Duplicate });
-}).DisableAntiforgery();
+}).DisableAntiforgery().WithMetadata(RequestLimits.File(ReceiptService.MaxSize));
 receipts.MapGet("/{id:guid}/file", async (Guid id, VereinsDb db, IFileStore store, CancellationToken ct) =>
     await ReceiptFiles.ServeAsync(await db.Receipts.FindAsync([id], ct), store, ct));
 receipts.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmInput input, ReceiptService s, CancellationToken ct) => await s.ConfirmAsync(id, input, ct));

@@ -72,7 +72,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     public async Task<List<RetentionCandidate>> PreviewAsync(int aheadDays = 0, CancellationToken ct = default)
     {
         var today = Today;
-        var horizon = today.AddDays(Math.Max(0, aheadDays));
+        var horizon = today.AddDays(Math.Clamp(aheadDays, 0, 3650));
         var result = new List<RetentionCandidate>();
 
         foreach (var (m, reference, due) in await PersonalCandidatesAsync(horizon, ct))

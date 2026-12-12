@@ -122,7 +122,7 @@ public sealed class ClubSettingsCache(IServiceScopeFactory scopes, TimeProvider 
         catch (Exception ex)
         {
             // E.g. before the first migration: keep the configured values.
-            log.LogWarning("Club settings could not be read, using configuration: {Error}", ex.GetType().Name + ": " + ex.Message);
+            log.LogWarning("Club settings could not be read, using configuration: {Error}", LogText.Describe(ex));
             ok = false;
             return null;
         }
@@ -333,6 +333,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         if (!BankDetails.IsValidIban(input.Iban)) errors.Add("Die IBAN ist ungültig (Prüfziffer oder Format).");
         if (!string.IsNullOrWhiteSpace(input.Bic) && !BankDetails.IsValidBic(input.Bic)) errors.Add("Der BIC ist ungültig.");
         if (input.ApprovalThreshold < 0) errors.Add("Die Freigabegrenze darf nicht negativ sein.");
+        else if (!InputRules.IsAmount(input.ApprovalThreshold)) errors.Add("Die Freigabegrenze ist zu hoch oder hat mehr als zwei Nachkommastellen.");
 
         var cats = input.FeeCategories ?? [];
         if (cats.Count == 0) errors.Add("Mindestens eine Beitragskategorie ist nötig.");
@@ -346,6 +347,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var levels = input.DunningLevels ?? [];
         if (levels.GroupBy(l => l.Level).Any(g => g.Count() > 1) || levels.Any(l => l.Level < 1)) errors.Add("Mahnstufen müssen eindeutig und ab 1 nummeriert sein.");
         if (levels.Any(l => l.DaysAfterDue < 1)) errors.Add("Mahnstufen brauchen mindestens 1 Tag nach Fälligkeit.");
+        if (levels.Any(l => l.DaysAfterDue > 3650)) errors.Add("Mahnstufen dürfen höchstens 3650 Tage nach Fälligkeit liegen.");
         if (levels.Any(l => string.IsNullOrWhiteSpace(l.Label))) errors.Add("Jede Mahnstufe braucht eine Bezeichnung.");
         var ordered = levels.OrderBy(l => l.Level).ToList();
         if (ordered.Zip(ordered.Skip(1)).Any(p => p.Second.DaysAfterDue <= p.First.DaysAfterDue)) errors.Add("Höhere Mahnstufen müssen später kommen.");
