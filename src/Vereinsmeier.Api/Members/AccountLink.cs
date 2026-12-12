@@ -36,9 +36,16 @@ public sealed record AccountIdentity(string Subject, string Username, string? Em
             ? new(sub,
                 user.FindFirst("preferred_username")?.Value ?? user.Identity?.Name ?? sub,
                 user.FindFirst("email")?.Value?.Trim().ToLowerInvariant(),
-                // Keycloak sends email_verified; a missing claim is treated as verified (other providers).
-                !string.Equals(user.FindFirst("email_verified")?.Value, "false", StringComparison.OrdinalIgnoreCase))
+                HasVerifiedEmail(user))
             : null;
+
+    /// <summary>Only "true" counts. Without the claim nobody has confirmed the address, so it does not identify the person.</summary>
+    public static bool HasVerifiedEmail(System.Security.Claims.ClaimsPrincipal user) =>
+        string.Equals(user.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The address of the account, or null if the identity provider does not report it as verified.</summary>
+    public static string? VerifiedEmail(System.Security.Claims.ClaimsPrincipal user) =>
+        HasVerifiedEmail(user) ? user.FindFirst("email")?.Value : null;
 }
 
 public sealed record LinkCandidate(Guid Id, int? Number, string Name, string Status, DateOnly? EntryDate);
@@ -52,7 +59,7 @@ public sealed class AccountLinkService(VereinsDb db, TimeProvider clock, ICurren
 {
     /// <summary>Members that may be linked to an account with this email: not anonymised, admitted at some point.</summary>
     private IQueryable<Member> Candidates(string email) =>
-        db.Members.Where(m => m.Email == email && m.AnonymisedAt == null && (m.Status == MemberStatus.Active || m.Status == MemberStatus.Left));
+        db.Members.Where(m => m.Email.ToLower() == email && m.AnonymisedAt == null && (m.Status == MemberStatus.Active || m.Status == MemberStatus.Left));
 
     public Task<AccountLink?> FindAsync(string subject, CancellationToken ct = default) =>
         db.AccountLinks.FirstOrDefaultAsync(l => l.Subject == subject, ct);
@@ -63,7 +70,8 @@ public sealed class AccountLinkService(VereinsDb db, TimeProvider clock, ICurren
         var link = await FindAsync(who.Subject, ct);
         if (link is { Status: LinkStatus.Confirmed or LinkStatus.Pending }) return link;
         if (string.IsNullOrWhiteSpace(who.Email)) throw new DomainException("Dein Zugang hat keine E-Mail-Adresse. Bitte wende dich an das Präsidium.");
-        if (!who.EmailVerified) throw new DomainException("Bitte bestätige zuerst deine E-Mail-Adresse.");
+        if (!who.EmailVerified) throw new DomainException(
+            "Die E-Mail-Adresse deines Zugangs ist noch nicht bestätigt. Bitte bestätige sie über die Nachricht des Anmeldedienstes und melde dich neu an. Hast du keine bekommen, wende dich an das Präsidium.");
         var candidates = await Candidates(who.Email).Select(m => m.Id).ToListAsync(ct);
         if (candidates.Count == 0)
             throw new DomainException("Zu deiner E-Mail-Adresse gibt es keinen Mitgliedseintrag. Bitte wende dich an das Präsidium.");
