@@ -1,0 +1,109 @@
+using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+
+namespace Vereinsmeier.Api.Privacy;
+
+/// <summary>Finds what the app holds about a person beyond the member record, for the GDPR export and the erasure.</summary>
+public static class PersonalData
+{
+    public const string NotesExist = "Zu dir gibt es interne Notizen des Präsidiums. Ihr Inhalt ist in dieser Auskunft nicht enthalten; bei Fragen dazu wende dich bitte an den Verein.";
+    public const string NoNotes = "Zu dir gibt es keine internen Notizen.";
+
+    /// <summary>
+    /// Records of somebody found by address. The name has to match as well, because families share addresses;
+    /// <paramref name="Others"/> names the records with the same address and another name, for the person handling the request.
+    /// </summary>
+    public sealed record Found(List<MembershipApplication> Applications, List<MembershipApplication> GuardianOf, List<ApplicationPerson> HouseholdEntries, List<string> Others);
+
+    private static bool Same(string? a, string? b) => !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
+        && string.Equals(string.Join(' ', a.Split(' ', StringSplitOptions.RemoveEmptyEntries)), string.Join(' ', b.Split(' ', StringSplitOptions.RemoveEmptyEntries)), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Applications without a member record; those of a member belong to the member export.</summary>
+    public static async Task<Found> FindAsync(VereinsDb db, IEnumerable<string?> emails, IReadOnlyCollection<string> names, CancellationToken ct)
+    {
+        var addresses = emails.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e!.Trim().ToLowerInvariant()).Distinct().ToList();
+        if (addresses.Count == 0) return new([], [], [], []);
+        bool Known(string? name) => names.Any(n => Same(n, name));
+        var applications = await db.MembershipApplications.AsNoTracking().Include(a => a.Household).Include(a => a.Declarations).AsSplitQuery()
+            .Where(a => a.MemberId == null && addresses.Contains(a.Email.ToLower())).OrderBy(a => a.SubmittedAt).ToListAsync(ct);
+        var guardian = await db.MembershipApplications.AsNoTracking()
+            .Where(a => a.GuardianEmail != null && addresses.Contains(a.GuardianEmail.ToLower())).OrderBy(a => a.SubmittedAt).ToListAsync(ct);
+        var persons = await db.ApplicationPersons.AsNoTracking()
+            .Where(p => p.MemberId == null && p.Email != null && addresses.Contains(p.Email.ToLower())).ToListAsync(ct);
+        var others = applications.Where(a => !Known(a.FullName)).Select(a => $"Antrag von {a.FullName}")
+            .Concat(guardian.Where(a => !Known(a.GuardianName)).Select(a => $"{a.GuardianName} als erziehungsberechtigte Person"))
+            .Concat(persons.Where(p => !Known($"{p.FirstName} {p.LastName}")).Select(p => $"{p.FirstName} {p.LastName} als Person im Haushalt eines Antrags")).ToList();
+        return new(applications.Where(a => Known(a.FullName)).ToList(), guardian.Where(a => Known(a.GuardianName)).ToList(),
+            persons.Where(p => Known($"{p.FirstName} {p.LastName}")).ToList(), others);
+    }
+
+    public static object Export(Found f) => new
+    {
+        applications = f.Applications.Select(a => new
+        {
+            a.Id, Status = a.Status.ToString(), a.FirstName, a.LastName, a.Email, a.Phone, a.CallSign, a.BirthDate, a.Street, a.PostalCode, a.City,
+            a.FeeCategory, hasProof = a.ProofStorageKey is not null, a.Paper, a.SubmittedAt, a.ConfirmedAt, a.GuardianName, a.GuardianEmail, a.GuardianConfirmedAt,
+            a.DecidedAt, a.ClosedAt, a.Reference, a.FeeYear, a.MembershipFee, a.CourseName, a.CourseFee, a.CourseFeeReason, a.CourseFeePaidOn,
+            household = a.Household.Select(p => new { p.FirstName, p.LastName, p.BirthDate, p.Email, p.Phone, p.CallSign }),
+            declarations = a.Declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.PrivacyInformationNumber, d.GivenAt, d.RevokedAt }),
+        }),
+        guardianIn = f.GuardianOf.Select(a => new { name = a.GuardianName, email = a.GuardianEmail, applicationSubmittedAt = a.SubmittedAt, confirmedAt = a.GuardianConfirmedAt }),
+        householdEntries = f.HouseholdEntries.Select(p => new { p.FirstName, p.LastName, p.BirthDate, p.Email, p.Phone, p.CallSign }),
+    };
+
+    public static object InternalNotes(bool exist) => new { exist, statement = exist ? NotesExist : NoNotes };
+
+    /// <summary>The parts of the member export that other modules hold.</summary>
+    public static async Task<object> ForMemberAsync(VereinsDb db, Member member, CancellationToken ct)
+    {
+        var (id, email) = (member.Id, member.Email.ToLowerInvariant());
+        var shared = email == "" || await db.Members.AnyAsync(m => m.Id != id && m.Email.ToLower() == email, ct);
+        var found = await FindAsync(db, [email], [member.FullName], ct);
+        var notes = found.Applications.Any(a => a.InternalNote is not null)
+            || await db.MembershipApplications.AnyAsync(a => a.MemberId == id && a.InternalNote != null, ct);
+        var settings = await PrivacySettingsService.LoadAsync(db, ct);
+        return new
+        {
+            otherApplications = Export(found),
+            internalNotes = InternalNotes(notes),
+            typeChanges = (await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == id).OrderBy(c => c.Date).ToListAsync(ct))
+                .Select(c => new { From = c.From.ToString(), To = c.To.ToString(), c.Date, c.ResolutionId }),
+            resolutions = (await db.Resolutions.AsNoTracking().Where(r => r.MemberIds.Contains(id) || r.ConflictedMemberIds.Contains(id)).OrderBy(r => r.Date).ToListAsync(ct))
+                .Select(r => new { r.Label, r.Date, r.Title, concerned = r.MemberIds.Contains(id), conflicted = r.ConflictedMemberIds.Contains(id) }),
+            circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))
+                .Select(v => new { v.CircularId, Choice = v.Choice.ToString(), v.At }),
+            responsibleFor = await db.InventoryItems.AsNoTracking().Where(i => i.ResponsibleMemberId == id).OrderBy(i => i.Number).Select(i => new { i.Number, i.Name }).ToListAsync(ct),
+            receiptsSent = shared ? [] : await ReceiptsAsync(db, email, ct),
+            dataSubjectRequests = (await db.DataSubjectRequests.AsNoTracking().Where(r => r.MemberId == id).OrderBy(r => r.ReceivedOn).ToListAsync(ct)).Select(ExportRequest),
+            dataProtectionContact = !shared && string.Equals(settings.ContactEmail, email, StringComparison.OrdinalIgnoreCase)
+                ? new { settings.ContactName, settings.ContactEmail, settings.ContactPhone } : null,
+        };
+    }
+
+    public sealed record SentReceipt(DateTimeOffset ReceivedAt, string FileName, string? Note);
+
+    public static async Task<List<SentReceipt>> ReceiptsAsync(VereinsDb db, string email, CancellationToken ct) =>
+        (await db.Receipts.AsNoTracking().Where(r => r.Sender != null && r.Sender.ToLower() == email).OrderBy(r => r.ReceivedAt).ToListAsync(ct))
+        .Select(r => new SentReceipt(r.ReceivedAt, r.OriginalFileName, r.Note)).ToList();
+
+    public static object ExportRequest(DataSubjectRequest r) => new
+    {
+        Kind = r.Kind.ToString(), r.ReceivedOn, r.Name, r.Email, r.Note, r.IdentityCheckedOn, r.IdentityMethod, r.ExtensionMonths, r.ExtensionReason, r.ExtensionNoticeOn,
+        r.AnsweredOn, Outcome = r.Outcome?.ToString(), r.Answer, r.ErasedAt,
+    };
+
+    /// <summary>
+    /// Part of the anonymisation of a member, in the same save. A request keeps name and address until its own period ends
+    /// (proof of the answer), but loses the link: otherwise it would name the anonymised member.
+    /// </summary>
+    public static async Task AnonymiseAsync(VereinsDb db, Guid memberId, string email, bool sharedAddress, CancellationToken ct)
+    {
+        foreach (var r in await db.DataSubjectRequests.Where(r => r.MemberId == memberId).ToListAsync(ct)) r.MemberId = null;
+        if (sharedAddress || email == "") return;
+        var s = await db.PrivacySettings.SingleOrDefaultAsync(x => x.Id == PrivacySettings.SingletonId, ct);
+        if (s is not null && string.Equals(s.ContactEmail, email, StringComparison.OrdinalIgnoreCase))
+            (s.ContactName, s.ContactEmail, s.ContactPhone) = (null, null, null);
+    }
+}

@@ -150,7 +150,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
             },
             consents = new { privacyPolicy = member.PrivacyConsentAt },
-            declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.GivenAt, d.RevokedAt }),
+            declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.PrivacyInformationNumber, d.GivenAt, d.RevokedAt }),
             application = application is null ? null : new
             {
                 application.Id, Status = application.Status.ToString(), application.FirstName, application.LastName, application.Email, application.Phone,
@@ -167,6 +167,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             {
                 householdEntry.FirstName, householdEntry.LastName, householdEntry.BirthDate, householdEntry.Email, householdEntry.Phone, householdEntry.CallSign,
             },
+            further = await Privacy.PersonalData.ForMemberAsync(db, member, ct),
             onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, i.DoneBy }),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
             feeClaims = claims.Select(c => new

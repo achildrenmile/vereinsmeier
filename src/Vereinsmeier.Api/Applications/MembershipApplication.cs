@@ -118,6 +118,8 @@ public sealed class Declaration : IAudited
     public DeclarationKind Kind { get; set; }
     public string Text { get; set; } = "";
     public string TextVersion { get; set; } = "";
+    /// <summary>Number of the published privacy information shown with a privacy declaration; null: none was published in the app.</summary>
+    public int? PrivacyInformationNumber { get; set; }
     public DateTimeOffset GivenAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
 }

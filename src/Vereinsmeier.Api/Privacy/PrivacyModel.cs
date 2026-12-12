@@ -13,6 +13,7 @@ public interface IPermanentRecord;
 public sealed class PrivacySettings : IAudited
 {
     public static readonly Guid SingletonId = new("00000000-0000-0000-0000-000000000002");
+    /// <summary>Starting value of the setting; the Präsidium decides and can change it in the app.</summary>
     public const int DefaultRequestRetentionMonths = 36;
 
     public Guid Id { get; set; } = SingletonId;

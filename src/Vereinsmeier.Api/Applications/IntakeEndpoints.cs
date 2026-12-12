@@ -14,7 +14,8 @@ public static class IntakeEndpoints
         .AddSingleton<ApplicationLimits>()
         .AddScoped<ApplicationIntake>()
         .AddScoped<ApplicationQueries>()
-        .AddScoped<IDailyMemberJob, ApplicationDeletionJob>();
+        .AddScoped<ApplicationDeletionJob>()
+        .AddScoped<IDailyMemberJob>(sp => sp.GetRequiredService<ApplicationDeletionJob>());
 
     public static RouteGroupBuilder MapApplicationIntake(this RouteGroupBuilder api)
     {
@@ -30,7 +31,8 @@ public static class IntakeEndpoints
                 return Results.Json(new { error = ex.Message }, statusCode: ex.StatusCode);
             }
         });
-        open.MapGet("/form", (IOptions<ClubOptions> club) => FormDto.From(club.Value));
+        open.MapGet("/form", async (IOptions<ClubOptions> club, VereinsDb db, CancellationToken ct) =>
+            FormDto.From(club.Value, await Privacy.PrivacyInformationService.CurrentNumberAsync(db, ct)));
         open.MapGet("/challenge", (ApplicationChallenge c) => c.Issue());
         open.MapPost("/", async (ApplicationForm form, ApplicationChallenge challenge, ApplicationIntake intake, CancellationToken ct) =>
         {

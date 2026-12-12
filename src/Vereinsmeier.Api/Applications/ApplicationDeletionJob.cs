@@ -38,7 +38,8 @@ public sealed class ApplicationDeletionJob(VereinsDb db, IFileStore files, IOpti
         return deleted;
     }
 
-    private async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
+    /// <summary>Deletes one application at once; also used for a confirmed erasure request. False if it no longer exists.</summary>
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await ApplicationIntake.LockAsync(db, ct);

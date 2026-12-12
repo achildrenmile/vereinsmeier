@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Privacy;
 
 namespace Vereinsmeier.Api.Members;
 
@@ -121,6 +122,20 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         return new(members, records, blocked);
     }
 
+    /// <summary>Why the member cannot be anonymised on request now; null: nothing stands in the way.</summary>
+    public async Task<string?> BlockedAsync(Member m, CancellationToken ct = default) =>
+        m.Status is not (MemberStatus.Left or MemberStatus.Rejected) ? "Die Mitgliedschaft oder der Antrag ist noch aufrecht und muss zuerst beendet werden."
+            : await BlockerAsync(m, ct);
+
+    /// <summary>Anonymises a former member before the period ends, after a person confirmed an erasure request (UC-P-03).</summary>
+    public async Task AnonymiseNowAsync(Guid memberId, CancellationToken ct = default)
+    {
+        var m = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
+        if (m.AnonymisedAt is not null) throw new DomainException("Das Mitglied ist schon anonymisiert.");
+        if (await BlockedAsync(m, ct) is { } reason) throw new DomainException(reason);
+        await AnonymiseMemberAsync(m, ct);
+    }
+
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
         var (oldFirstName, oldLastName, oldEmail) = (m.FirstName, m.LastName, m.Email);
@@ -167,6 +182,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(i);
             db.OnboardingItems.Remove(i);
         }
+        await PersonalData.AnonymiseAsync(db, m.Id, oldEmail, await db.Members.AnyAsync(o => o.Id != m.Id && o.Email.ToLower() == oldEmail.ToLower(), ct), ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -243,6 +259,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             return "Offene Beitragsforderung";
         if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct))
             return "Nicht zurückgegebener Gegenstand";
+        if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct))
+            return "Offene Anfrage zum Datenschutz";
         return null;
     }
 
