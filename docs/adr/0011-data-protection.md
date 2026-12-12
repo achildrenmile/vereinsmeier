@@ -29,6 +29,7 @@ New processing in the app needs a template in `ProcessingTemplates.All` and its 
 4. An erasure on request anonymises a former member at once instead of after the normal period. Bookings stay until the end of the BAO period; resolutions, minutes and earlier values in the audit log stay.
 5. The contact person gets the mails but no access without a Präsidium role.
 6. All texts: templates of the record, draft of the privacy information, suggested answer to an erasure request and text for the authority.
+7. **OPEN, needs a legal opinion:** the legal basis for keeping resolutions, minutes and earlier values in the audit log after an erasure. The app names Art. 6(1)(f), Art. 5(2) and Art. 17(3)(e) GDPR as a working assumption.
 
 ## Consequences and limits
 - The audit log keeps earlier member values after an anonymisation (open point of ADR 0005). The erasure answer says so.
