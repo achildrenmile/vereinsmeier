@@ -282,7 +282,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             else if (errors.Count == 0 && await Privacy.ConsentTexts.RecordAsync(db, Clean(before.Application), application, clock.GetUtcNow(), actor.Name, ct) is { } error)
                 errors.Add(error);
         }
-        if (input.CircularMail is { } circular)
+        if (input.CircularMail is { } circular && errors.Count == 0)
         {
             var before = Copy(club.Value);
             row?.ApplyTo(before);
