@@ -76,7 +76,7 @@ export function AcceptForm({ a, standardFee, onDone }: { a: Detail; standardFee:
           </div>
           {feeInvalid && <p className="error" role="alert">Bitte gib die Kursgebühr als Betrag ein, z. B. 50,00.</p>}
           {feeChanged && <Field label={`Grund für die geänderte Kursgebühr (vorgesehen: ${eur(standardFee)}) *`}>
-            <input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
+            <input required pattern=".*\S.*" title="Bitte einen Grund eingeben" maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
           </Field>}
         </fieldset>
         {!preview && <button type="submit" disabled={busy || feeInvalid}>Weiter zur E-Mail</button>}

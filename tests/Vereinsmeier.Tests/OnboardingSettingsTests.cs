@@ -109,8 +109,8 @@ public class OnboardingSettingsTests(PostgresFixture pg) : IClassFixture<Postgre
         Assert.Contains(Errors(i => i["application"]!["closedRetentionMonths"] = -1), e => e.Contains("Monaten"));
         Assert.Contains(Errors(i => i["application"]!["paymentReminderDays"] = 30), e => e.Contains("Verfall"));
         Assert.Contains(Errors(i => i["course"]!["name"] = " "), e => e.Contains("Kursname"));
-        Assert.Contains(Errors(i => i["course"]!["fee"] = -1), e => e.Contains("Kursbeitrag"));
-        Assert.Contains(Errors(i => i["course"]!["fee"] = 10.005m), e => e.Contains("Kursbeitrag"));
+        Assert.Contains(Errors(i => i["course"]!["fee"] = -1), e => e.Contains("Kursgebühr"));
+        Assert.Contains(Errors(i => i["course"]!["fee"] = 10.005m), e => e.Contains("Kursgebühr"));
         Assert.Contains(Errors(i => i["course"] = "x"), e => e.Contains("ungültig"));
         Assert.Contains(Errors(i => i["mailTemplates"]!["acceptanceBody"] = "{stufe}"), e => e.Contains("Text Aufnahme") && e.Contains("{stufe}"));
         Assert.Contains(Errors(i => i["mailTemplates"]!["rejectionBody"] = "{betrag}"), e => e.Contains("Text Ablehnung"));

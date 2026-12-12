@@ -85,7 +85,7 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
             if (a.Kind != AccountKind.Cash) throw new DomainException("Barzahlungen werden in eine Kassa gebucht, nicht auf ein Bankkonto.");
             return a;
         }
-        var cashAccounts = await db.CashAccounts.Where(a => a.Kind == AccountKind.Cash).Take(2).ToListAsync(ct);
+        var cashAccounts = await db.CashAccounts.Where(a => a.Kind == AccountKind.Cash).OrderBy(a => a.Id).Take(2).ToListAsync(ct);
         return cashAccounts.Count switch
         {
             1 => cashAccounts[0],

@@ -16,6 +16,8 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only
+      VM_THEME_CLUB_NAME: Musterverein
+      VM_THEME_APP_URL: http://localhost:5173/
     ports: ["8180:8080"]
   mailpit:
     image: axllent/mailpit:latest

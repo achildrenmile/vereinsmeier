@@ -36,6 +36,7 @@ and the attribute policy of step 3. Steps for a production realm (admin console,
    | `Identity__Realm` | `myrealm` |
    | `Identity__ClientId` | `vereinsmeier-invitations` |
    | `Identity__ClientSecret` | – |
+   | `Identity__AppClientId` | `vereinsmeier-web` (optional): adds a link back to the app after the password setup; `PublicUrl` must be a valid redirect URI of this client |
 
    With an internal address Keycloak needs a fixed public URL (`KC_HOSTNAME`), otherwise the links in the mails point
    to the internal address. The app follows no redirects.
@@ -45,7 +46,7 @@ except those of realm administrators, and Keycloak 26.0 has no supported narrowe
 
 If one of the variables is missing, the app logs it once at the start, shows the login as "Unavailable" and everything
 else works. Local development: `Identity__BaseUrl=http://localhost:8180 Identity__Realm=musterverein
-Identity__ClientId=vereinsmeier-invitations Identity__ClientSecret=dev-only dotnet run --project src/Vereinsmeier.Api`.
+Identity__ClientId=vereinsmeier-invitations Identity__ClientSecret=dev-only Identity__AppClientId=vereinsmeier-web dotnet run --project src/Vereinsmeier.Api`.
 A dev realm that was imported earlier must be imported again (recreate the Keycloak container).
 
 Checked 2026-12-12 against Keycloak 26.0.8 with the dev realm: account with the role `mitglied`, mail, password setup,
@@ -64,7 +65,7 @@ on `base`). It carries no club data; each deployment supplies its own:
    - `logo.png` (square, at least 1024 × 1024 px, or SVG) and font files.
 3. Set environment variables for the mails: `VM_THEME_CLUB_NAME`, `VM_THEME_BRAND`, `VM_THEME_ACCENT`,
    `VM_THEME_LOGO_URL` (absolute https URL, e.g. the logo served by the web app), `VM_THEME_IMPRINT_URL`,
-   `VM_THEME_PRIVACY_URL`.
+   `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL` (address of the app, shown in the invitation mail).
 4. In the realm set *Login theme* and *Email theme* to `vereinsmeier` (`loginTheme`, `emailTheme`).
 
 Checked 2026-12-11 against Keycloak 26.0: login page in club colours with logo and imprint/privacy links at

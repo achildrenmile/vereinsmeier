@@ -23,6 +23,7 @@ internal sealed class FakeKeycloak : HttpMessageHandler
         public string? MemberId { get; init; }
         public List<string> Roles { get; } = [];
         public List<string[]> Mails { get; } = [];
+        public string? Query { get; set; }
     }
 
     public List<User> Users { get; } = [];
@@ -80,6 +81,7 @@ internal sealed class FakeKeycloak : HttpMessageHandler
         }
         if (path.EndsWith("/execute-actions-email") && request.Method == HttpMethod.Put)
         {
+            found.Query = request.RequestUri.Query;
             found.Mails.Add(JsonSerializer.Deserialize<string[]>(body)!);
             return new(HttpStatusCode.NoContent);
         }
@@ -104,6 +106,23 @@ public class OnboardingInvitationTests(PostgresFixture pg) : IClassFixture<Postg
             .Single(e => e.GetProperty("memberId").GetGuid() == id).GetProperty("login").GetString();
 
     [Fact]
+    public async Task The_list_tells_who_cannot_get_a_login_and_rejected_input_is_not_logged_as_an_error()
+    {
+        await using var app = new OnboardingApp(pg, new FakeKeycloak());
+        var (_, anna, bert) = await app.AdmitAsync(household: true);
+        await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == bert!.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.Email, "")));
+
+        var list = (await app.JsonAsync(HttpMethod.Get, "/api/onboarding", "praesident")).EnumerateArray()
+            .ToDictionary(e => e.GetProperty("memberId").GetGuid(), e => e.GetProperty("hasEmail").GetBoolean());
+        Assert.True(list[anna.Id]);
+        Assert.False(list[bert!.Id]);
+
+        app.Errors.Entries.Clear(); // the start logs that the test database does not exist yet
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await InviteAsync(app, bert.Id)).StatusCode);
+        Assert.Empty(app.Errors.Entries);
+    }
+
+    [Fact]
     public async Task New_members_are_invited_once_with_the_member_role_only()
     {
         var kc = new FakeKeycloak();
@@ -120,6 +139,7 @@ public class OnboardingInvitationTests(PostgresFixture pg) : IClassFixture<Postg
         Assert.True(a.EmailVerified);
         Assert.Equal(new[] { "mitglied" }, a.Roles);
         Assert.Equal(new[] { "UPDATE_PASSWORD" }, Assert.Single(a.Mails));
+        Assert.Contains("client_id=web-app&redirect_uri=https%3A%2F%2Fapp.example.org%2F", a.Query);
         // The household member's address was never confirmed.
         var b = kc.Users.Single(u => u.Email == "bert@example.org");
         Assert.False(b.EmailVerified);

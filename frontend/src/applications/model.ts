@@ -69,7 +69,7 @@ export function toRequest(d: Draft, form: ApplicationForm) {
 export type ApplicationStatus = 'Unconfirmed' | 'Applied' | 'Accepted' | 'Completed' | 'Rejected' | 'Lapsed'
 export type ListItem = {
   id: string; status: ApplicationStatus; name: string; callSign: string | null; feeCategory: string; courseName: string | null
-  submittedAt: string; decidedAt: string | null; total: number; suggestedPayments: number
+  submittedAt: string; decidedAt: string | null; total: number | null; suggestedPayments: number
 }
 export type Detail = {
   id: string; status: ApplicationStatus; firstName: string; lastName: string; email: string; phone: string; callSign: string | null

@@ -16,10 +16,25 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Tests;
 
 /// <summary>The API with test authentication, an own database, a fixed clock and (optionally) a fake Keycloak.</summary>
+/// <summary>Collects everything logged as an error.</summary>
+internal sealed class ErrorLog : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+{
+    public System.Collections.Concurrent.ConcurrentQueue<string> Entries { get; } = new();
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => level >= Microsoft.Extensions.Logging.LogLevel.Error;
+    public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? ex, Func<TState, Exception?, string> text)
+    {
+        if (IsEnabled(level)) Entries.Enqueue(text(state, ex));
+    }
+    public void Dispose() { }
+}
+
 internal sealed class OnboardingApp : WebApplicationFactory<Program>
 {
     private readonly string connection;
     private readonly HttpMessageHandler? keycloak;
+    public ErrorLog Errors { get; } = new();
     public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero));
 
     public OnboardingApp(PostgresFixture pg, HttpMessageHandler? keycloak = null)
@@ -41,10 +56,12 @@ internal sealed class OnboardingApp : WebApplicationFactory<Program>
             b.UseSetting("Identity:Realm", "musterverein");
             b.UseSetting("Identity:ClientId", "invitations");
             b.UseSetting("Identity:ClientSecret", FakeKeycloak.Secret);
+            b.UseSetting("Identity:AppClientId", "web-app");
         }
         b.ConfigureTestServices(s =>
         {
             s.AddSingleton<TimeProvider>(Clock);
+            s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Errors);
             if (keycloak is not null) s.AddHttpClient(nameof(ILoginAccounts)).ConfigurePrimaryHttpMessageHandler(() => keycloak);
             s.AddAuthentication(o =>
             {
@@ -181,7 +198,7 @@ public class OnboardingTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.True(Item(entry, "CourseTelegram").GetProperty("blocked").GetBoolean());
         Assert.True(Item(entry, "CourseWebsite").GetProperty("blocked").GetBoolean());
         var website = Item(entry, "CourseWebsite").GetProperty("id").GetGuid();
-        Assert.Contains("Kursbeitrag", await OnboardingApp.ErrorAsync(await app.SendAsync(HttpMethod.Post, $"/api/onboarding/items/{website}/done", "praesident")));
+        Assert.Contains("Kursgebühr", await OnboardingApp.ErrorAsync(await app.SendAsync(HttpMethod.Post, $"/api/onboarding/items/{website}/done", "praesident")));
 
         await app.InScopeAsync(async (_, db) =>
         {

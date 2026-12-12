@@ -4,7 +4,7 @@ import { Badge, Card, ErrorBox, useAction, useLoad } from '../ui'
 
 type Item = { id: string; kind: 'TelegramGroup' | 'CourseTelegram' | 'CourseWebsite'; blocked: boolean; createdAt: string; doneAt: string | null; doneBy: string | null }
 type Login = 'None' | 'Invited' | 'Linked' | 'Unavailable'
-type Entry = { memberId: string; memberName: string; callSign: string | null; courseName: string | null; items: Item[]; login: Login }
+type Entry = { memberId: string; memberName: string; callSign: string | null; courseName: string | null; items: Item[]; login: Login; hasEmail: boolean }
 
 const itemText: Record<Item['kind'], string> = {
   TelegramGroup: 'In die Telegram-Gruppe des Vereins aufgenommen',
@@ -18,7 +18,7 @@ const loginText: Record<Login, [string, 'ok' | 'warn' | 'neutral']> = {
   Unavailable: ['nicht eingerichtet', 'neutral'],
 }
 
-const isDone = (e: Entry) => e.items.every(i => i.doneAt) && e.login !== 'None'
+const isDone = (e: Entry) => e.items.every(i => i.doneAt) && (e.login !== 'None' || !e.hasEmail)
 
 /** Checklist after admission, ticked by hand (UC-M-10). */
 export default function Onboarding() {
@@ -63,9 +63,10 @@ function Checklist({ entry: e, onChange }: { entry: Entry; onChange: () => void 
       <div className="choice">
         <div>
           Zugang zu „Mein Bereich“ <Badge tone={tone}>{label}</Badge>
+          {e.login === 'None' && !e.hasEmail && <div className="muted">Ohne E-Mail-Adresse ist kein eigener Zugang möglich.</div>}
           {e.login === 'Unavailable' && <div className="muted">Die App kann hier keine Zugänge anlegen. Bitte leg den Zugang von Hand an.</div>}
         </div>
-        {(e.login === 'None' || e.login === 'Invited') && <button className="secondary" disabled={busy}
+        {e.hasEmail && (e.login === 'None' || e.login === 'Invited') && <button className="secondary" disabled={busy}
           onClick={() => act(`/api/onboarding/members/${e.memberId}/invite`, 'Einladung verschickt.')}>{e.login === 'None' ? 'Einladen' : 'Einladung erneut senden'}</button>}
       </div>
       <div role="status">{msg && <p className="ok">{msg}</p>}</div>
