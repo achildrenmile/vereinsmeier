@@ -7,6 +7,7 @@ import { memberTypes, typeShort } from '../memberTypes'
 import { base, type Overview } from '../takeover/model'
 import { Card, useLoad } from '../ui'
 import type { AuditorOverview } from './Auditors'
+import type { ReviewStatus } from '../privacy/model'
 
 type Member = { status: string; type: string }
 type Claim = { status: string; amount: number; paidAmount: number; year: number }
@@ -22,6 +23,8 @@ export default function Dashboard({ roles }: { roles: string[] }) {
 
   const [auditors] = useLoad(() => (isPraesidium(roles) ? api.get<AuditorOverview>('/api/auditors') : Promise.resolve(null)), [roles.join()])
 
+  const [review] = useLoad(() => (isPraesidium(roles) ? api.get<ReviewStatus>('/api/privacy/reviews/status') : Promise.resolve(null)), [roles.join()])
+
   const active = members?.filter(m => m.status === 'Active') ?? []
   const legacy = members?.filter(m => m.status === 'Applied').length ?? 0
   const unpaid = applications?.filter(a => a.status === 'Accepted').length ?? 0
@@ -29,6 +32,9 @@ export default function Dashboard({ roles }: { roles: string[] }) {
   return (
     <>
     {isPraesidium(roles) && <OfficeWarnings />}
+    {review != null && review.state !== 'Current' && <Card title="Datenschutz" actions={<Link className="tap" to="/datenschutz/pruefung">Zur Jahresprüfung</Link>}>
+      <p className="warning">{review.message}</p>
+    </Card>}
     {auditors != null && auditors.warnings.length > 0 && <Card title="Rechnungsprüfung" actions={<Link className="tap" to="/rechnungspruefer">Zu den Rechnungsprüfer/innen</Link>}>
       {auditors.warnings.map(w => <p key={w} className="warning">{w}</p>)}
     </Card>}
