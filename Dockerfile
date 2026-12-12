@@ -3,8 +3,8 @@
 # The runtime image is chiseled (no shell, no apt), so the binary, its data and the shared libraries
 # it needs are collected here and copied over. Libraries the runtime image already has are skipped.
 # Must match the Ubuntu release of the runtime image (noble = 24.04): the libraries are copied over.
-FROM ubuntu:24.04 AS ocr
-COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra /usr/lib/ /runtime/usr/lib/
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS ocr
+COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e /usr/lib/ /runtime/usr/lib/
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
  && mkdir -p /out/usr/bin /out/usr/share/tesseract-ocr \
@@ -18,13 +18,13 @@ RUN apt-get update \
     done \
  && rm -rf /var/lib/apt/lists/*
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Vereinsmeier.slnx ./
 COPY src/ src/
 RUN dotnet publish src/Vereinsmeier.Api/Vereinsmeier.Api.csproj -c Release -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e
 WORKDIR /app
 COPY --from=ocr /out/ /
 COPY --from=build /app .

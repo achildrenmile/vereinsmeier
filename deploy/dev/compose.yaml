@@ -1,7 +1,7 @@
 # Local development only. All credentials here are throwaway dev values.
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_DB: vereinsmeier
       POSTGRES_USER: vereinsmeier
@@ -20,11 +20,11 @@ services:
       VM_THEME_APP_URL: http://localhost:5173/
     ports: ["8180:8080"]
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
     ports: ["8025:8025", "1025:1025"]
   greenmail:
     # IMAP test server for the receipt mailbox (users created on first login)
-    image: greenmail/standalone:2.1.0
+    image: greenmail/standalone:2.1.0@sha256:308685b99ad840f05bd2dee43f47f7956f876adbf396523f68166f078300cd29
     environment:
       GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled"
     ports: ["3143:3143", "3025:3025"]
