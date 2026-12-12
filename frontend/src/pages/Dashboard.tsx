@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
-import { api, eur } from '../api'
+import { api, date, eur } from '../api'
 import { isFinance, isPraesidium } from '../auth'
 import type { ListItem } from '../applications/model'
+import { base, type Overview } from '../takeover/model'
 import { Card, useLoad } from '../ui'
 
 type Member = { status: string; type: string }
@@ -11,6 +12,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
   const year = new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear()
   const [members] = useLoad(() => (isPraesidium(roles) ? api.get<Member[]>('/api/members') : Promise.resolve([])), [roles.join()])
   const [applications] = useLoad(() => (isPraesidium(roles) ? api.get<ListItem[]>('/api/membership-applications') : Promise.resolve([])), [roles.join()])
+  const [takeover] = useLoad(() => (isPraesidium(roles) ? api.get<Overview>(base) : Promise.resolve(null)), [roles.join()])
   const [claims] = useLoad(() => (isFinance(roles) ? api.get<Claim[]>(`/api/fees/claims?year=${year}`) : Promise.resolve([])), [roles.join()])
   const [receipts] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/receipts?status=Pending') : Promise.resolve([])), [roles.join()])
   const [unmatched] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/fees/bank-transactions/unmatched') : Promise.resolve([])), [roles.join()])
@@ -29,6 +31,11 @@ export default function Dashboard({ roles }: { roles: string[] }) {
           {legacy > 0 && <p className="muted">Ältere Anträge unter <Link to="/mitglieder">Mitglieder</Link>: {legacy}</p>}
           <Link className="tap" to="/antraege">Zu den Anträgen</Link>
         </Card>
+        {takeover?.deletesAt && <Card title="Übernahme, noch offen">
+          <p className="big">{takeover.open + takeover.members}</p>
+          <p className={takeover.deletionSoon ? 'error' : 'muted'}>Nicht übernommene Daten werden am {date(takeover.deletesAt)} gelöscht.</p>
+          <Link className="tap" to="/uebernahme">Zur Übernahme</Link>
+        </Card>}
       </>}
       {isFinance(roles) && <>
         <Card title={`Beiträge ${year} offen`}><p className="big">{open.length}</p><p className="muted">{eur(open.reduce((s, c) => s + c.amount - c.paidAmount, 0))}</p></Card>

@@ -4,7 +4,7 @@ import { api, date } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MemberLifecycle from './MemberLifecycle'
 
-export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string; entryDate: string | null; exitDate: string | null }
+export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string | null; entryDate: string | null; exitDate: string | null; takenOverAt: string | null; takenOverBy: string | null }
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
 
 const statusText: Record<string, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = {
@@ -61,8 +61,9 @@ function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Reso
       <dl className="facts">
         <dt>E-Mail</dt><dd>{m.email}</dd>
         <dt>Beitrag</dt><dd>{m.feeCategory}</dd>
-        <dt>Antrag</dt><dd>{date(m.appliedOn)}</dd>
-        {m.entryDate && <><dt>Eintritt</dt><dd>{date(m.entryDate)}</dd></>}
+        {m.appliedOn && <><dt>Antrag</dt><dd>{date(m.appliedOn)}</dd></>}
+        {m.takenOverAt && <><dt>Übernommen</dt><dd>am {date(m.takenOverAt)}{m.takenOverBy && ` von ${m.takenOverBy}`}</dd></>}
+        {(m.status === 'Active' || m.status === 'Left') && <><dt>Eintritt</dt><dd>{date(m.entryDate) || 'unbekannt'}</dd></>}
         {m.exitDate && <><dt>Austritt</dt><dd>{date(m.exitDate)}</dd></>}
       </dl>
       {m.status === 'Applied' && <>

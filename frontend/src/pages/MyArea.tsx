@@ -74,7 +74,7 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
       <dl className="facts">
         {member.number != null && <><dt>Mitgliedsnummer</dt><dd>{member.number}</dd></>}
         <dt>Status</dt><dd><Badge tone={member.status === 'Active' ? 'ok' : 'neutral'}>{member.status === 'Active' ? (member.type === 'Ordinary' ? 'ordentliches Mitglied' : 'Fördermitglied') : 'ausgetreten'}</Badge></dd>
-        {member.entryDate && <><dt>Eintritt</dt><dd>{date(member.entryDate)}</dd></>}
+        {(member.status === 'Active' || member.status === 'Left') && <><dt>Eintritt</dt><dd>{date(member.entryDate) || 'unbekannt'}</dd></>}
         {member.exitDate && <><dt>Austritt</dt><dd>{date(member.exitDate)}</dd></>}
         {member.callSign && <><dt>Rufzeichen</dt><dd>{member.callSign}</dd></>}
         <dt>E-Mail</dt><dd>{member.email}</dd>
