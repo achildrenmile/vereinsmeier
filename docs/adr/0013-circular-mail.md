@@ -6,7 +6,9 @@ Status: proposed (2026-12-12), implements UC-N-01. ADR 0012 is left to the offic
 The Präsidium writes to all or some members from the app. Nobody may see other addresses, nobody may get a mail twice, and nothing may go out without a person who has seen the number. The outbox (ADR 0007) delivers at least once, which is right for an invitation but not here.
 
 ## Decision
-**Drafts on the server.** A circular mail is a draft until it is sent; every change checks the state that was shown. Preview, test mail and sending read the stored draft, so what is previewed is what is sent. The preview returns a number and a hash over text, attachments, reply address and recipients. Sending needs both, recomputes them and refuses if anything differs.
+**Drafts on the server.** A circular mail is a draft until it is sent; every change checks the state that was shown. Preview, test mail and sending read the stored draft, so what is previewed is what is sent. The preview returns a number and a hash over text, attachments, reply address and recipients. Sending needs both, recomputes them and refuses if anything differs. Club information also needs the confirmation "Diese Mail enthält keine Werbung"; the API refuses without it, and it is stored with the mail and in the audit entry.
+
+**Test mails** go only to the confirmed address of the signed-in account, at most `Mail:CircularTestMailsPerHour` per hour. They are counted in a table of their own with account id and time, so that deleting a draft does not reset the limit. The daily job deletes the entries after a day; export and anonymisation cover them.
 
 **Recipients.** One pure function (`CircularMailAudience.Resolve`) decides for the preview, the sending and once more before each delivery:
 - Active members only, also for persons added by hand.
@@ -19,11 +21,13 @@ The Präsidium writes to all or some members from the app. Nobody may see other 
 
 **Delivery at most once.** For circular mails the worker commits "handed over" before it talks to the mail server and the result afterwards. If the connection breaks during the transfer, or the process dies, the result is unknown: the mail is marked *unclear* and never repeated automatically. A person can send this single mail again after a question that names the risk. Clear refusals are retried as usual and can be sent again together. Other mails keep at-least-once delivery.
 
+**Stopping.** Any Präsidium member can stop a mail that is being sent, after a question. One transaction under the circular lock takes the outbox rows that were not handed over, also those waiting for another attempt, marks their recipients "vom Präsidium gestoppt" and deletes the rows. Outbox rows are locked before recipients, as in the worker, so each mail is either handed over or stopped. Mails in delivery, unclear and failed ones stay as they are; one in delivery that fails afterwards is stopped instead of repeated. A second click changes nothing. After a stop nothing of this mail can be sent again, neither singly nor together, nor from the mail log; who still wants to write creates a new mail.
+
 **Sending limit.** `Mail:CircularMailsPerHour` counts every attempt of the last hour. Other mails go first and are not held back. Because hours can pass, the recipient is checked again before delivery: who left, switched off or withdrew gets nothing, and a corrected address is used.
 
 **Mail text.** Plain text with `{vorname}` and `{verein}`; every other text in braces is refused. Names are not allowed in the subject, because it stays in the mail log. The HTML part is escaped by `MailHtml`; control characters are removed from subject, names and file names. The footer names the club, the reply address, the settings page and the link to switch off. Advertising starts with "Werbung von …" (§ 6 ECG). No tracking.
 
-**Link to switch off.** The token holds kind and member ids, encrypted with ASP.NET Data Protection. Nothing is stored for it, it does not expire and it still works after the recipient list is deleted. It can only switch off, shows no names and needs a click, because mail scanners open links. It applies to every person the mail was addressed to.
+**Link to switch off.** The token holds kind and member ids, encrypted with ASP.NET Data Protection. Nothing is stored for it, it does not expire and it still works after the recipient list is deleted. It can only switch off, shows no names and needs a click, because mail scanners open links. It applies to every person the mail was addressed to. The two public endpoints accept at most 8 KB and have a rate limit of their own (`RateLimit:MailPreferencesPerHour`), so that many clicks after a mail do not lock out applicants.
 
 **Consent to advertising** is a declaration of its own kind with text, version and number of the privacy information, given only by the signed-in member from the age of 14 (§ 4 (4) DSG). A version label never stands for two texts. A withdrawal, by the member, by the link or recorded as a request (UC-P-03), informs the contact person.
 
