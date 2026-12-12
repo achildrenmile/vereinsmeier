@@ -489,4 +489,24 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Contains("unabhängig", await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Get, url)));
         await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Post, "/api/audit/years/2026/findings", body: new { text = "Beleg fehlt." }));
     }
+
+    [Fact]
+    public async Task Traces_of_a_former_member_are_shown_for_an_external_auditor()
+    {
+        await using var app = new OnboardingApp(pg);
+        var resolution = await ResolutionAsync(app, ResolutionBody.GeneralAssembly);
+        var paula = await MemberAsync(app, 2, "Paula", "Kassierin");
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var m = await db.Members.SingleAsync(x => x.Id == paula.Id);
+            (m.PraesidiumFunction, m.Status, m.ExitDate) = (null, MemberStatus.Left, new(2026, 12, 1));
+            await db.SaveChangesAsync();
+        });
+        foreach (var input in new[] { Input(resolution, name: "Paula Musterfrau", email: "neu@example.org"), Input(resolution, name: "P. M.", email: "paula@example.org") })
+        {
+            var check = await app.JsonAsync(HttpMethod.Post, "/api/auditors/check", "praesident", input);
+            Assert.Empty(check.GetProperty("errors").EnumerateArray());
+            Assert.Contains("Kassierin", Text(check.GetProperty("warnings")));
+        }
+    }
 }

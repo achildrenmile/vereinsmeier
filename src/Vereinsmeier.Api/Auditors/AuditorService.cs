@@ -111,6 +111,10 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
                 var name = term.Name!.ToLower();
                 if (await db.Members.AnyAsync(m => m.Status == MemberStatus.Active && ((m.FirstName + " " + m.LastName).ToLower() == name || m.Email.ToLower() == term.Email), ct))
                     warnings.Add("Name oder E-Mail-Adresse gehört auch zu einem Mitglied. Ist es dieselbe Person, bitte das Mitglied wählen: nur dann prüft die App Funktionen im Präsidium.");
+                // A former member can only be recorded as external, but may have had a function in a year to be audited.
+                foreach (var former in await db.Members.Where(m => m.Status == MemberStatus.Left && m.AnonymisedAt == null
+                    && ((m.FirstName + " " + m.LastName).ToLower() == name || m.Email.ToLower() == term.Email)).ToListAsync(ct))
+                    warnings.AddRange(await independence.TracesAsync(former, term.FirstFiscalYear, term.LastFiscalYear, ct));
             }
         }
         return (term, new(errors, warnings, rolesChecked));
