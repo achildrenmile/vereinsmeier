@@ -11,7 +11,7 @@ Status: accepted (2026-12-12). Requirement: UC-B-05.
 
 ## Question after a resolution
 - `TaskQuestion` is created in the same save as an adopted resolution, in the one place all resolutions go through (direct, meeting, circular). Rejected resolutions and those from before this feature have none.
-- It is answered by "Keine Aufgabe" or by the first task of the resolution. The first answer stays. Until then the question is shown with the resolutions, in the meeting and on the task page; it blocks nothing.
+- It is answered by "Keine Aufgabe" or by the first task of the resolution. The first answer stays. Resolutions that only admit members are not asked about: those linked to nothing but applicants, and those used for an admission with nothing else linked. This is judged when the questions are read, because the admission follows the resolution. Until it is answered the question is shown with the resolutions, in the meeting and on the task page; it blocks nothing.
 
 ## Responsible person
 - The app knows a login only through a confirmed account link (ADR 0005). So "has an app login" means: active member with a confirmed link. The form names members of the Präsidium without one.
@@ -29,7 +29,7 @@ Status: accepted (2026-12-12). Requirement: UC-B-05.
 ## Data protection
 - Texts are free text and can name people. The audit log records that they changed, not what they said.
 - Done and dropped tasks without a resolution are deleted after `Club:Tasks:RetentionMonths` (default 24, 1 to 120, editable in the app) together with their mails. Tasks of a resolution stay with it. Open tasks are never deleted on their own.
-- The export of a member lists the tasks they were responsible for or closed. Note and result are only mentioned as present, because they may be about others.
+- The export of a member holds the tasks they are responsible for or closed, with title, note (if responsible) and result. Other people in these texts are replaced by "[andere Person]": the names of everybody the app knows, also a first or last name alone, call signs, and every address, phone number and IBAN that is not the member's own. This masks too much rather than too little. The app cannot recognise a person it does not know; whoever answers a request is told to read the texts first.
 - The anonymisation of a member removes the link to the tasks, the login that closed them, the full name in the texts and the mails. An open task stays and needs another person; it does not block the erasure.
 - The app cannot tell who is meant by a name in a text. For access and erasure requests it lists the tasks that contain the full name of the person, and a human decides.
 - The record of processing has a template "Aufgaben aus Beschlüssen und Sitzungen". A record that was approved before needs it added by the Präsidium.

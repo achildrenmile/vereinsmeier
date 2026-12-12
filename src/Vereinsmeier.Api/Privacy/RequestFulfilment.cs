@@ -25,7 +25,8 @@ public sealed record ErasurePreviewDto(ErasableDto? Member, ErasableDto? Auditor
     string AnswerText, ErasableDto? Takeover, List<string> Unclear);
 
 /// <summary>For the person handling an access request: what the export leaves out on purpose.</summary>
-public sealed record ExportHintsDto(List<string> Others, List<string> Unclear);
+/// <param name="TaskTexts">The export holds free texts of tasks; names the app does not know are not masked in them.</param>
+public sealed record ExportHintsDto(List<string> Others, List<string> Unclear, bool TaskTexts);
 
 /// <param name="Member">Anonymise the member record of the request.</param>
 /// <param name="ApplicationIds">Applications to delete, from the preview.</param>
@@ -96,7 +97,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     {
         var (r, member) = await LoadAsync(id, ct);
         var found = await FindAsync(r, member, ct);
-        return new(found.Others, await UnclearAsync(r, member, found, ct));
+        return new(found.Others, await UnclearAsync(r, member, found, ct), member is not null && await Tasks.TaskPersonalData.InvolvedAsync(db, member.Id, ct));
     }
 
     public async Task<ErasurePreviewDto> PreviewAsync(Guid id, CancellationToken ct = default)

@@ -125,10 +125,11 @@ export function RequestDetail() {
 }
 
 function Export({ url }: { url: string }) {
-  const [h, error] = useLoad(() => api.get<HintLists>(`${url}/hints`), [url])
+  const [h, error] = useLoad(() => api.get<HintLists & { taskTexts: boolean }>(`${url}/hints`), [url])
   const [run, actionError, busy] = useAction()
   return <>
     {h && <Hints h={h} />}
+    {h?.taskTexts && <div className="notice"><p>Die Datei enthält Texte aus Aufgaben. Namen anderer Personen, die die App kennt, sind darin ersetzt. Bitte lies die Texte vor dem Weitergeben: Andere Namen erkennt die App nicht.</p></div>}
     <ErrorBox error={error ?? actionError} />
     <button className="secondary" disabled={busy} onClick={() => run(() => download(`${url}/export`, 'datenauskunft.json'))}>Daten herunterladen (JSON)</button>
   </>

@@ -8,13 +8,67 @@ namespace Vereinsmeier.Api.Tasks;
 /// <summary>What the tasks hold about a person, for the GDPR export, the erasure and the anonymisation (ADR 0011, ADR 0014).</summary>
 public static class TaskPersonalData
 {
-    /// <summary>Note and result are left out: they are free text and name other people.</summary>
-    public static async Task<object> ExportAsync(VereinsDb db, Guid memberId, CancellationToken ct) =>
-        (await db.Tasks.AsNoTracking().Where(t => t.ResponsibleId == memberId || t.ClosedByMemberId == memberId).OrderBy(t => t.CreatedOn).ToListAsync(ct)).Select(t => new
+    public const string OtherPerson = "[andere Person]";
+
+    /// <summary>
+    /// The tasks the member is responsible for or closed, with their texts. Other people the app knows are masked in them,
+    /// see <see cref="MaskAsync"/>. The note belongs to the responsible person; whoever closed the task wrote the closing text.
+    /// </summary>
+    public static async Task<object> ExportAsync(VereinsDb db, Member member, CancellationToken ct)
+    {
+        var id = member.Id;
+        var tasks = await db.Tasks.AsNoTracking().Where(t => t.ResponsibleId == id || t.ClosedByMemberId == id).OrderBy(t => t.CreatedOn).ToListAsync(ct);
+        if (tasks.Count == 0) return Array.Empty<object>();
+        var mask = await MaskAsync(db, member, ct);
+        return tasks.Select(t => new
         {
-            t.Title, responsible = t.ResponsibleId == memberId, assignedOn = t.ResponsibleId == memberId ? t.AssignedOn : (DateOnly?)null, t.DueOn, Status = t.Status.ToString(),
-            t.ClosedOn, closedByYou = t.ClosedByMemberId == memberId, hasNote = t.Note is not null, hasClosingText = t.ClosingText is not null,
+            title = mask(t.Title), responsible = t.ResponsibleId == id, assignedOn = t.ResponsibleId == id ? t.AssignedOn : (DateOnly?)null, t.DueOn, status = t.Status.ToString(),
+            agendaItem = mask(t.AgendaItem), note = t.ResponsibleId == id ? mask(t.Note) : null, t.ClosedOn, closedByYou = t.ClosedByMemberId == id, closingText = mask(t.ClosingText),
         }).ToList();
+    }
+
+    /// <summary>
+    /// Replaces other people in a free text: the names of everybody the app knows (also a first or last name on its own and the
+    /// genitive), their call signs, and every address, phone number and IBAN that is not the member's own. Somebody the app
+    /// does not know cannot be found; the person handling a request is told to read the texts.
+    /// </summary>
+    private static async Task<Func<string?, string?>> MaskAsync(VereinsDb db, Member member, CancellationToken ct)
+    {
+        var people = (await db.Members.AsNoTracking().Where(m => m.Id != member.Id && m.AnonymisedAt == null).Select(m => new { m.FirstName, m.LastName, m.CallSign }).ToListAsync(ct))
+            .Concat(await db.MembershipApplications.AsNoTracking().Where(a => a.MemberId != member.Id).Select(a => new { a.FirstName, a.LastName, a.CallSign }).ToListAsync(ct))
+            .Concat(await db.ApplicationPersons.AsNoTracking().Where(p => p.MemberId != member.Id).Select(p => new { p.FirstName, p.LastName, p.CallSign }).ToListAsync(ct)).ToList();
+        var names = people.Select(p => $"{p.FirstName} {p.LastName}")
+            .Concat(await db.MembershipApplications.AsNoTracking().Where(a => a.GuardianName != null).Select(a => a.GuardianName!).ToListAsync(ct))
+            .Concat(await db.AuditorTerms.AsNoTracking().Where(t => t.Name != null).Select(t => t.Name!).ToListAsync(ct));
+        return Masker(member, names, people.Select(p => p.CallSign).OfType<string>());
+    }
+
+    public static Func<string?, string?> Masker(Member member, IEnumerable<string> names, IEnumerable<string> callSigns)
+    {
+        static string[] Words(string s) => s.Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        static Regex? Any(IEnumerable<string> words, RegexOptions options) =>
+            words.Where(w => w.Trim().Length > 0).Select(w => w.Trim()).Distinct().OrderByDescending(w => w.Length).Select(Regex.Escape).ToList() is { Count: > 0 } list
+                ? new($@"(?<!\w)(?:{string.Join('|', list)})(?:['’]?s)?(?!\w)", options | RegexOptions.CultureInvariant) : null;
+
+        var all = names.Select(n => n.Trim()).Where(n => n != "" && !string.Equals(n, member.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
+        var own = Words(member.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var full = Any(all.Concat(callSigns.Where(c => !string.Equals(c, member.CallSign, StringComparison.OrdinalIgnoreCase))), RegexOptions.IgnoreCase);
+        // Single names only as written, so "ernst" in a sentence stays. Prefixes like "von" are no names.
+        var single = Any(all.SelectMany(Words).Where(w => w.Length > 2 && char.IsUpper(w[0]) && !own.Contains(w)), RegexOptions.None);
+        var ownContacts = new[] { member.Email, member.Phone }.OfType<string>().Select(Compact).ToHashSet();
+        return text =>
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            text = Contact.Replace(text, m => ownContacts.Contains(Compact(m.Value)) ? m.Value : OtherPerson);
+            text = full?.Replace(text, OtherPerson) ?? text;
+            return single?.Replace(text, OtherPerson) ?? text;
+        };
+    }
+
+    private static string Compact(string s) => Regex.Replace(s, @"[\s/()-]", "").ToLowerInvariant();
+
+    /// <summary>Email address, IBAN, or phone number starting with + or 0.</summary>
+    private static readonly Regex Contact = new(@"[^\s@<>,;:()]+@[^\s@<>,;:()]+\.\w+|\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b|(?<![\w.-])(?:\+|0)\d(?:[ /()-]*\d){5,}(?![\w.])", RegexOptions.CultureInvariant);
 
     public static Task<bool> InvolvedAsync(VereinsDb db, Guid memberId, CancellationToken ct) =>
         db.Tasks.AnyAsync(t => t.ResponsibleId == memberId || t.ClosedByMemberId == memberId, ct);
