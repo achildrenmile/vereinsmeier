@@ -11,6 +11,7 @@ public static class IntakeEndpoints
 {
     public static IServiceCollection AddApplicationIntake(this IServiceCollection services) => services
         .AddSingleton<ApplicationChallenge>()
+        .AddSingleton<ApplicationLimits>()
         .AddScoped<ApplicationIntake>()
         .AddScoped<ApplicationQueries>()
         .AddScoped<IDailyMemberJob, ApplicationDeletionJob>();
@@ -18,6 +19,17 @@ public static class IntakeEndpoints
     public static RouteGroupBuilder MapApplicationIntake(this RouteGroupBuilder api)
     {
         var open = api.MapGroup("/applications").AllowAnonymous();
+        open.AddEndpointFilter(async (ctx, next) =>
+        {
+            try
+            {
+                return await next(ctx);
+            }
+            catch (ApplicationLimitException ex)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: ex.StatusCode);
+            }
+        });
         open.MapGet("/form", (IOptions<ClubOptions> club) => FormDto.From(club.Value));
         open.MapGet("/challenge", (ApplicationChallenge c) => c.Issue());
         open.MapPost("/", async (ApplicationForm form, ApplicationChallenge challenge, ApplicationIntake intake, CancellationToken ct) =>

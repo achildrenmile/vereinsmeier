@@ -15,19 +15,18 @@ public sealed class ApplicationDeletionJob(VereinsDb db, IFileStore files, IOpti
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        var unconfirmed = ApplicationIntake.ExpiryCutoff(club.Value, now);
         var closed = now.AddMonths(-Math.Max(0, club.Value.Application.ClosedRetentionMonths));
-        var due = db.MembershipApplications.Where(a =>
-            (a.Status == ApplicationStatus.Unconfirmed && a.SubmittedAt <= unconfirmed)
-            || ((a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Lapsed) && (a.DecidedAt ?? a.SubmittedAt) <= closed));
+        var ids = await db.MembershipApplications.Where(ApplicationIntake.Expired(club.Value, now)).Select(a => a.Id).ToListAsync(ct);
+        ids.AddRange(await db.MembershipApplications
+            .Where(a => (a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Lapsed) && (a.DecidedAt ?? a.SubmittedAt) <= closed)
+            .Select(a => a.Id).ToListAsync(ct));
 
         var deleted = 0;
-        foreach (var id in await due.Select(a => a.Id).ToListAsync(ct))
+        foreach (var id in ids)
         {
             try
             {
-                await DeleteAsync(id, ct);
-                deleted++;
+                if (await DeleteAsync(id, ct)) deleted++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -39,17 +38,17 @@ public sealed class ApplicationDeletionJob(VereinsDb db, IFileStore files, IOpti
         return deleted;
     }
 
-    private async Task DeleteAsync(Guid id, CancellationToken ct)
+    private async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await ApplicationIntake.LockAsync(db, ct);
-        var app = await db.MembershipApplications.Include(a => a.Household).Include(a => a.Declarations).SingleAsync(a => a.Id == id, ct);
+        var app = await db.MembershipApplications.Include(a => a.Household).Include(a => a.Declarations).SingleOrDefaultAsync(a => a.Id == id, ct);
+        if (app is null) return false; // replaced by a new application in the meantime
         // File first: if the database fails afterwards, the row is still there and the next run repeats both.
         if (app.ProofStorageKey is not null) await files.DeleteAsync(app.ProofStorageKey, ct);
-        await db.SentMails.Where(m => m.RelatedId == id).ExecuteDeleteAsync(ct);
-        await db.OutboxMails.Where(m => m.RelatedId == id).ExecuteDeleteAsync(ct);
-        db.MembershipApplications.Remove(app);
+        await ApplicationIntake.RemoveAsync(db, app, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        return true;
     }
 }
