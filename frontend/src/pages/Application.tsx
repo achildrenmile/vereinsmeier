@@ -81,7 +81,7 @@ function Closed({ club }: { club: string }) {
         <BrandGroup big />
         <h1>Mitgliedsantrag {club}</h1>
         <p role="status">Der Online-Antrag ist derzeit nicht geöffnet.</p>
-        <p>Wenn du Mitglied werden möchtest, melde dich bitte direkt beim Verein{imprintUrl ? <>: Die Kontaktdaten stehen im <a className="tap" href={imprintUrl} target="_blank" rel="noopener">Impressum</a>.</> : '.'}</p>
+        <p>Wenn du Mitglied werden möchtest, melde dich bitte direkt beim Verein{imprintUrl ? <>: Die Kontaktdaten stehen im <a href={imprintUrl} target="_blank" rel="noopener">Impressum</a>.</> : '.'}</p>
       </section>
       <LegalLinks />
     </>
