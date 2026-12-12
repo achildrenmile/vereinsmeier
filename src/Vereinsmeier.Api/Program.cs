@@ -258,15 +258,7 @@ cashRead.MapGet("/accounts", async (HttpContext http, VereinsDb db, Cancellation
     var max = AuditorAuthorization.MaxYear(http);
     return await db.CashAccounts.Where(a => max == null || a.OpeningDate.Year <= max).OrderBy(a => a.Name).ToListAsync(ct);
 }).FiscalYear(FiscalYearFrom.AnyTerm);
-cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationToken ct) =>
-{
-    var a = new CashAccount { Name = input.Name, Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
-    if (a.IsMainBank && a.Kind != AccountKind.Bank) throw new DomainException("Nur ein Bankkonto kann das Hauptkonto sein.");
-    if (a.IsMainBank && await db.CashAccounts.AnyAsync(x => x.IsMainBank, ct)) throw new DomainException("Es gibt bereits ein Hauptbankkonto.");
-    db.CashAccounts.Add(a);
-    await db.SaveChangesAsync(ct);
-    return a;
-});
+cash.MapPost("/accounts", async (CashAccount input, CashService s, CancellationToken ct) => await s.AddAccountAsync(input, ct));
 cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
     await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct)).FiscalYear(FiscalYearFrom.Query);
 cash.MapPost("/entries", async (EntryInput input, CashService s, CancellationToken ct) => await s.AddAsync(input, ct));

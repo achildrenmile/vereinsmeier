@@ -115,6 +115,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
     /// </summary>
     public Task ConfirmPaymentAsync(Guid id, ConfirmPaymentInput input, CancellationToken ct = default) => InTransactionAsync(async () =>
     {
+        await BookingLock.SharedAsync(db, ct);
         var a = await LoadAsync(id, ct);
         if (a.Status is not (ApplicationStatus.Accepted or ApplicationStatus.Completed))
             throw new DomainException("Nur bei angenommenen Anträgen kann eine Zahlung bestätigt werden.");

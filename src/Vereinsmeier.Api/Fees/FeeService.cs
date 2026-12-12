@@ -58,8 +58,17 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         return claims;
     }
 
-    public async Task<ImportResult> ImportAsync(IReadOnlyCollection<BankTransaction> read, CancellationToken ct = default)
+    /// <summary>
+    /// Stores new bank lines, matches credits to open claims and books everything. Runs while nobody else books, so two
+    /// imports of the same file and a payment recorded at the same time are told apart.
+    /// </summary>
+    public Task<ImportResult> ImportAsync(IReadOnlyCollection<BankTransaction> read, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
     {
+        foreach (var t in read)
+        {
+            InputRules.RequireAmount(t.Amount, $"Betrag der Buchung vom {t.BookingDate:dd.MM.yyyy}");
+            InputRules.RequireDate(t.BookingDate, "Buchungsdatum");
+        }
         var ids = read.Select(t => t.ExternalId).ToList();
         var known = (await db.BankTransactions.Where(t => ids.Contains(t.ExternalId)).Select(t => t.ExternalId).ToListAsync(ct)).ToHashSet();
         var fresh = read.Where(t => known.Add(t.ExternalId)).ToList();
@@ -76,18 +85,22 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
 
         var credits = fresh.Count(t => t.Amount > 0);
         return new ImportResult(read.Count, fresh.Count, read.Count - fresh.Count, matches.Count, credits - matches.Count);
-    }
+    }, ct);
 
     /// <summary>Manual assignment from the unmatched queue.</summary>
     public async Task AssignAsync(Guid transactionId, Guid claimId, CancellationToken ct = default)
     {
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
+        await BookingLock.SharedAsync(db, ct);
         var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
-        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Forderung nicht gefunden.");
+        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Forderung nicht gefunden.");
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (tx.Amount <= 0) throw new DomainException("Nur Gutschriften können zugeordnet werden.");
+        if (claim.Status != ClaimStatus.Open) throw new DomainException("Die Forderung ist nicht mehr offen.");
         PaymentMatcher.Apply(new MatchResult(tx, claim, MatchKind.Reference));
-        if (await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry)
+        // The books of a closed year stay as they are; the claim is paid nonetheless.
+        if (await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry
+            && !await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct))
         {
             entry.Category = CashCategories.Fees;
             entry.FeeClaimId = claim.Id;
