@@ -9,9 +9,10 @@ version, see [Upgrading from 26.0](#upgrading-from-260).
    `vereinsmeier-api` (see `deploy/dev/realm-musterverein.json` for a minimal example).
 2. Run `configure-mfa.sh` against the realm. It enforces TOTP for every user holding a privileged
    role (setup is forced at the first login) and leaves plain members with password login.
-3. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
+3. Run `configure-reset.sh` (see [Password reset](#password-reset)), also if "Forgot password" stays off.
+4. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
 
-The script can be run again at any time, also after an abort (network error, expired token):
+`configure-mfa.sh` can be run again at any time, also after an abort (network error, expired token):
 
 - It binds the flow `browser-mfa` to the realm only after checking it: subflow "MFA by role" after the password form,
   its condition on the role `mfa-pflicht`, OTP form *Required*.
@@ -29,6 +30,51 @@ signs in with the password only.
 The API can additionally require `amr` to contain `otp` (`Auth:RequireMfa=true`), but Keycloak 26
 does not emit an `otp` value for its OTP form, so this stays off.
 
+## Password reset
+
+With Keycloak's built-in flow "reset credentials", access to the mailbox is enough to get past the second factor: the
+link in the mail lets the user set up a **new** TOTP device without the old code and then signs in. Disabling only the
+subflow "Reset - Conditional OTP" does not help: the link then signs in without any code, if it is opened in the browser
+that requested it. `configure-reset.sh` builds the flow `reset-mfa` and binds it as the reset flow of the realm:
+
+```sh
+export KC_URL=https://login.example.org KC_REALM=myrealm KC_TOKEN=<admin access token>
+DRY_RUN=1 deploy/keycloak/configure-reset.sh   # prints what would change, sends only GET requests
+deploy/keycloak/configure-reset.sh
+```
+
+| User | After the link in the mail |
+|---|---|
+| With TOTP | sets a new password, is not signed in; the next login asks for the code of the existing device |
+| Without TOTP, no privileged role | sets a new password, is not signed in; the next login needs only the new password |
+| Privileged role, TOTP not set up yet | is refused, the password stays: otherwise the mailbox alone would be enough to set up the second factor. An administrator sets a temporary password and hands it over in person or by phone |
+
+- The script changes the reset flow of the realm and nothing else. It does not switch *Forgot password* on or off
+  (*Realm settings → Login*). Run `configure-mfa.sh` first, it creates the role `mfa-pflicht`.
+- It can be run again at any time, with the same rules as `configure-mfa.sh`: the flow is bound only after a complete check,
+  an unsafe `reset-mfa` in use is left alone (exit code 1), a correct realm stays unchanged.
+- Way back: switch *Forgot password* off, then bind `reset credentials` (*Authentication → reset credentials → Action →
+  Bind flow*). Never bind it while *Forgot password* is on.
+- Refused users see a German text that names no reason. `RESET_DENIED_TEXT` replaces it when the flow is built. For an
+  existing flow, change it in the settings of the step "Deny access".
+- The page after the request is the same for every address, also for unknown ones. The refusal only appears after the link
+  from the mailbox was opened.
+- The link works once and for 5 minutes (*Realm settings → Tokens → User-initiated action lifespan*). A second request
+  does not cancel the first link.
+- Other sessions of the user end with the new password. Keycloak has no setting for this; the theme switches the checkbox
+  "Von anderen Geräten abmelden" on by default (`login/password-commons.ftl`), and the user can still clear it. Without
+  this theme it is off. Access tokens that were already issued stay valid until they expire.
+
+Two other ways lead around the second factor and are not covered by the flow:
+
+- *Users → Credentials → Credential reset* with the action *Configure OTP* sends a link that adds a TOTP device without
+  asking for the existing one. Do not use it for accounts with a privileged role. With *Update password* alone, the
+  existing device stays and the link does not sign in.
+- A signed-in user can delete the TOTP device in the account console right after the login without entering a code again.
+  A privileged user must then set up a new one at the next login.
+
+Checked 2026-12-12 against Keycloak 26.8.2 in a browser, for the three kinds of users in the table.
+
 ## Realm baseline and `check-realm.sh`
 
 `check-realm.sh` reads a realm and prints one `PASS` or `FAIL` line per check. It changes nothing, prints no secrets and
@@ -40,7 +86,7 @@ KC_URL=https://login.example.org KC_REALM=myrealm KC_TOKEN=<admin access token> 
 
 The token only needs read access (`view-realm`, `view-clients`, `view-users`, `view-events` of `realm-management`).
 It uses the same REST calls as `configure-mfa.sh` (the `kcadm` commands are wrappers of the same admin API) and needs
-`curl` and `python3`.
+`curl` and `python3`. It also runs in Git Bash on Windows, where Python ends its lines with CRLF.
 
 | Check | Baseline |
 |---|---|
@@ -56,6 +102,7 @@ It uses the same REST calls as `configure-mfa.sh` (the `kcadm` commands are wrap
 | `sslRequired` | `external` or `all` |
 | MFA | realm browser flow is `browser-mfa` with the same structure that `configure-mfa.sh` builds, every privileged role covered by `mfa-pflicht`, **no client overrides the browser flow** |
 | Service accounts | confidential, no direct grants, no standard flow, only `realm-management` / `manage-users` and no realm role besides the default roles |
+| Password reset | off, or on with a flow that forces a new login after the reset, has no "Reset OTP" step and excludes privileged users without TOTP (see [Password reset](#password-reset)) |
 | Registration | self-registration off, duplicate emails off |
 
 Realm settings behind the baseline (admin console, *Realm settings*): *Security defenses*, *Brute force detection*
@@ -66,7 +113,7 @@ secrets of changed objects to the log.
 The dev realm (`deploy/dev/realm-musterverein.json`) follows the baseline except for the password length: the dev users
 have the password `dev-only` (8 characters) and Keycloak validates passwords of imported users against the policy, so
 the dev realm uses `length(8)`. Run the check against a dev Keycloak with `MIN_PASSWORD_LENGTH=8`, after
-`configure-mfa.sh` (the MFA flow is not part of the import). The dev realm no longer allows the password grant for
+`configure-mfa.sh` and `configure-reset.sh` (the flows are not part of the import; *Forgot password* is off there). The dev realm no longer allows the password grant for
 `vereinsmeier-web` or `admin-cli`. Scripts that fetched tokens of dev users with the password grant must use the
 authorization code flow with PKCE, or a confidential dev client of their own.
 
