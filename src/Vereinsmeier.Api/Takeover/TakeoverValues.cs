@@ -5,7 +5,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using MimeKit;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
 
@@ -126,7 +125,7 @@ public static partial class TakeoverValues
     {
         v = v.Trim().ToLowerInvariant();
         if (v.StartsWith("mailto:", StringComparison.Ordinal)) v = v[7..];
-        return v.Length <= 254 && EmailFormat().IsMatch(v) && MailboxAddress.TryParse(v, out var parsed) && parsed.Address == v ? v : null;
+        return EmailAddress.Normalize(v);
     }
 
     /// <summary>E.164. National numbers are Austrian. Null if the number is not clear, e.g. without area code.</summary>
@@ -248,7 +247,6 @@ public static partial class TakeoverValues
 
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
     [GeneratedRegex(@"^(.*?)[,\s]\s*(?:[A-Z]{1,2}-)?(\d{4,5})\s+(\D.*)$")] private static partial Regex AddressFormat();
-    [GeneratedRegex(@"^[^\s@<>()\[\],;:\\""]+@[^\s@<>()\[\],;:\\""]+\.[^\s@<>()\[\],;:\\"".]{2,}$")] private static partial Regex EmailFormat();
     [GeneratedRegex(@"^[ (]*\+?[0-9 ()/.\-]+$")] private static partial Regex PhoneFormat();
     [GeneratedRegex(@"^43[1-9]\d{7,11}$")] private static partial Regex AustrianWithoutPlus();
     [GeneratedRegex(@"^6[5-9]\d{7,10}$")] private static partial Regex MobileWithoutZero();

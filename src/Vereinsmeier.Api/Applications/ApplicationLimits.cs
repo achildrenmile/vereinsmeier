@@ -1,3 +1,5 @@
+using Vereinsmeier.Api.Platform;
+
 namespace Vereinsmeier.Api.Applications;
 
 /// <summary>The request is fine, but a limit against abuse stops it; answered with this status and message.</summary>
@@ -9,7 +11,7 @@ public sealed class ApplicationLimitException(int statusCode, string message) : 
 /// <summary>
 /// Counts the confirmation mails per recipient over 24 hours, so that the form cannot be used to flood an address.
 /// In memory on purpose: a replaced application is deleted with its mails, so they cannot be counted afterwards, and
-/// the address must not be kept elsewhere. Per process like the used challenges, so it needs a single API replica.
+/// the address must not be kept elsewhere. Addresses that reach the same mailbox count together. Per process like the used challenges, so it needs a single API replica.
 /// </summary>
 public sealed class ApplicationLimits(TimeProvider clock, IConfiguration config)
 {
@@ -29,6 +31,7 @@ public sealed class ApplicationLimits(TimeProvider clock, IConfiguration config)
         lock (gate)
         {
             Prune();
+            to = EmailAddress.Mailbox(to);
             return (sent.TryGetValue((kind, to), out var times) ? times.Count : 0) < PerRecipient(kind);
         }
     }
@@ -37,6 +40,7 @@ public sealed class ApplicationLimits(TimeProvider clock, IConfiguration config)
     {
         lock (gate)
         {
+            to = EmailAddress.Mailbox(to);
             if (!sent.TryGetValue((kind, to), out var times)) sent[(kind, to)] = times = [];
             times.Add(clock.GetUtcNow());
         }

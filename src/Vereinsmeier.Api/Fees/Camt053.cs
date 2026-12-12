@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
+using Vereinsmeier.Api.Members;
 
 namespace Vereinsmeier.Api.Fees;
 
@@ -11,9 +13,34 @@ public sealed record StatementBalance(string? Iban, DateOnly Date, decimal Amoun
 /// <summary>Reads booked entries from an ISO 20022 camt.053 bank statement (any 001.xx version).</summary>
 public static class Camt053
 {
-    public static List<BankTransaction> Parse(Stream xml)
+    public const int MaxBytes = 20 * 1024 * 1024;
+    public const int MaxEntries = 10_000;
+
+    private static readonly XmlReaderSettings Settings = new()
     {
-        var doc = XDocument.Load(xml, LoadOptions.None);
+        DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxBytes,
+    };
+
+    public static List<BankTransaction> Parse(Stream xml) => Read(xml, Entries);
+
+    /// <summary>Reads the closing booked balance (CLBD) of each statement in the file.</summary>
+    public static List<StatementBalance> ParseClosingBalances(Stream xml) => Read(xml, ClosingBalances);
+
+    private static T Read<T>(Stream xml, Func<XDocument, T> read)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(xml, Settings);
+            return read(XDocument.Load(reader));
+        }
+        catch (Exception ex) when (ex is XmlException or FormatException or OverflowException)
+        {
+            throw new DomainException("Die Datei ist kein lesbarer Kontoauszug im Format CAMT.053.");
+        }
+    }
+
+    private static List<BankTransaction> Entries(XDocument doc)
+    {
         var result = new List<BankTransaction>();
         foreach (var ntry in Desc(doc.Root!, "Ntry"))
         {
@@ -50,9 +77,10 @@ public static class Camt053
                     ?? (e2e is not null && e2e != "NOTPROVIDED" ? e2e : null)
                     ?? Hash($"{booking:O}|{amount}|{name}|{iban}|{remittance}|{i}");
 
+                if (result.Count == MaxEntries) throw new DomainException($"Der Kontoauszug hat mehr als {MaxEntries} Buchungen. Bitte einen kürzeren Zeitraum exportieren.");
                 result.Add(new BankTransaction
                 {
-                    ExternalId = externalId,
+                    ExternalId = ShortId(externalId),
                     BookingDate = booking,
                     Amount = sign * (amount ?? throw new FormatException("Entry without amount.")),
                     CounterpartyName = name?.Trim(),
@@ -64,10 +92,8 @@ public static class Camt053
         return result;
     }
 
-    /// <summary>Reads the closing booked balance (CLBD) of each statement in the file.</summary>
-    public static List<StatementBalance> ParseClosingBalances(Stream xml)
+    private static List<StatementBalance> ClosingBalances(XDocument doc)
     {
-        var doc = XDocument.Load(xml, LoadOptions.None);
         var result = new List<StatementBalance>();
         foreach (var stmt in Desc(doc.Root!, "Stmt"))
         {
@@ -98,6 +124,9 @@ public static class Camt053
         if (v is null) return null;
         return DateOnly.FromDateTime(DateTime.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
     }
+
+    /// <summary>Ids of real banks are short; a longer one does not fit into the index and is replaced by its hash.</summary>
+    internal static string ShortId(string id) => id.Length <= 200 ? id : Hash(id);
 
     private static string Hash(string s) => "h:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..32];
 }

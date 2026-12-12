@@ -1,4 +1,5 @@
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Inventory;
 
@@ -17,7 +18,7 @@ public static class InventoryPhotoEndpoints
             var thumb = form.Files.GetFile("thumbnail");
             if (thumb is { Length: > InventoryPhotoService.MaxThumbnailBytes }) throw new DomainException("Vorschaubild ungültig.");
             return await s.SetAsync(id, await ReadAsync(file, ct), thumb is null ? null : await ReadAsync(thumb, ct), ct);
-        }).DisableAntiforgery();
+        }).DisableAntiforgery().WithMetadata(RequestLimits.File(InventoryPhotoService.MaxPhotoBytes + InventoryPhotoService.MaxThumbnailBytes));
 
         inventory.MapGet("/{id:guid}/photo", async (Guid id, bool? thumbnail, InventoryPhotoService s, CancellationToken ct) =>
             await s.OpenAsync(id, thumbnail == true, ct) is { } photo

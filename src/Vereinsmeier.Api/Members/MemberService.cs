@@ -49,6 +49,7 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
     {
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur aktive Mitglieder können austreten.");
+        InputRules.RequireDate(date, "Austrittsdatum");
         if (reason is ExitReason.Arrears or ExitReason.Expelled && resolutionId is null)
             throw new DomainException("Ein Ausschluss oder eine Beendigung wegen Rückstand braucht einen Beschluss.");
         var resolution = resolutionId is null ? null : await db.Resolutions.FindAsync([resolutionId.Value], ct);

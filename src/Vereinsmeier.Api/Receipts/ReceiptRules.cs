@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Receipts;
 
@@ -9,17 +10,6 @@ public sealed record Suggestion(DateOnly? Date, decimal? Amount, string? Supplie
 
 public static partial class ReceiptRules
 {
-    public static readonly string[] AllowedContentTypes =
-        ["image/jpeg", "image/png", "image/heic", "image/heif", "application/pdf"];
-
-    public static bool IsAllowed(string contentType, string fileName)
-    {
-        if (AllowedContentTypes.Contains(contentType.ToLowerInvariant())) return true;
-        // Phones sometimes send HEIC as application/octet-stream.
-        var ext = Path.GetExtension(fileName).ToLowerInvariant();
-        return ext is ".jpg" or ".jpeg" or ".png" or ".heic" or ".heif" or ".pdf";
-    }
-
     /// <summary>Sender whitelist; comparison ignores case. "*@domain" allows a whole domain.</summary>
     public static bool IsWhitelisted(string? sender, IEnumerable<string> whitelist)
     {
@@ -29,7 +19,8 @@ public static partial class ReceiptRules
         {
             var w = raw.Trim().ToLowerInvariant();
             if (w.Length == 0) continue;
-            if (w.StartsWith("*@") ? s.EndsWith(w[1..]) : s == w) return true;
+            // Ordinal: a comparison by language rules ignores invisible characters.
+            if (w.StartsWith("*@", StringComparison.Ordinal) ? s.EndsWith(w[1..], StringComparison.Ordinal) : s == w) return true;
         }
         return false;
     }
@@ -51,7 +42,7 @@ public static partial class ReceiptRules
             var month = int.Parse(dm.Groups["m"].Value, CultureInfo.InvariantCulture);
             var year = dm.Groups["y"].Success ? int.Parse(dm.Groups["y"].Value, CultureInfo.InvariantCulture) : received.Year;
             if (year < 100) year += 2000;
-            if (month is >= 1 and <= 12 && day >= 1 && day <= DateTime.DaysInMonth(year, month))
+            if (InputRules.IsYear(year) && month is >= 1 and <= 12 && day >= 1 && day <= DateTime.DaysInMonth(year, month))
             {
                 var d = new DateOnly(year, month, day);
                 if (!dm.Groups["y"].Success && d > received) d = d.AddYears(-1);
@@ -67,7 +58,7 @@ public static partial class ReceiptRules
             var raw = am.Groups["v"].Value;
             // "1.234,50" and "12,90" use a decimal comma; "12.90" a decimal point.
             var normalized = raw.Contains(',') ? raw.Replace(".", "").Replace(',', '.') : raw;
-            if (decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out var v))
+            if (decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) && InputRules.IsAmount(v))
             {
                 amount = v;
                 rest = rest.Remove(am.Index, am.Length);
@@ -113,10 +104,11 @@ public static partial class ReceiptRules
         return slug.Length == 0 ? "beleg" : slug;
     }
 
-    [GeneratedRegex(@"(?<!\d)(?<d>\d{1,2})\.(?<m>\d{1,2})\.(?<y>\d{2,4})?(?![\d,])")]
+    // [0-9] instead of \d, which also matches digits of other scripts that int.Parse does not read.
+    [GeneratedRegex(@"(?<![0-9])(?<d>[0-9]{1,2})\.(?<m>[0-9]{1,2})\.(?<y>[0-9]{2,4})?(?![0-9,])")]
     private static partial Regex DateRegex();
 
-    [GeneratedRegex(@"(?<!\d)(?<v>\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})(?!\d)\s*(?:€|eur|euro)?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![0-9])(?<v>[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+[.,][0-9]{2})(?![0-9])\s*(?:€|eur|euro)?", RegexOptions.IgnoreCase)]
     private static partial Regex AmountRegex();
 
     [GeneratedRegex(@"(?i)\b(fwd?|wg|aw|re|beleg|rechnung|eur|euro)\b:?|€")]

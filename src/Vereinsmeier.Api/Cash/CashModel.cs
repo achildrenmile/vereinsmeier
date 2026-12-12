@@ -35,6 +35,8 @@ public sealed class CashEntry : IAudited
     public EntryStatus Status { get; set; }
     public string CreatedBy { get; set; } = "";
     public string? ApprovedBy { get; set; }
+    /// <summary>Who made an approved line a transfer, or stopped it being one; somebody else has to approve that.</summary>
+    public string? CategoryChangedBy { get; set; }
 }
 
 public sealed class FiscalYear : IAudited

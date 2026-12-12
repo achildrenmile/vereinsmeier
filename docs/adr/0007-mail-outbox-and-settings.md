@@ -24,3 +24,6 @@ Status: accepted (2026-12-11)
 ## Roles
 - Settings and outbox are Präsidium only (`praesident`, `vizepraesident`, with MFA like all privileged policies).
 - `admin` is a purely technical account: it has no access to member, financial, settings or outbox data (these contain personal data). Technical settings (SMTP, IMAP, database, Keycloak) are environment variables and secrets managed by operations, so there is nothing for `admin` to edit in the app.
+
+## Logs (2026-12-12)
+- Log lines never contain recipient addresses; the server's answer is shown in full only in "Postausgang". Errors of the database are logged with their code, without host, user or values.

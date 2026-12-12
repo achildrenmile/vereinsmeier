@@ -147,8 +147,7 @@ public sealed class AccountLinkService(VereinsDb db, TimeProvider clock, ICurren
     /// </summary>
     public async Task<AccountLink> RequestEmailChangeAsync(AccountLink link, Member member, string email, CancellationToken ct = default)
     {
-        email = (email ?? "").Trim().ToLowerInvariant();
-        if (email.Length > 254 || !System.Net.Mail.MailAddress.TryCreate(email, out _)) throw new DomainException("Eine gültige E-Mail-Adresse ist Pflicht.");
+        email = EmailAddress.Normalize(email) ?? throw new DomainException("Eine gültige E-Mail-Adresse ist Pflicht.");
         if (email == member.Email) throw new DomainException("Das ist bereits deine E-Mail-Adresse.");
         link.RequestedEmail = email;
         link.EmailChangeRequestedAt = clock.GetUtcNow();
