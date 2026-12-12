@@ -64,7 +64,8 @@ public sealed class AuditReport : IAudited
     public Guid Id { get; set; } = Guid.NewGuid();
     public int Year { get; set; }
     public DateOnly Date { get; set; }
-    public string Auditors { get; set; } = "";
+    /// <summary>Names from the auditor terms when the report was written. Redacted in the audit log, which can never be cleaned.</summary>
+    [AuditRedacted] public string Auditors { get; set; } = "";
     public string Result { get; set; } = "";
     public DischargeRecommendation Recommendation { get; set; }
     public string? Remarks { get; set; }

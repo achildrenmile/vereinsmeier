@@ -8,6 +8,9 @@ namespace Vereinsmeier.Api.Fees;
 
 public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference);
 
+/// <param name="Exempt">Members without a fee because of their type.</param>
+public sealed record FeeRunNotices(List<string> Exempt, List<string> Warnings);
+
 public sealed record ImportResult(int Read, int New, int Duplicates, int Matched, int Unmatched);
 
 public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, CashService cash)
@@ -21,7 +24,7 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         existing.AddRange(await db.MembershipApplications.Where(a => a.MemberId != null && a.FeeYear > year).Select(a => a.MemberId!.Value).ToListAsync(ct));
         var members = await db.Members.Where(m => m.Status == MemberStatus.Active).OrderBy(m => m.Number).ToListAsync(ct);
         return members
-            .Where(FeeRules.IsBillable)
+            .Where(m => FeeRules.IsBillable(m) && Club.PaysFee(m.Type))
             .Where(m => !existing.Contains(m.Id))
             .Select(m =>
             {
@@ -29,6 +32,14 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
                 return new FeeRunPreviewLine(m.Id, m.Number!.Value, m.FullName, cat.Key, cat.Amount, FeeRules.Reference(Club, year, m.Number.Value));
             })
             .ToList();
+    }
+
+    /// <summary>What a person should know before and after the run: who is free because of the member type, and households nobody pays for.</summary>
+    public async Task<FeeRunNotices> NoticesAsync(CancellationToken ct = default)
+    {
+        var members = await db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active).OrderBy(m => m.Number).ToListAsync(ct);
+        return new(members.Where(m => !Club.PaysFee(m.Type)).Select(m => $"{m.FullName} ({MemberTypes.Label(m.Type)})").ToList(),
+            HouseholdFees.Unpaid(members, Club).Select(u => u.Text).ToList());
     }
 
     /// <summary>Creates claims for all billable members without a claim for the year. Zero amounts create no claim.</summary>

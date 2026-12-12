@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, date, openFile } from '../api'
+import { api, date, eur, openFile } from '../api'
+import { decidedByText, typeLabel } from '../memberTypes'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
@@ -7,36 +8,64 @@ type TypeChange = { id: string; from: string; to: string; date: string; resoluti
 type Lifecycle = {
   memberId: string; type: string; status: string; exitReason: string | null; exemptionProofUntil: string | null
   terminationLetterAvailable: boolean; typeChanges: TypeChange[]
+  targets: { type: string; label: string; decidedBy: string; warnings: string[] }[]
+  openClaims: { id: string; year: number; reference: string; outstanding: number; dueDate: string }[]
+  household: { id: string; name: string; type: string; payer: boolean; canPay: boolean }[]; householdWarning: string | null
 }
 
-const typeText = (t: string) => (t === 'Ordinary' ? 'ordentlich' : 'Förder')
-
-/** Member type history and change by resolution (UC-M-04), termination letter (UC-M-05). */
-export default function MemberLifecycle({ memberId, resolutions }: { memberId: string; resolutions: Resolution[] }) {
+/** Member type history and change by resolution (UC-M-04, UC-M-11), payer of the household, termination letter (UC-M-05). */
+export default function MemberLifecycle({ memberId, resolutions, onChanged }: { memberId: string; resolutions: Resolution[]; onChanged: () => void }) {
   const [data, loadError, reload] = useLoad(() => api.get<Lifecycle>(`/api/members/${memberId}/lifecycle`), [memberId])
-  const adopted = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium')
+  const [targetType, setTarget] = useState('')
   const [resolutionId, setResolutionId] = useState('')
-  const [run, error, busy] = useAction(reload)
+  const [confirmed, setConfirmed] = useState(false)
+  const [run, error, busy] = useAction(() => { setTarget(''); setResolutionId(''); setConfirmed(false); reload(); onChanged() })
   if (!data) return <ErrorBox error={loadError} />
 
-  const target = data.type === 'Ordinary' ? 'Supporting' : 'Ordinary'
-  const chosen = resolutionId || adopted[0]?.id || ''
+  const target = data.targets.find(t => t.type === targetType)
+  const usable = resolutions.filter(r => r.outcome === 'Adopted' && r.body === target?.decidedBy)
+  const chosen = usable.some(r => r.id === resolutionId) ? resolutionId : ''
+  const choose = (t: string) => { setTarget(t); setResolutionId(''); setConfirmed(false) }
 
   return (
     <>
       {data.exemptionProofUntil && <dl className="facts"><dt>Nachweis gültig bis</dt><dd>{date(data.exemptionProofUntil)}</dd></dl>}
 
+      {data.household.length > 0 && <>
+        <h3>Haushalt</h3>
+        {data.householdWarning && <p className="warning">{data.householdWarning}</p>}
+        <ul className="plain">{data.household.map(p => (
+          <li key={p.id} className="choice">
+            <div>{p.name} <span className="muted">{typeLabel(p.type)}{p.payer && ', zahlt den Beitrag'}</span></div>
+            {p.canPay && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${p.id}/household-payer`))}>Zahlt ab jetzt</button>}
+          </li>))}</ul>
+        <p className="muted">Der Beitragslauf verrechnet den Haushalt über die zahlende Person. Bestehende Forderungen bleiben, wo sie sind.</p>
+      </>}
+
       {data.status === 'Active' && <>
         <h3>Mitgliedsart ändern</h3>
-        <p className="muted">Derzeit {typeText(data.type)}mitglied. Der Wechsel geht nur mit einem angenommenen Präsidiumsbeschluss.</p>
-        {adopted.length === 0 ? <p className="muted">Zuerst den Beschluss unter „Beschlüsse“ erfassen.</p> : <div className="row">
-          <Field label="Beschluss"><select value={chosen} onChange={e => setResolutionId(e.target.value)}>
-            {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>
-          <button className="secondary" disabled={busy || !chosen}
-            onClick={() => run(() => api.post(`/api/members/${memberId}/type`, { type: target, resolutionId: chosen }))}>
-            {target === 'Ordinary' ? 'Zu ordentlichem Mitglied' : 'Zu Fördermitglied'}
-          </button>
-        </div>}
+        <p className="muted">Derzeit {typeLabel(data.type)}. Ein Wechsel braucht einen angenommenen Beschluss und gilt ab heute.</p>
+        <div className="grid2">
+          <Field label="Neue Mitgliedsart"><select value={targetType} onChange={e => choose(e.target.value)}>
+            <option value="">bitte wählen</option>
+            {data.targets.map(t => <option key={t.type} value={t.type}>{typeLabel(t.type)}</option>)}</select></Field>
+          {target && usable.length > 0 && <Field label={decidedByText(target.decidedBy)}><select value={chosen} onChange={e => setResolutionId(e.target.value)}>
+            <option value="">bitte wählen</option>
+            {usable.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
+        </div>
+        {target && <>
+          {usable.length === 0 && <p className="muted">Nötig ist ein {decidedByText(target.decidedBy)}. Bitte zuerst unter „Sitzungen“ oder „Beschlüsse“ erfassen.</p>}
+          {target.warnings.map(w => <p key={w} className="warning">{w}</p>)}
+          {target.warnings.length > 0 && <label className="check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Ich habe die Hinweise gelesen und möchte die Art trotzdem ändern.</label>}
+          <button disabled={busy || !chosen || (target.warnings.length > 0 && !confirmed)}
+            onClick={() => run(() => api.post(`/api/members/${memberId}/type`, { type: target.type, resolutionId: chosen, confirmWarnings: confirmed }))}>Mitgliedsart ändern</button>
+        </>}
+      </>}
+
+      {data.openClaims.length > 0 && <>
+        <h3>Offene Forderungen</h3>
+        <p className="muted">Ein Wechsel der Mitgliedsart löscht keine bestehende Forderung.</p>
+        <ul>{data.openClaims.map(c => <li key={c.id}>{c.reference}: {eur(c.outstanding)} offen, fällig {date(c.dueDate)}</li>)}</ul>
       </>}
 
       {data.typeChanges.length > 0 && <>
@@ -47,7 +76,7 @@ export default function MemberLifecycle({ memberId, resolutions }: { memberId: s
             {data.typeChanges.map(c => (
               <tr key={c.id}>
                 <td>{date(c.date)}</td>
-                <td>{typeText(c.from)} → {typeText(c.to)}</td>
+                <td>{typeLabel(c.from)} → {typeLabel(c.to)}</td>
                 <td>{c.resolutionLabel ?? '–'}{c.resolutionTitle && <span className="muted hide-sm"> {c.resolutionTitle}</span>}</td>
               </tr>
             ))}

@@ -14,7 +14,7 @@ public sealed record OptionDto(string Key, string Label);
 /// <param name="DeletesAt">End of the period; null without staging data.</param>
 /// <param name="DeletionSoon">The app warns from now on.</param>
 public sealed record TakeoverOverview(List<SourceDto> Sources, int Open, int Members, int NotMembers, int Done, int StrongSuggestions, int WeakSuggestions,
-    DateTimeOffset? DeletesAt, bool DeletionSoon, int RetentionDays, List<OptionDto> Fields, List<string> MemberTypes, List<OptionDto> FeeCategories, List<decimal> FeeAmounts);
+    DateTimeOffset? DeletesAt, bool DeletionSoon, int RetentionDays, List<OptionDto> Fields, List<MemberTypeDto> MemberTypes, List<OptionDto> FeeCategories, List<decimal> FeeAmounts);
 
 /// <param name="Link">State of the personal link: null, "Sent", "Expired", "Guardian" (waits for the guardian), "ToReview" or "Reviewed".</param>
 public sealed record PersonListItem(Guid Id, string Name, string? CallSign, TakeoverStatus Status, List<string> Sources, int Contradictions, List<string> Missing,
@@ -77,7 +77,7 @@ public sealed class TakeoverQueries(VereinsDb db, IOptions<ClubOptions> options,
             suggestions.Count(s => s.Strength == MatchStrength.Strong), suggestions.Count(s => s.Strength == MatchStrength.Weak),
             deletesAt, deletesAt is { } d && d.AddDays(-Math.Max(1, Club.Takeover.WarningDays)) <= clock.GetUtcNow(), Math.Max(1, Club.Takeover.RetentionDays),
             Enum.GetValues<TakeoverField>().Select(f => new OptionDto(f.ToString(), TakeoverValues.Label(f))).ToList(),
-            Enum.GetNames<MemberType>().ToList(),
+            MemberTypeDto.AllFrom(Club),
             Club.FeeCategories.Select(c => new OptionDto(c.Key, $"{c.Label}, {AdmissionMails.Euro(c.Amount)}")).ToList(),
             Club.FeeCategories.Select(c => c.Amount).Where(a => a > 0).Distinct().Order().ToList());
     }

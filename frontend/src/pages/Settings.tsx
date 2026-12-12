@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, date } from '../api'
 import { getConfig, logoUrl } from '../config'
+import { typeLabel } from '../memberTypes'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MailOutbox from './MailOutbox'
 
@@ -19,10 +20,14 @@ type ApplicationOptions = {
   confirmationDays: number; paymentReminderDays: number; paymentLapseDays: number; closedRetentionMonths: number; onboardingReminderDays: number
 }
 type Course = { name: string; fee: number; startsOn: string | null }
+type TypeRule = { decidedBy: string; canVote: boolean; paysFee: boolean }
+type TypeRules = { supporting: TypeRule; ordinary: TypeRule; honorary: TypeRule }
+type AuditorSettings = { termYears: number; reminderDays: number; changeHintAfterTerms: number }
 type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
+  memberTypes: TypeRules; auditors: AuditorSettings
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>
 }
@@ -64,6 +69,8 @@ const dayFields: ['confirmationDays' | 'paymentReminderDays' | 'paymentLapseDays
   ['closedRetentionMonths', 'Abgelehnte und verfallene Anträge löschen nach (Monaten)'],
   ['onboardingReminderDays', 'Erinnerung an offene Onboarding-Punkte nach (Tagen)'],
 ]
+
+const typeRules: [keyof TypeRules, string][] = [['supporting', 'Supporting'], ['ordinary', 'Ordinary'], ['honorary', 'Honorary']]
 
 export default function Settings() {
   const [loaded, error, reload] = useLoad(() => api.get<Settings>('/api/settings'))
@@ -135,6 +142,34 @@ export default function Settings() {
             <button className="link" onClick={() => set({ feeCategories: s.feeCategories.filter((_, j) => j !== i) })}>Entfernen</button>
           </fieldset>
         ))}
+      </Card>
+
+      <Card title="Mitgliedsarten">
+        <p className="muted">Maßgeblich sind die Statuten. Ein Wechsel der Art braucht einen Beschluss des angegebenen Organs; entscheidet über eine der beiden Arten die Generalversammlung, gilt das für das Verleihen und das Zurücknehmen.</p>
+        {typeRules.map(([key, type]) => {
+          const rule = s.memberTypes[key]
+          const setRule = (patch: Partial<TypeRule>) => set({ memberTypes: { ...s.memberTypes, [key]: { ...rule, ...patch } } })
+          return (
+            <fieldset key={key} className="card">
+              <legend>{typeLabel(type)}</legend>
+              <div className="grid3">
+                <Field label="Beschluss durch"><select value={rule.decidedBy} onChange={e => setRule({ decidedBy: e.target.value })}>
+                  <option value="Praesidium">Präsidium</option><option value="GeneralAssembly">Generalversammlung</option></select></Field>
+                <label className="check"><input type="checkbox" checked={rule.canVote} onChange={e => setRule({ canVote: e.target.checked })} />Stimmrecht in der Generalversammlung</label>
+                <label className="check"><input type="checkbox" checked={rule.paysFee} onChange={e => setRule({ paysFee: e.target.checked })} />zahlt Mitgliedsbeitrag</label>
+              </div>
+            </fieldset>
+          )
+        })}
+      </Card>
+
+      <Card title="Rechnungsprüfer/innen">
+        <div className="grid3">
+          <Field label="Funktionsperiode laut Statuten (Jahre)"><input type="number" min="1" max="20" value={s.auditors.termYears} onChange={e => set({ auditors: { ...s.auditors, termYears: +e.target.value } })} /></Field>
+          <Field label="Erinnerung vor dem Ende (Tage)"><input type="number" min="1" max="365" value={s.auditors.reminderDays} onChange={e => set({ auditors: { ...s.auditors, reminderDays: +e.target.value } })} /></Field>
+          <Field label="Wechsel anregen nach (Perioden in Folge, 0 = nie)"><input type="number" min="0" max="20" value={s.auditors.changeHintAfterTerms} onChange={e => set({ auditors: { ...s.auditors, changeHintAfterTerms: +e.target.value } })} /></Field>
+        </div>
+        <p className="muted">Fest vorgegeben durch das Vereinsgesetz: mindestens zwei Rechnungsprüfer/innen (§ 5 Abs. 5) und die Fristen für Abschluss und Prüfung (§ 21).</p>
       </Card>
 
       <Card title="Mahnstufen" actions={<button className="secondary" onClick={() => {

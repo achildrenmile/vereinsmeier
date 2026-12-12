@@ -9,7 +9,7 @@ type Pending = {
 }
 type Retention = {
   memberId: string; number: number | null; name: string; status: string; referenceDate: string | null; dueOn: string
-  action: 'personal' | 'financial'; due: boolean; records: number; blockedBy: string | null
+  action: 'personal' | 'financial' | 'auditor'; due: boolean; records: number; blockedBy: string | null
 }
 
 /** Präsidium: confirm account links and email changes; preview of the GDPR retention job. */
@@ -31,7 +31,7 @@ export default function AccountLinks() {
         <Card title="E-Mail-Änderungen">
           <table><tbody>{emails.map(p => (
             <tr key={p.id}>
-              <td>{p.candidates[0]?.name}<br /><span className="muted">{p.email} → <strong>{p.requestedEmail}</strong></span></td>
+              <td className="wrap">{p.candidates[0]?.name}<br /><span className="muted">{p.email} → <strong>{p.requestedEmail}</strong></span></td>
               <td className="row">
                 <button disabled={busy} onClick={() => run(() => api.post(`/api/account-links/${p.id}/email-change/confirm`))}>Übernehmen</button>
                 <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/account-links/${p.id}/email-change/reject`))}>Ablehnen</button>
@@ -40,13 +40,13 @@ export default function AccountLinks() {
         </Card>
       )}
       <Card title="Löschfristen (DSGVO)">
-        <p className="muted">Der tägliche Lauf anonymisiert ehemalige Mitglieder nach Ablauf der Aufbewahrungsfrist. Beiträge und Buchungen bleiben erhalten; Zahlername, IBAN und Verwendungszweck werden erst nach der Aufbewahrungsfrist der BAO (7 Jahre) entfernt. Angezeigt: heute fällig und in den nächsten 30 Tagen.</p>
+        <p className="muted">Der tägliche Lauf anonymisiert ehemalige Mitglieder und externe Rechnungsprüfer/innen nach Ablauf der Aufbewahrungsfrist. Beiträge und Buchungen bleiben erhalten; Zahlername, IBAN und Verwendungszweck werden erst nach der Aufbewahrungsfrist der BAO (7 Jahre) entfernt. Angezeigt: heute fällig und in den nächsten 30 Tagen.</p>
         <ErrorBox error={previewError} />
         {preview?.length === 0 && <p className="muted">Nichts zu anonymisieren.</p>}
         <table><tbody>{(preview ?? []).map(r => (
           <tr key={r.memberId + r.action}>
-            <td>{r.number != null ? `${r.number} ` : ''}{r.name}<br /><span className="muted">{r.status === 'Rejected' ? 'abgelehnt' : 'ausgetreten'} {date(r.referenceDate)}</span></td>
-            <td>{r.action === 'personal' ? 'Personendaten' : `Zahlungsdaten (${r.records})`}<br /><span className="muted">ab {date(r.dueOn)}</span></td>
+            <td className="wrap">{r.number != null ? `${r.number} ` : ''}{r.name}<br /><span className="muted">{r.status === 'Rejected' ? 'abgelehnt' : r.action === 'auditor' ? 'Rechnungsprüfung (extern) bis' : 'ausgetreten'} {date(r.referenceDate)}</span></td>
+            <td className="wrap">{r.action !== 'financial' ? 'Personen\u00addaten' : `Zahlungsdaten (${r.records})`}<br /><span className="muted">ab {date(r.dueOn)}</span></td>
             <td>{r.blockedBy ? <Badge tone="bad">{r.blockedBy}</Badge> : r.due ? <Badge tone="warn">heute</Badge> : <Badge>demnächst</Badge>}</td>
           </tr>))}</tbody></table>
       </Card>

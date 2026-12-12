@@ -1,4 +1,5 @@
 import { date } from '../api'
+import type { MemberTypeInfo } from '../memberTypes'
 
 export type Kind = 'MemberList' | 'WebsiteAccounts' | 'MailContacts' | 'ChatGroup' | 'BankStatement' | 'ApplicationForms' | 'Completion'
 export type Status = 'Open' | 'Member' | 'NotMember' | 'Done'
@@ -7,7 +8,7 @@ export type Option = { key: string; label: string }
 export type Source = { id: string; kind: Kind; name: string; rows: number; missing: number; createdAt: string; lastImportAt: string | null; lastImportBy: string | null }
 export type Overview = {
   sources: Source[]; open: number; members: number; notMembers: number; done: number; strongSuggestions: number; weakSuggestions: number
-  deletesAt: string | null; deletionSoon: boolean; retentionDays: number; fields: Option[]; memberTypes: string[]; feeCategories: Option[]; feeAmounts: number[]
+  deletesAt: string | null; deletionSoon: boolean; retentionDays: number; fields: Option[]; memberTypes: MemberTypeInfo[]; feeCategories: Option[]; feeAmounts: number[]
 }
 
 export type FileOptions = { sheet: string | null; headerRow: number | null; delimiter: string | null; encoding: string | null }
@@ -61,9 +62,5 @@ export const linkText: Record<LinkState, [string, 'ok' | 'warn' | 'neutral']> = 
   Sent: ['Link verschickt', 'neutral'], Expired: ['Link abgelaufen', 'warn'], Guardian: ['wartet auf erziehungsberechtigte Person', 'neutral'],
   ToReview: ['Angaben prüfen', 'warn'], Reviewed: ['Angaben geprüft', 'ok'],
 }
-const typeText: Record<string, string> = { Supporting: 'Fördermitglied', Ordinary: 'ordentliches Mitglied', Honorary: 'Ehrenmitglied' }
-/** Member types come from the server; an unknown one is shown with its key. */
-export const memberType = (t: string | null) => (t ? typeText[t] ?? t : '')
-
 export const dateTime = (d: string) => `${date(d)}, ${new Date(d).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`
 export const base = '/api/takeover'

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { api, date, eur } from '../api'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
-import { formatAmount, parseAmount, toCents, type Detail, type MemberType } from './model'
+import { formatAmount, parseAmount, toCents, type Detail } from './model'
+import { typeLabel, type MemberType, type MemberTypeInfo } from '../memberTypes'
 
 type Preview = {
   feeYear: number; membershipFee: number; courseFee: number; total: number; dueOn: string; reference: string
@@ -24,6 +25,9 @@ function MailFields({ to, subject, body, onChange }: { to: string; subject: stri
  */
 export function AcceptForm({ a, standardFee, onDone }: { a: Detail; standardFee: number; onDone: () => void }) {
   const [memberType, setMemberType] = useState<MemberType>(a.memberType ?? 'Supporting')
+  // Honorary membership needs its own resolution; a type the general assembly decides about cannot be given here either.
+  const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
+  const choices: MemberType[] = ['Supporting', ...(types?.some(t => t.type === 'Ordinary' && t.decidedBy === 'Praesidium') ? ['Ordinary' as const] : [])]
   const [proofUntil, setProofUntil] = useState(a.exemptionProofUntil ?? '')
   const [fee, setFee] = useState(formatAmount(standardFee))
   const [reason, setReason] = useState(a.courseFeeReason ?? '')
@@ -64,7 +68,7 @@ export function AcceptForm({ a, standardFee, onDone }: { a: Detail; standardFee:
         <fieldset className="plain" disabled={preview != null || busy}>
           <div className="grid2">
             <Field label="Mitgliedsart"><select value={memberType} onChange={e => setMemberType(e.target.value as MemberType)}>
-              <option value="Supporting">Fördermitglied</option><option value="Ordinary">ordentliches Mitglied</option></select></Field>
+              {choices.map(t => <option key={t} value={t}>{typeLabel(t)}</option>)}</select></Field>
             {a.requiresProof && <Field label="Nachweis gültig bis *"><input type="date" required value={proofUntil} onChange={e => setProofUntil(e.target.value)} /></Field>}
             {course && <Field label={`Kursgebühr ${a.courseName} (€)`}>
               <input required inputMode="decimal" value={fee} aria-invalid={feeInvalid} onChange={e => setFee(e.target.value)} />
@@ -72,7 +76,7 @@ export function AcceptForm({ a, standardFee, onDone }: { a: Detail; standardFee:
           </div>
           {feeInvalid && <p className="error" role="alert">Bitte gib die Kursgebühr als Betrag ein, z. B. 50,00.</p>}
           {feeChanged && <Field label={`Grund für die geänderte Kursgebühr (vorgesehen: ${eur(standardFee)}) *`}>
-            <input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
+            <input required pattern=".*\S.*" title="Bitte einen Grund eingeben" maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
           </Field>}
         </fieldset>
         {!preview && <button type="submit" disabled={busy || feeInvalid}>Weiter zur E-Mail</button>}

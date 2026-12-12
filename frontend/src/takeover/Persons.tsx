@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, date } from '../api'
+import { decidedByText } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
-import { base, dateTime, linkText, memberType, statusText, type FieldState, type Overview, type Person, type PersonDetail, type Status } from './model'
+import { base, dateTime, linkText, statusText, type FieldState, type Overview, type Person, type PersonDetail, type Status } from './model'
 
 type ActiveMember = { id: string; number: number | null; firstName: string; lastName: string }
 
@@ -177,14 +178,15 @@ function Membership({ p, persons, overview, onDone }: { p: PersonDetail; persons
   const [proof, setProof] = useState(p.exemptionProofUntil ?? '')
   const [head, setHead] = useState(p.householdPersonId ? `p:${p.householdPersonId}` : p.householdMemberId ? `m:${p.householdMemberId}` : '')
   const [run, error, busy] = useAction(onDone)
+  const info = overview.memberTypes.find(t => t.type === type)
   const dirty = type !== p.memberType || proof !== (p.exemptionProofUntil ?? '') || head !== (p.householdPersonId ? `p:${p.householdPersonId}` : p.householdMemberId ? `m:${p.householdMemberId}` : '')
   return (
     <Card title="Mitgliedschaft">
       <div className="grid2">
-        <Field label="Art"><select value={type} onChange={e => setType(e.target.value)}>{overview.memberTypes.map(t => <option key={t} value={t}>{memberType(t)}</option>)}</select></Field>
+        <Field label="Art"><select value={type} onChange={e => setType(e.target.value)}>{overview.memberTypes.map(t => <option key={t.type} value={t.type}>{t.label}</option>)}</select></Field>
         <Field label="Nachweis für Befreiung gültig bis"><input type="date" value={proof} onChange={e => setProof(e.target.value)} /></Field>
       </div>
-      {type !== 'Supporting' && <p className="muted">Eine andere Art als Fördermitglied braucht bei der Übernahme einen Beschluss.</p>}
+      {info && type !== 'Supporting' && <p className="muted">{info.pluralLabel} brauchen bei der Übernahme einen {decidedByText(info.decidedBy)}{!info.paysFee && ' und zahlen keinen Beitrag'}.</p>}
       {p.isHouseholdHead ? <p className="muted">Andere Personen im Haushalt zahlen über diese Person.</p>
         : <Field label="Gehört zum Haushalt von (zahlt den gemeinsamen Beitrag)"><select value={head} onChange={e => setHead(e.target.value)}>
           <option value="">niemandem, zahlt selbst</option>

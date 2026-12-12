@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { api, date } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
-import { base, memberType, type Overview, type Preview } from './model'
+import { typeLabel } from '../memberTypes'
+import { base, type Overview, type Preview } from './model'
 
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string; date: string }
 
@@ -16,7 +17,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
   const [run, actionError, busy] = useAction()
 
   const start = overview.sources.map(s => s.createdAt.slice(0, 10)).sort()[0] ?? ''
-  const usable = (resolutions ?? []).filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium' && r.date >= start)
+  const usable = (resolutions ?? []).filter(r => r.outcome === 'Adopted' && r.date >= start)
   const ready = (preview?.items ?? []).filter(i => i.problems.length === 0)
   const blocked = (preview?.items ?? []).filter(i => i.problems.length > 0)
   const chosen = ready.filter(i => !excluded.includes(i.personId))
@@ -59,7 +60,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
         <div className="notice"><p><strong>Beiträge:</strong> Bei der Übernahme wird nichts vorgeschrieben. Der nächste Beitragslauf erfasst die neuen Mitglieder aber wie alle anderen. Was er bei jeder Person macht, steht unten dabei.</p></div>
         <Field label="Beschluss, der die Liste bestätigt (freiwillig)"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
           <option value="">kein Beschluss</option>{usable.map(r => <option key={r.id} value={r.id}>{r.label} vom {date(r.date)}: {r.title}</option>)}</select></Field>
-        <p className="muted">Wählbar sind angenommene Präsidiumsbeschlüsse seit dem {date(start)}. Der Beschluss behält sein Datum, die Übernahme bekommt das heutige.</p>
+        <p className="muted">Wählbar sind angenommene Beschlüsse seit dem {date(start)}. Für ordentliche Mitglieder und Ehrenmitglieder ist ein Beschluss nötig. Der Beschluss behält sein Datum, die Übernahme bekommt das heutige.</p>
         <ErrorBox error={error ?? actionError} />
         {preview && preview.items.length === 0 && <p>Noch niemand ist als Mitglied entschieden.</p>}
         {preview && preview.items.length === 0 && preview.notMembers > 0 && <p className="muted">Personen mit „kein Mitglied“ werden mit der nächsten Übernahme oder am Ende der Frist gelöscht. Früher geht es mit „Arbeitsbereich löschen“ unter „Quellen“.</p>}
@@ -73,7 +74,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
             <div>
               <label className="check"><input type="checkbox" checked={!excluded.includes(i.personId)} onChange={e => setExcluded(e.target.checked ? excluded.filter(x => x !== i.personId) : [...excluded, i.personId])} />
                 <strong>{i.name}</strong> <Badge tone={i.action === 'Create' ? 'ok' : 'neutral'}>{i.action === 'Create' ? 'neu' : `ergänzt Nr. ${i.memberNumber}`}</Badge></label>
-              <div>{memberType(i.memberType)}, Eintritt {i.entryDate}{i.household && `, Haushalt von ${i.household}`}</div>
+              <div>{typeLabel(i.memberType ?? '')}, Eintritt {i.entryDate}{i.household && `, Haushalt von ${i.household}`}</div>
               <div>{i.fee}</div>
               {i.hints.map(h => <div key={h} className="muted">{h}</div>)}
               {i.changes.length > 0 ? <details><summary>{i.action === 'Create' ? 'Daten' : `${i.changes.length} Änderungen`}</summary>

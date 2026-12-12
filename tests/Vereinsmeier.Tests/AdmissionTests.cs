@@ -28,6 +28,28 @@ public class AdmissionRuleTests
         Assert.Equal(feeYear, AdmissionRules.FeeYear(new DateOnly(y, m, d)));
 
     [Fact]
+    public void The_list_shows_the_expected_amount_before_the_decision()
+    {
+        var club = new ClubOptions
+        {
+            FeeCategories = [new() { Key = "single", Label = "Einzel", Amount = 30 }],
+            Course = new() { Name = "Kurs", Fee = 60 },
+        };
+        var today = new DateOnly(2026, 6, 10);
+        var a = new MembershipApplication { FeeCategory = "single", BirthDate = new(1980, 1, 1), CourseName = "Kurs", Status = ApplicationStatus.Applied };
+        Assert.Equal(90, AdmissionRules.ListTotal(a, today, club));
+
+        a.Status = ApplicationStatus.Rejected;
+        Assert.Null(AdmissionRules.ListTotal(a, today, club));
+
+        (a.Status, a.FeeYear, a.MembershipFee, a.CourseFee) = (ApplicationStatus.Accepted, 2026, 30, 45);
+        Assert.Equal(75, AdmissionRules.ListTotal(a, today, club));
+
+        (a.FeeYear, a.FeeCategory) = (null, "gone");
+        Assert.Null(AdmissionRules.ListTotal(a, today, club));
+    }
+
+    [Fact]
     public void References_do_not_collide_with_member_references()
     {
         var club = new ClubOptions { ReferencePrefix = "MV" };

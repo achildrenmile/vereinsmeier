@@ -17,6 +17,7 @@ import Inventory from './pages/Inventory'
 import MyArea from './pages/MyArea'
 import AccountLinks from './pages/AccountLinks'
 import Audit from './pages/Audit'
+import Auditors from './pages/Auditors'
 import Settings from './pages/Settings'
 import Applications from './pages/Applications'
 import ApplicationDetail from './pages/ApplicationDetail'
@@ -67,7 +68,7 @@ export default function App() {
 
   const links: [string, string, boolean][] = [
     ['/', 'Übersicht', true],
-    ['/mein-bereich', 'Mein Bereich', isMember(r)],
+    ['/mein-bereich', 'Mein Bereich', isMember(r) || r.includes('rechnungspruefer')],
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
     ['/antraege', 'Anträge', isPraesidium(r)],
     ['/onboarding', 'Onboarding', isPraesidium(r)],
@@ -76,6 +77,7 @@ export default function App() {
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
     ['/pruefung', 'Prüfung', isFinanceRead(r)],
+    ['/rechnungspruefer', 'Rechnungsprüfer/innen', isPraesidium(r)],
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
     ['/inventar', 'Inventar', isPraesidium(r)],
@@ -107,8 +109,9 @@ export default function App() {
             <Route path="/antraege/:id" element={<ApplicationDetail />} />
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/uebernahme" element={<Takeover />} />
+            <Route path="/rechnungspruefer" element={<Auditors />} />
           </>}
-          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme'].map(p =>
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/rechnungspruefer'].map(p =>
             <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />

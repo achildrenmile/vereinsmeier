@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
@@ -55,11 +56,29 @@ public class AuditTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await Assert.ThrowsAsync<DomainException>(() => audit.RespondAsync(f.Id, "noch etwas"));
 
         actor.Name = "pruefer";
-        await Assert.ThrowsAsync<DomainException>(() => audit.SaveReportAsync(2026, new(new DateOnly(2027, 3, 1), "A, B", "ok", DischargeRecommendation.Recommended, null)));
-        await Assert.ThrowsAsync<DomainException>(() => audit.SaveReportAsync(2026, new(new DateOnly(2026, 12, 20), "A, B", "ok", DischargeRecommendation.Recommended, null)));
-        var report = await audit.SaveReportAsync(2026, new(new DateOnly(2027, 2, 14), "Erika Prüferin, Max Prüfer", "Ordnungsgemäß.", DischargeRecommendation.Recommended, null));
-        report = await audit.SaveReportAsync(2026, new(new DateOnly(2027, 2, 15), "Erika Prüferin, Max Prüfer", "Ordnungsgemäß geführt.", DischargeRecommendation.Recommended, " "));
+        await Assert.ThrowsAsync<DomainException>(() => audit.SaveReportAsync(2026, new(new DateOnly(2027, 3, 1), "ok", DischargeRecommendation.Recommended, null)));
+        await Assert.ThrowsAsync<DomainException>(() => audit.SaveReportAsync(2026, new(new DateOnly(2026, 12, 20), "ok", DischargeRecommendation.Recommended, null)));
+        // The names come from the terms that cover the year; without one there is no report.
+        var none = await Assert.ThrowsAsync<DomainException>(() => audit.SaveReportAsync(2026, new(new DateOnly(2027, 2, 14), "ok", DischargeRecommendation.Recommended, null)));
+        Assert.Contains("Funktionsperiode", none.Message);
+        var terms = new[] { "Erika Prüferin", "Max Prüfer" }.Select(n => new AuditorTerm
+        {
+            Name = n, Email = n[..3].ToLowerInvariant() + "@example.org", AppointedOn = new(2026, 11, 1), StartsOn = new(2026, 11, 1), PlannedEnd = new(2031, 10, 31),
+            FirstFiscalYear = 2026, LastFiscalYear = 2030, RecordedLater = true, RecordedAt = clock.Now,
+        }).ToList();
+        db.AuditorTerms.AddRange(terms);
+        await db.SaveChangesAsync();
+        var report = await audit.SaveReportAsync(2026, new(new DateOnly(2027, 2, 14), "Ordnungsgemäß.", DischargeRecommendation.Recommended, null));
+        report = await audit.SaveReportAsync(2026, new(new DateOnly(2027, 2, 15), "Ordnungsgemäß geführt.", DischargeRecommendation.Recommended, " "));
         Assert.Equal("pruefer", report.UpdatedBy);
+        Assert.Equal("Erika Prüferin, Max Prüfer", report.Auditors);
+        // A changed term leaves a stored report alone until somebody asks for the current names.
+        terms[1].Name = "Moritz Prüfer";
+        await db.SaveChangesAsync();
+        report = await audit.SaveReportAsync(2026, new(new DateOnly(2027, 2, 15), "Ordnungsgemäß geführt.", DischargeRecommendation.Recommended, null));
+        Assert.Equal("Erika Prüferin, Max Prüfer", report.Auditors);
+        report = await audit.SaveReportAsync(2026, new(new DateOnly(2027, 2, 15), "Ordnungsgemäß geführt.", DischargeRecommendation.Recommended, null, RefreshAuditors: true));
+        Assert.Equal("Erika Prüferin, Moritz Prüfer", report.Auditors);
         Assert.Null(report.Remarks);
         Assert.Single(await db.AuditReports.ToListAsync());
 
@@ -80,6 +99,8 @@ public class AuditApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var r = new HttpRequestMessage(m, url);
         r.Headers.Add("X-Test-Roles", roles);
         r.Headers.Add("X-Test-Amr", "pwd,otp");
+        r.Headers.Add("X-Test-Email", "erika@example.org");
+        r.Headers.Add("X-Test-Email-Verified", "true");
         if (body is not null) r.Content = JsonContent.Create(body);
         return r;
     }
@@ -107,6 +128,17 @@ public class AuditApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await using var f = Factory();
         var http = f.CreateClient();
         var year = DateTime.Today.Year - 1;
+
+        await using (var scope = f.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VereinsDb>();
+            db.AuditorTerms.Add(new AuditorTerm
+            {
+                Name = "Erika Prüferin", Email = "erika@example.org", RecordedLater = true, AppointedOn = new(year, 1, 1), StartsOn = new(year, 1, 1),
+                PlannedEnd = new(year + 4, 12, 31), FirstFiscalYear = year, LastFiscalYear = year + 3,
+            });
+            await db.SaveChangesAsync();
+        }
 
         var account = await http.SendAsync(As(HttpMethod.Post, "/api/cash/accounts", "kassier",
             new { name = "Girokonto", kind = "Bank", openingBalance = 100m, openingDate = $"{year}-01-01", isMainBank = true }));
@@ -158,7 +190,7 @@ public class AuditApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         // Report: auditors only; read and PDF for all finance roles.
         Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(As(HttpMethod.Get, $"/api/audit/years/{year}/report", "kassier"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(As(HttpMethod.Get, $"/api/audit/years/{year}/report.pdf", "kassier"))).StatusCode);
-        var input = new { date = DateTime.Today.ToString("yyyy-MM-dd"), auditors = "Erika Prüferin, Max Prüfer", result = "Ordnungsgemäß.", recommendation = "Recommended", remarks = (string?)null };
+        var input = new { date = DateTime.Today.ToString("yyyy-MM-dd"), result = "Ordnungsgemäß.", recommendation = "Recommended", remarks = (string?)null };
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Put, $"/api/audit/years/{year}/report", "kassier", input))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Put, $"/api/audit/years/{year}/report", "rechnungspruefer", input))).StatusCode);
         var reportPdf = await http.SendAsync(As(HttpMethod.Get, $"/api/audit/years/{year}/report.pdf", "kassier"));

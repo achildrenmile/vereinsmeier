@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { getConfig, logoUrl } from './config'
 
 /** Loads data on mount and on reload(); returns [data, error, reload]. */
@@ -8,9 +8,15 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []): [T | n
   const [tick, setTick] = useState(0)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(load, deps)
+  const shown = useRef<typeof run>(null)
   useEffect(() => {
     let alive = true
-    run().then(d => alive && (setData(d), setError(null))).catch(e => alive && setError(String(e.message ?? e)))
+    run().then(d => { if (alive) { shown.current = run; setData(d); setError(null) } }).catch(e => {
+      if (!alive) return
+      // Data of another year or member must not stay under the new heading.
+      if (shown.current !== run) setData(null)
+      setError(String(e.message ?? e))
+    })
     return () => { alive = false }
   }, [run, tick])
   return [data, error, () => setTick(t => t + 1)]

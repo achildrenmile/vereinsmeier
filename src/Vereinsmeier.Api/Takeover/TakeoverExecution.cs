@@ -34,6 +34,9 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
     private ClubOptions Club => options.Value;
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
+    /// <summary>The resolution of this request, once it was checked.</summary>
+    private Resolution? resolution;
+
     private sealed record Planned(TakeoverPerson Person, Dictionary<TakeoverField, FieldState> Fields, Member? Existing, TakeoverItem Item);
 
     private sealed record Plan(List<Planned> Persons, List<TakeoverPerson> NotMembers, TakeoverPreview Preview);
@@ -150,7 +153,9 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
     {
         if (id is null) return;
         var r = await db.Resolutions.FindAsync([id.Value], ct);
-        MemberLifecycleRules.RequireAdoptedPraesidiumResolution(r, "Die Übernahme");
+        // Which body has to decide about a member type is checked per person.
+        MemberLifecycleRules.RequireAdoptedResolution(r, r?.Body ?? ResolutionBody.Praesidium, "Die Übernahme");
+        resolution = r;
         var start = state.Sources.Values.Select(s => (DateTimeOffset?)s.CreatedAt).Min();
         if (start is { } s && r!.Date < DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(s, clock.LocalTimeZone).DateTime))
             throw new DomainException("Der Beschluss ist älter als diese Liste. Nötig ist ein Beschluss über die bereinigte Liste.");
@@ -168,7 +173,7 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
                 throw new DomainException($"{state.Label(undecided)} ist nicht als Mitglied entschieden.");
         }
 
-        var planned = chosen.Select(p => Describe(state, p, suggestions, chosen, input.ResolutionId)).OrderBy(p => p.Item.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var planned = chosen.Select(p => Describe(state, p, suggestions, chosen)).OrderBy(p => p.Item.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var notMembers = state.Roots.Where(p => p.Status == TakeoverStatus.NotMember).ToList();
         var everything = state.Roots.All(p => p.Status == TakeoverStatus.NotMember || chosen.Contains(p));
         var items = planned.Select(p => p.Item).ToList();
@@ -191,7 +196,15 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
         FeeCategoryOption ByKey(string? key) => Club.FeeCategories.FirstOrDefault(c => c.Key == key) ?? TakeoverClarification.DefaultCategory(Club);
     }
 
-    private Planned Describe(TakeoverState state, TakeoverPerson p, List<Suggestion> suggestions, List<TakeoverPerson> chosen, Guid? resolutionId)
+    private static MemberType? HeadType(TakeoverState state, TakeoverPerson p)
+    {
+        if (p.HouseholdMemberId is { } memberId) return state.Members.GetValueOrDefault(memberId)?.Type;
+        if (p.HouseholdPersonId is not { } headId || state.Persons.GetValueOrDefault(headId) is not { } h) return null;
+        var head = state.Root(h);
+        return head.MemberId is { } id ? state.Members.GetValueOrDefault(id)?.Type : head.MemberType;
+    }
+
+    private Planned Describe(TakeoverState state, TakeoverPerson p, List<Suggestion> suggestions, List<TakeoverPerson> chosen)
     {
         var fields = state.Fields(p).ToDictionary(f => f.Field);
         var existing = state.MemberOf(p);
@@ -217,7 +230,7 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
             : null;
         var item = new TakeoverItem(p.Id, state.Label(p), existing is null ? "Create" : "Update", existing?.Number, existing is null ? p.MemberType : existing.Type,
             Show(TakeoverField.EntryDate, fields[TakeoverField.EntryDate].Value) ?? "unbekannt", head, changes, Fee(state, p, fields, existing),
-            Problems(state, p, suggestions, chosen, resolutionId), Hints(state, p, fields, suggestions, existing));
+            Problems(state, p, suggestions, chosen), Hints(state, p, fields, suggestions, existing));
         return new(p, fields, existing, item);
     }
 
@@ -225,6 +238,7 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
     private string Fee(TakeoverState state, TakeoverPerson p, Dictionary<TakeoverField, FieldState> fields, Member? existing)
     {
         if (existing is not null) return "Beiträge bleiben, wie sie beim Mitglied schon eingestellt sind.";
+        if (!Club.PaysFee(p.MemberType)) return $"{MemberTypes.PluralLabel(p.MemberType)} zahlen keinen Beitrag. Der nächste Beitragslauf schreibt nichts vor.";
         if (p.HouseholdPersonId is not null || p.HouseholdMemberId is not null)
             return "Kein eigener Beitrag: Der nächste Beitragslauf schreibt ihn dem Hauptmitglied des Haushalts vor.";
         var draft = new Member
@@ -240,7 +254,7 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
             : $"Der nächste Beitragslauf schreibt {AdmissionMails.Euro(effective.Amount)} vor (Kategorie „{effective.Label}“), auch wenn für dieses Jahr schon außerhalb der App bezahlt wurde.{fallback}";
     }
 
-    private List<string> Problems(TakeoverState state, TakeoverPerson p, List<Suggestion> suggestions, List<TakeoverPerson> chosen, Guid? resolutionId)
+    private List<string> Problems(TakeoverState state, TakeoverPerson p, List<Suggestion> suggestions, List<TakeoverPerson> chosen)
     {
         var fields = state.Fields(p);
         var problems = new List<string>();
@@ -277,8 +291,11 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
             });
             return problems;
         }
-        if (p.MemberType != MemberType.Supporting && resolutionId is null)
-            problems.Add("Eine andere Mitgliedsart als Fördermitglied braucht einen Beschluss über die Liste.");
+        // The same body decides as for a change from supporting member to this type (UC-M-11).
+        if (p.MemberType != MemberType.Supporting && MemberTypes.DecidedBy(Club, MemberType.Supporting, p.MemberType) is var body && resolution?.Body != body)
+            problems.Add($"Die Art „{MemberTypes.Label(p.MemberType)}“ braucht einen angenommenen Beschluss über die Liste. Zuständig: {MemberTypes.BodyLabel(body)}.");
+        if (Club.PaysFee(p.MemberType) && HeadType(state, p) is { } headType && !Club.PaysFee(headType))
+            problems.Add($"Das Hauptmitglied des Haushalts ist {MemberTypes.Label(headType)} und zahlt keinen Beitrag. Bitte wähle eine andere Person, die zahlt.");
         if (p.HouseholdMemberId is { } headMember && (state.Members.GetValueOrDefault(headMember) is not { Status: MemberStatus.Active } m || m.HouseholdHeadId is not null))
             problems.Add("Das Hauptmitglied des Haushalts ist kein aktives Mitglied mehr.");
         if (p.HouseholdPersonId is { } headId)

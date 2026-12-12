@@ -30,7 +30,7 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         public WebApplicationFactory<Program> Factory { get; }
         public HttpClient Http { get; }
 
-        public App(PostgresFixture pg)
+        public App(PostgresFixture pg, params (string Key, string Value)[] settings)
         {
             var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "t" + Guid.NewGuid().ToString("N") };
             Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
@@ -40,6 +40,7 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
                 b.UseSetting("Db:MigrateOnStart", "true");
                 b.UseSetting("PublicUrl", "https://app.example.org");
                 b.UseSetting("Club:Iban", "AT611904300234573201");
+                foreach (var (key, value) in settings) b.UseSetting(key, value);
                 b.ConfigureTestServices(s =>
                 {
                     s.AddSingleton<TimeProvider>(Clock);
@@ -646,6 +647,64 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var m = await app.DbAsync(db => db.Members.AsNoTracking().SingleAsync());
         Assert.Equal((MemberType.Ordinary, fresh.Id), (m.Type, m.TakeoverResolutionId!.Value));
         Assert.Equal("P-2026-002", (await app.GetAsync("/takeover/members"))[0].GetProperty("resolution").GetString());
+    }
+
+    [Fact]
+    public async Task Honorary_members_follow_the_type_rules_and_pay_no_fee()
+    {
+        await using var app = new App(pg, ("Club:MemberTypes:Honorary:DecidedBy", "GeneralAssembly"));
+        var praesidium = new Resolution { Number = 1, Date = new(2026, 12, 12), Title = "Liste", Outcome = ResolutionOutcome.Adopted };
+        var assembly = new Resolution { Number = 1, Date = new(2026, 12, 12), Title = "Ehrenmitglieder", Outcome = ResolutionOutcome.Adopted, Body = ResolutionBody.GeneralAssembly };
+        await app.DbAsync(db => { db.Resolutions.AddRange(praesidium, assembly); return db.SaveChangesAsync(); });
+        await app.ListAsync(Header + Anna + "2;Bert;Berger;;;;;;;;\n");
+        var (anna, bert) = (await app.IdAsync("Anna Muster"), await app.IdAsync("Bert Berger"));
+        await app.DecideAsync(anna, TakeoverStatus.Member);
+        await app.DecideAsync(bert, TakeoverStatus.Member);
+        await app.PutAsync($"/takeover/persons/{anna}/membership", new { memberType = "Honorary" });
+        await app.PutAsync($"/takeover/persons/{bert}/membership", new { memberType = "Supporting", householdPersonId = anna });
+
+        async Task<JsonElement> ItemAsync(string name, Guid? resolutionId) =>
+            (await app.PostAsync("/takeover/preview", new { resolutionId })).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("name").GetString() == name);
+        foreach (var id in new Guid?[] { null, praesidium.Id })
+            Assert.Contains("Generalversammlung", (await ItemAsync("Anna Muster", id)).GetProperty("problems").GetRawText());
+        Assert.Contains("zahlt keinen Beitrag", (await ItemAsync("Bert Berger", assembly.Id)).GetProperty("problems").GetRawText());
+        await app.PutAsync($"/takeover/persons/{bert}/membership", new { memberType = "Supporting" });
+        Assert.Contains("Ehrenmitglieder zahlen keinen Beitrag", (await ItemAsync("Anna Muster", assembly.Id)).GetProperty("fee").GetString());
+
+        await app.TakeOverAsync(assembly.Id);
+        var lines = await app.ScopeAsync(s => s.GetRequiredService<FeeService>().PreviewAsync(2027, new(2027, 3, 1)));
+        Assert.Equal(["Bert Berger"], lines.Select(l => l.Name));
+        // The resolution of the list cannot be used again for another change of the type.
+        var member = await app.DbAsync(db => db.Members.AsNoTracking().SingleAsync(m => m.FirstName == "Anna"));
+        await app.FailsAsync(HttpMethod.Post, $"/members/{member.Id}/type", new { type = "Ordinary", resolutionId = assembly.Id }, "bereits verwendet");
+    }
+
+    [Fact]
+    public async Task Unknown_entry_date_can_be_entered_later()
+    {
+        await using var app = new App(pg);
+        var admitted = await app.MemberAsync("Paula", "Test", "paula@example.org");
+        await app.ListAsync("Vorname;Nachname;Geburtsdatum\nAnna;Muster;1.2.1985\n");
+        await app.DecideAsync(await app.IdAsync("Anna Muster"), TakeoverStatus.Member);
+        await app.TakeOverAsync();
+        var id = await app.DbAsync(db => db.Members.Where(m => m.TakenOverAt != null).Select(m => m.Id).SingleAsync());
+        Assert.Contains(";unbekannt;", await (await app.RawAsync(HttpMethod.Get, "/members/export.csv")).Content.ReadAsStringAsync());
+
+        var url = $"/members/{id}/entry-date";
+        foreach (var role in new[] { "mitglied", "kassier", "rechnungspruefer" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await app.RawAsync(HttpMethod.Put, url, new { date = "2020-03-01" }, role)).StatusCode);
+        await app.FailsAsync(HttpMethod.Put, url, new { date = "2026-12-13" }, "ungültig");
+        await app.FailsAsync(HttpMethod.Put, url, new { date = "1980-01-01" }, "Geburtsdatum");
+        app.Clock.Now += TimeSpan.FromDays(30);
+        await app.FailsAsync(HttpMethod.Put, url, new { date = "2026-12-20" }, "nach der Übernahme");
+        Assert.Equal("2020-03-01", (await app.PutAsync(url, new { date = "2020-03-01" })).GetProperty("entryDate").GetString());
+        await app.PutAsync(url, new { date = "2019-03-01" });
+        await app.PutAsync(url, new { date = (string?)null });
+        Assert.Null(await app.DbAsync(db => db.Members.Where(m => m.Id == id).Select(m => m.EntryDate).SingleAsync()));
+        var log = await app.DbAsync(db => db.AuditEntries.Where(a => a.EntityId == id && a.Action == "Modified").ToListAsync());
+        Assert.Equal((3, "tester"), (log.Count(a => a.Changes.Contains("EntryDate")), log[^1].Actor));
+        // A date from an admission in the app stays as it is.
+        await app.FailsAsync(HttpMethod.Put, $"/members/{admitted.Id}/entry-date", new { date = "2020-03-01" }, "Aufnahme in der App");
     }
 
     // Deletion and audit

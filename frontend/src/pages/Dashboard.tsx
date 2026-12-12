@@ -2,8 +2,10 @@ import { Link } from 'react-router-dom'
 import { api, date, eur } from '../api'
 import { isFinance, isPraesidium } from '../auth'
 import type { ListItem } from '../applications/model'
+import { memberTypes, typeShort } from '../memberTypes'
 import { base, type Overview } from '../takeover/model'
 import { Card, useLoad } from '../ui'
+import type { AuditorOverview } from './Auditors'
 
 type Member = { status: string; type: string }
 type Claim = { status: string; amount: number; paidAmount: number; year: number }
@@ -17,14 +19,20 @@ export default function Dashboard({ roles }: { roles: string[] }) {
   const [receipts] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/receipts?status=Pending') : Promise.resolve([])), [roles.join()])
   const [unmatched] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/fees/bank-transactions/unmatched') : Promise.resolve([])), [roles.join()])
 
+  const [auditors] = useLoad(() => (isPraesidium(roles) ? api.get<AuditorOverview>('/api/auditors') : Promise.resolve(null)), [roles.join()])
+
   const active = members?.filter(m => m.status === 'Active') ?? []
   const legacy = members?.filter(m => m.status === 'Applied').length ?? 0
   const unpaid = applications?.filter(a => a.status === 'Accepted').length ?? 0
   const open = claims?.filter(c => c.status === 'Open') ?? []
   return (
+    <>
+    {auditors != null && auditors.warnings.length > 0 && <Card title="Rechnungsprüfung" actions={<Link className="tap" to="/rechnungspruefer">Zu den Rechnungsprüfer/innen</Link>}>
+      {auditors.warnings.map(w => <p key={w} className="warning">{w}</p>)}
+    </Card>}
     <div className="tiles">
       {isPraesidium(roles) && <>
-        <Card title="Mitglieder"><p className="big">{active.length}</p><p className="muted">{active.filter(m => m.type === 'Ordinary').length} ordentlich, {active.filter(m => m.type === 'Supporting').length} Förder</p></Card>
+        <Card title="Mitglieder"><p className="big">{active.length}</p><p className="muted">{memberTypes.map(t => `${active.filter(m => m.type === t).length} ${typeShort(t)}`).join(', ')}</p></Card>
         <Card title="Offene Anträge">
           <p className="big">{applications?.filter(a => a.status === 'Applied').length ?? '–'}</p>
           {unpaid > 0 && <p className="muted">{unpaid} angenommen, Zahlung offen</p>}
@@ -44,5 +52,6 @@ export default function Dashboard({ roles }: { roles: string[] }) {
       </>}
       {!isPraesidium(roles) && !isFinance(roles) && <Card title="Willkommen"><p>Du bist angemeldet. Deine Daten, Beiträge und Ausleihen findest du unter <Link to="/mein-bereich">Mein Bereich</Link>.</p></Card>}
     </div>
+    </>
   )
 }

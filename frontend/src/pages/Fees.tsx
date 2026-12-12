@@ -6,6 +6,7 @@ import PaymentForm from '../components/PaymentForm'
 
 type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null }
 type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string }
+type Notices = { exempt: string[]; warnings: string[] }
 type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
 type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
 
@@ -17,9 +18,10 @@ export default function Fees() {
   const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
   const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
   const [suggestions] = useLoad(() => api.get<Claim[]>('/api/fees/termination-suggestions'))
+  const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
   const [msg, setMsg] = useState<string | null>(null)
   const [paying, setPaying] = useState<string | null>(null)
-  const [run, actionError, busy] = useAction(() => { reload(); reloadTx() })
+  const [run, actionError, busy] = useAction(() => { reload(); reloadTx(); reloadNotices() })
   const open = (claims ?? []).filter(c => c.status === 'Open')
 
   return (
@@ -29,6 +31,8 @@ export default function Fees() {
           <Field label="Zahlungsziel"><input type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>
           <button className="secondary" disabled={!due || busy} onClick={() => run(async () => setPreview(await api.get<PreviewLine[]>(`/api/fees/runs/${year}/preview?dueDate=${due}`)))}>Vorschau</button>
         </div>
+        {notices?.warnings.map(w => <p key={w} className="warning">{w} Das Präsidium legt sie beim Mitglied unter „Haushalt“ fest.</p>)}
+        {notices != null && notices.exempt.length > 0 && <p className="muted">Laut Mitgliedsart beitragsfrei: {notices.exempt.join(', ')}.</p>}
         {preview && <>
           <p>{preview.length} Mitglieder, davon {preview.filter(p => p.amount > 0).length} mit Beitrag, Summe {eur(preview.reduce((s, p) => s + p.amount, 0))}.</p>
           <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Forderungen angelegt.`); setPreview(null) })}>Forderungen anlegen</button>

@@ -28,7 +28,7 @@ public sealed record MailText(string Subject, string Body)
 }
 
 /// <summary>Texts and sending of the mails around decision, payment and admission. Everything is stored by the caller's save.</summary>
-public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> options, ILogger<AdmissionMails> log)
+public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> options, ILogger<AdmissionMails> log, IOptions<LoginAccountOptions>? login = null)
 {
     public const string AcceptedKind = "application-accepted";
     public const string RejectedKind = "application-rejected";
@@ -61,7 +61,7 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
                 ? "Liebe/r {vorname},\n\ndanke für deinen Antrag! Wir freuen uns, dich bei {verein} aufzunehmen. "
                     + "Deine Mitgliedschaft ist beitragsfrei und beginnt sofort.\n\nOffen ist noch die Gebühr für deinen Kurs:\n\n"
                     + "{positionen}\nGesamt: {betrag} €\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\n"
-                    + "Bitte überweise den Betrag bis {faellig}.\n\nDanke!\nDas Präsidium von {verein}"
+                    + "Bitte überweise den Betrag bis {faellig}. Den QR-Code im Anhang kannst du mit deiner Banking-App scannen.\n\nDanke!\nDas Präsidium von {verein}"
                 : "Liebe/r {vorname},\n\ndanke für deinen Antrag! Wir freuen uns, dich bei {verein} aufzunehmen. "
                     + "Deine Mitgliedschaft ist beitragsfrei und beginnt sofort.\n\nDas Präsidium von {verein}";
         var values = Values(a);
@@ -88,7 +88,7 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
         var accepted = a.Status != ApplicationStatus.Rejected;
         var verdict = accepted ? "angenommen" : "abgelehnt";
         var body = $"Hallo,\n\n{a.DecidedBy} hat den Mitgliedsantrag von {a.FullName} {verdict}.\n\n"
-            + (accepted ? $"Beitragskategorie: {CategoryLabel(a)}\nMitgliedsart: {TypeLabel(a.MemberType)}\n"
+            + (accepted ? $"Beitragskategorie: {CategoryLabel(a)}\nMitgliedsart: {MemberTypes.Label(a.MemberType)}\n"
                 + (a.Total > 0 ? Lines(a.FeeYear!.Value, a.MembershipFee, a.CourseName, a.CourseFee) + $"\nZahlungsreferenz: {a.Reference}\n" : "")
                 + (a.Status == ApplicationStatus.Completed ? "Die Mitgliedschaft ist beitragsfrei und damit sofort wirksam.\n" : "Die Mitgliedschaft wird mit dem ersten Mitgliedsbeitrag wirksam.\n")
                 + "\n" : "")
@@ -102,12 +102,14 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
     {
         var m = members[0];
         var body = $"Liebe/r {m.FirstName},\n\nherzlich willkommen bei {Club.Name}! "
-            + $"Du bist ab {Date(m.EntryDate!.Value)} {TypeLabel(m.Type)} mit der Mitgliedsnummer {m.Number}.\n\n"
+            + $"Du bist ab {Date(m.EntryDate!.Value)} {MemberTypes.Label(m.Type)} mit der Mitgliedsnummer {m.Number}.\n\n"
             + (a.MembershipFee > 0 ? $"Dein Mitgliedsbeitrag für {a.FeeYear} ist eingelangt, danke!\n\n" : "Deine Mitgliedschaft ist derzeit beitragsfrei.\n\n")
             + (members.Count > 1
                 ? "Aus deinem Haushalt sind ebenfalls Mitglied:\n" + string.Join('\n', members.Skip(1).Select(h => $"{h.FullName}, Mitgliedsnummer {h.Number}")) + "\n\n"
                 : "")
             + (a.CourseName is not null && !a.CoursePaid ? $"Die Gebühr für den Kurs „{a.CourseName}“ ({Euro(a.CourseFee)}) ist noch offen. Den Zugang zum Kurs bekommst du nach der Zahlung.\n\n" : "")
+            + (login?.Value.Configured == true
+                ? $"In deinem persönlichen Bereich siehst du deine Daten und Beiträge: {mail.Link("/")}\nFür den Zugang bekommst du eine eigene E-Mail, mit der du dein Passwort festlegst.\n\n" : "")
             + $"Wir freuen uns auf dich!\n{Signature}";
         return ToApplicantAsync(a, new($"Willkommen bei {Club.Name}", body), MemberNotifier.WelcomeKind, null, ct);
     }
@@ -161,8 +163,6 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
     private string Link(MembershipApplication a) => mail.Link($"/antraege/{a.Id}");
 
     private string CategoryLabel(MembershipApplication a) => Club.FeeCategories.FirstOrDefault(c => c.Key == a.FeeCategory)?.Label ?? a.FeeCategory;
-
-    private static string TypeLabel(MemberType t) => t == MemberType.Ordinary ? "ordentliches Mitglied" : "Fördermitglied";
 
     private Dictionary<string, string> Values(MembershipApplication a) => new()
     {

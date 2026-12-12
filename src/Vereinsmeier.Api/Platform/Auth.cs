@@ -18,6 +18,10 @@ public static class Policies
 {
     public const string Praesidium = "praesidium";
     public const string Finance = "finance";
+    /// <summary>
+    /// Finance roles, and Rechnungsprüfer within the fiscal years of their term. An endpoint without {year} in its path
+    /// must name its source with <see cref="Auditors.AuditorAuthorization.FiscalYear"/>, otherwise auditors are refused.
+    /// </summary>
     public const string FinanceRead = "finance-read";
     /// <summary>Signed-in account with a confirmed link to a member record (self-service).</summary>
     public const string LinkedMember = "linked-member";
@@ -29,9 +33,10 @@ public static class Policies
         var mfa = new MfaRequirement();
         o.AddPolicy(Praesidium, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident).AddRequirements(mfa));
         o.AddPolicy(Finance, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier).AddRequirements(mfa));
-        o.AddPolicy(FinanceRead, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier, Roles.Rechnungspruefer).AddRequirements(mfa));
+        o.AddPolicy(FinanceRead, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier, Roles.Rechnungspruefer)
+            .AddRequirements(mfa, new Auditors.AuditorTermRequirement(Write: false)));
         o.AddPolicy(LinkedMember, p => p.RequireAuthenticatedUser().AddRequirements(new Members.LinkedMemberRequirement()));
-        o.AddPolicy(Audit, p => p.RequireRole(Roles.Rechnungspruefer).AddRequirements(mfa));
+        o.AddPolicy(Audit, p => p.RequireRole(Roles.Rechnungspruefer).AddRequirements(mfa, new Auditors.AuditorTermRequirement(Write: true)));
     }
 }
 

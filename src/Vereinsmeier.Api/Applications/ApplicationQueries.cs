@@ -29,7 +29,7 @@ public sealed record FormDto(List<FormCategoryDto> FeeCategories, List<FormDecla
 }
 
 public sealed record ApplicationListItem(Guid Id, ApplicationStatus Status, string Name, string? CallSign, string FeeCategory, string? CourseName,
-    DateTimeOffset SubmittedAt, DateTimeOffset? DecidedAt, decimal Total, int SuggestedPayments);
+    DateTimeOffset SubmittedAt, DateTimeOffset? DecidedAt, decimal? Total, int SuggestedPayments);
 
 public sealed record ApplicationPersonDto(Guid Id, string FirstName, string LastName, DateOnly BirthDate, string? Email, string? Phone, string? CallSign, Guid? MemberId);
 public sealed record ApplicationDeclarationDto(DeclarationKind Kind, string Text, string TextVersion, DateTimeOffset GivenAt, DateTimeOffset? RevokedAt);
@@ -53,8 +53,9 @@ public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club,
         var apps = await db.MembershipApplications.AsNoTracking().Where(a => status == null || a.Status == status)
             .OrderByDescending(a => a.SubmittedAt).ToListAsync(ct);
         var suggested = await suggestions.CountSuggestionsAsync(ct);
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         return apps.Select(a => new ApplicationListItem(a.Id, a.Status, a.FullName, a.CallSign, a.FeeCategory, a.CourseName,
-            a.SubmittedAt, a.DecidedAt, a.Total, suggested.GetValueOrDefault(a.Id))).ToList();
+            a.SubmittedAt, a.DecidedAt, AdmissionRules.ListTotal(a, today, club.Value), suggested.GetValueOrDefault(a.Id))).ToList();
     }
 
     public async Task<ApplicationDetailDto?> GetAsync(Guid id, CancellationToken ct = default)

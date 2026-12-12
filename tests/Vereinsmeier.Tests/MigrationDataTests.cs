@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Tests;
@@ -88,10 +89,47 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     }
 
     [Fact]
-    public async Task Members_from_before_the_takeover_keep_their_dates()
+    public async Task Type_changes_settings_and_reports_survive_the_member_type_upgrade()
     {
         await using var db = NewDb();
         await db.GetService<IMigrator>().MigrateAsync("20261212105641_ApplicationClosedAt");
+        var (member, change, report) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO club_settings (id, name, iban, approval_threshold, fee_categories, dunning_levels, mail_templates, application, course, updated_at, updated_by)
+            VALUES ({ClubSettings.SingletonId}, 'Testverein', 'AT611904300234573201', 100, '[]', '[]', {"{}"}, '', '', now(), 'tester');
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+            VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
+            INSERT INTO member_type_changes (id, member_id, "from", "to", date, resolution_id)
+            VALUES ({change}, {member}, 'Supporting', 'Ordinary', '2026-12-01', {Guid.NewGuid()});
+            INSERT INTO audit_reports (id, year, date, auditors, result, recommendation, created_at, created_by)
+            VALUES ({report}, 2025, '2026-03-01', 'Erika Prüferin, Max Prüfer', 'Ordnungsgemäß.', 'Recommended', now(), 'pruefer');
+            """);
+
+        await db.Database.MigrateAsync();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+
+        Assert.Equal(MemberType.Ordinary, (await db.Members.SingleAsync()).Type);
+        var old = await db.MemberTypeChanges.SingleAsync();
+        Assert.Equal((MemberType.Supporting, MemberType.Ordinary, null), (old.From, old.To, old.RecordedAt));
+        Assert.Equal("Erika Prüferin, Max Prüfer", (await db.AuditReports.SingleAsync()).Auditors);
+        Assert.Empty(await db.AuditorTerms.ToListAsync());
+
+        // Settings saved before the upgrade: the configured or default rules apply.
+        var row = await db.ClubSettings.SingleAsync();
+        Assert.Equal(("", ""), (row.MemberTypes, row.Auditors));
+        var club = new ClubOptions();
+        row.ApplyTo(club);
+        Assert.True(club.CanVote(MemberType.Ordinary));
+        Assert.False(club.CanVote(MemberType.Honorary));
+        Assert.False(club.PaysFee(MemberType.Honorary));
+        Assert.Equal(5, club.Auditors.TermYears);
+    }
+
+    [Fact]
+    public async Task Members_from_before_the_takeover_keep_their_dates()
+    {
+        await using var db = NewDb();
+        await db.GetService<IMigrator>().MigrateAsync("20261212112406_MemberTypesAndAuditorTerms");
         foreach (var (number, entry) in new[] { (1, (DateOnly?)new DateOnly(2026, 2, 1)), (2, null) })
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on, entry_date)
