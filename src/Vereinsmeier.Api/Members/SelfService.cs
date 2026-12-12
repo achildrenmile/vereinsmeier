@@ -125,6 +125,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .Where(e => (e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value))
                 || (applicationId != null && e.ApplicationId == applicationId)).OrderBy(e => e.Date).ToListAsync(ct);
         var auditorTerms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == member.Id).OrderBy(t => t.StartsOn).ToListAsync(ct);
+        var offices = await Offices.OfficePersonalData.ExportAsync(db, member.Id, ct);
         var typeChanges = await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Date).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
@@ -137,7 +138,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 || (applicationId != null && m.RelatedId == applicationId && m.To.ToLower() == applicationEmail))
             .OrderBy(m => m.At).ToListAsync(ct);
         // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
-        var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id)).ToList();
+        var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id))
+            .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
             .Where(a => historyIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
         var motions = await db.Motions.AsNoTracking().Where(m => m.MemberId == member.Id).OrderBy(m => m.SubmittedAt).ToListAsync(ct);
@@ -160,6 +162,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             },
             typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
             auditorTerms = auditorTerms.Select(AuditorService.Describe),
+            officeTerms = offices.Terms,
+            authorityReports = offices.Reports,
             consents = new { privacyPolicy = member.PrivacyConsentAt },
             declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.PrivacyInformationNumber, d.GivenAt, d.RevokedAt }),
             application = application is null ? null : new
