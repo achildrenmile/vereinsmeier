@@ -71,6 +71,7 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
             .Where(x => x.Body == r.Body && x.Date >= yearStart)
             .MaxAsync(x => (int?)x.Number, ct) ?? 0) + 1;
         db.Resolutions.Add(r);
+        if (r.Outcome == ResolutionOutcome.Adopted) db.TaskQuestions.Add(new() { ResolutionId = r.Id });
         await db.SaveChangesAsync(ct);
         return r;
     }

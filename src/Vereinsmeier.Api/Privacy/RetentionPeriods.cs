@@ -55,6 +55,12 @@ public static class RetentionPeriods
             [
                 "Beschlüsse und Protokolle: dauerhafte Aufbewahrung als Nachweis der Vereinsgebarung; keine automatische Löschung.",
             ],
+            ProcessingTemplates.Tasks =>
+            [
+                $"Erledigte und entfallene Aufgaben ohne Beschluss: Löschung {Months(Vereinsmeier.Api.Tasks.TaskRules.RetentionMonths(club))} nach dem Abschluss, samt E-Mails dazu.",
+                "Aufgaben zu einem Beschluss: dauerhafte Aufbewahrung gemeinsam mit dem Beschluss als Nachweis der Umsetzung.",
+                "Bezug zur verantwortlichen und zur abschließenden Person: Entfernung mit der Anonymisierung des Mitglieds, auch der volle Name in den Texten.",
+            ],
             ProcessingTemplates.Inventory =>
             [
                 $"Ausleihen: Der Bezug zur Person entfällt mit der Anonymisierung des Mitglieds ({Months(club.PersonalDataRetentionMonths)} nach dem Austritt).",

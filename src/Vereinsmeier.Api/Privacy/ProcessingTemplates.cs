@@ -16,6 +16,7 @@ public static class ProcessingTemplates
     public const string Cash = "cash";
     public const string Auditors = "auditors";
     public const string Governance = "governance";
+    public const string Tasks = "tasks";
     public const string Inventory = "inventory";
     public const string Mail = "mail";
     public const string Login = "login";
@@ -77,6 +78,12 @@ public static class ProcessingTemplates
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Statuten); Art. 6 Abs. 1 lit. c DSGVO (VerG)",
             "Mitglieder, Präsidium, von Beschlüssen betroffene Personen",
             "Name, Anwesenheit, Anträge, Stimmabgabe bei Umlaufbeschlüssen, Befangenheit, Beschluss- und Protokolltext",
+            Hosting),
+        new(Tasks, "Aufgaben aus Beschlüssen und Sitzungen",
+            "Umsetzung von Beschlüssen und Vereinsarbeit: wer erledigt was bis wann, Erinnerung an die Fälligkeit, Nachweis der Erledigung",
+            "Art. 6 Abs. 1 lit. f DSGVO (geordnete Vereinsführung); bei Mitgliedern des Präsidiums Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Funktion)",
+            "Verantwortliche Mitglieder, Personen, die eine Aufgabe abschließen, in den Texten genannte Personen",
+            "Aufgabe, Notiz, Fälligkeit, Bezug zum verantwortlichen Mitglied, Status, Tag und Person des Abschlusses, Ergebnis oder Grund, Bezug zum Beschluss oder zur Sitzung, E-Mails dazu",
             Hosting),
         new(Inventory, "Inventar und Ausleihe",
             "Verwaltung der Gegenstände des Vereins, Ausleihe mit Rückgabedatum, Erinnerung, Wartung",

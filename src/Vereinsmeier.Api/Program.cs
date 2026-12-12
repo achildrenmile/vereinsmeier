@@ -14,6 +14,7 @@ using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
+using Vereinsmeier.Api.Tasks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -69,7 +70,7 @@ if (role is "worker" or "all")
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>().AddAuditors();
-builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy();
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddTasks();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -148,6 +149,7 @@ api.MapMemberLifecycle();
 api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
 api.MapGovernance();
 api.MapPrivacy();
+api.MapTasks();
 
 // Members
 var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);

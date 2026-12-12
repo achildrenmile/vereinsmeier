@@ -56,6 +56,7 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
 | `Club:Takeover:CompletionDays` | 14 | Validity of the personal link for completing the own data |
 | `Club:Takeover:StatutesText`, `StatutesTextVersion` | see `TakeoverModel.cs` | Declaration on that link; change the version with the text |
+| `Club:Tasks:RetentionMonths` | 24 | Done and dropped tasks without a resolution are deleted after this time; editable in the app (ADR 0014) |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ## Documentation

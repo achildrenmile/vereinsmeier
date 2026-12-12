@@ -3,6 +3,7 @@ import { api } from '../api'
 import { Card, ErrorBox, Field, useAction } from '../ui'
 import CircularResolutions from '../governance/CircularResolutions'
 import ResolutionRegister from '../governance/ResolutionRegister'
+import { TaskQuestions } from '../tasks/Panels'
 import { ConflictPicker, LinkPicker } from '../governance/shared'
 
 const empty = { title: '', text: '', yes: 0, no: 0, abstain: 0, chair: '', all: false, conflicted: [] as string[], members: [] as string[], cashEntries: [] as string[] }
@@ -39,6 +40,7 @@ export default function Resolutions() {
           requiresAllPraesidium: f.all, conflictedMemberIds: f.conflicted, memberIds: f.members, cashEntryIds: f.cashEntries,
         }))}>Beschluss speichern</button>
       </Card>
+      <TaskQuestions version={version} onAnswered={reload} />
       <ResolutionRegister version={version} />
     </>
   )

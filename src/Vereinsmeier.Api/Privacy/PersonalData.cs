@@ -108,6 +108,7 @@ public static class PersonalData
             circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))
                 .Select(v => new { v.CircularId, Choice = v.Choice.ToString(), v.At }),
             responsibleFor = await db.InventoryItems.AsNoTracking().Where(i => i.ResponsibleMemberId == id).OrderBy(i => i.Number).Select(i => new { i.Number, i.Name }).ToListAsync(ct),
+            tasks = await Tasks.TaskPersonalData.ExportAsync(db, member, ct),
             receiptsSent = shared ? [] : await ReceiptsAsync(db, email, ct),
             dataSubjectRequests = (await db.DataSubjectRequests.AsNoTracking().Where(r => r.MemberId == id).OrderBy(r => r.ReceivedOn).ToListAsync(ct)).Select(ExportRequest),
             dataProtectionContact = !shared && string.Equals(settings.ContactEmail, email, StringComparison.OrdinalIgnoreCase)

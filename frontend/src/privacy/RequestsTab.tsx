@@ -125,10 +125,11 @@ export function RequestDetail() {
 }
 
 function Export({ url }: { url: string }) {
-  const [h, error] = useLoad(() => api.get<HintLists>(`${url}/hints`), [url])
+  const [h, error] = useLoad(() => api.get<HintLists & { taskTexts: boolean }>(`${url}/hints`), [url])
   const [run, actionError, busy] = useAction()
   return <>
     {h && <Hints h={h} />}
+    {h?.taskTexts && <div className="notice"><p>Die Datei enthält Texte aus Aufgaben. Namen anderer Personen, die die App kennt, sind darin ersetzt. Bitte lies die Texte vor dem Weitergeben: Andere Namen erkennt die App nicht.</p></div>}
     <ErrorBox error={error ?? actionError} />
     <button className="secondary" disabled={busy} onClick={() => run(() => download(`${url}/export`, 'datenauskunft.json'))}>Daten herunterladen (JSON)</button>
   </>
@@ -139,7 +140,7 @@ type HintLists = Pick<ErasurePreview, 'others' | 'unclear'>
 /** Records that are not part of the request, because the app cannot tell whose they are. */
 const Hints = ({ h }: { h: HintLists }) => <>
   {h.others.length > 0 && <div className="notice"><p>Dieselbe E-Mail-Adresse, aber ein anderer Name. Diese Daten gehören nicht zur Anfrage: {h.others.join(', ')}</p></div>}
-  {h.unclear.length > 0 && <div className="notice"><p>Bitte prüfe diese Einträge unter „Übernahme“. Die App kann nicht entscheiden, ob sie zu dieser Person gehören:</p>
+  {h.unclear.length > 0 && <div className="notice"><p>Bitte prüfe diese Einträge unter „Übernahme“ oder „Aufgaben“. Die App kann nicht entscheiden, ob sie zu dieser Person gehören:</p>
     <ul>{h.unclear.map(x => <li key={x}>{x}</li>)}</ul></div>}
 </>
 
