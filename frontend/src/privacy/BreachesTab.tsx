@@ -74,7 +74,7 @@ function Entry({ b, onSaved }: { b: Breach; onSaved: () => void }) {
           <CopyText label="Text" text={text} /></div>}
         {history && <History items={history} />}
         <RiskForm key={`r${b.risk}`} b={b} url={url} onDone={done} />
-        <ReportForm key={`m${b.reportedAt}${b.noReportReason}`} b={b} url={url} onDone={done} />
+        <ReportForm key={`m${b.risk}${b.reportedAt}${b.noReportReason}`} b={b} url={url} onDone={done} />
         {(b.risk === 'High' || b.personsInformedOn != null) && <PersonsForm b={b} url={url} onDone={done} />}
       </>}
       <ErrorBox error={error} />
@@ -115,7 +115,7 @@ function ReportForm({ b, url, onDone }: { b: Breach; url: string; onDone: () => 
     <details className="entry">
       <summary>Meldung eintragen</summary>
       <form onSubmit={e => { e.preventDefault(); run(() => api.post(`${url}/report`, reported === 'yes' ? { ...f, noReportReason: null } : { reportedAt: null, noReportReason: f.noReportReason })) }}>
-        <Field label="Entscheidung"><select value={reported} onChange={e => setReported(e.target.value)}><option value="yes">Ich habe den Vorfall gemeldet</option><option value="no">Keine Meldung</option></select></Field>
+        <Field label="Entscheidung"><select value={reported} onChange={e => setReported(e.target.value)}><option value="yes">Ich habe den Vorfall gemeldet</option><option value="no" disabled={b.risk === 'High'}>Keine Meldung{b.risk === 'High' && ' (bei hohem Risiko nicht möglich)'}</option></select></Field>
         {reported === 'yes' ? <>
           <div className="grid2">
             <Field label="Gemeldet am"><input type="datetime-local" required value={f.reportedAt} onChange={e => setF({ ...f, reportedAt: e.target.value })} /></Field>

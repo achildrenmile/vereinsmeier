@@ -90,6 +90,7 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
             return;
         }
         if (b.Risk == BreachRisk.NotAssessed) throw new DomainException("Bitte bewerte zuerst das Risiko.");
+        if (b.Risk == BreachRisk.High) throw new DomainException("Bei einem hohen Risiko ist die Meldung an die Datenschutzbehörde nötig (Art. 33 DSGVO).");
         b.NoReportReason = Input.Optional(input.NoReportReason, "Begründung") ?? throw new DomainException("Ohne Meldung ist eine Begründung nötig.");
         b.ReportedAt = null;
         b.ReportReference = null;
@@ -199,7 +200,15 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
         change(b);
         // A correction can leave something open again.
         if (b.ClosedAt is not null && OpenItems(b).Count > 0) (b.ClosedAt, b.ClosedBy) = (null, null);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The decision may rest on a risk somebody else has just changed.
+            throw new DomainException("Der Vorfall wurde inzwischen geändert. Bitte lade die Seite neu und prüfe ihn noch einmal.");
+        }
         return Dto(b);
     }
 }

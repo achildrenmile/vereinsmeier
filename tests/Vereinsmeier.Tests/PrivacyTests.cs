@@ -405,6 +405,42 @@ public class PrivacyTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     };
 
     [Fact]
+    public async Task A_breach_with_a_high_risk_cannot_be_closed_without_a_report()
+    {
+        await using var app = new OnboardingApp(pg);
+        var url = $"/api/privacy/breaches/{Id(await app.JsonAsync(Post, "/api/privacy/breaches", P, Breach()))}";
+        var noReport = new { noReportReason = "Empfänger hat gelöscht" };
+        await app.JsonAsync(Post, $"{url}/risk", P, new { risk = "High", reason = "Bankdaten" });
+        await RefusedAsync(app, Post, $"{url}/report", noReport, "hohen Risiko");
+        await app.JsonAsync(Post, $"{url}/risk", P, new { risk = "Likely", reason = "Nur Namen" });
+        Assert.Equal("Empfänger hat gelöscht", S(await app.JsonAsync(Post, $"{url}/report", P, noReport), "noReportReason"));
+        // The decision does not survive a higher risk.
+        var b = await app.JsonAsync(Post, $"{url}/risk", P, new { risk = "High", reason = "Bankdaten" });
+        Assert.Equal(JsonValueKind.Null, b.GetProperty("noReportReason").ValueKind);
+        await RefusedAsync(app, Post, $"{url}/close", null, "Datenschutzbehörde melden");
+    }
+
+    [Fact]
+    public async Task No_report_is_refused_when_somebody_raises_the_risk_at_the_same_time()
+    {
+        await using var app = new OnboardingApp(pg);
+        var id = Id(await app.JsonAsync(Post, "/api/privacy/breaches", P, Breach()));
+        var url = $"/api/privacy/breaches/{id}";
+        await app.JsonAsync(Post, $"{url}/risk", P, new { risk = "Likely", reason = "Nur Namen" });
+        await app.InScopeAsync(async (_, db) =>
+        {
+            // The other change is not committed yet when the decision is made.
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.DataBreaches.Where(b => b.Id == id).ExecuteUpdateAsync(u => u.SetProperty(b => b.Risk, BreachRisk.High));
+            var decision = app.SendAsync(Post, $"{url}/report", P, new { noReportReason = "Empfänger hat gelöscht" });
+            await Task.Delay(1000);
+            await tx.CommitAsync();
+            Assert.Contains("inzwischen geändert", await OnboardingApp.ErrorAsync(await decision));
+            Assert.Null((await db.DataBreaches.AsNoTracking().SingleAsync(b => b.Id == id)).NoReportReason);
+        });
+    }
+
+    [Fact]
     public async Task The_breach_register_counts_72_hours_and_needs_a_reason_without_a_report()
     {
         await using var app = new OnboardingApp(pg);
