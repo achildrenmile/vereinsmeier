@@ -118,6 +118,21 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, plain.Id, "Ordinary", assembly, true)).StatusCode);
     }
 
+    [Fact]
+    public async Task Change_to_supporting_warns_about_a_Praesidium_function()
+    {
+        await using var app = new OnboardingApp(pg);
+        var plain = await AddAsync(app, 2, "Anna", MemberType.Ordinary);
+        var kassier = await AddAsync(app, 3, "Karl", MemberType.Ordinary, m => m.PraesidiumFunction = "Kassier");
+        var resolution = await ResolutionAsync(app, ResolutionBody.Praesidium);
+
+        var error = await OnboardingApp.ErrorAsync(await ChangeAsync(app, kassier.Id, "Supporting", resolution));
+        Assert.Contains("„Kassier“ im Präsidium", error);
+        Assert.DoesNotContain("Ehrenmitglieder", error);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, kassier.Id, "Supporting", resolution, true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, plain.Id, "Supporting", resolution)).StatusCode);
+    }
+
     private static async Task SaveTypesAsync(IServiceProvider sp, Action<MemberTypeOptions> change)
     {
         var s = sp.GetRequiredService<SettingsService>();
