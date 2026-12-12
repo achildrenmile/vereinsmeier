@@ -64,7 +64,6 @@ export default function App() {
         <BrandGroup big heading />
         <p>Vereinsverwaltung</p>
         <button onClick={() => signIn()}>Anmelden</button>
-        <p className="muted"><a href="/antrag">Mitgliedsantrag stellen</a></p>
         <LegalLinks />
       </div>
     )

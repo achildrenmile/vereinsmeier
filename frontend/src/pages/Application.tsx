@@ -3,6 +3,7 @@ import { publicRequest } from '../api'
 import ApplicationFields from '../applications/Fields'
 import { emptyDraft, isMinor, toRequest, type ApplicationForm, type Draft } from '../applications/model'
 import { submitApplication } from '../applications/submit'
+import { getConfig } from '../config'
 import { ErrorBox, LegalLinks, BrandGroup, useLoad } from '../ui'
 
 /** Public membership application (no login, UC-M-01). */
@@ -17,6 +18,7 @@ export default function Application({ club }: { club: string }) {
   const running = useRef<AbortController | null>(null)
   useEffect(() => () => running.current?.abort(), [])
 
+  if (form && !form.open) return <Closed club={club} />
   if (done) return <Sent draft={draft} days={form?.confirmationDays ?? 7} />
 
   const submit = async (e: FormEvent) => {
@@ -65,6 +67,22 @@ export default function Application({ club }: { club: string }) {
           </div>
         </>}
       </form>
+      <LegalLinks />
+    </>
+  )
+}
+
+/** The club has not opened the form: no form, only a hint and the way to the club. */
+function Closed({ club }: { club: string }) {
+  const imprintUrl = getConfig().imprintUrl
+  return (
+    <>
+      <section className="narrow card application">
+        <BrandGroup big />
+        <h1>Mitgliedsantrag {club}</h1>
+        <p role="status">Der Online-Antrag ist derzeit nicht geöffnet.</p>
+        <p>Wenn du Mitglied werden möchtest, melde dich bitte direkt beim Verein{imprintUrl ? <>: Die Kontaktdaten stehen im <a className="tap" href={imprintUrl} target="_blank" rel="noopener">Impressum</a>.</> : '.'}</p>
+      </section>
       <LegalLinks />
     </>
   )
