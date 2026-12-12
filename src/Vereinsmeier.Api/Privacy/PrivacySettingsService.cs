@@ -1,4 +1,3 @@
-using MimeKit;
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Members;
@@ -62,9 +61,8 @@ internal static class Input
 
     public static string? Email(string? value)
     {
-        if (Optional(value, "E-Mail-Adresse", 254)?.ToLowerInvariant() is not { } v) return null;
-        return MailboxAddress.TryParse(v, out var parsed) && parsed.Address == v && v.IndexOf('@') > 0 && !v.EndsWith('@')
-            ? v : throw new DomainException("Die E-Mail-Adresse ist ungültig.");
+        if (Optional(value, "E-Mail-Adresse", EmailAddress.MaxLength) is not { } v) return null;
+        return EmailAddress.Normalize(v) ?? throw new DomainException("Die E-Mail-Adresse ist ungültig.");
     }
 
     public static string? WebLink(string? value, string label)

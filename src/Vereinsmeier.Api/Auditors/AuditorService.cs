@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using MimeKit;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
@@ -344,6 +343,5 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
     private Task LockAsync(CancellationToken ct) => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey})", ct);
 
     private static string? NormalizeEmail(string? email) =>
-        MailboxAddress.TryParse(email?.Trim(), out var parsed) && parsed.Address.IndexOf('@') > 0 && !parsed.Address.EndsWith('@') && parsed.Address.Length <= 200
-            ? parsed.Address.ToLowerInvariant() : null;
+        EmailAddress.Normalize(email) is { Length: <= 200 } address ? address : null;
 }
