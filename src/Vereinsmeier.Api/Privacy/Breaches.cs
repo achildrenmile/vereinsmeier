@@ -64,7 +64,8 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
     {
         if (input.Risk == BreachRisk.NotAssessed || !Enum.IsDefined(input.Risk)) throw new DomainException("Bitte wähle eine Risikobewertung.");
         // A higher risk needs a new decision on the report; the old reason stays in the audit log.
-        if (input.Risk > b.Risk && b.Risk != BreachRisk.NotAssessed) b.NoReportReason = null;
+        // The same goes for a reason not to inform the persons.
+        if (input.Risk > b.Risk && b.Risk != BreachRisk.NotAssessed) (b.NoReportReason, b.PersonsNotInformedReason) = (null, null);
         b.Risk = input.Risk;
         b.RiskReason = Input.Required(input.Reason, "Die Begründung der Risikobewertung");
         b.AssessedBy = actor.Name;
