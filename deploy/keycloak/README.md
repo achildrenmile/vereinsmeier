@@ -98,18 +98,34 @@ restoring the backup worked as well.
 ## Club theme (login and mails)
 
 `themes/vereinsmeier/` is a generic theme for Keycloak 26 (login based on `keycloak.v2`, HTML mails based
-on `base`). It carries no club data; each deployment supplies its own:
+on `base`). It carries no club data; each deployment supplies its own. The values come from the one branding
+directory of the club (the directory with `config.json`, see "Web app branding" below), not from hand-written files:
 
 1. Mount the theme to `/opt/keycloak/themes/vereinsmeier` (read-only).
-2. Mount a directory over `/opt/keycloak/themes/vereinsmeier/login/resources/club` with
-   - `club.css`: the `--club-*` variables (see the default file). Logo as `--club-logo: url("../club/logo.png");
-     --club-logo-display: block;`, fonts as `@font-face` with files in the same directory.
-   - `club.js`: `window.vereinsmeierClub = { imprintUrl: "https://…", privacyUrl: "https://…" };`
-   - `logo.png` (square, at least 1024 × 1024 px, or SVG) and font files.
-3. Set environment variables for the mails: `VM_THEME_CLUB_NAME`, `VM_THEME_BRAND`, `VM_THEME_ACCENT`,
-   `VM_THEME_LOGO_URL` (absolute https URL, e.g. the logo served by the web app), `VM_THEME_IMPRINT_URL`,
-   `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL` (address of the app, shown in the invitation mail).
-4. In the realm set *Login theme* and *Email theme* to `vereinsmeier` (`loginTheme`, `emailTheme`).
+2. Create the club files from the branding directory:
+
+   ```sh
+   python3 deploy/branding/login-theme.py /path/to/branding --out /path/to/login/club \
+     --env-file /path/to/login/vm-theme.env --app-url https://app.example.org
+   ```
+
+   This writes `club.css` (colours, font, logo), `club.js` (imprint and privacy links), copies of the logo and font files
+   and the `VM_THEME_*` values for the mails. It needs only Python 3, is safe to run again (files are written only when
+   they change; `--prune` removes files that the directory no longer has) and leaves out values that are not plain colours,
+   fonts or `http(s)` addresses. Font files must be referenced relative to their stylesheet (`url("Inter.woff2")`),
+   because the login pages read them from another path than the web app.
+3. Mount `/path/to/login/club` over `/opt/keycloak/themes/vereinsmeier/login/resources/club` (read-only) and give the
+   container the file as environment (`env_file:` in compose; use `--env-format shell` for a shell or other tools):
+   `VM_THEME_CLUB_NAME`, `VM_THEME_BRAND`, `VM_THEME_ACCENT`, `VM_THEME_LOGO_URL` (absolute URL of the logo, from
+   `--app-url`; mail clients load it from there), `VM_THEME_IMPRINT_URL`, `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL`.
+4. In the realm set *Login theme* and *Email theme* to `vereinsmeier` (`loginTheme`, `emailTheme`) and *Display name*
+   to the club name. Authenticator apps show the display name next to the TOTP entry (the realm name otherwise).
+
+When the branding directory changes, run the script again and restart Keycloak (theme files are cached).
+To notice that the login has fallen behind, run the same command with `--check` in the deployment: it changes nothing,
+lists what is missing or different and ends with exit code 1.
+
+Without a club directory the neutral defaults in `login/resources/club/` apply.
 
 Checked 2026-12-12 against Keycloak 26.8.2 at 360 px and 1280 px width: login page with logo, accent colour and
 imprint/privacy links, password reset, password setup, TOTP setup and login, error page; invitation and reset mail with
@@ -134,21 +150,37 @@ The web app reads its branding from `config.json` (mounted per club):
 }
 ```
 
-Logo, favicon and stylesheet must be served by the web app itself (mount them under `/usr/share/nginx/html/club/`);
-the CSP allows no images or styles from other origins. Without `branding` the app uses a neutral default theme.
+Logo, favicon and stylesheet must be served by the web app itself (the CSP allows no images or styles from other origins).
+The simplest way is the one branding directory of the club, mounted to `/usr/share/nginx/html/club/`:
+
+- `club/config.json` is served as `/config.json` (a `config.json` mounted next to `index.html` still works and is used if
+  there is no `club/config.json`); `"logo": "/club/logo.png"` names a file of the same directory.
+- `club/favicon.svg` or `club/favicon.png` is served as `/favicon.svg`, the icon named in `index.html`, so the tab shows
+  the club icon from the first request. `branding.favicon` (default: the logo) is applied by the script as well.
+- `index.html` carries the neutral title "Vereinsverwaltung" until the configuration is read; then the title becomes
+  "<clubName> · Vereinsverwaltung" and the theme colour becomes `colors.brand`. The product name is not shown to users.
+
+Without `branding` the app uses a neutral default theme. The logo should be SVG or a square raster image of at least
+1024 × 1024 px; the settings page warns about a smaller one.
 
 ## PDF and mail branding
 
 PDFs (fee notice, reminders and every other document built with `DocumentBranding`) and the HTML part of every mail take logo and primary colour
-from the API configuration, not from `config.json`:
+from the same branding directory when the API has it:
 
-- `Club__LogoPath`: path to the logo file mounted into the API container (read-only), e.g. `/club/logo.png`.
-  PNG with 8 bits per channel (RGB, RGBA or palette) or JPEG, ideally the same square source as for the web app.
+- `Club__BrandingPath`: the branding directory mounted into the API container (read-only). The logo is the file named by
+  `branding.logo` (resolved inside the directory; paths that leave it, URLs and links to the outside are refused), the
+  primary colour is `branding.colors.brand`. If the saved club name is still the neutral default, `clubName` is used; the
+  `privacyUrl` fills the privacy link of the application form until one is saved in the settings.
+- `Club__LogoPath` (path to a logo file) and `Club__PrimaryColor` (hex colour such as `#1d4ed8`) still work and win when
+  set, so existing installations do not change. Prefer `Club__BrandingPath` for new ones.
+- Logo: PNG with 8 bits per channel (RGB, RGBA or palette) or JPEG, ideally the same square source as for the web app.
   16-bit PNG and SVG are not supported by the PDF library; then the PDFs fall back to the header without logo.
-- `Club__PrimaryColor`: hex colour such as `#1d4ed8` for the club name, the header rule and titles.
+- The sender name of mails is `Mail__FromName`, or the club name if that is empty.
 
 Mails carry the logo as an inline image, so a small file (below about 200 KB) keeps them light.
 
 Missing, unreadable or invalid values never break a PDF or a mail; the header then shows the club name in dark grey.
+The problem is logged once at start (`Branding: ...`) and shown on the settings page ("Erscheinungsbild").
 
 The login is always light: `js/light.js` removes the PatternFly dark mode that keycloak.v2 turns on for browsers set to dark (Keycloak 26.0 has no switch for it; 26.8 also reads `darkMode=false` from `theme.properties`). A club that mounts its own copy of the theme must take `js/light.js` along.

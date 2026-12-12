@@ -58,6 +58,17 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Club:Takeover:StatutesText`, `StatutesTextVersion` | see `TakeoverModel.cs` | Declaration on that link; change the version with the text |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
+### Club branding: one place
+A club keeps **one directory** with its `config.json` (name, colours, logo, favicon, font, imprint and privacy links; format in [deploy/keycloak/README.md](deploy/keycloak/README.md#web-app-branding)) and the files it names. Everything else comes from it:
+
+| Where | How |
+|---|---|
+| Web app (title, favicon, theme colour, logo, colours, links) | mount the directory to `/usr/share/nginx/html/club/`; the web server serves `club/config.json` as `/config.json` and `club/favicon.svg` or `club/favicon.png` as the favicon |
+| PDFs and mails (logo, primary colour, club name, privacy link) | `Club__BrandingPath=<the same directory, mounted into the API>`; the logo is `branding.logo`, the colour `branding.colors.brand` |
+| Login and Keycloak mails | `python3 deploy/branding/login-theme.py <directory> --out <club dir of the theme> --env-file <file> --app-url https://…`; `--check` fails if the login has fallen behind |
+
+`Club__LogoPath`, `Club__PrimaryColor` and the name saved in "Einstellungen" still win where set, so existing installations do not change. A missing, unreadable or too small logo never breaks a PDF or mail; it is logged once at start and shown on the settings page. The Keycloak realm needs its own display name (it is shown in authenticator apps next to the TOTP entry).
+
 ## Documentation
 - `docs/use-cases/` – use cases with acceptance criteria
 - `docs/adr/` – architecture decisions
