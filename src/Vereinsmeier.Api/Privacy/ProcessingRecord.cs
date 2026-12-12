@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
@@ -134,8 +135,21 @@ public sealed class ProcessingRecord(VereinsDb db, IOptionsSnapshot<ClubOptions>
             Content = content, ContentSha256 = Hash(content),
         };
         db.RecordVersions.Add(v);
-        await db.SaveChangesAsync(ct);
+        await SaveVersionAsync(db, ct);
         return RecordVersionDto.From(v);
+    }
+
+    /// <summary>The unique number lets only one of several parallel approvals through; the others hear why.</summary>
+    internal static async Task SaveVersionAsync(VereinsDb db, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new DomainException("Gerade wurde schon eine neue Version gespeichert. Bitte lade die Seite neu.");
+        }
     }
 
     public async Task<(RecordVersion Version, RecordSnapshot Content)?> VersionAsync(int number, CancellationToken ct = default)

@@ -45,8 +45,8 @@ export type Breach = {
 }
 export type Change = { at: string; actor: string; action: string; changes: Record<string, unknown> }
 
-export type Information = { number: number; text: string; publishedOn: string; resolutionLabel: string | null }
-export type InformationItem = Information & { publishedBy: string; declarations: number }
+export type Information = { number: number; text: string; publishedOn: string }
+export type InformationItem = Information & { resolutionLabel: string | null; publishedBy: string; declarations: number }
 export type ConsentText = { id: string; version: string; statutesText: string; privacyText: string; photoText: string; recordedAt: string; recordedBy: string }
 export type PrivacySettings = { controllerDetails: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; requestRetentionMonths: number }
 export type PhotoConsent = { memberId: string; state: 'None' | 'Given' | 'Withdrawn'; since: string }

@@ -75,4 +75,39 @@ public class PrivacySafetyTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         b = await app.JsonAsync(Post, $"{url}/risk", P, new { risk = "High", reason = "Auch Bankdaten" });
         Assert.Contains("Betroffene Personen informieren.", b.GetProperty("open").EnumerateArray().Select(x => x.GetString()));
     }
+
+    [Fact]
+    public async Task The_public_information_shows_nothing_internal()
+    {
+        await using var app = new OnboardingApp(pg);
+        var resolution = new Resolution { Body = ResolutionBody.Praesidium, Date = new(2026, 12, 12), Number = 1, Title = "Datenschutz", Outcome = ResolutionOutcome.Adopted };
+        await app.InScopeAsync((_, db) =>
+        {
+            db.Resolutions.Add(resolution);
+            return db.SaveChangesAsync();
+        });
+        await app.JsonAsync(Post, "/api/privacy/information", P, new { text = "<script>alert(1)</script>", resolutionId = resolution.Id });
+        var res = await app.SendAsync(Get, "/api/privacy-information", null);
+        Assert.True(res.Headers.CacheControl?.NoStore);
+        Assert.Equal("application/json", res.Content.Headers.ContentType?.MediaType);
+        var info = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(["number", "publishedOn", "text"], info.EnumerateObject().Select(x => x.Name).Order());
+    }
+
+    [Fact]
+    public async Task Parallel_publishing_and_approval_never_fail_with_an_internal_error()
+    {
+        await using var app = new OnboardingApp(pg);
+        await app.JsonAsync(Put, "/api/privacy/settings", P, new { controllerDetails = "Testgasse 1", contactName = "Dora Muster", contactEmail = "datenschutz@example.org", requestRetentionMonths = 36 });
+        await app.JsonAsync(Post, "/api/privacy/record/entries", P, Activity("Eins"));
+        var hash = S(await app.JsonAsync(Get, "/api/privacy/record", P), "contentHash");
+        async Task<HttpStatusCode[]> AllAsync(string url, object body) =>
+            (await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => app.SendAsync(Post, url, P, body)))).Select(r => r.StatusCode).ToArray();
+        foreach (var codes in new[] { await AllAsync("/api/privacy/information", new { text = "Fassung" }), await AllAsync("/api/privacy/record/approve", new { contentHash = hash }) })
+        {
+            Assert.Contains(HttpStatusCode.OK, codes);
+            Assert.All(codes, c => Assert.True(c is HttpStatusCode.OK or HttpStatusCode.UnprocessableEntity, c.ToString()));
+        }
+        await app.InScopeAsync(async (_, db) => Assert.Single(await db.PrivacyInformation.ToListAsync()));
+    }
 }

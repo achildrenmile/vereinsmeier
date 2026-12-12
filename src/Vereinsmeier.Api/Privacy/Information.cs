@@ -6,7 +6,8 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Privacy;
 
-public sealed record InformationDto(int Number, string Text, DateOnly PublishedOn, string? ResolutionLabel);
+/// <summary>Public, without login: nothing internal such as the resolution or who published it.</summary>
+public sealed record InformationDto(int Number, string Text, DateOnly PublishedOn);
 
 /// <param name="Declarations">Members and applicants who declared to have read this version.</param>
 public sealed record InformationListItem(int Number, string Text, DateOnly PublishedOn, string PublishedBy, string? ResolutionLabel, int Declarations);
@@ -23,7 +24,7 @@ public sealed class PrivacyInformationService(VereinsDb db, ProcessingRecord rec
 
     public async Task<InformationDto?> GetAsync(int? number, CancellationToken ct = default) =>
         await db.PrivacyInformation.AsNoTracking().Where(i => number == null || i.Number == number).OrderByDescending(i => i.Number)
-            .Select(i => new InformationDto(i.Number, i.Text, i.PublishedOn, i.ResolutionLabel)).FirstOrDefaultAsync(ct);
+            .Select(i => new InformationDto(i.Number, i.Text, i.PublishedOn)).FirstOrDefaultAsync(ct);
 
     public async Task<List<InformationListItem>> ListAsync(CancellationToken ct = default) =>
         await db.PrivacyInformation.AsNoTracking().OrderByDescending(i => i.Number)
@@ -42,8 +43,8 @@ public sealed class PrivacyInformationService(VereinsDb db, ProcessingRecord rec
             ResolutionId = input.ResolutionId, ResolutionLabel = await ProcessingRecord.ResolutionLabelAsync(db, input.ResolutionId, ct),
         };
         db.PrivacyInformation.Add(i);
-        await db.SaveChangesAsync(ct);
-        return new(i.Number, i.Text, i.PublishedOn, i.ResolutionLabel);
+        await ProcessingRecord.SaveVersionAsync(db, ct);
+        return new(i.Number, i.Text, i.PublishedOn);
     }
 
     /// <summary>A text built from the current record, to be checked and edited by a person.</summary>
