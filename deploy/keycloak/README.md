@@ -9,6 +9,7 @@ version, see [Upgrading from 26.0](#upgrading-from-260).
    `vereinsmeier-api` (see `deploy/dev/realm-musterverein.json` for a minimal example).
 2. Run `configure-mfa.sh` against the realm. It enforces TOTP for every user holding a privileged
    role (setup is forced at the first login) and leaves plain members with password login.
+3. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
 
 The script can be run again at any time, also after an abort (network error, expired token):
 
@@ -27,6 +28,54 @@ signs in with the password only.
 
 The API can additionally require `amr` to contain `otp` (`Auth:RequireMfa=true`), but Keycloak 26
 does not emit an `otp` value for its OTP form, so this stays off.
+
+## Realm baseline and `check-realm.sh`
+
+`check-realm.sh` reads a realm and prints one `PASS` or `FAIL` line per check. It changes nothing, prints no secrets and
+exits with 1 if any check failed (2 if the realm cannot be read), so it fits into a scheduled job or a deployment step:
+
+```sh
+KC_URL=https://login.example.org KC_REALM=myrealm KC_TOKEN=<admin access token> deploy/keycloak/check-realm.sh
+```
+
+The token only needs read access (`view-realm`, `view-clients`, `view-users`, `view-events` of `realm-management`).
+It uses the same REST calls as `configure-mfa.sh` (the `kcadm` commands are wrappers of the same admin API) and needs
+`curl` and `python3`.
+
+| Check | Baseline |
+|---|---|
+| Direct access grants | off on every public client (also `admin-cli`: the password grant bypasses the browser flow and with it the second factor) |
+| Implicit flow | off on every client |
+| Redirect URIs | no `*` or wildcard in scheme or host, no plain `http` except localhost, no wildcard web origin; a trailing `/*` is reported as `INFO` only. Checked for the app's clients, not for Keycloak's own |
+| PKCE | `S256` on public clients with the standard flow |
+| Brute force | on, temporary lockout (no permanent lockout), at most 10 failures, maximum wait of at least 300 s |
+| Password policy | `length(12)` or more and `notUsername` (`MIN_PASSWORD_LENGTH`) |
+| Refresh tokens | rotation on (`revokeRefreshToken`), reuse 0 |
+| Lifetimes | access token at most 900 s, SSO idle at most 3600 s, SSO max at most 43200 s (`MAX_ACCESS_TOKEN_SECONDS`, `MAX_SSO_IDLE_SECONDS`, `MAX_SSO_MAX_SECONDS`) |
+| Events | login events and admin events on |
+| `sslRequired` | `external` or `all` |
+| MFA | realm browser flow is `browser-mfa` with the same structure that `configure-mfa.sh` builds, every privileged role covered by `mfa-pflicht`, **no client overrides the browser flow** |
+| Service accounts | confidential, no direct grants, no standard flow, only `realm-management` / `manage-users` and no realm role besides the default roles |
+| Registration | self-registration off, duplicate emails off |
+
+Realm settings behind the baseline (admin console, *Realm settings*): *Security defenses*, *Brute force detection*
+(*Temporary lockout*); *Authentication → Policies → Password policy*; *Tokens* (*Revoke refresh token* on); *Sessions*;
+*Events* (*Save events*, *Admin events*). Keep *Include representation* for admin events off: it would write
+secrets of changed objects to the log.
+
+The dev realm (`deploy/dev/realm-musterverein.json`) follows the baseline except for the password length: the dev users
+have the password `dev-only` (8 characters) and Keycloak validates passwords of imported users against the policy, so
+the dev realm uses `length(8)`. Run the check against a dev Keycloak with `MIN_PASSWORD_LENGTH=8`, after
+`configure-mfa.sh` (the MFA flow is not part of the import). The dev realm no longer allows the password grant for
+`vereinsmeier-web` or `admin-cli`. Scripts that fetched tokens of dev users with the password grant must use the
+authorization code flow with PKCE, or a confidential dev client of their own.
+
+Checked 2026-12-12 against a fresh Keycloak 26.8.2 (dev realm plus `configure-mfa.sh`): all checks `PASS`. Each of 17
+deliberate misconfigurations produced a `FAIL` for the matching check and only for it: direct grants on the public client,
+implicit flow, wildcard host in a redirect URI, PKCE method `plain`, brute force off, permanent lockout, empty password
+policy, refresh rotation off, 24 h access token, events off, `sslRequired` none, registration on, flow `browser` bound,
+client flow override, OTP form of the MFA subflow disabled, `realm-admin` on the invitation account, `kassier` not
+covered by `mfa-pflicht`.
 
 ## Login invitations (service client)
 
@@ -157,7 +206,7 @@ The web app reads its branding from `config.json` (mounted per club):
 Logo, emblem, favicon and stylesheet must be served by the web app itself (the CSP allows no images or styles from other origins).
 The simplest way is the one branding directory of the club, mounted to `/usr/share/nginx/html/club/`:
 
-- The app reads `/club/config.json` first; where the directory has none, it takes the `config.json` next to `index.html`
+- The app reads `/club/config.json` first; where the directory has none (the web server answers 404), it takes the `config.json` next to `index.html`
   (the older way, one mounted file). `"logo": "/club/logo.png"` and `"emblem": "/club/emblem.png"` name files of the same directory.
 - Header, start page, public application form and the other public pages show logo, club name and emblem as one group
   (larger and centred on the public pages). At 360 px the images shrink first; the name is never cut.
@@ -169,6 +218,12 @@ The simplest way is the one branding directory of the club, mounted to `/usr/sha
 Without `branding` the app uses a neutral default theme. Logo and emblem must be PNG or JPEG (WEBP and SVG
 work in the web app but not in PDFs). Recommended 1024 px (logo: square, emblem: 1024 px high); the settings page warns below
 256 px, which is what a sharp PDF header and a high-resolution screen need.
+
+The web server answers every file with `Cross-Origin-Resource-Policy: same-origin`, except files below `/club/`, which get
+`cross-origin`. The reason: the mails of the identity provider load logo and emblem (`VM_THEME_LOGO_URL`,
+`VM_THEME_EMBLEM_URL`, e.g. `https://app.example.org/club/logo.png`) in the browser of a webmail client, which is another
+origin. So the images for the mails must be below `/club/`, which the branding directory is; a file anywhere else is not shown
+in mails. A missing file below `/club/` answers 404.
 
 ## PDF and mail branding
 

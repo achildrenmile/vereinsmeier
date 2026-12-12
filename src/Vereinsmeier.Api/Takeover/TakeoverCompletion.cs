@@ -141,8 +141,10 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
         var (state, person, i, guardian) = await FindAsync(token, ct);
         var answers = i.Answers is null ? null : TakeoverValues.Read(i.Answers);
         var waiting = i.SubmittedAt is not null && i.CompletedAt is null;
+        // A used link only says that it was used.
+        if (guardian && i.CompletedAt is not null) return new("Guardian", "", true, false, null, [], [], TextVersion);
         if (guardian)
-            return new("Guardian", answers is null ? "" : $"{answers[TakeoverField.FirstName]} {answers[TakeoverField.LastName]}", i.CompletedAt is not null, waiting, null,
+            return new("Guardian", answers is null ? "" : $"{answers[TakeoverField.FirstName]} {answers[TakeoverField.LastName]}", false, waiting, null,
                 answers is null ? [] : Details(answers),
                 System.Text.Json.JsonSerializer.Deserialize<List<GivenDeclaration>>(i.Declarations, TakeoverValues.Json)!.Select(d => new CompletionDeclarationDto(d.Kind, d.Text, false, null)).ToList(), TextVersion);
         if (i.SubmittedAt is not null) return new("Person", "", true, waiting, null, [], [], TextVersion);

@@ -15,7 +15,7 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Tests;
 
-/// <summary>Like <see cref="TestAuthHandler"/>, plus "X-Test-Email" for the email claim that links a login to a member.</summary>
+/// <summary>Like <see cref="TestAuthHandler"/>, plus "X-Test-Email" for the email claim; "X-Test-User" is also the account id.</summary>
 public sealed class TestAuthWithEmailHandler(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e)
     : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)
 {
@@ -23,7 +23,9 @@ public sealed class TestAuthWithEmailHandler(IOptionsMonitor<AuthenticationSchem
     {
         if (!Request.Headers.TryGetValue("X-Test-Roles", out var roles)) return Task.FromResult(AuthenticateResult.NoResult());
         var id = new ClaimsIdentity("test", "preferred_username", "role");
-        id.AddClaim(new Claim("preferred_username", Request.Headers["X-Test-User"].FirstOrDefault() ?? "tester"));
+        var user = Request.Headers["X-Test-User"].FirstOrDefault() ?? "tester";
+        id.AddClaim(new Claim("preferred_username", user));
+        id.AddClaim(new Claim("sub", user));
         if (Request.Headers.TryGetValue("X-Test-Email", out var email)) id.AddClaim(new Claim("email", email.ToString()));
         foreach (var r in roles.ToString().Split(',')) id.AddClaim(new Claim("role", r));
         id.AddClaim(new Claim("amr", "pwd"));
@@ -96,9 +98,13 @@ public class GovernanceApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         using (var scope = f.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<VereinsDb>();
-            db.Members.AddRange(
+            Member[] members =
+            [
                 new Member { Number = 1, FirstName = "Paula", LastName = "Test", Email = "praes@example.org", Status = MemberStatus.Active, Type = MemberType.Ordinary, PraesidiumFunction = "Präsident" },
-                new Member { Number = 2, FirstName = "Viktor", LastName = "Test", Email = "vize@example.org", Status = MemberStatus.Active, Type = MemberType.Ordinary, PraesidiumFunction = "Vizepräsident" });
+                new Member { Number = 2, FirstName = "Viktor", LastName = "Test", Email = "vize@example.org", Status = MemberStatus.Active, Type = MemberType.Ordinary, PraesidiumFunction = "Vizepräsident" },
+            ];
+            db.Members.AddRange(members);
+            db.AccountLinks.AddRange(members.Select(m => new AccountLink { Subject = m.Email.Split('@')[0], Username = m.Email, Email = m.Email, MemberId = m.Id, Status = LinkStatus.Confirmed }));
             await db.SaveChangesAsync();
         }
 
