@@ -247,4 +247,25 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal([(head.Id, 2026), (other.Id, 2027)], await app.InScopeAsync(async (_, db) =>
             (await db.FeeClaims.OrderBy(c => c.Year).ToListAsync()).Select(c => (c.MemberId, c.Year)).ToList()));
     }
+
+    [Fact]
+    public async Task Household_of_a_payer_who_left_is_reported_and_can_get_a_new_payer()
+    {
+        await using var app = new OnboardingApp(pg);
+        var head = await AddAsync(app, 2, "Anna", MemberType.Ordinary, m => (m.Status, m.ExitDate) = (MemberStatus.Left, new(2026, 12, 1)));
+        var other = await AddAsync(app, 3, "Bert", MemberType.Supporting, m => m.HouseholdHeadId = head.Id);
+        foreach (var anonymised in new[] { false, true })
+        {
+            if (anonymised)
+                await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == head.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.AnonymisedAt, app.Clock.Now)));
+            var run = await app.JsonAsync(HttpMethod.Post, "/api/fees/runs/2027", "kassier", new { dueDate = "2027-02-15" });
+            Assert.Equal(0, run.GetProperty("created").GetInt32());
+            Assert.Contains("Bert Musterfrau", Assert.Single(run.GetProperty("warnings").EnumerateArray()).GetString());
+            var life = await app.JsonAsync(HttpMethod.Get, $"/api/members/{other.Id}/lifecycle", "praesident");
+            Assert.Contains("Bert Musterfrau", life.GetProperty("householdWarning").GetString());
+            Assert.True(life.GetProperty("household").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == other.Id).GetProperty("canPay").GetBoolean());
+        }
+        Assert.Equal(HttpStatusCode.OK, (await app.SendAsync(HttpMethod.Post, $"/api/members/{other.Id}/household-payer", "praesident")).StatusCode);
+        Assert.Equal(1, (await app.JsonAsync(HttpMethod.Post, "/api/fees/runs/2027", "kassier", new { dueDate = "2027-02-15" })).GetProperty("created").GetInt32());
+    }
 }

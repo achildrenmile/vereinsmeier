@@ -113,7 +113,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
             MemberLifecycleRules.HasTerminationLetter(m),
             changes.Select(x => new TypeChangeDto(x.c.Id, x.c.From.ToString(), x.c.To.ToString(), x.c.Date, x.c.ResolutionId, x.r?.Label, x.r?.Title)).ToList(),
             targets, open,
-            household.Count < 2 ? [] : household.Select(x => new HouseholdPersonDto(x.Id, x.FullName, x.Type.ToString(), x.Id == headId,
+            household.Count < 2 && m.HouseholdHeadId is null ? [] : household.Select(x => new HouseholdPersonDto(x.Id, x.FullName, x.Type.ToString(), x.Id == headId,
                 x.Id != headId && x.Status == MemberStatus.Active && Club.PaysFee(x.Type))).ToList(),
             HouseholdFees.Unpaid(household, Club).Select(u => u.Text).FirstOrDefault());
     }
