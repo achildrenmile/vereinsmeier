@@ -32,35 +32,40 @@ type Settings = {
   placeholders: Record<string, string[]>
   branding: BrandingStatus | null
 }
-type LogoState = 'None' | 'Ok' | 'Missing' | 'Unreadable' | 'OutsideDirectory' | 'TooSmall'
+type LogoState = 'None' | 'Ok' | 'Missing' | 'Unreadable' | 'OutsideDirectory' | 'TooSmall' | 'WrongFormat'
+type BrandingImage = { file: string | null; source: 'settings' | 'branding' | 'none'; state: LogoState; width: number | null; height: number | null; mailTooLarge: boolean }
 type BrandingStatus = {
   directory: string | null; configFound: boolean; clubName: string | null; logoFile: string | null
   logoSource: 'settings' | 'branding' | 'none'; logo: LogoState; logoWidth: number | null; logoHeight: number | null
+  emblem: BrandingImage; logoMailTooLarge: boolean
   primaryColor: string | null; colorSource: 'settings' | 'branding' | 'none'
   imprintUrl: string | null; privacyUrl: string | null; problems: string[]
 }
 
-const logoTexts: Record<LogoState, string> = {
-  None: 'Kein Logo eingerichtet. PDFs und Mails zeigen nur den Vereinsnamen.',
-  Ok: 'Logo in Ordnung.',
-  Missing: 'Die Logo-Datei fehlt. PDFs und Mails zeigen nur den Vereinsnamen.',
-  Unreadable: 'Die Logo-Datei ist nicht lesbar (erwartet: PNG oder JPEG bis 5 MB). PDFs und Mails zeigen nur den Vereinsnamen.',
-  OutsideDirectory: 'Der Logo-Pfad liegt nicht im Branding-Verzeichnis und wird nicht verwendet.',
-  TooSmall: 'Das Logo ist kleiner als 1024 × 1024 Pixel und kann unscharf wirken.',
-}
+/** Logo and emblem: PNG or JPEG for both (WEBP and SVG work in the web app, but not in PDFs). Recommended: 1024 px. */
+const imageTexts = (what: string): Record<LogoState, string> => ({
+  None: `Kein ${what} eingerichtet.`,
+  Ok: `${what}: in Ordnung.`,
+  Missing: `Die Datei für das ${what} fehlt. PDFs und Mails zeigen es nicht.`,
+  Unreadable: `Die Datei für das ${what} ist nicht lesbar (erwartet: PNG oder JPEG bis 5 MB). PDFs und Mails zeigen es nicht.`,
+  OutsideDirectory: `Der Pfad für das ${what} liegt nicht im Branding-Verzeichnis und wird nicht verwendet.`,
+  TooSmall: `Das ${what} ist zu klein für ein scharfes PDF und hochauflösende Bildschirme (mindestens 256 Pixel, empfohlen 1024 Pixel).`,
+  WrongFormat: `Das ${what} hat ein Format, das PDFs nicht darstellen können (z. B. WEBP oder SVG). Bitte PNG oder JPEG verwenden; PDFs und Mails zeigen es sonst nicht.`,
+})
+const logoTexts = imageTexts('Logo'), emblemTexts = imageTexts('Wappen bzw. Emblem')
 const sourceTexts = { settings: 'aus den Einstellungen des Betriebs (Club__LogoPath, Club__PrimaryColor)', branding: 'aus dem Branding-Verzeichnis', none: 'nicht eingerichtet' }
 
 /** Reports whether the logo of the web app loads and is large enough (SVG has no pixel size). */
-function useWebLogoProblem(src: string | null) {
+function useWebLogoProblem(src: string | null, what = 'Logo', tall = false) {
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
     setProblem(null)
     if (!src) return
     const img = new Image()
-    img.onerror = () => setProblem('Das Logo der Web-App lässt sich nicht laden.')
+    img.onerror = () => setProblem(`Das ${what} der Web-App lässt sich nicht laden.`)
     img.onload = () => {
-      if (!/\.svg(\?|$)/i.test(src) && Math.min(img.naturalWidth, img.naturalHeight) < 1024)
-        setProblem(`Das Logo der Web-App ist nur ${img.naturalWidth} × ${img.naturalHeight} Pixel groß; erwartet sind mindestens 1024 × 1024.`)
+      if (!/\.svg(\?|$)/i.test(src) && (tall ? img.naturalHeight : Math.min(img.naturalWidth, img.naturalHeight)) < 256)
+        setProblem(`Das ${what} der Web-App ist nur ${img.naturalWidth} × ${img.naturalHeight} Pixel groß; nötig sind mindestens 256 Pixel, empfohlen sind 1024 Pixel.`)
     }
     img.src = src
   }, [src])
@@ -123,6 +128,7 @@ export default function Settings() {
   const ibanOk = ibanValid(s.iban)
   const web = webBranding()
   const logoProblem = useWebLogoProblem(web.logo)
+  const emblemProblem = useWebLogoProblem(web.emblem, 'Wappen', true)
   const b = s.branding
 
   const save = () => run(async () => {
@@ -295,10 +301,13 @@ export default function Settings() {
         <dl className="facts">
           <dt>Anzeigename</dt><dd>{web.clubName || '–'}</dd>
           <dt>Logo der Web-App</dt><dd>{web.logo ? <img className="logo" src={web.logo} alt="" /> : '–'}</dd>
+          <dt>Wappen der Web-App</dt><dd>{web.emblem ? <img className="logo" src={web.emblem} alt="" style={{ width: 'auto' }} /> : '–'}</dd>
           <dt>Hauptfarbe der Web-App</dt><dd>{web.brand ? <><span className="swatch" style={{ background: web.brand }} /> {web.brand}</> : '–'}</dd>
           {b && <>
             <dt>Logo in PDFs und Mails</dt>
             <dd>{b.logoFile ? <>{b.logoFile.split('/').pop()}{b.logoWidth && b.logoHeight ? `, ${b.logoWidth} × ${b.logoHeight} Pixel` : ''} ({sourceTexts[b.logoSource]})</> : sourceTexts.none}</dd>
+            <dt>Wappen in PDFs und Mails</dt>
+            <dd>{b.emblem.file ? <>{b.emblem.file.split('/').pop()}{b.emblem.width && b.emblem.height ? `, ${b.emblem.width} × ${b.emblem.height} Pixel` : ''} ({sourceTexts[b.emblem.source]})</> : sourceTexts.none}</dd>
             <dt>Hauptfarbe in PDFs und Mails</dt>
             <dd>{b.primaryColor ? <><span className="swatch" style={{ background: b.primaryColor }} /> {b.primaryColor} ({sourceTexts[b.colorSource]})</> : 'Dunkelgrau (keine Farbe eingerichtet)'}</dd>
             <dt>Impressum</dt><dd>{b.imprintUrl ?? '–'}</dd>
@@ -306,9 +315,14 @@ export default function Settings() {
           </>}
         </dl>
         {b && b.logo !== 'Ok' && b.logo !== 'None' && <p className="error" role="alert">{logoTexts[b.logo]}</p>}
-        {b && b.logo === 'None' && !b.directory && <p className="muted">{logoTexts.None}</p>}
-        {b && b.problems.length > 0 && b.logo === 'None' && <p className="error" role="alert">Das Branding-Verzeichnis hat Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
+        {b && b.emblem.state !== 'Ok' && b.emblem.state !== 'None' && <p className="error" role="alert">{emblemTexts[b.emblem.state]}</p>}
+        {b && b.logoMailTooLarge && <p className="error" role="alert">Das Logo ist für Mails zu groß (über 200 KB); Mails zeigen dann nur den Vereinsnamen.</p>}
+        {b && b.emblem.mailTooLarge && <p className="error" role="alert">Das Wappen ist für Mails zu groß (über 200 KB); Mails zeigen es dann nicht.</p>}
+        {b && b.logo === 'None' && <p className="muted">{logoTexts.None} PDFs und Mails zeigen nur den Vereinsnamen.</p>}
+        {b && b.problems.length > 0 && b.logo === 'None' && b.emblem.state === 'None' && <p className="error" role="alert">Das Branding-Verzeichnis hat Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
         {logoProblem && <p className="error" role="alert">{logoProblem}</p>}
+        {emblemProblem && <p className="error" role="alert">{emblemProblem}</p>}
+        <p className="muted">Logo (links vom Namen) und Wappen (rechts, hoch und schmal, etwa 3:5) als PNG oder JPEG, am besten 1024 Pixel groß. WEBP und SVG zeigt die Web-App, PDFs aber nicht.</p>
       </Card>
 
       <MailOutbox />

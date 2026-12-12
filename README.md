@@ -63,9 +63,11 @@ A club keeps **one directory** with its `config.json` (name, colours, logo, favi
 
 | Where | How |
 |---|---|
-| Web app (title, favicon, theme colour, logo, colours, links) | mount the directory to `/usr/share/nginx/html/club/`; the web server serves `club/config.json` as `/config.json` and `club/favicon.svg` or `club/favicon.png` as the favicon |
-| PDFs and mails (logo, primary colour, club name, privacy link) | `Club__BrandingPath=<the same directory, mounted into the API>`; the logo is `branding.logo`, the colour `branding.colors.brand` |
+| Web app (title, favicon, theme colour, logo, emblem, colours, links) | mount the directory to `/usr/share/nginx/html/club/`; the app reads `/club/config.json` first and `/config.json` (next to `index.html`) otherwise; no web server rule is needed |
+| PDFs and mails (logo, emblem, primary colour, club name, privacy link) | `Club__BrandingPath=<the same directory, mounted into the API>`; the images are `branding.logo` and `branding.emblem`, the colour `branding.colors.brand` |
 | Login and Keycloak mails | `python3 deploy/branding/login-theme.py <directory> --out <club dir of the theme> --env-file <file> --app-url https://…`; `--check` fails if the login has fallen behind |
+
+Two images are possible: `branding.logo` (square, left of the club name; may have a light background, shown with slightly rounded corners) and the optional `branding.emblem` (tall and narrow, about 3:5, usually with transparency, right of the name). Both are decorative (the name is text), are never cropped or stretched and have the same height. **PNG or JPEG for both**: WEBP and SVG would work in the web app but not in PDFs. 1024 px is recommended (at least 256 px; the settings page warns below that). The favicon is `branding.favicon`, otherwise the emblem, otherwise the logo.
 
 `Club__LogoPath`, `Club__PrimaryColor` and the name saved in "Einstellungen" still win where set, so existing installations do not change. A missing, unreadable or too small logo never breaks a PDF or mail; it is logged once at start and shown on the settings page. The Keycloak realm needs its own display name (it is shown in authenticator apps next to the TOTP entry).
 

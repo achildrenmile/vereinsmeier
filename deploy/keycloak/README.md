@@ -109,17 +109,20 @@ directory of the club (the directory with `config.json`, see "Web app branding" 
      --env-file /path/to/login/vm-theme.env --app-url https://app.example.org
    ```
 
-   This writes `club.css` (colours, font, logo), `club.js` (imprint and privacy links), copies of the logo and font files
+   This writes `club.css` (colours, font, logo, emblem; every variable, with the neutral value where the club has none), `club.js` (imprint and privacy links), copies of the logo and font files
    and the `VM_THEME_*` values for the mails. It needs only Python 3, is safe to run again (files are written only when
    they change; `--prune` removes files that the directory no longer has) and leaves out values that are not plain colours,
    fonts or `http(s)` addresses. Font files must be referenced relative to their stylesheet (`url("Inter.woff2")`),
    because the login pages read them from another path than the web app.
 3. Mount `/path/to/login/club` over `/opt/keycloak/themes/vereinsmeier/login/resources/club` (read-only) and give the
    container the file as environment (`env_file:` in compose; use `--env-format shell` for a shell or other tools):
-   `VM_THEME_CLUB_NAME`, `VM_THEME_BRAND`, `VM_THEME_ACCENT`, `VM_THEME_LOGO_URL` (absolute URL of the logo, from
-   `--app-url`; mail clients load it from there), `VM_THEME_IMPRINT_URL`, `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL`.
+   `VM_THEME_CLUB_NAME`, `VM_THEME_BRAND`, `VM_THEME_ACCENT`, `VM_THEME_LOGO_URL` and `VM_THEME_EMBLEM_URL` (absolute URLs of the
+   two images, from `--app-url`; mail clients load them from there), `VM_THEME_IMPRINT_URL`, `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL`.
 4. In the realm set *Login theme* and *Email theme* to `vereinsmeier` (`loginTheme`, `emailTheme`) and *Display name*
    to the club name. Authenticator apps show the display name next to the TOTP entry (the realm name otherwise).
+
+The login pages and the mails show logo, club name and emblem in one row (logo left, name in the middle, emblem
+right; each only if the club has it; decorative images, the name is text). Use PNG or JPEG for both images.
 
 When the branding directory changes, run the script again and restart Keycloak (theme files are cached).
 To notice that the login has fallen behind, run the same command with `--check` in the deployment: it changes nothing,
@@ -140,6 +143,7 @@ The web app reads its branding from `config.json` (mounted per club):
   "clubName": "…",
   "branding": {
     "logo": "/club/logo.png",
+    "emblem": "/club/emblem.png",
     "stylesheet": "/club/fonts.css",
     "fontFamily": "Inter, system-ui, sans-serif",
     "colors": { "brand": "#…", "brandDark": "#…", "brandInk": "#fff", "accent": "#…", "accentInk": "#…",
@@ -150,35 +154,38 @@ The web app reads its branding from `config.json` (mounted per club):
 }
 ```
 
-Logo, favicon and stylesheet must be served by the web app itself (the CSP allows no images or styles from other origins).
+Logo, emblem, favicon and stylesheet must be served by the web app itself (the CSP allows no images or styles from other origins).
 The simplest way is the one branding directory of the club, mounted to `/usr/share/nginx/html/club/`:
 
-- `club/config.json` is served as `/config.json` (a `config.json` mounted next to `index.html` still works and is used if
-  there is no `club/config.json`); `"logo": "/club/logo.png"` names a file of the same directory.
-- `club/favicon.svg` or `club/favicon.png` is served as `/favicon.svg`, the icon named in `index.html`, so the tab shows
-  the club icon from the first request. `branding.favicon` (default: the logo) is applied by the script as well.
+- The app reads `/club/config.json` first; where the directory has none, it takes the `config.json` next to `index.html`
+  (the older way, one mounted file). `"logo": "/club/logo.png"` and `"emblem": "/club/emblem.png"` name files of the same directory.
+- Header, start page, public application form and the other public pages show logo, club name and emblem as one group
+  (larger and centred on the public pages). At 360 px the images shrink first; the name is never cut.
+- Favicon: `branding.favicon`, otherwise the emblem, otherwise the logo. It is set when the configuration is read, a
+  moment after the first paint; until then the neutral icon shows.
 - `index.html` carries the neutral title "Vereinsverwaltung" until the configuration is read; then the title becomes
   "<clubName> · Vereinsverwaltung" and the theme colour becomes `colors.brand`. The product name is not shown to users.
 
-Without `branding` the app uses a neutral default theme. The logo should be SVG or a square raster image of at least
-1024 × 1024 px; the settings page warns about a smaller one.
+Without `branding` the app uses a neutral default theme. Logo and emblem must be PNG or JPEG (WEBP and SVG
+work in the web app but not in PDFs). Recommended 1024 px (logo: square, emblem: 1024 px high); the settings page warns below
+256 px, which is what a sharp PDF header and a high-resolution screen need.
 
 ## PDF and mail branding
 
 PDFs (fee notice, reminders and every other document built with `DocumentBranding`) and the HTML part of every mail take logo and primary colour
 from the same branding directory when the API has it:
 
-- `Club__BrandingPath`: the branding directory mounted into the API container (read-only). The logo is the file named by
-  `branding.logo` (resolved inside the directory; paths that leave it, URLs and links to the outside are refused), the
+- `Club__BrandingPath`: the branding directory mounted into the API container (read-only). The images are the files named by
+  `branding.logo` and `branding.emblem` (resolved inside the directory; paths that leave it, URLs and links to the outside are refused), the
   primary colour is `branding.colors.brand`. If the saved club name is still the neutral default, `clubName` is used; the
   `privacyUrl` fills the privacy link of the application form until one is saved in the settings.
-- `Club__LogoPath` (path to a logo file) and `Club__PrimaryColor` (hex colour such as `#1d4ed8`) still work and win when
+- `Club__LogoPath` (path to a logo file), `Club__EmblemPath` and `Club__PrimaryColor` (hex colour such as `#1d4ed8`) still work and win when
   set, so existing installations do not change. Prefer `Club__BrandingPath` for new ones.
 - Logo: PNG with 8 bits per channel (RGB, RGBA or palette) or JPEG, ideally the same square source as for the web app.
   16-bit PNG and SVG are not supported by the PDF library; then the PDFs fall back to the header without logo.
 - The sender name of mails is `Mail__FromName`, or the club name if that is empty.
 
-Mails carry the logo as an inline image, so a small file (below about 200 KB) keeps them light.
+In PDFs the header has logo left, club name centred and emblem right on every page. Mails carry both as inline images in one row; an image above 200 KB is left out of mails (the club name stays readable; the settings page says so), so keep them small.
 
 Missing, unreadable or invalid values never break a PDF or a mail; the header then shows the club name in dark grey.
 The problem is logged once at start (`Branding: ...`) and shown on the settings page ("Erscheinungsbild").

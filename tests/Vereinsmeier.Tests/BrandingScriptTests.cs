@@ -43,7 +43,7 @@ public class BrandingScriptTests
     private const string Config = """
         {
           "clubName": "Segelclub Seewinkel",
-          "branding": { "logo": "/club/logo.png", "stylesheet": "/club/fonts.css", "fontFamily": "Seewinkel, \"Segoe UI\", sans-serif",
+          "branding": { "logo": "/club/logo.png", "emblem": "/club/emblem.png", "stylesheet": "/club/fonts.css", "fontFamily": "Seewinkel, \"Segoe UI\", sans-serif",
                         "colors": { "brand": "#0b7285", "brandDark": "#095c6b", "accent": "#e8590c" } },
           "imprintUrl": "https://seewinkel.example/impressum?lang=de&x=1",
           "privacyUrl": "https://seewinkel.example/datenschutz"
@@ -62,6 +62,8 @@ public class BrandingScriptTests
         Assert.Contains("--club-accent: #e8590c;", css);
         Assert.Contains("--club-font: Seewinkel, \"Segoe UI\", sans-serif;", css);
         Assert.Contains("--club-logo: url(\"../club/logo.png\");", css);
+        Assert.Contains("--club-emblem: url(\"../club/emblem.png\");", css);
+        Assert.Contains("--club-emblem-display: block;", css);
         Assert.Contains("@import url(\"../club/fonts.css\");", css);
         Assert.Contains("\"imprintUrl\": \"https://seewinkel.example/impressum?lang=de\\u0026x=1\"", File.ReadAllText(Path.Combine(s.Out, "club.js")));
         Assert.Equal(File.ReadAllBytes(Path.Combine(s.Branding, "logo.png")), File.ReadAllBytes(Path.Combine(s.Out, "logo.png")));
@@ -71,6 +73,7 @@ public class BrandingScriptTests
         Assert.Contains("VM_THEME_CLUB_NAME=Segelclub Seewinkel", env);
         Assert.Contains("VM_THEME_BRAND=#0b7285", env);
         Assert.Contains("VM_THEME_LOGO_URL=https://app.seewinkel.example/club/logo.png", env);
+        Assert.Contains("VM_THEME_EMBLEM_URL=https://app.seewinkel.example/club/emblem.png", env);
         Assert.Contains("VM_THEME_PRIVACY_URL=https://seewinkel.example/datenschutz", env);
     }
 
@@ -160,7 +163,7 @@ public class BrandingScriptTests
         Assert.DoesNotContain("evil.example", css);
         Assert.DoesNotContain("passwd", css);
         Assert.Contains("--club-accent: #e8590c;", css);
-        Assert.DoesNotContain("--club-brand:", css);
+        Assert.Contains("--club-brand: #1e3a5f;", css); // the unusable colour falls back to the neutral one
         var js = File.ReadAllText(Path.Combine(s.Out, "club.js"));
         Assert.Contains("\"imprintUrl\": null", js);
         Assert.DoesNotContain("<script", js);
@@ -182,8 +185,29 @@ public class BrandingScriptTests
         var s = Setup(Config.Replace("/club/logo.png", "../secret.png"));
         File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(s.Branding)!, "secret.png"), ClubBrandingTests.Png(8));
         Assert.Equal(0, Run(s.Args).Code);
-        Assert.DoesNotContain("--club-logo:", File.ReadAllText(Path.Combine(s.Out, "club.css")));
+        Assert.Contains("--club-logo: none;", File.ReadAllText(Path.Combine(s.Out, "club.css")));
         Assert.DoesNotContain("VM_THEME_LOGO_URL", File.ReadAllText(s.Env));
+    }
+
+    [Fact]
+    public void Without_images_the_neutral_variables_stay_and_a_changed_emblem_is_noticed_by_check()
+    {
+        var s = Setup(Config.Replace("\"logo\": \"/club/logo.png\", \"emblem\": \"/club/emblem.png\", ", ""));
+        Assert.Equal(0, Run(s.Args).Code);
+        var css = File.ReadAllText(Path.Combine(s.Out, "club.css"));
+        // The generated file replaces the theme's club/club.css, so it carries every variable with the neutral value.
+        Assert.Contains("--club-logo: none;", css);
+        Assert.Contains("--club-logo-display: none;", css);
+        Assert.Contains("--club-emblem: none;", css);
+        Assert.Contains("--club-emblem-display: none;", css);
+        Assert.DoesNotContain("EMBLEM_URL", File.ReadAllText(s.Env));
+
+        var t = Setup(Config);
+        Assert.Equal(0, Run(t.Args).Code);
+        File.WriteAllBytes(Path.Combine(t.Branding, "emblem.png"), ClubBrandingTests.Png(8));
+        var check = Run([.. t.Args, "--check"]);
+        Assert.Equal(1, check.Code);
+        Assert.Contains("emblem.png", check.Out);
     }
 
     [Fact]
@@ -193,5 +217,25 @@ public class BrandingScriptTests
         var r = Run(s.Args);
         Assert.Equal(2, r.Code);
         Assert.False(System.IO.Directory.Exists(s.Out));
+    }
+}
+
+public class ThemeDefaultsTests
+{
+    [Fact]
+    public void The_scripts_defaults_match_the_neutral_club_css_of_the_theme()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Vereinsmeier.slnx"))) dir = dir.Parent;
+        var theme = File.ReadAllText(Path.Combine(dir!.FullName, "deploy", "keycloak", "themes", "vereinsmeier", "login", "resources", "club", "club.css"));
+        var neutral = Directory.CreateTempSubdirectory("vm-neutral").FullName;
+        File.WriteAllText(Path.Combine(neutral, "config.json"), "{}");
+        var outDir = Path.Combine(neutral, "out");
+        var psi = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardOutput = true };
+        foreach (var a in new[] { "-I", Path.Combine(dir.FullName, "deploy", "branding", "login-theme.py"), neutral, "--out", outDir }) psi.ArgumentList.Add(a);
+        using (var p = System.Diagnostics.Process.Start(psi)!) { p.StandardOutput.ReadToEnd(); p.WaitForExit(); Assert.Equal(0, p.ExitCode); }
+        var generated = File.ReadAllText(Path.Combine(outDir, "club.css"));
+        foreach (var line in theme.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("--club-")))
+            Assert.Contains(line, generated);
     }
 }
