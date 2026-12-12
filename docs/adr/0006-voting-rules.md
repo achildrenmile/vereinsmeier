@@ -18,9 +18,9 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 - Business between the club and a Präsidium member needs a yes from every Präsidium member without a conflict (`RequiresAllPraesidium`). In a meeting the tool refuses to record it otherwise; in a circular resolution the result is "rejected".
 
 ## Circular resolution in writing (Umlaufbeschluss)
-- Any Präsidium member (login linked by the email claim, ADR 0002) starts it with motion text and deadline; all Präsidium members are notified by email.
+- Any Präsidium member (account with a confirmed link to the member record, ADR 0002) starts it with motion text and deadline; all Präsidium members are notified by email.
 - Each member without conflict votes once (yes/no/abstain) in the app; the vote stores member, login and real timestamp. Votes cannot be changed.
-- Evaluation as soon as everybody eligible has voted, otherwise after the deadline (when the circulars are listed or a vote is attempted).
+- Evaluation as soon as everybody eligible has voted, otherwise after the deadline (by the worker within a minute or two, or when a vote is attempted). Reading the list changes nothing.
 - Rule, configurable in `Club:CircularResolution`:
   - `RequireAllToTakePart` (default `true`): every member without conflict must vote (abstaining counts). If `false`, the meeting quorum applies to the number of votes.
   - `RequireUnanimity` (default `false`): every vote cast must be yes; otherwise simple majority with casting vote as above.

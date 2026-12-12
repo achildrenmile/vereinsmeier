@@ -226,6 +226,11 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         // The raw token is gone from the mail record.
         Assert.False(await app.DbAsync(db => db.OutboxMails.AnyAsync(m => m.Body.Contains("#token="))));
 
+        // A used link says that it was used, but shows nothing from the application any more.
+        var used = await JsonAsync(await app.Http.PostAsJsonAsync("/api/applications/confirmation", new { token }));
+        Assert.True(used.GetProperty("confirmed").GetBoolean());
+        Assert.Equal(("", 0, 0), (used.GetProperty("applicantName").GetString(), used.GetProperty("details").GetArrayLength(), used.GetProperty("declarations").GetArrayLength()));
+
         // Confirming again changes nothing and sends nothing.
         var mails = await app.DbAsync(db => db.OutboxMails.CountAsync());
         app.Clock.Now = Start.AddDays(30);
@@ -289,6 +294,8 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         var second = await JsonAsync(await app.ConfirmAsync(guardian));
         Assert.Equal(("Applied", false), (second.GetProperty("status").GetString(), second.GetProperty("waitingForGuardian").GetBoolean()));
         Assert.NotNull((await app.SingleAsync()).GuardianConfirmedAt);
+        foreach (var usedLink in new[] { token, guardian })
+            Assert.DoesNotContain("Probemann", (await JsonAsync(await app.Http.PostAsJsonAsync("/api/applications/confirmation", new { token = usedLink }))).GetRawText());
         Assert.Single(await app.MailsAsync("praesidentin@example.org"));
         Assert.Single(await app.MailsAsync("kind@example.org"), m => m.Kind == ApplicationIntake.ReceivedKind && m.Attachments.Count == 1);
         Assert.False(await app.DbAsync(db => db.OutboxMails.AnyAsync(m => m.Body.Contains("#token="))));

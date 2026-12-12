@@ -13,4 +13,12 @@ What the project does by default:
   proof-of-work challenge and double opt-in.
 - Security headers (CSP, HSTS, frame denial, nosniff) on the web app and the API.
 - Containers run as non-root with a read-only root filesystem.
-- CI: tests, CodeQL, Trivy image scan, gitleaks, Dependabot.
+- CI: tests, CodeQL, Trivy image scan, gitleaks, Dependabot, actionlint and zizmor for the workflows, NuGet vulnerability
+  audit, denied licences (AGPL, SSPL) for new dependencies. Base images, actions and the scanner image are pinned by
+  digest or commit SHA.
+- A test fails if an `/api` endpoint has neither an authorization policy nor an entry on the reviewed exception list.
+- Keycloak: `deploy/keycloak/check-realm.sh` checks the realm against the baseline (no password grant, PKCE, brute
+  force protection, token rotation, events, enforced second factor).
+
+Operators: [docs/operations/hardening.md](docs/operations/hardening.md) and
+[docs/operations/emergency-plan.md](docs/operations/emergency-plan.md).
