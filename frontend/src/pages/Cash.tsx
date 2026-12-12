@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, date, eur, openFile, today } from '../api'
+import { api, date, download, eur, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import YearEnd from './YearEnd'
 
@@ -30,7 +30,7 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
           <table><tbody>{report.accounts.map(a => <tr key={a.name}><td>{a.name}</td><td>Anfang {eur(a.opening)}</td><td>Ende {eur(a.closing)}</td></tr>)}</tbody></table>
           <p className="muted">{report.drafts} zur Freigabe · {report.uncategorized} ohne Kategorie · {report.withoutReceipt} Ausgaben ohne Beleg {report.closed && <Badge>abgeschlossen</Badge>}</p>
           <div className="row">
-            <button className="secondary" onClick={() => openFile(`/api/cash/years/${year}/export.csv`)}>CSV für Rechnungsprüfer</button>
+            <button className="secondary" onClick={() => run(() => download(`/api/cash/years/${year}/export.csv`, `kassabuch-${year}.csv`))}>CSV für Rechnungsprüfer</button>
             {canClose && !report.closed && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/years/${year}/close`))}>Jahr abschließen</button>}
           </div>
         </>}
