@@ -8,17 +8,18 @@ namespace Vereinsmeier.Api.Documents;
 /// <summary>Prüfbericht of the auditors for the general assembly: result, findings and the recommendation on discharge.</summary>
 public static class AuditReportPdf
 {
-    public static byte[] Render(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings) =>
-        ReportLayout.Render(Build(club, report, s, findings));
+    /// <param name="note">See <see cref="AuditService.ReportNoteAsync"/>.</param>
+    public static byte[] Render(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings, string? note = null) =>
+        ReportLayout.Render(Build(club, report, s, findings, note));
 
-    public static string PlainText(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings) =>
-        ReportLayout.PlainText(Build(club, report, s, findings));
+    public static string PlainText(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings, string? note = null) =>
+        ReportLayout.PlainText(Build(club, report, s, findings, note));
 
     public static string RecommendationText(DischargeRecommendation r) => r == DischargeRecommendation.Recommended
         ? "Die Rechnungsprüfer empfehlen der Generalversammlung die Entlastung des Kassiers und des Präsidiums."
         : "Die Rechnungsprüfer empfehlen der Generalversammlung, die Entlastung nicht zu erteilen.";
 
-    private static Document Build(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings)
+    private static Document Build(ClubOptions club, AuditReport report, YearStatement s, IReadOnlyList<FindingDto> findings, string? note = null)
     {
         var (doc, section) = Create($"Prüfbericht {report.Year}", club,
             $"Prüfung der Finanzgebarung {report.Year} · Prüfdatum {report.Date.ToString("dd.MM.yyyy", De)}");
@@ -30,6 +31,14 @@ public static class AuditReportPdf
         Row(facts, false, "Ausgaben", Eur(s.Expense));
         Row(facts, false, s.Result >= 0 ? "Überschuss" : "Fehlbetrag", Eur(Math.Abs(s.Result)));
         Row(facts, false, "Endbestand aller Konten", Eur(s.Closing));
+
+        if (note is not null)
+        {
+            var warning = Text(section, $"Achtung: {note}", true);
+            warning.Format.SpaceBefore = Unit.FromPoint(8);
+            warning.Format.Borders.Width = 1;
+            warning.Format.Borders.Distance = Unit.FromPoint(4);
+        }
 
         Heading(section, "Prüfergebnis");
         foreach (var line in report.Result.Split('\n')) Text(section, line.TrimEnd());

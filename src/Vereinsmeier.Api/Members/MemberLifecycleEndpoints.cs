@@ -38,9 +38,10 @@ public static class MemberLifecycleEndpoints
             await s.ChangePayerAsync(id, ct);
             return Results.Ok(await s.GetAsync(id, ct));
         });
-        members.MapGet("/export.csv", async (VereinsDb db, MemberStatus? status, CancellationToken ct) =>
-            Results.File(MemberCsv.Render(await db.Members.AsNoTracking().Where(m => m.AnonymisedAt == null && (status == null || m.Status == status))
-                .OrderBy(m => m.Number).ThenBy(m => m.LastName).ToListAsync(ct)), "text/csv; charset=utf-8", "mitglieder.csv"));
+        members.MapGet("/export.csv", async (VereinsDb db, MemberStatus? status, MemberType? type, string? q, CancellationToken ct) =>
+            Results.File(MemberCsv.Render((await db.Members.AsNoTracking()
+                .Where(m => m.AnonymisedAt == null && (status == null || m.Status == status) && (type == null || m.Type == type))
+                .OrderBy(m => m.Number).ThenBy(m => m.LastName).ToListAsync(ct)).Where(m => MemberCsv.Matches(m, q))), "text/csv; charset=utf-8", "mitglieder.csv"));
         api.MapGet("/member-types", (IOptions<ClubOptions> club) => MemberTypeDto.AllFrom(club.Value)).RequireAuthorization(Policies.Praesidium);
         members.MapGet("/{id:guid}/termination-letter.pdf", async (Guid id, MemberLifecycleService s, CancellationToken ct) =>
             await s.TerminationLetterAsync(id, ct) is { } letter
