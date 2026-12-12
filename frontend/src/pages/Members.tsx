@@ -5,7 +5,7 @@ import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } fr
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MemberLifecycle from './MemberLifecycle'
 
-export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string; entryDate: string | null; exitDate: string | null }
+export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string | null; entryDate: string | null; exitDate: string | null; takenOverAt: string | null; takenOverBy: string | null }
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
 
 const statusText: Record<string, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = {
@@ -64,6 +64,25 @@ export default function Members() {
   )
 }
 
+/** The date of an admission in the app is fixed; one from older lists can be entered or corrected. */
+function EntryDate({ m, onChanged }: { m: Member; onChanged: () => void }) {
+  const [value, setValue] = useState<string | null>(null)
+  const [run, error, busy] = useAction(() => { setValue(null); onChanged() })
+  const save = (d: string | null) => run(() => api.put(`/api/members/${m.id}/entry-date`, { date: d }))
+  const shown = date(m.entryDate) || 'unbekannt'
+  if (value === null) return <>{shown}{(m.takenOverAt || !m.entryDate) && <button className="link" onClick={() => setValue(m.entryDate ?? '')}>Eintrittsdatum {m.entryDate ? 'korrigieren' : 'eintragen'}</button>}</>
+  return (
+    <form onSubmit={e => { e.preventDefault(); void save(value) }}>
+      <input type="date" required autoFocus aria-label="Eintrittsdatum" value={value} onChange={e => setValue(e.target.value)} />
+      <div className="muted">Nur das echte Datum eintragen, nichts schätzen. Die Änderung wird protokolliert.</div>
+      <button disabled={busy || !value}>Speichern</button>
+      {m.entryDate && <button type="button" className="secondary" disabled={busy} onClick={() => save(null)}>Als unbekannt speichern</button>}
+      <button type="button" className="link" onClick={() => setValue(null)}>Abbrechen</button>
+      <ErrorBox error={error} />
+    </form>
+  )
+}
+
 function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
   const adopted = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium')
   const [resolutionId, setResolutionId] = useState(adopted[0]?.id ?? '')
@@ -79,8 +98,9 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
         <dt>E-Mail</dt><dd>{m.email}</dd>
         <dt>Mitgliedsart</dt><dd>{typeLabel(m.type)}</dd>
         <dt>Beitrag</dt><dd>{m.feeCategory}</dd>
-        <dt>Antrag</dt><dd>{date(m.appliedOn)}</dd>
-        {m.entryDate && <><dt>Eintritt</dt><dd>{date(m.entryDate)}</dd></>}
+        {m.appliedOn && <><dt>Antrag</dt><dd>{date(m.appliedOn)}</dd></>}
+        {m.takenOverAt && <><dt>Übernommen</dt><dd>am {date(m.takenOverAt)}{m.takenOverBy && ` von ${m.takenOverBy}`}</dd></>}
+        {(m.status === 'Active' || m.status === 'Left') && <><dt>Eintritt</dt><dd><EntryDate m={m} onChanged={onChanged} /></dd></>}
         {m.exitDate && <><dt>Austritt</dt><dd>{date(m.exitDate)}</dd></>}
       </dl>
       {m.status === 'Applied' && <>

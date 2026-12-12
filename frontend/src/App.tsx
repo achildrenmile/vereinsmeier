@@ -22,6 +22,8 @@ import Settings from './pages/Settings'
 import Applications from './pages/Applications'
 import ApplicationDetail from './pages/ApplicationDetail'
 import Onboarding from './pages/Onboarding'
+import Takeover from './pages/Takeover'
+import CompleteData from './pages/CompleteData'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -49,6 +51,7 @@ export default function App() {
 
   if (path === '/antrag') return <Application club={club} />
   if (path === '/antrag/bestaetigen') return <ConfirmApplication />
+  if (path === '/meine-angaben') return <CompleteData />
   if (path === '/callback') return <Callback onUser={setUser} />
   if (!ready) return null
   if (!user)
@@ -69,6 +72,7 @@ export default function App() {
     ['/mitglieder', 'Mitglieder', isPraesidium(r)],
     ['/antraege', 'Anträge', isPraesidium(r)],
     ['/onboarding', 'Onboarding', isPraesidium(r)],
+    ['/uebernahme', 'Übernahme', isPraesidium(r)],
     ['/beitraege', 'Beiträge', isFinance(r)],
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
@@ -104,9 +108,10 @@ export default function App() {
             <Route path="/antraege" element={<Applications />} />
             <Route path="/antraege/:id" element={<ApplicationDetail />} />
             <Route path="/onboarding" element={<Onboarding />} />
+            <Route path="/uebernahme" element={<Takeover />} />
             <Route path="/rechnungspruefer" element={<Auditors />} />
           </>}
-          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/rechnungspruefer'].map(p =>
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/rechnungspruefer'].map(p =>
             <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />
