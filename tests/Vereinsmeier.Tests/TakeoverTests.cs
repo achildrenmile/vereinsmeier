@@ -345,6 +345,7 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     {
         await using var app = new App(pg);
         await app.ListAsync(Header + Anna);
+        app.Clock.Now += TimeSpan.FromMinutes(1); // sources are shown in the order of their creation
         await app.ListAsync("Vorname;Nachname;E-Mail;Geburtsdatum\nAnna;Muster;anna@example.org;2.2.1985\n", "Zweite");
         var (a, b) = (await app.IdAsync("Anna Muster", "Liste"), await app.IdAsync("Anna Muster", "Zweite"));
         await app.PostAsync("/takeover/duplicates/confirm", new { personId = a, target = "Row", targetId = b });
