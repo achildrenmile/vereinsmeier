@@ -79,7 +79,9 @@ public static class MinutesPdf
         if (string.IsNullOrWhiteSpace(m.Minutes)) section.AddParagraph("(noch kein Protokolltext)").Format.Font.Italic = true;
         else foreach (var line in m.Minutes.Replace("\r", "").Split('\n')) section.AddParagraph(line);
 
-        var sign = section.AddParagraph("\n\n______________________________          ______________________________\nVorsitz                                                               Protokoll");
+        // Tab stop: repeated spaces are printed as one, which moved both names under the first line.
+        var sign = section.AddParagraph("\n\n______________________________\t______________________________\nVorsitz\tProtokoll");
+        sign.Format.AddTabStop(Unit.FromCentimeter(8.5));
         sign.Format.SpaceBefore = Unit.FromCentimeter(1);
         sign.Format.Font.Size = 9;
         var foot = section.AddParagraph(m.ClosedAt is { } closed
