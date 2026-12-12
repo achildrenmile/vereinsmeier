@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Platform;
 
@@ -33,14 +34,15 @@ public static class AuditEndpoints
         audit.MapPost("/years/{year:int}/findings", async (int year, FindingInput input, AuditService s, CancellationToken ct) =>
             await s.AddFindingAsync(year, input, ct)).RequireAuthorization(Policies.Audit);
         audit.MapPut("/findings/{id:guid}", async (Guid id, FindingInput input, AuditService s, CancellationToken ct) =>
-            await s.EditFindingAsync(id, input, ct)).RequireAuthorization(Policies.Audit);
+            await s.EditFindingAsync(id, input, ct)).RequireAuthorization(Policies.Audit).FiscalYear(FiscalYearFrom.Finding);
         audit.MapPost("/findings/{id:guid}/resolve", async (Guid id, AuditService s, CancellationToken ct) =>
-            await s.SetStatusAsync(id, FindingStatus.Resolved, ct)).RequireAuthorization(Policies.Audit);
+            await s.SetStatusAsync(id, FindingStatus.Resolved, ct)).RequireAuthorization(Policies.Audit).FiscalYear(FiscalYearFrom.Finding);
         audit.MapPost("/findings/{id:guid}/reopen", async (Guid id, AuditService s, CancellationToken ct) =>
-            await s.SetStatusAsync(id, FindingStatus.Open, ct)).RequireAuthorization(Policies.Audit);
+            await s.SetStatusAsync(id, FindingStatus.Open, ct)).RequireAuthorization(Policies.Audit).FiscalYear(FiscalYearFrom.Finding);
         audit.MapPost("/findings/{id:guid}/respond", async (Guid id, FindingResponseInput input, AuditService s, CancellationToken ct) =>
-            await s.RespondAsync(id, input.Response, ct)).RequireAuthorization(Policies.Finance);
+            await s.RespondAsync(id, input.Response, ct)).RequireAuthorization(Policies.Finance).FiscalYear(FiscalYearFrom.Finding);
 
+        audit.MapGet("/years/{year:int}/overview", async (int year, AuditService s, CancellationToken ct) => await s.OverviewAsync(year, ct));
         audit.MapGet("/years/{year:int}/report", async (int year, AuditService s, CancellationToken ct) =>
             await s.ReportAsync(year, ct) is { } r ? Results.Ok(r) : Results.NoContent());
         audit.MapPut("/years/{year:int}/report", async (int year, AuditReportInput input, AuditService s, CancellationToken ct) =>
@@ -66,7 +68,7 @@ public static class AuditEndpoints
             var r = await db.Receipts.FindAsync([id], ct);
             if (r is null || await store.OpenAsync(r.StorageKey, ct) is not { } stream) return Results.NotFound();
             return Results.File(stream, r.ContentType, r.FiledName is null ? r.OriginalFileName : Path.GetFileName(r.FiledName));
-        });
+        }).FiscalYear(FiscalYearFrom.Receipt);
         return api;
     }
 }

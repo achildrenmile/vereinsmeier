@@ -1,3 +1,4 @@
+import type { MemberType } from '../memberTypes'
 export type FormCategory = { key: string; label: string; amount: number; maxAge: number | null; requiresProof: boolean }
 export type DeclarationKind = 'Statutes' | 'Privacy' | 'Photo'
 export type FormDeclaration = { kind: DeclarationKind; text: string; required: boolean; url: string | null }
@@ -73,7 +74,6 @@ export type ListItem = {
   id: string; status: ApplicationStatus; name: string; callSign: string | null; feeCategory: string; courseName: string | null
   submittedAt: string; decidedAt: string | null; total: number | null; suggestedPayments: number
 }
-export type MemberType = 'Supporting' | 'Ordinary'
 export type Detail = {
   id: string; status: ApplicationStatus; firstName: string; lastName: string; email: string; phone: string; callSign: string | null
   birthDate: string; age: number; street: string; postalCode: string; city: string; feeCategory: string

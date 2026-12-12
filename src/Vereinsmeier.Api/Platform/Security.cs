@@ -36,7 +36,7 @@ public sealed class MfaHandler(IConfiguration cfg) : AuthorizationHandler<MfaReq
         user.FindAll("amr").Any(c => c.Value.Contains("otp", StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>Writes a JSON body for 403s caused by the missing second factor.</summary>
+/// <summary>Writes a JSON body for 403s caused by the missing second factor or by the term of an auditor.</summary>
 public sealed class MfaResultHandler : IAuthorizationMiddlewareResultHandler
 {
     private readonly AuthorizationMiddlewareResultHandler fallback = new();
@@ -47,6 +47,12 @@ public sealed class MfaResultHandler : IAuthorizationMiddlewareResultHandler
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             await context.Response.WriteAsJsonAsync(new { error = MfaHandler.FailureMessage, code = "mfa_required" });
+            return;
+        }
+        if (result.Forbidden && result.AuthorizationFailure?.FailureReasons.FirstOrDefault(r => r.Handler is Auditors.AuditorTermHandler) is { } refused)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { error = refused.Message, code = Auditors.AuditorTermHandler.Code });
             return;
         }
         await fallback.HandleAsync(next, context, policy, result);

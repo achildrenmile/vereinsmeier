@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, date, today } from '../api'
+import { api, date, download, today } from '../api'
 import type { Member } from '../pages/Members'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
-import { download } from '../download'
 import { kindHint, kindText, outcomeText, type DataRequest, type ErasurePreview, type Outcome, type RequestKind } from './model'
 import { Area, Confirm, CopyText } from './shared'
 
@@ -107,7 +106,7 @@ export function RequestDetail() {
         <p>{kindHint[r.kind]}</p>
         {!checked && <p className="muted">Möglich nach der Prüfung der Identität.</p>}
         {checked && (r.kind === 'Access' || r.kind === 'Portability') &&
-          <button className="secondary" disabled={busy} onClick={() => run(() => download(`${url}/export`))}>Daten herunterladen (JSON)</button>}
+          <button className="secondary" disabled={busy} onClick={() => run(() => download(`${url}/export`, 'datenauskunft.json'))}>Daten herunterladen (JSON)</button>}
         {checked && r.kind === 'ConsentWithdrawal' && r.memberId && <Confirm label="Foto-Einwilligung widerrufen" yes="Ja, widerrufen" disabled={busy}
           question="Die Foto-Einwilligung dieses Mitglieds jetzt widerrufen?" onYes={() => run(async () => { await api.post(`${url}/withdraw-photo-consent`); setInfo('Die Einwilligung ist widerrufen.') })} />}
         {info && <p className="ok" role="status">{info}</p>}

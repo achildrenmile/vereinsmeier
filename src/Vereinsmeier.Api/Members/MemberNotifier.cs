@@ -20,10 +20,9 @@ public sealed class MemberNotifier(VereinsDb db, IMailSender mail, IOptions<Club
     public async Task<bool> WelcomeAsync(Member m, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(m.Email)) return false;
-        var type = m.Type == MemberType.Ordinary ? "ordentliches Mitglied" : "Fördermitglied";
         var body = $"Liebe/r {m.FirstName},\n\n"
             + $"herzlich willkommen bei {Club.Name}! Das Präsidium hat deinen Antrag angenommen. "
-            + $"Du bist ab {m.EntryDate?.ToString("dd.MM.yyyy", De)} {type} mit der Mitgliedsnummer {m.Number}.\n\n"
+            + $"Du bist ab {m.EntryDate?.ToString("dd.MM.yyyy", De)} {MemberTypes.Label(m.Type)} mit der Mitgliedsnummer {m.Number}.\n\n"
             + "Die Vorschreibung für den Mitgliedsbeitrag bekommst du mit einer eigenen Nachricht.\n\n"
             + $"Wir freuen uns auf dich!\nDas Präsidium von {Club.Name}";
         var ok = await LoggedAsync(m.Email, $"Willkommen bei {Club.Name}", body, WelcomeKind, m.Id, ct);

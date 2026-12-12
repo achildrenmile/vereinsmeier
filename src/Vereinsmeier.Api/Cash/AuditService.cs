@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
@@ -8,7 +9,12 @@ public sealed record FindingInput(string Text, Guid? CashEntryId);
 
 public sealed record FindingResponseInput(string Response);
 
-public sealed record AuditReportInput(DateOnly Date, string Auditors, string Result, DischargeRecommendation Recommendation, string? Remarks);
+/// <param name="RefreshAuditors">Existing report: take the names from the auditor terms again instead of keeping the stored ones.</param>
+public sealed record AuditReportInput(DateOnly Date, string Result, DischargeRecommendation Recommendation, string? Remarks, bool RefreshAuditors = false);
+
+/// <param name="Auditors">Auditors whose term covers the year.</param>
+public sealed record AuditOverviewDto(int Year, List<string> Auditors, DateOnly StatementDue, DateOnly? StatementOn, bool StatementOverdue,
+    DateOnly AuditDue, DateOnly? AuditedOn, bool AuditOverdue);
 
 public sealed record FindingEntry(DateOnly Date, decimal Amount, string Category, string? Counterparty, string Text);
 
@@ -84,28 +90,56 @@ public sealed class AuditService(VereinsDb db, ICurrentActor actor, TimeProvider
     public Task<AuditReport?> ReportAsync(int year, CancellationToken ct = default) =>
         db.AuditReports.AsNoTracking().FirstOrDefaultAsync(r => r.Year == year, ct);
 
+    /// <summary>Auditors and deadlines of § 21 VerG. Closing the year counts as drawing up the statement.</summary>
+    public async Task<AuditOverviewDto> OverviewAsync(int year, CancellationToken ct = default)
+    {
+        var directory = new AuditorDirectory(db, clock);
+        var d = await DeadlinesAsync(db, year, clock.LocalTimeZone, ct);
+        // A year without bookings was kept outside the app: its deadlines are shown, but nothing is called overdue.
+        var kept = await db.CashEntries.AnyAsync(e => e.Date.Year == year, ct);
+        return new(year, await directory.NamesAsync(year, ct), d.StatementDue, d.StatementOn, kept && d.StatementOverdue(directory.Today),
+            d.AuditDue, d.AuditedOn, kept && d.AuditOverdue(directory.Today));
+    }
+
+    public static async Task<AuditDeadlines> DeadlinesAsync(VereinsDb db, int year, TimeZoneInfo zone, CancellationToken ct = default)
+    {
+        var closedAt = await db.FiscalYears.Where(f => f.Year == year).Select(f => (DateTimeOffset?)f.ClosedAt).FirstOrDefaultAsync(ct);
+        var auditedOn = await db.AuditReports.Where(r => r.Year == year).Select(r => (DateOnly?)r.Date).FirstOrDefaultAsync(ct);
+        return AuditDeadlines.For(year, closedAt is { } at ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime) : null, auditedOn);
+    }
+
+    /// <summary>
+    /// The auditors come from the terms that cover the year (UC-K-05) and are stored as text with the report, so later
+    /// changes of terms or names do not alter it.
+    /// </summary>
+    private async Task<string> AuditorsAsync(int year, CancellationToken ct)
+    {
+        var names = await new AuditorDirectory(db, clock).NamesAsync(year, ct);
+        return names.Count > 0 ? string.Join(", ", names)
+            : throw new DomainException($"Für {year} ist keine Funktionsperiode von Rechnungsprüfer/innen erfasst. Bitte zuerst das Präsidium ersuchen, sie einzutragen.");
+    }
+
     /// <summary>Creates or updates the audit report. The audit date cannot lie in the future or before the end of the audited year.</summary>
     public async Task<AuditReport> SaveReportAsync(int year, AuditReportInput input, CancellationToken ct = default)
     {
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         if (input.Date > today) throw new DomainException("Das Prüfdatum darf nicht in der Zukunft liegen.");
         if (input.Date <= new DateOnly(year, 12, 31)) throw new DomainException($"Das Prüfdatum muss nach dem Ende des Jahres {year} liegen.");
-        var auditors = Required(input.Auditors, "Bitte die Rechnungsprüfer angeben.");
         var result = Required(input.Result, "Bitte das Prüfergebnis eingeben.");
 
         var report = await db.AuditReports.FirstOrDefaultAsync(r => r.Year == year, ct);
         if (report is null)
         {
-            report = new AuditReport { Year = year, CreatedBy = actor.Name, CreatedAt = clock.GetUtcNow() };
+            report = new AuditReport { Year = year, CreatedBy = actor.Name, CreatedAt = clock.GetUtcNow(), Auditors = await AuditorsAsync(year, ct) };
             db.AuditReports.Add(report);
         }
         else
         {
+            if (input.RefreshAuditors) report.Auditors = await AuditorsAsync(year, ct);
             report.UpdatedBy = actor.Name;
             report.UpdatedAt = clock.GetUtcNow();
         }
         report.Date = input.Date;
-        report.Auditors = auditors;
         report.Result = result;
         report.Recommendation = input.Recommendation;
         report.Remarks = string.IsNullOrWhiteSpace(input.Remarks) ? null : input.Remarks.Trim();

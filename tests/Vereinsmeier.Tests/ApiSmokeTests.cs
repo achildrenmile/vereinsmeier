@@ -79,7 +79,9 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var list = await http.SendAsync(As(HttpMethod.Get, "/api/members", "praesident"));
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/cash/years/2026/report", "rechnungspruefer"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/cash/years/2026/report", "kassier"))).StatusCode);
+        // The role alone is not enough, see AuditorApiTests.
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, "/api/cash/years/2026/report", "rechnungspruefer"))).StatusCode);
         var auditorWrite = As(HttpMethod.Post, "/api/cash/entries", "rechnungspruefer");
         auditorWrite.Content = JsonContent.Create(new { });
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(auditorWrite)).StatusCode);

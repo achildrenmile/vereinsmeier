@@ -27,7 +27,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return m;
     }
 
-    /// <summary>Who is invited: GA = all active members incl. supporting members; Präsidium = members with a Präsidium function.</summary>
+    /// <summary>Who is invited: GA = all active members of every type, also those without a vote; Präsidium = members with a Präsidium function.</summary>
     public async Task<List<Member>> InviteesAsync(Meeting m, CancellationToken ct = default)
     {
         var active = db.Members.Where(x => x.Status == MemberStatus.Active);
@@ -118,7 +118,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
 
     /// <summary>
     /// Records a resolution in a meeting. Präsidium: invitation sent and quorum present; business with Präsidium members
-    /// needs all of them in favour. GA: only ordinary members present may vote.
+    /// needs all of them in favour. GA: only members present whose type has a vote (UC-M-11).
     /// Members with a conflict of interest do not vote and do not count for quorum and majority.
     /// </summary>
     public async Task<Resolution> ResolveAsync(Guid meetingId, MeetingResolutionInput input, ResolutionService resolutions, CancellationToken ct = default)
@@ -151,8 +151,8 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         }
         else
         {
-            var eligible = presentEligible.Count(x => x.Type == MemberType.Ordinary);
-            if (votes > eligible) throw new DomainException($"Mehr Stimmen als stimmberechtigte (ordentliche) Mitglieder anwesend ({eligible}).");
+            var eligible = presentEligible.Count(x => Club.CanVote(x.Type));
+            if (votes > eligible) throw new DomainException($"Mehr Stimmen als stimmberechtigte Mitglieder anwesend ({eligible}; stimmberechtigt: {MemberTypes.VotingTypes(Club)}).");
         }
 
         var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,

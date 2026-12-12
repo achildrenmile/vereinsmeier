@@ -53,6 +53,10 @@ public sealed class ClubOptions
     public int FinancialRetentionYears { get; set; } = 7;
     /// <summary>Texts of the fee and reminder mails; see <see cref="MailTemplate"/> for the placeholders.</summary>
     public MailTemplateOptions MailTemplates { get; set; } = new();
+    /// <summary>Per member type: deciding body, vote, fee (UC-M-11).</summary>
+    public Members.MemberTypeOptions MemberTypes { get; set; } = new();
+    /// <summary>Terms of the auditors (UC-K-05).</summary>
+    public AuditorOptions Auditors { get; set; } = new();
     /// <summary>Online application: declarations and deadlines (UC-M-01, M-02).</summary>
     public ApplicationOptions Application { get; set; } = new();
     /// <summary>Course open for booking; null: no course open (UC-M-09).</summary>
@@ -78,6 +82,17 @@ public sealed class ApplicationOptions
     /// <summary>Rejected and lapsed applications are deleted after this time.</summary>
     public int ClosedRetentionMonths { get; set; } = 6;
     public int OnboardingReminderDays { get; set; } = 3;
+}
+
+/// <summary>Auditor terms. The minimum of two auditors and the deadlines of § 21 VerG are law and not configurable.</summary>
+public sealed class AuditorOptions
+{
+    /// <summary>Length of a term according to the statutes.</summary>
+    public int TermYears { get; set; } = 5;
+    /// <summary>The Präsidium is reminded this long before a term ends, in time for the agenda of the general assembly.</summary>
+    public int ReminderDays { get; set; } = 120;
+    /// <summary>After this many consecutive terms the app hints at a change; 0: no hint.</summary>
+    public int ChangeHintAfterTerms { get; set; } = 2;
 }
 
 public sealed class CourseOptions

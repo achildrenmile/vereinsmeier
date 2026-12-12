@@ -2,7 +2,7 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Members;
 
-public enum MemberType { Supporting, Ordinary }
+public enum MemberType { Supporting, Ordinary, Honorary }
 
 public enum MemberStatus { Applied, Active, Left, Rejected }
 

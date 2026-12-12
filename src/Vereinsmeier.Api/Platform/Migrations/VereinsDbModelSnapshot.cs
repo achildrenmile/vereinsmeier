@@ -397,6 +397,120 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("onboarding_items", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Auditors.AuditorTerm", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AnonymisedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anonymised_at");
+
+                    b.Property<DateOnly>("AppointedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("appointed_on");
+
+                    b.Property<string>("Appointment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("appointment");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<string>("EndNote")
+                        .HasColumnType("text")
+                        .HasColumnName("end_note");
+
+                    b.Property<DateOnly?>("EndedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ended_on");
+
+                    b.Property<int>("FirstFiscalYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_fiscal_year");
+
+                    b.Property<int>("LastFiscalYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_fiscal_year");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateOnly>("PlannedEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("planned_end");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<bool>("RecordedLater")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recorded_later");
+
+                    b.Property<DateTimeOffset?>("ReminderSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reminder_sent_at");
+
+                    b.Property<Guid?>("ResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolution_id");
+
+                    b.Property<DateTimeOffset?>("RoleGrantedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("role_granted_at");
+
+                    b.Property<string>("RoleGrantedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("role_granted_by");
+
+                    b.Property<DateTimeOffset?>("RoleWithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("role_withdrawn_at");
+
+                    b.Property<string>("RoleWithdrawnBy")
+                        .HasColumnType("text")
+                        .HasColumnName("role_withdrawn_by");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_auditor_terms");
+
+                    b.HasIndex("Email")
+                        .HasDatabaseName("ix_auditor_terms_email");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_auditor_terms_member_id");
+
+                    b.HasIndex("ResolutionId")
+                        .HasDatabaseName("ix_auditor_terms_resolution_id");
+
+                    b.ToTable("auditor_terms", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Cash.AuditFinding", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1707,6 +1821,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("member_id");
 
+                    b.Property<DateTimeOffset?>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
                     b.Property<Guid>("ResolutionId")
                         .HasColumnType("uuid")
                         .HasColumnName("resolution_id");
@@ -1798,6 +1916,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("approval_threshold");
 
+                    b.Property<string>("Auditors")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("auditors");
+
                     b.Property<string>("Bic")
                         .HasColumnType("text")
                         .HasColumnName("bic");
@@ -1826,6 +1951,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("mail_templates");
+
+                    b.Property<string>("MemberTypes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("member_types");
 
                     b.Property<string>("Name")
                         .IsRequired()

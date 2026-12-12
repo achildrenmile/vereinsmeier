@@ -165,6 +165,20 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         Assert.Equal("https://example.org/statuten", open.GetProperty("declarations")[0].GetProperty("url").GetString());
     }
 
+    [Theory]
+    [InlineData("/api/applications", null)]
+    [InlineData("/api/membership-applications", "praesident")]
+    public async Task A_member_type_in_the_form_is_ignored(string url, string? roles)
+    {
+        await using var app = new App(pg);
+        var challenge = (await app.Http.GetFromJsonAsync<JsonElement>("/api/applications/challenge")).GetProperty("challenge").GetString();
+        var body = JsonSerializer.SerializeToNode(ApplicationForms.Adult() with { Challenge = challenge, Nonce = 0 }, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsObject();
+        body["memberType"] = "Honorary";
+        body["type"] = "Ordinary";
+        await JsonAsync(await app.AsAsync(roles, HttpMethod.Post, url, body), HttpStatusCode.Created);
+        Assert.Equal(MemberType.Supporting, (await app.SingleAsync()).MemberType);
+    }
+
     [Fact]
     public async Task Adult_confirms_and_the_application_waits_for_a_decision()
     {

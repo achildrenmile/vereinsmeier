@@ -13,8 +13,8 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Platform.Migrations
 {
     [DbContext(typeof(VereinsDb))]
-    [Migration("20261212120102_DataProtection")]
-    partial class DataProtection
+    [Migration("20261212112406_MemberTypesAndAuditorTerms")]
+    partial class MemberTypesAndAuditorTerms
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -115,10 +115,6 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<Guid?>("MemberId")
                         .HasColumnType("uuid")
                         .HasColumnName("member_id");
-
-                    b.Property<int?>("PrivacyInformationNumber")
-                        .HasColumnType("integer")
-                        .HasColumnName("privacy_information_number");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
@@ -398,6 +394,120 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_onboarding_items_member_id_kind");
 
                     b.ToTable("onboarding_items", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Auditors.AuditorTerm", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AnonymisedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anonymised_at");
+
+                    b.Property<DateOnly>("AppointedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("appointed_on");
+
+                    b.Property<string>("Appointment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("appointment");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<string>("EndNote")
+                        .HasColumnType("text")
+                        .HasColumnName("end_note");
+
+                    b.Property<DateOnly?>("EndedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ended_on");
+
+                    b.Property<int>("FirstFiscalYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_fiscal_year");
+
+                    b.Property<int>("LastFiscalYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_fiscal_year");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateOnly>("PlannedEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("planned_end");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<bool>("RecordedLater")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recorded_later");
+
+                    b.Property<DateTimeOffset?>("ReminderSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reminder_sent_at");
+
+                    b.Property<Guid?>("ResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolution_id");
+
+                    b.Property<DateTimeOffset?>("RoleGrantedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("role_granted_at");
+
+                    b.Property<string>("RoleGrantedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("role_granted_by");
+
+                    b.Property<DateTimeOffset?>("RoleWithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("role_withdrawn_at");
+
+                    b.Property<string>("RoleWithdrawnBy")
+                        .HasColumnType("text")
+                        .HasColumnName("role_withdrawn_by");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_auditor_terms");
+
+                    b.HasIndex("Email")
+                        .HasDatabaseName("ix_auditor_terms_email");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_auditor_terms_member_id");
+
+                    b.HasIndex("ResolutionId")
+                        .HasDatabaseName("ix_auditor_terms_resolution_id");
+
+                    b.ToTable("auditor_terms", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Cash.AuditFinding", b =>
@@ -1710,6 +1820,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("member_id");
 
+                    b.Property<DateTimeOffset?>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
                     b.Property<Guid>("ResolutionId")
                         .HasColumnType("uuid")
                         .HasColumnName("resolution_id");
@@ -1801,6 +1915,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("approval_threshold");
 
+                    b.Property<string>("Auditors")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("auditors");
+
                     b.Property<string>("Bic")
                         .HasColumnType("text")
                         .HasColumnName("bic");
@@ -1829,6 +1950,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("mail_templates");
+
+                    b.Property<string>("MemberTypes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("member_types");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1958,630 +2086,6 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_outbox_mails_status_next_attempt_at");
 
                     b.ToTable("outbox_mails", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.ConsentTextVersion", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("PhotoText")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("photo_text");
-
-                    b.Property<string>("PrivacyText")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("privacy_text");
-
-                    b.Property<DateTimeOffset>("RecordedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("recorded_at");
-
-                    b.Property<string>("RecordedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("recorded_by");
-
-                    b.Property<string>("StatutesText")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("statutes_text");
-
-                    b.Property<string>("Version")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("version");
-
-                    b.HasKey("Id")
-                        .HasName("pk_consent_text_versions");
-
-                    b.HasIndex("Version")
-                        .IsUnique()
-                        .HasDatabaseName("ix_consent_text_versions_version");
-
-                    b.ToTable("consent_text_versions", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.DataBreach", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset?>("AssessedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("assessed_at");
-
-                    b.Property<string>("AssessedBy")
-                        .HasColumnType("text")
-                        .HasColumnName("assessed_by");
-
-                    b.Property<DateTimeOffset?>("ClosedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("closed_at");
-
-                    b.Property<string>("ClosedBy")
-                        .HasColumnType("text")
-                        .HasColumnName("closed_by");
-
-                    b.Property<string>("Consequences")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("consequences");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("created_by");
-
-                    b.Property<string>("DataCategories")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("data_categories");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("description");
-
-                    b.Property<DateTimeOffset>("KnownAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("known_at");
-
-                    b.Property<string>("LateReason")
-                        .HasColumnType("text")
-                        .HasColumnName("late_reason");
-
-                    b.Property<string>("Measures")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("measures");
-
-                    b.Property<string>("NoReportReason")
-                        .HasColumnType("text")
-                        .HasColumnName("no_report_reason");
-
-                    b.Property<int>("Number")
-                        .HasColumnType("integer")
-                        .HasColumnName("number");
-
-                    b.Property<string>("OccurredText")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("occurred_text");
-
-                    b.Property<string>("PersonCategories")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("person_categories");
-
-                    b.Property<int?>("PersonCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("person_count");
-
-                    b.Property<DateOnly?>("PersonsInformedOn")
-                        .HasColumnType("date")
-                        .HasColumnName("persons_informed_on");
-
-                    b.Property<string>("PersonsNotInformedReason")
-                        .HasColumnType("text")
-                        .HasColumnName("persons_not_informed_reason");
-
-                    b.Property<int?>("RecordCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("record_count");
-
-                    b.Property<string>("ReportReference")
-                        .HasColumnType("text")
-                        .HasColumnName("report_reference");
-
-                    b.Property<DateTimeOffset?>("ReportedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("reported_at");
-
-                    b.Property<string>("Risk")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("risk");
-
-                    b.Property<string>("RiskReason")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("risk_reason");
-
-                    b.Property<uint>("RowVersion")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("title");
-
-                    b.HasKey("Id")
-                        .HasName("pk_data_breaches");
-
-                    b.HasIndex("Number")
-                        .IsUnique()
-                        .HasDatabaseName("ix_data_breaches_number");
-
-                    b.ToTable("data_breaches", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.DataSubjectRequest", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Answer")
-                        .HasColumnType("text")
-                        .HasColumnName("answer");
-
-                    b.Property<string>("AnsweredBy")
-                        .HasColumnType("text")
-                        .HasColumnName("answered_by");
-
-                    b.Property<DateOnly?>("AnsweredOn")
-                        .HasColumnType("date")
-                        .HasColumnName("answered_on");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("created_by");
-
-                    b.Property<string>("Email")
-                        .HasColumnType("text")
-                        .HasColumnName("email");
-
-                    b.Property<DateTimeOffset?>("ErasedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("erased_at");
-
-                    b.Property<string>("ErasedBy")
-                        .HasColumnType("text")
-                        .HasColumnName("erased_by");
-
-                    b.Property<DateOnly?>("ExtendedOn")
-                        .HasColumnType("date")
-                        .HasColumnName("extended_on");
-
-                    b.Property<int>("ExtensionMonths")
-                        .HasColumnType("integer")
-                        .HasColumnName("extension_months");
-
-                    b.Property<DateOnly?>("ExtensionNoticeOn")
-                        .HasColumnType("date")
-                        .HasColumnName("extension_notice_on");
-
-                    b.Property<string>("ExtensionReason")
-                        .HasColumnType("text")
-                        .HasColumnName("extension_reason");
-
-                    b.Property<string>("IdentityCheckedBy")
-                        .HasColumnType("text")
-                        .HasColumnName("identity_checked_by");
-
-                    b.Property<DateOnly?>("IdentityCheckedOn")
-                        .HasColumnType("date")
-                        .HasColumnName("identity_checked_on");
-
-                    b.Property<string>("IdentityMethod")
-                        .HasColumnType("text")
-                        .HasColumnName("identity_method");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("kind");
-
-                    b.Property<Guid?>("MemberId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("member_id");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("name");
-
-                    b.Property<string>("Note")
-                        .HasColumnType("text")
-                        .HasColumnName("note");
-
-                    b.Property<string>("Outcome")
-                        .HasColumnType("text")
-                        .HasColumnName("outcome");
-
-                    b.Property<DateOnly>("ReceivedOn")
-                        .HasColumnType("date")
-                        .HasColumnName("received_on");
-
-                    b.Property<DateOnly?>("RemindedFor")
-                        .HasColumnType("date")
-                        .HasColumnName("reminded_for");
-
-                    b.Property<uint>("RowVersion")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_data_subject_requests");
-
-                    b.HasIndex("AnsweredOn")
-                        .HasDatabaseName("ix_data_subject_requests_answered_on");
-
-                    b.HasIndex("MemberId")
-                        .HasDatabaseName("ix_data_subject_requests_member_id");
-
-                    b.ToTable("data_subject_requests", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.PrivacyInformation", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<int>("Number")
-                        .HasColumnType("integer")
-                        .HasColumnName("number");
-
-                    b.Property<DateTimeOffset>("PublishedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("published_at");
-
-                    b.Property<string>("PublishedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("published_by");
-
-                    b.Property<DateOnly>("PublishedOn")
-                        .HasColumnType("date")
-                        .HasColumnName("published_on");
-
-                    b.Property<Guid?>("ResolutionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("resolution_id");
-
-                    b.Property<string>("ResolutionLabel")
-                        .HasColumnType("text")
-                        .HasColumnName("resolution_label");
-
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("text");
-
-                    b.HasKey("Id")
-                        .HasName("pk_privacy_information");
-
-                    b.HasIndex("Number")
-                        .IsUnique()
-                        .HasDatabaseName("ix_privacy_information_number");
-
-                    b.ToTable("privacy_information", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.PrivacySettings", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("ContactEmail")
-                        .HasColumnType("text")
-                        .HasColumnName("contact_email");
-
-                    b.Property<string>("ContactName")
-                        .HasColumnType("text")
-                        .HasColumnName("contact_name");
-
-                    b.Property<string>("ContactPhone")
-                        .HasColumnType("text")
-                        .HasColumnName("contact_phone");
-
-                    b.Property<string>("ControllerDetails")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("controller_details");
-
-                    b.Property<int>("RequestRetentionMonths")
-                        .HasColumnType("integer")
-                        .HasColumnName("request_retention_months");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("updated_by");
-
-                    b.HasKey("Id")
-                        .HasName("pk_privacy_settings");
-
-                    b.ToTable("privacy_settings", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.ProcessingActivity", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("DataCategories")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("data_categories");
-
-                    b.Property<string>("ErasureNote")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("erasure_note");
-
-                    b.Property<string>("LegalBasis")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("legal_basis");
-
-                    b.Property<string>("PersonCategories")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("person_categories");
-
-                    b.Property<int>("Position")
-                        .HasColumnType("integer")
-                        .HasColumnName("position");
-
-                    b.Property<string>("Purpose")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("purpose");
-
-                    b.Property<string>("Recipients")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("recipients");
-
-                    b.Property<string>("ReviewedPeriods")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("reviewed_periods");
-
-                    b.Property<string>("SecurityMeasures")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("security_measures");
-
-                    b.Property<string>("TemplateKey")
-                        .HasColumnType("text")
-                        .HasColumnName("template_key");
-
-                    b.Property<string>("ThirdCountries")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("third_countries");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("title");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("updated_by");
-
-                    b.HasKey("Id")
-                        .HasName("pk_processing_activities");
-
-                    b.HasIndex("TemplateKey")
-                        .IsUnique()
-                        .HasDatabaseName("ix_processing_activities_template_key");
-
-                    b.ToTable("processing_activities", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.Processor", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.PrimitiveCollection<List<Guid>>("ActivityIds")
-                        .IsRequired()
-                        .HasColumnType("uuid[]")
-                        .HasColumnName("activity_ids");
-
-                    b.Property<string>("AgreementContentType")
-                        .HasColumnType("text")
-                        .HasColumnName("agreement_content_type");
-
-                    b.Property<DateOnly?>("AgreementDate")
-                        .HasColumnType("date")
-                        .HasColumnName("agreement_date");
-
-                    b.Property<string>("AgreementFileKey")
-                        .HasColumnType("text")
-                        .HasColumnName("agreement_file_key");
-
-                    b.Property<string>("AgreementUrl")
-                        .HasColumnType("text")
-                        .HasColumnName("agreement_url");
-
-                    b.Property<string>("DataCategories")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("data_categories");
-
-                    b.Property<DateOnly?>("EndedOn")
-                        .HasColumnType("date")
-                        .HasColumnName("ended_on");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("kind");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("name");
-
-                    b.Property<string>("Place")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("place");
-
-                    b.Property<string>("Purpose")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("purpose");
-
-                    b.Property<DateTimeOffset?>("ReleasedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("released_at");
-
-                    b.Property<string>("ReleasedBy")
-                        .HasColumnType("text")
-                        .HasColumnName("released_by");
-
-                    b.Property<uint>("RowVersion")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.Property<string>("Safeguards")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("safeguards");
-
-                    b.Property<string>("ServiceKey")
-                        .HasColumnType("text")
-                        .HasColumnName("service_key");
-
-                    b.Property<bool?>("ThirdCountry")
-                        .HasColumnType("boolean")
-                        .HasColumnName("third_country");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("updated_by");
-
-                    b.HasKey("Id")
-                        .HasName("pk_processors");
-
-                    b.HasIndex("ServiceKey")
-                        .IsUnique()
-                        .HasDatabaseName("ix_processors_service_key");
-
-                    b.ToTable("processors", (string)null);
-                });
-
-            modelBuilder.Entity("Vereinsmeier.Api.Privacy.RecordVersion", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("ApprovedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("approved_at");
-
-                    b.Property<string>("ApprovedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("approved_by");
-
-                    b.Property<DateOnly>("ApprovedOn")
-                        .HasColumnType("date")
-                        .HasColumnName("approved_on");
-
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("content");
-
-                    b.Property<string>("ContentSha256")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("content_sha256");
-
-                    b.Property<int>("Number")
-                        .HasColumnType("integer")
-                        .HasColumnName("number");
-
-                    b.Property<Guid?>("ResolutionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("resolution_id");
-
-                    b.Property<string>("ResolutionLabel")
-                        .HasColumnType("text")
-                        .HasColumnName("resolution_label");
-
-                    b.HasKey("Id")
-                        .HasName("pk_record_versions");
-
-                    b.HasIndex("Number")
-                        .IsUnique()
-                        .HasDatabaseName("ix_record_versions_number");
-
-                    b.ToTable("record_versions", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Receipts.Receipt", b =>

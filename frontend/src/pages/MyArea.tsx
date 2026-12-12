@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { api, date, eur, openFile } from '../api'
+import { api, date, download, eur, openFile } from '../api'
 import { declarationText, type DeclarationKind } from '../applications/model'
-import { download } from '../download'
+import { typeLabel } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type MyData = {
@@ -41,7 +41,7 @@ export default function MyArea() {
       <MyDeclarations />
       <Card title="Datenauskunft">
         <p>Lade alle Daten herunter, die der Verein über dich gespeichert hat (Mitgliedsdaten, Verlauf, Beiträge, Zahlungen, Ausleihen, Einwilligungen, versendete E-Mails).</p>
-        <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export'))}>Meine Daten herunterladen (JSON)</button>
+        <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export', 'datenauskunft.json'))}>Meine Daten herunterladen (JSON)</button>
         <ErrorBox error={actionError} />
       </Card>
     </>
@@ -60,7 +60,7 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
     <Card title={`${member.firstName} ${member.lastName}`}>
       <dl className="facts">
         {member.number != null && <><dt>Mitgliedsnummer</dt><dd>{member.number}</dd></>}
-        <dt>Status</dt><dd><Badge tone={member.status === 'Active' ? 'ok' : 'neutral'}>{member.status === 'Active' ? (member.type === 'Ordinary' ? 'ordentliches Mitglied' : 'Fördermitglied') : 'ausgetreten'}</Badge></dd>
+        <dt>Status</dt><dd><Badge tone={member.status === 'Active' ? 'ok' : 'neutral'}>{member.status === 'Active' ? typeLabel(member.type) : 'ausgetreten'}</Badge></dd>
         {member.entryDate && <><dt>Eintritt</dt><dd>{date(member.entryDate)}</dd></>}
         {member.exitDate && <><dt>Austritt</dt><dd>{date(member.exitDate)}</dd></>}
         {member.callSign && <><dt>Rufzeichen</dt><dd>{member.callSign}</dd></>}
@@ -106,8 +106,8 @@ function MyFees() {
         const [label, tone] = claimStatus(c)
         return (
           <tr key={c.id}>
-            <td>{c.year}<br /><span className="muted">{c.reference}</span></td>
-            <td>{eur(c.amount)}{c.status === 'Open' && c.outstanding !== c.amount && <><br /><span className="muted">offen {eur(c.outstanding)}</span></>}<br /><span className="muted">fällig {date(c.dueDate)}</span></td>
+            <td className="wrap">{c.year}<br /><span className="muted">{c.reference}</span></td>
+            <td className="wrap">{eur(c.amount)}{c.status === 'Open' && c.outstanding !== c.amount && <><br /><span className="muted">offen {eur(c.outstanding)}</span></>}<br /><span className="muted">fällig {date(c.dueDate)}</span></td>
             <td><Badge tone={tone}>{label}</Badge></td>
             <td><button className="link" onClick={() => run(() => openFile(`/api/me/claims/${c.id}/notice.pdf`))}>PDF</button></td>
           </tr>

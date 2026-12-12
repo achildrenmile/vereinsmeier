@@ -68,8 +68,6 @@ public static class PersonalData
         {
             otherApplications = Export(found),
             internalNotes = InternalNotes(notes),
-            typeChanges = (await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == id).OrderBy(c => c.Date).ToListAsync(ct))
-                .Select(c => new { From = c.From.ToString(), To = c.To.ToString(), c.Date, c.ResolutionId }),
             resolutions = (await db.Resolutions.AsNoTracking().Where(r => r.MemberIds.Contains(id) || r.ConflictedMemberIds.Contains(id)).OrderBy(r => r.Date).ToListAsync(ct))
                 .Select(r => new { r.Label, r.Date, r.Title, concerned = r.MemberIds.Contains(id), conflicted = r.ConflictedMemberIds.Contains(id) }),
             circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))

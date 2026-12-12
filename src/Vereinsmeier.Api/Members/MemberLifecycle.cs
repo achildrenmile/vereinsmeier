@@ -3,7 +3,7 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Members;
 
-/// <summary>History entry: the member type changed (supporting ↔ ordinary) by a resolution. Append-only.</summary>
+/// <summary>History entry: the member type changed by a resolution. Append-only.</summary>
 public sealed class MemberTypeChange : IAudited
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -13,6 +13,8 @@ public sealed class MemberTypeChange : IAudited
     /// <summary>Real date the change was recorded; never backdated.</summary>
     public DateOnly Date { get; set; }
     public Guid ResolutionId { get; set; }
+    /// <summary>Time of the entry; null for changes from before it was stored.</summary>
+    public DateTimeOffset? RecordedAt { get; set; }
 }
 
 public static class MemberLifecycleRules
@@ -23,7 +25,7 @@ public static class MemberLifecycleRules
     /// </summary>
     public static bool ProofWarningDue(Member m, DateOnly today, ClubOptions club)
     {
-        if (m.Status != MemberStatus.Active || m.ExemptionProofUntil is not { } until) return false;
+        if (m.Status != MemberStatus.Active || m.ExemptionProofUntil is not { } until || !club.PaysFee(m.Type)) return false;
         var category = club.FeeCategories.FirstOrDefault(c => c.Key == m.FeeCategory);
         if (category is null || !category.RequiresProof) return false;
         return today <= until && today >= WarningWindowStart(until, club);
@@ -33,11 +35,16 @@ public static class MemberLifecycleRules
         proofUntil.AddDays(-club.ExemptionProofWarningDays);
 
     /// <summary>A resolution decides; this only checks that it is an adopted Präsidium resolution.</summary>
-    public static void RequireAdoptedPraesidiumResolution(Resolution? r, string purpose)
+    public static void RequireAdoptedPraesidiumResolution(Resolution? r, string purpose) =>
+        RequireAdoptedResolution(r, ResolutionBody.Praesidium, purpose);
+
+    public static void RequireAdoptedResolution(Resolution? r, ResolutionBody body, string purpose)
     {
         if (r is null) throw new DomainException("Beschluss nicht gefunden.");
-        if (r.Body != ResolutionBody.Praesidium || r.Outcome != ResolutionOutcome.Adopted)
-            throw new DomainException($"{purpose} braucht einen angenommenen Präsidiumsbeschluss.");
+        if (r.Body != body || r.Outcome != ResolutionOutcome.Adopted)
+            throw new DomainException(body == ResolutionBody.Praesidium
+                ? $"{purpose} braucht einen angenommenen Präsidiumsbeschluss."
+                : $"{purpose} braucht einen angenommenen Beschluss der Generalversammlung.");
     }
 
     /// <summary>A termination letter exists only for exits by termination (arrears, expulsion) decided by a resolution.</summary>

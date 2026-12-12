@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
 import type { Member } from './Members'
+import { typeShort } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { MeetingRecord, MeetingResolutionForm } from '../governance/MeetingExtras'
 
@@ -26,7 +27,7 @@ export default function Meetings() {
           <Field label="Online-Link"><input value={f.onlineLink} onChange={e => setF({ ...f, onlineLink: e.target.value })} /></Field>
         </div>
         <Field label="Tagesordnung (ein Punkt pro Zeile)"><textarea rows={5} value={f.agenda} onChange={e => setF({ ...f, agenda: e.target.value })} /></Field>
-        {f.body === 'GeneralAssembly' && <p className="muted">Die Einladung geht an alle aktiven Mitglieder (auch Fördermitglieder) und muss mindestens 14 Tage vorher raus.</p>}
+        {f.body === 'GeneralAssembly' && <p className="muted">Die Einladung geht an alle aktiven Mitglieder (auch Förder- und Ehrenmitglieder) und muss mindestens 14 Tage vorher raus.</p>}
         <ErrorBox error={actionError} />
         <button disabled={busy} onClick={() => run(() => api.post('/api/meetings', {
           body: f.body, startsAt: new Date(f.startsAt).toISOString(), location: f.location || null, onlineLink: f.onlineLink || null,
@@ -37,7 +38,7 @@ export default function Meetings() {
         <ErrorBox error={error} />
         <table><tbody>{(list ?? []).map(m => (
           <tr key={m.id} className="clickable" onClick={() => setOpen(m)}>
-            <td>{dt(m.startsAt)}</td><td>{bodyText(m.body)}</td>
+            <td className="wrap">{dt(m.startsAt)}</td><td className="wrap">{bodyText(m.body).replace(/(?=sitzung|versammlung)/, '\u00ad')}</td>
             <td>{m.closedAt ? <Badge>abgeschlossen</Badge> : m.invitationSentAt ? <Badge tone="ok">eingeladen ({m.invitedCount})</Badge> : <Badge tone="warn">nicht eingeladen</Badge>}</td>
           </tr>))}</tbody></table>
       </Card>
@@ -65,7 +66,7 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
         <h3>Anwesenheit</h3>
         <div className="checks">{(members ?? []).map(x => (
           <label key={x.id} className="check"><input type="checkbox" checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
-            {x.firstName} {x.lastName} <span className="muted">{x.type === 'Ordinary' ? 'ordentlich' : 'Förder'}</span></label>))}</div>
+            <span>{x.firstName} {x.lastName} <span className="muted">{typeShort(x.type)}</span></span></label>))}</div>
         <button className="secondary" disabled={busy} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
         <MeetingResolutionForm meetingId={m.id} body={m.body} onSaved={() => setVersion(v => v + 1)} />
       </>}
