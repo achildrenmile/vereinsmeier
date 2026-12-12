@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -18,6 +19,12 @@ namespace Vereinsmeier.Api.Platform.Migrations
                 nullable: false,
                 defaultValue: "");
 
+            migrationBuilder.AddColumn<List<Guid>>(
+                name: "chair_member_ids",
+                table: "circular_resolutions",
+                type: "uuid[]",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "authority_reports",
                 columns: table => new
@@ -35,6 +42,7 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     birth_place = table.Column<string>(type: "text", nullable: true),
                     birth_date = table.Column<DateOnly>(type: "date", nullable: true),
                     address = table.Column<string>(type: "text", nullable: true),
+                    details_saved_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     reported_on = table.Column<DateOnly>(type: "date", nullable: true),
                     channel = table.Column<string>(type: "text", nullable: true),
                     confirmation = table.Column<string>(type: "text", nullable: true),
@@ -91,6 +99,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     ended_when_recorded = table.Column<bool>(type: "boolean", nullable: false),
                     recorded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     recorded_by = table.Column<string>(type: "text", nullable: false),
+                    end_recorded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    last_change = table.Column<string>(type: "text", nullable: true),
+                    changed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    changed_by = table.Column<string>(type: "text", nullable: true),
                     reminder_sent_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     confirmation_reminder_sent_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     role_granted_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
@@ -142,6 +154,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
             migrationBuilder.DropColumn(
                 name: "offices",
                 table: "club_settings");
+
+            migrationBuilder.DropColumn(
+                name: "chair_member_ids",
+                table: "circular_resolutions");
         }
     }
 }

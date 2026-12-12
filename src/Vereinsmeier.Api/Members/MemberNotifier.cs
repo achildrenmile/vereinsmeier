@@ -43,7 +43,7 @@ public sealed class MemberNotifier(VereinsDb db, IMailSender mail, IOptions<Club
 
         var recipients = Club.KassierEmails.Count > 0
             ? Club.KassierEmails
-            : (await db.Members.Where(x => x.Status == MemberStatus.Active && x.PraesidiumFunction != null && x.Email != "").ToListAsync(ct))
+            : (await Offices.OfficeDirectory.PraesidiumAsync(db, Club.Offices, Today, ct)).Where(x => x.Email != "")
                 .Where(x => Offices.OfficeFunctions.Has(x.PraesidiumFunction, "Kassier"))
                 .Select(x => x.Email).ToList();
         if (recipients.Count == 0)

@@ -71,7 +71,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<CircularClosingWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
-builder.Services.AddScoped<PraesidiumMail>().AddOffices().AddAuditors();
+builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors();
 builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

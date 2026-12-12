@@ -53,7 +53,8 @@ public static class RetentionPeriods
             ],
             ProcessingTemplates.Offices =>
             [
-                "Geburtsort sowie abweichendes Geburtsdatum und abweichende Anschrift für eine Meldung: Löschung, sobald die Meldung als erledigt oder nicht nötig eingetragen ist.",
+                "Geburtsort sowie abweichendes Geburtsdatum und abweichende Anschrift für eine Meldung: Löschung, sobald die Meldung als erledigt oder nicht nötig eingetragen ist, "
+                    + $"spätestens {Months(club.Offices.ReportDetailMonths)} nach der Eingabe, auch wenn sie noch offen ist.",
                 "Name, Notizen und Bestätigung der Meldung: gemeinsam mit den Personendaten des Mitglieds, frühestens nach dem Ende der Funktion und der offenen Meldungen.",
                 "Funktion, Zeitraum und Beschluss bleiben ohne Namen als Vereinsgeschichte. In Protokollen und Beschlüssen bleiben die Namen.",
                 "Zustellanschrift des Vereins: bis zur nächsten Änderung.",

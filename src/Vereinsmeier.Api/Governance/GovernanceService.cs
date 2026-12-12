@@ -28,14 +28,17 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return m;
     }
 
-    /// <summary>Who is invited: GA = all active members of every type, also those without a vote; Präsidium = members with a Präsidium function.</summary>
+    /// <summary>Who is invited: GA = all active members of every type, also those without a vote; Präsidium = members with a Präsidium function on the day of the meeting.</summary>
     public async Task<List<Member>> InviteesAsync(Meeting m, CancellationToken ct = default)
     {
         var active = db.Members.Where(x => x.Status == MemberStatus.Active);
         return m.Body == ResolutionBody.GeneralAssembly
             ? await active.OrderBy(x => x.Number).ToListAsync(ct)
-            : await active.Where(x => x.PraesidiumFunction != null).OrderBy(x => x.Number).ToListAsync(ct);
+            : await Offices.OfficeDirectory.PraesidiumAsync(db, Club.Offices, DayOf(m), ct);
     }
+
+    /// <summary>Whose functions count: the Präsidium on the day of the meeting; a general assembly still has the one from before its own elections.</summary>
+    private static DateOnly DayOf(Meeting m) => ClubTime.Date(m.StartsAt) is var day && m.Body == ResolutionBody.GeneralAssembly ? day.AddDays(-1) : day;
 
     /// <summary>Sends the invitation by email. A GA invitation must go out at least the configured notice period before.</summary>
     public async Task<Meeting> InviteAsync(Guid meetingId, CancellationToken ct = default)
@@ -158,7 +161,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         }
 
         var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,
-            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.ChangesStatutes), ct);
+            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.ChangesStatutes), ct, DayOf(m));
         r.MeetingId = m.Id;
         await db.SaveChangesAsync(ct);
         return r;

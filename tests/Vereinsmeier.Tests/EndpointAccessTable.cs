@@ -182,6 +182,7 @@ public static class EndpointAccessTable
         new("/api/offices", "GET", Praesidium),
         new("/api/offices", "POST", Praesidium),
         new("/api/offices/agenda-suggestions", "GET", Praesidium),
+        new("/api/offices/changes", "GET", Praesidium),
         new("/api/offices/check", "POST", Praesidium),
         new("/api/offices/current", "GET", LinkedMember),
         new("/api/offices/unrecorded/{memberId:guid}/clear", "POST", Praesidium),

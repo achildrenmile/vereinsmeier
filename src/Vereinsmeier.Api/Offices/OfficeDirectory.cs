@@ -54,10 +54,26 @@ public sealed class OfficeDirectory(VereinsDb db, AuditorDirectory auditors, IOp
         return changed;
     }
 
+    /// <summary>
+    /// Active members with a function on the given day, with <see cref="Member.PraesidiumFunction"/> as of that day. Calculated from the
+    /// terms, so it is right from midnight on and does not wait for the sync. The members are copies: changing them saves nothing.
+    /// </summary>
+    public static async Task<List<Member>> PraesidiumAsync(VereinsDb db, OfficeOptions options, DateOnly day, CancellationToken ct = default)
+    {
+        var terms = (await db.OfficeTerms.AsNoTracking().Where(t => !t.EndedWhenRecorded).ToListAsync(ct)).ToLookup(t => t.MemberId);
+        var ids = terms.Select(g => g.Key).ToList();
+        var members = await db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active && (m.PraesidiumFunction != null || ids.Contains(m.Id)))
+            .OrderBy(m => m.Number).ToListAsync(ct);
+        foreach (var m in members.Where(m => terms.Contains(m.Id)))
+            m.PraesidiumFunction = OfficeFunctions.Join(terms[m.Id].Where(t => OfficeRules.HoldsOn(t, day)).Select(t => t.Function).Distinct().OrderBy(f => Order(f, options)));
+        return members.Where(m => !string.IsNullOrWhiteSpace(m.PraesidiumFunction)).ToList();
+    }
+
+    public Task<List<Member>> PraesidiumAsync(CancellationToken ct = default) => PraesidiumAsync(db, Options, Today, ct);
+
     /// <summary>Active members with a function, ordered as in the settings. What every member may see.</summary>
     public async Task<List<CurrentOffice>> CurrentAsync(CancellationToken ct = default) =>
-        (await db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.PraesidiumFunction != "").OrderBy(m => m.Number).ToListAsync(ct))
-        .SelectMany(m => m.PraesidiumFunction!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(f => new CurrentOffice(f, m.FullName)))
+        (await PraesidiumAsync(ct)).SelectMany(m => OfficeFunctions.Split(m.PraesidiumFunction).Select(f => new CurrentOffice(f, m.FullName)))
         .OrderBy(o => Order(o.Function)).ToList();
 
     /// <summary>
@@ -108,6 +124,7 @@ public sealed class OfficeDirectory(VereinsDb db, AuditorDirectory auditors, IOp
     /// <summary>Agenda items for a general assembly on the given day. A person decides which of them to take over.</summary>
     public async Task<List<AgendaSuggestion>> AgendaAsync(DateOnly? on, CancellationToken ct = default)
     {
+        OfficeRules.RequirePlausible(Today, on);
         var day = on is { } d && d > Today ? d : Today;
         var result = new List<AgendaSuggestion>();
         var open = await db.OfficeTerms.AsNoTracking().Where(t => t.Appointment == OfficeAppointment.Coopted && t.ConfirmedOn == null && t.EndedOn == null && t.AppointedOn <= day)

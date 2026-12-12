@@ -47,6 +47,9 @@ public sealed class AuthorityReport : IAudited
     /// <summary>Address for service of the person, if it differs from the member record; deleted when the report is closed.</summary>
     [AuditRedacted] public string? Address { get; set; }
 
+    /// <summary>When the first of these details was entered; they are deleted some months later, also while the report is open.</summary>
+    public DateTimeOffset? DetailsSavedAt { get; set; }
+
     public DateOnly? ReportedOn { get; set; }
     public ReportChannel? Channel { get; set; }
     /// <summary>Reference number or a note on the answer of the authority.</summary>
@@ -62,7 +65,7 @@ public sealed class AuthorityReport : IAudited
     public DateTimeOffset? FirstReminderSentAt { get; set; }
     public DateTimeOffset? SecondReminderSentAt { get; set; }
 
-    public void ForgetDetails() => (BirthPlace, BirthDate, Address) = (null, null, null);
+    public void ForgetDetails() => (BirthPlace, BirthDate, Address, DetailsSavedAt) = (null, null, null, null);
 }
 
 /// <summary>Address of the club for service by authorities (one row). Often a private address, so its value stays out of the audit log.</summary>
@@ -89,9 +92,12 @@ public static class AuthorityDeadlines
     public static DateOnly? DueFor(AuthorityReportKind kind, DateOnly eventOn) =>
         kind is AuthorityReportKind.Representative or AuthorityReportKind.ServiceAddress ? Due(eventOn) : null;
 
-    /// <summary>Two weeks after the event; also for changed statutes, although they have no deadline.</summary>
+    /// <summary>Two weeks after the event; also for changed statutes, although they have no deadline. A voluntary report counts from the day somebody created it.</summary>
     public static bool FirstReminderDue(AuthorityReport r, DateOnly today) => r is { Status: AuthorityReportStatus.Open, FirstReminderSentAt: null }
-        && r.Kind != AuthorityReportKind.Departure && r.EventOn.AddDays(FirstReminderDays) <= today;
+        && (r.Kind == AuthorityReportKind.Departure ? ClubTime.Date(r.CreatedAt) : r.EventOn).AddDays(FirstReminderDays) <= today;
+
+    /// <summary>Day on which the personal details are deleted; null: there are none.</summary>
+    public static DateOnly? DetailsDeletedOn(AuthorityReport r, int months) => r.DetailsSavedAt is { } at ? ClubTime.Date(at).AddMonths(months) : null;
 
     public static bool SecondReminderDue(AuthorityReport r, DateOnly today) => r is { Status: AuthorityReportStatus.Open, SecondReminderSentAt: null, DueOn: { } due }
         && due.AddDays(-SecondReminderDaysBefore) <= today;

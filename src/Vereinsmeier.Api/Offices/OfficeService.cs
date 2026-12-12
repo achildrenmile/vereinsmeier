@@ -37,7 +37,9 @@ public sealed record OfficeTermDto(
     DateOnly StartsOn, DateOnly PlannedEnd, bool ConfirmationOpen, DateOnly? ConfirmedOn, string? ConfirmationLabel, DateOnly? ResignationReceivedOn,
     DateOnly? EndedOn, string? EndReason, string? EndLabel, string? EndNote, string State, string? EndWarning,
     string? Role, string? RoleSuggestion, DateTimeOffset? RoleGrantedAt, string? RoleGrantedBy, DateTimeOffset? RoleWithdrawnAt, string? RoleWithdrawnBy,
-    List<string> Hints, string? CanReport, bool CanDelete);
+    List<string> Hints, string? CanReport, bool CanDelete,
+    DateTimeOffset RecordedAt, string RecordedBy, string? LastChange, DateTimeOffset? ChangedAt, string? ChangedBy,
+    bool AppointmentBackdated, bool StartBackdated, bool EndBackdated, bool History);
 
 public sealed record UnrecordedDto(Guid MemberId, string Name, string Function);
 
@@ -83,7 +85,12 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         var (term, replaced, check) = await ValidateAsync(input, ct);
         if (check.Errors.Count > 0) throw new DomainException(string.Join(" ", check.Errors));
         if (check.Warnings.Count > 0 && !input.ConfirmWarnings) throw new DomainException("Bitte zuerst die Hinweise bestätigen: " + string.Join(" ", check.Warnings));
-        foreach (var t in replaced) Replace(t, term.StartsOn);
+        foreach (var t in replaced)
+        {
+            Replace(t, term.StartsOn);
+            t.EndRecordedAt = clock.GetUtcNow();
+            Changed(t, OfficeChange.Replaced);
+        }
         db.OfficeTerms.Add(term);
         if (!input.RecordedLater || (input.ReportNeeded && term.EndedOn is null))
             db.AuthorityReports.Add(AuthorityReportService.ForTerm(term, AuthorityReportKind.Representative, clock.GetUtcNow(), actor.Name));
@@ -93,11 +100,15 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
     private static void Replace(OfficeTerm t, DateOnly on) =>
         (t.EndedOn, t.EndReason) = (on, t.ResignationReceivedOn is null ? OfficeEndReason.EndOfTerm : OfficeEndReason.Resignation);
 
+    /// <summary>Who did what last; also in the audit entry of the change.</summary>
+    private void Changed(OfficeTerm t, string what) => (t.LastChange, t.ChangedAt, t.ChangedBy) = (what, clock.GetUtcNow(), actor.Name);
+
     private async Task<(OfficeTerm Term, List<OfficeTerm> Replaced, OfficeCheckDto Check)> ValidateAsync(OfficeTermInput input, CancellationToken ct)
     {
         var errors = new List<string>();
         var warnings = new List<string>();
         var today = Today;
+        OfficeRules.RequirePlausible(today, input.StartsOn, input.PlannedEnd, input.AppointedOn, input.EndedOn, input.ConfirmedOn);
         if (!Enum.IsDefined(input.Appointment)) throw new DomainException("Unbekannte Art der Bestellung.");
         var function = Options.Functions.FirstOrDefault(f => OfficeFunctions.Same(f.Name, input.Function)) ?? throw new DomainException("Diese Funktion gibt es in den Einstellungen nicht.");
         var term = new OfficeTerm
@@ -105,7 +116,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
             MemberId = input.MemberId, Function = function.Name, Appointment = input.Appointment, RecordedLater = input.RecordedLater,
             StartsOn = input.StartsOn, PlannedEnd = input.PlannedEnd, RecordedAt = clock.GetUtcNow(), RecordedBy = actor.Name,
         };
-        await AppointmentAsync(term, input, errors, today, ct);
+        await AppointmentAsync(term, input, errors, warnings, today, ct);
 
         if (term.StartsOn < term.AppointedOn) errors.Add("Die Funktionsperiode kann nicht vor der Bestellung beginnen.");
         if (term.PlannedEnd <= term.StartsOn) errors.Add("Das geplante Ende muss nach dem Beginn liegen.");
@@ -125,6 +136,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
                 errors.Add("Die bisherige Funktionsperiode kann damit nicht beendet werden. Bitte lade die Seite neu.");
             else replaced.Add(t);
         }
+        // A term that is over says nothing about today, so it does not meet the entries without a term.
         errors.AddRange(await ConflictsAsync(term, member?.FullName ?? "Diese Person", replaced.Select(t => t.Id).ToList(), ct));
 
         if (member is not null)
@@ -151,8 +163,15 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         foreach (var t in same.Where(t => replaced.Contains(t.Id))) t.EndedOn = term.StartsOn;
         if (OfficeRules.SeatsTaken(term, same.Where(t => t.MemberId == term.MemberId), 1, Today))
             errors.Add($"{name} hat die Funktion „{term.Function}“ in diesem Zeitraum bereits.");
-        else if (OfficeRules.SeatsTaken(term, same, directory.Seats(term.Function), Today))
-            errors.Add($"Die Funktion „{term.Function}“ ist in diesem Zeitraum bereits besetzt. Bitte zuerst das Ende der bisherigen Funktionsperiode angeben.");
+        else
+        {
+            // Entered before there were terms: the start is not known, but the seat is taken from today on.
+            var unrecorded = (await directory.UnrecordedAsync(ct)).Where(m => m.Id != term.MemberId && OfficeFunctions.Has(m.PraesidiumFunction, term.Function)).ToList();
+            var all = same.Concat(unrecorded.Select(m => new OfficeTerm { MemberId = m.Id, Function = term.Function, StartsOn = Today, PlannedEnd = DateOnly.MaxValue })).ToList();
+            if (OfficeRules.SeatsTaken(term, all, directory.Seats(term.Function), Today))
+                errors.Add($"Die Funktion „{term.Function}“ ist in diesem Zeitraum bereits besetzt. " + (unrecorded.Count == 0 ? "Bitte zuerst das Ende der bisherigen Funktionsperiode angeben."
+                    : $"Ohne Funktionsperiode eingetragen: {string.Join(", ", unrecorded.Select(m => m.FullName))}. Bitte das zuerst nachtragen oder „Stimmt nicht mehr“ wählen."));
+        }
 
         var assemblies = await auditors.AssembliesAsync(ct);
         // Whoever stops auditing on the day of the election may start on that day.
@@ -162,8 +181,8 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         return errors;
     }
 
-    /// <summary>The resolution gives the date. Without one only an appointment from before the register started can be recorded, with its real dates and a mark.</summary>
-    private async Task AppointmentAsync(OfficeTerm term, OfficeTermInput input, List<string> errors, DateOnly today, CancellationToken ct)
+    /// <summary>The resolution gives the date. Without one the appointment is recorded with its real dates and a mark; if the register already existed then, a person confirms that.</summary>
+    private async Task AppointmentAsync(OfficeTerm term, OfficeTermInput input, List<string> errors, List<string> warnings, DateOnly today, CancellationToken ct)
     {
         if (!input.RecordedLater)
         {
@@ -194,7 +213,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         if (on > today) errors.Add("Das Datum der Bestellung liegt in der Zukunft.");
         if (on < today.AddYears(-100)) errors.Add("Das Datum der Bestellung liegt zu weit zurück.");
         var first = await db.Resolutions.MinAsync(r => (DateOnly?)r.Date, ct);
-        if (on >= first) errors.Add($"Ab {ClubTime.Text(first.Value)} gibt es ein Beschlussregister. Bitte den Beschluss der Bestellung wählen.");
+        if (on >= first) warnings.Add($"Ab {ClubTime.Text(first.Value)} gibt es ein Beschlussregister. Diese Bestellung wird ohne Beschluss gespeichert und als „nachgetragen“ gekennzeichnet.");
         if (input.ConfirmedOn is { } confirmed)
         {
             if (input.Appointment != OfficeAppointment.Coopted) errors.Add("Nur eine Kooptierung wird bestätigt.");
@@ -207,7 +226,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
             if (ended > today) errors.Add("Das Ende liegt in der Zukunft.");
             if (ended <= term.StartsOn) errors.Add("Das Ende muss nach dem Beginn der Funktionsperiode liegen.");
             if (input.EndReason is not { } reason || !Enum.IsDefined(reason)) errors.Add("Bitte den Grund für das Ende wählen.");
-            (term.EndedOn, term.EndReason, term.EndedWhenRecorded) = (ended, input.EndReason, true);
+            (term.EndedOn, term.EndReason, term.EndedWhenRecorded, term.EndRecordedAt) = (ended, input.EndReason, true, term.RecordedAt);
         }
     }
 
@@ -221,6 +240,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         MemberLifecycleRules.RequireAdoptedResolution(r, ResolutionBody.GeneralAssembly, "Die Bestätigung der Kooptierung");
         if (r!.Date < t.AppointedOn) throw new DomainException("Der Beschluss ist älter als die Kooptierung.");
         (t.ConfirmedOn, t.ConfirmationResolutionId) = (r.Date, r.Id);
+        Changed(t, OfficeChange.Confirmed);
     }, ct);
 
     /// <summary>
@@ -230,6 +250,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
     public Task ResignAsync(Guid id, ResignInput input, CancellationToken ct = default) => ChangeAsync(id, async t =>
     {
         RequireOpen(t);
+        OfficeRules.RequirePlausible(Today, input.ReceivedOn, input.EffectiveOn);
         if (t.ResignationReceivedOn is not null) throw new DomainException("Der Rücktritt ist bereits eingetragen.");
         if (input.ReceivedOn > Today) throw new DomainException("Das Datum des Einlangens liegt in der Zukunft.");
         if (input.ReceivedOn < t.AppointedOn) throw new DomainException("Der Rücktritt kann nicht vor der Bestellung eingelangt sein.");
@@ -242,10 +263,11 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
             if (input.EffectiveOn is not { } effective) throw new DomainException("Bitte angeben, ab wann der Rücktritt wirksam ist.");
             if (effective < input.ReceivedOn || effective < t.StartsOn) throw new DomainException("Der Rücktritt kann nicht vor dem Einlangen oder vor dem Beginn der Funktionsperiode wirksam werden.");
             await RequireConfirmedAsync(t, input.ConfirmWarnings, ct);
-            (t.EndedOn, t.EndReason) = (effective, OfficeEndReason.Resignation);
+            (t.EndedOn, t.EndReason, t.EndRecordedAt) = (effective, OfficeEndReason.Resignation, clock.GetUtcNow());
         }
         t.ResignationReceivedOn = input.ReceivedOn;
         t.EndNote = Note(input.Note);
+        Changed(t, OfficeChange.Resigned);
     }, ct);
 
     /// <summary>Records the real end. The app never ends a term on its own.</summary>
@@ -260,26 +282,32 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
             if (t.ResignationReceivedOn is not { } received) throw new DomainException("Bitte zuerst den Rücktritt mit dem Tag des Einlangens eintragen.");
             if (input.EndedOn < received) throw new DomainException("Das Ende liegt vor dem Einlangen des Rücktritts.");
         }
-        if (input.Reason == OfficeEndReason.Removal)
+        if (input is { Reason: OfficeEndReason.Removal, ResolutionId: { } rid })
         {
-            if (input.ResolutionId is not { } rid || await db.Resolutions.FindAsync([rid], ct) is not { Outcome: ResolutionOutcome.Adopted } r)
-                throw new DomainException("Die Enthebung braucht einen angenommenen Beschluss.");
+            if (await db.Resolutions.FindAsync([rid], ct) is not { Outcome: ResolutionOutcome.Adopted } r) throw new DomainException("Bitte einen angenommenen Beschluss wählen.");
             if (input.EndedOn < r.Date) throw new DomainException("Die Enthebung kann nicht vor dem Beschluss wirksam werden.");
             t.EndResolutionId = r.Id;
         }
         else if (input.ResolutionId is not null) throw new DomainException("Ein Beschluss gehört nur zu einer Enthebung.");
         await RequireConfirmedAsync(t, input.ConfirmWarnings, ct);
-        (t.EndedOn, t.EndReason) = (input.EndedOn, input.Reason);
+        (t.EndedOn, t.EndReason, t.EndRecordedAt) = (input.EndedOn, input.Reason, clock.GetUtcNow());
         t.EndNote = Note(input.Note) ?? t.EndNote;
+        Changed(t, OfficeChange.Ended);
     }, ct);
 
-    /// <summary>Takes back a resignation or an end that was entered by mistake. The audit log keeps both.</summary>
+    /// <summary>
+    /// Takes back a resignation or an end that was entered by mistake. The audit log keeps both. A term recorded as club history
+    /// becomes a running one; the page says so before and the entry is marked <see cref="OfficeChange.HistoryReopened"/>.
+    /// </summary>
     public Task UndoEndAsync(Guid id, CancellationToken ct = default) => ChangeAsync(id, async t =>
     {
         if (t.EndedOn is null && t.ResignationReceivedOn is null) throw new DomainException("Für diese Funktionsperiode ist kein Ende eingetragen.");
         var member = await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == t.MemberId, ct);
         if (member is not { AnonymisedAt: null }) throw new DomainException("Die Person ist schon anonymisiert.");
-        (t.EndedOn, t.EndReason, t.EndResolutionId, t.EndNote, t.ResignationReceivedOn, t.EndedWhenRecorded) = (null, null, null, null, null, false);
+        Changed(t, t.EndedWhenRecorded ? OfficeChange.HistoryReopened : t.EndedOn is null ? OfficeChange.ResignationUndone : OfficeChange.EndUndone);
+        (t.EndedOn, t.EndReason, t.EndRecordedAt, t.EndResolutionId, t.EndNote, t.ResignationReceivedOn, t.EndedWhenRecorded) = (null, null, null, null, null, null, false);
+        // It runs again, so the reminders have to come again.
+        (t.ReminderSentAt, t.ConfirmationReminderSentAt) = (null, null);
         if (await ConflictsAsync(t, member.FullName, [], ct) is { Count: > 0 } errors) throw new DomainException(string.Join(" ", errors));
         db.AuthorityReports.RemoveRange(await db.AuthorityReports.Where(r => r.OfficeTermId == id && r.Kind == AuthorityReportKind.Departure && r.Status != AuthorityReportStatus.Done).ToListAsync(ct));
     }, ct);
@@ -294,6 +322,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
             (t.RoleGrantedAt, t.RoleGrantedBy) = (clock.GetUtcNow(), actor.Name);
         }
         else (t.RoleWithdrawnAt, t.RoleWithdrawnBy) = (clock.GetUtcNow(), actor.Name);
+        Changed(t, granted ? OfficeChange.RoleGranted : OfficeChange.RoleWithdrawn);
         return Task.CompletedTask;
     }, ct);
 
@@ -334,7 +363,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
 
     /// <summary>Active members with a function today.</summary>
     private async Task<HashSet<Guid>> HoldersAsync(CancellationToken ct) =>
-        (await db.Members.Where(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.PraesidiumFunction != "").Select(m => m.Id).ToListAsync(ct)).ToHashSet();
+        (await directory.PraesidiumAsync(ct)).Select(m => m.Id).ToHashSet();
 
     private static string? EndWarning(OfficeTerm t, IEnumerable<OfficeTerm> ofMember, HashSet<Guid> holders, DateOnly today)
     {
@@ -398,18 +427,25 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
                     : t.EndedOn <= today
                         ? ownReports.Any(r => r.Kind == AuthorityReportKind.Departure) || all.Any(x => OfficeFunctions.Same(x.Function, t.Function) && x.StartsOn >= t.EndedOn) ? null : nameof(AuthorityReportKind.Departure)
                     : ownReports.Any(r => r.Kind == AuthorityReportKind.Representative) ? null : nameof(AuthorityReportKind.Representative),
-                ownReports.All(r => r.Status != AuthorityReportStatus.Done)));
+                ownReports.All(r => r.Status != AuthorityReportStatus.Done),
+                t.RecordedAt, t.RecordedBy, t.LastChange, t.ChangedAt, t.ChangedBy, OfficeRules.Backdated(t.AppointedOn, t.RecordedAt), OfficeRules.Backdated(t.StartsOn, t.RecordedAt),
+                OfficeRules.Backdated(t.EndedOn, t.EndRecordedAt), t.EndedWhenRecorded));
         }
 
         foreach (var f in Options.Functions)
         {
-            var count = all.Where(t => OfficeFunctions.Same(t.Function, f.Name) && OfficeRules.HoldsOn(t, today)).Select(t => t.MemberId).Distinct().Count();
+            var count = all.Where(t => OfficeFunctions.Same(t.Function, f.Name) && OfficeRules.HoldsOn(t, today)).Select(t => t.MemberId)
+                .Concat(unrecorded.Where(m => OfficeFunctions.Has(m.PraesidiumFunction, f.Name)).Select(m => m.Id)).Distinct().Count();
+            if (count > 1 && OfficeFunctions.Same(f.Name, club.Value.ChairFunction))
+                warnings.Insert(0, $"Die Funktion „{f.Name}“ haben {count} Personen. Bei Stimmengleichheit entscheidet niemand, bis das geklärt ist.");
             if (count > f.Seats) warnings.Add($"Die Funktion „{f.Name}“ haben derzeit {count} Personen, vorgesehen {(f.Seats == 1 ? "ist eine" : $"sind {f.Seats}")}. Bitte das Ende der bisherigen Funktionsperiode eintragen.");
             else if (count == 0 && unrecorded.Count == 0) warnings.Add($"Die Funktion „{f.Name}“ ist nicht besetzt.");
         }
         if (holders.Count < OfficeRules.MinimumPersons)
             warnings.Insert(0, $"Dem Präsidium gehört {(holders.Count == 0 ? "niemand" : "nur eine Person")} an; das Vereinsgesetz verlangt mindestens zwei (§ 5 Abs. 3 VerG).");
         if (unrecorded.Count > 0) warnings.Add($"Ohne Funktionsperiode: {string.Join(", ", unrecorded.Select(m => $"{m.FullName} ({m.PraesidiumFunction})"))}. Bitte Wahl oder Kooptierung mit dem tatsächlichen Datum nachtragen.");
+        var unknown = unrecorded.SelectMany(m => OfficeFunctions.Split(m.PraesidiumFunction)).Where(x => !Options.Functions.Any(f => OfficeFunctions.Same(f.Name, x))).Distinct().ToList();
+        if (unknown.Count > 0) warnings.Add($"Nicht in den Einstellungen: „{string.Join("“, „", unknown)}“. Ob diese Funktion schon besetzt ist, kann die App nicht prüfen.");
         if (AssemblyWarning(assembly, today) is { } ga) warnings.Add(ga);
         if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Login-Rollen von Präsidiumsmitgliedern sind zu prüfen.");
         return new(OfficeRules.MinimumPersons, holders.Count, Options.TermYears, Options.ResignationNeedsSuccessor, Options.Functions, warnings, assembly,

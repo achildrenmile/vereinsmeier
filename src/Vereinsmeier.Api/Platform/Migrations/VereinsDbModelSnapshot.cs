@@ -1095,6 +1095,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid[]")
                         .HasColumnName("cash_entry_ids");
 
+                    b.PrimitiveCollection<List<Guid>>("ChairMemberIds")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("chair_member_ids");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
@@ -1940,6 +1944,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("created_by");
 
+                    b.Property<DateTimeOffset?>("DetailsSavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("details_saved_at");
+
                     b.Property<DateOnly?>("DueOn")
                         .HasColumnType("date")
                         .HasColumnName("due_on");
@@ -2068,6 +2076,14 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("appointment");
 
+                    b.Property<DateTimeOffset?>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("changed_by");
+
                     b.Property<DateTimeOffset?>("ConfirmationReminderSentAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("confirmation_reminder_sent_at");
@@ -2088,6 +2104,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("end_reason");
 
+                    b.Property<DateTimeOffset?>("EndRecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("end_recorded_at");
+
                     b.Property<Guid?>("EndResolutionId")
                         .HasColumnType("uuid")
                         .HasColumnName("end_resolution_id");
@@ -2104,6 +2124,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("function");
+
+                    b.Property<string>("LastChange")
+                        .HasColumnType("text")
+                        .HasColumnName("last_change");
 
                     b.Property<Guid>("MemberId")
                         .HasColumnType("uuid")

@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Offices;
@@ -53,6 +54,13 @@ public sealed class OfficeTerm : IAudited
 
     public DateTimeOffset RecordedAt { get; set; }
     public string RecordedBy { get; set; } = "";
+    /// <summary>When the end was entered; an earlier <see cref="EndedOn"/> is marked as entered with effect for the past.</summary>
+    public DateTimeOffset? EndRecordedAt { get; set; }
+
+    /// <summary>Latest change by a person, one of <see cref="OfficeChange"/>; null: unchanged since it was recorded.</summary>
+    public string? LastChange { get; set; }
+    public DateTimeOffset? ChangedAt { get; set; }
+    public string? ChangedBy { get; set; }
     public DateTimeOffset? ReminderSentAt { get; set; }
     public DateTimeOffset? ConfirmationReminderSentAt { get; set; }
 
@@ -63,6 +71,15 @@ public sealed class OfficeTerm : IAudited
     public string? RoleWithdrawnBy { get; set; }
 }
 
+/// <summary>What a person did to a term. Stored as text, so the audit log says it in words.</summary>
+public static class OfficeChange
+{
+    public const string Confirmed = nameof(Confirmed), Resigned = nameof(Resigned), Ended = nameof(Ended), Replaced = nameof(Replaced),
+        ResignationUndone = nameof(ResignationUndone), EndUndone = nameof(EndUndone),
+        /// <summary>The end of a term recorded as club history was taken back: from now on it counts as running.</summary>
+        HistoryReopened = nameof(HistoryReopened), RoleGranted = nameof(RoleGranted), RoleWithdrawn = nameof(RoleWithdrawn);
+}
+
 /// <summary>Who holds a function on a day. Pure rules.</summary>
 public static class OfficeRules
 {
@@ -70,6 +87,18 @@ public static class OfficeRules
     public const int MinimumPersons = 2;
     /// <summary>§ 5 (2) VerG: the general assembly is convened at least every five years.</summary>
     public const int MaxAssemblyYears = 5;
+
+    /// <summary>No real date is further away; this also keeps every calculation inside the calendar.</summary>
+    private const int MaxYearsAway = 100;
+
+    public static void RequirePlausible(DateOnly today, params DateOnly?[] dates)
+    {
+        if (dates.Any(d => d < today.AddYears(-MaxYearsAway) || d > today.AddYears(MaxYearsAway)))
+            throw new DomainException($"Das Datum liegt mehr als {MaxYearsAway} Jahre entfernt. Bitte das Jahr prüfen.");
+    }
+
+    /// <summary>The date lies before the day on which somebody entered it.</summary>
+    public static bool Backdated(DateOnly? date, DateTimeOffset? recordedAt) => recordedAt is { } at && date < ClubTime.Date(at);
 
     /// <summary>The function is held until a person records its end, also after the planned end.</summary>
     public static bool HoldsOn(OfficeTerm t, DateOnly day) => t.StartsOn <= day && (t.EndedOn is not { } end || day < end);

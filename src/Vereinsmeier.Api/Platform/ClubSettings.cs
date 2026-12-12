@@ -227,7 +227,7 @@ public sealed record ClubSettingsDto(
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
-    IReadOnlyDictionary<string, string[]>? Placeholders = null);
+    IReadOnlyDictionary<string, string[]>? Placeholders = null, List<string>? Warnings = null);
 
 /// <param name="Application">Omitted: the stored values stay.</param>
 /// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
@@ -320,7 +320,15 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         row.ApplyTo(o);
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, true, row.UpdatedAt, row.UpdatedBy,
-            MailTemplate.Placeholders);
+            MailTemplate.Placeholders, input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct));
+    }
+
+    /// <summary>Fewer seats than people are allowed, because only the Präsidium knows who has to go; it has to be told.</summary>
+    private async Task<List<string>> SeatWarningsAsync(OfficeOptions offices, CancellationToken ct)
+    {
+        var holders = await OfficeDirectory.PraesidiumAsync(db, offices, ClubTime.Today(clock), ct);
+        return offices.Functions.Select(f => (f, Count: holders.Count(m => OfficeFunctions.Has(m.PraesidiumFunction, f.Name)))).Where(x => x.Count > x.f.Seats)
+            .Select(x => $"Die Funktion „{x.f.Name}“ haben derzeit {x.Count} Personen, eingestellt {(x.f.Seats == 1 ? "ist eine" : $"sind {x.f.Seats}")}. Es bleibt dabei, bis jemand ein Ende einträgt (Funktionen & Meldungen).").ToList();
     }
 
     /// <summary>Functions in use stay, and the function with the casting vote has to exist.</summary>

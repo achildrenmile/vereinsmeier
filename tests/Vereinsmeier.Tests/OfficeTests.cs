@@ -103,6 +103,9 @@ public class OfficeRuleTests
         Assert.Empty(OfficeFunctions.Validate(new()));
         Assert.NotEmpty(OfficeFunctions.Validate(new() { Functions = [new() { Name = "Präsident, Kassier" }] }));
         Assert.NotEmpty(OfficeFunctions.Validate(new() { AssemblyYears = 6 }));
+        Assert.NotEmpty(OfficeFunctions.Validate(new() { ReportDetailMonths = 0 }));
+        foreach (var name in new[] { "Präsi\ndent", "Präsident\u0000", "Präsi\u202Edent", "Präsi\u200Bdent" })
+            Assert.Contains(OfficeFunctions.Validate(new() { Functions = [new() { Name = name }] }), e => e.Contains("unsichtbare Zeichen"));
         Assert.NotEmpty(OfficeFunctions.Validate(new() { Functions = [new() { Name = "Präsident", Role = "admin" }] }));
     }
 }
@@ -169,6 +172,8 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     private static Task<int> RunAsync<T>(OnboardingApp app) where T : IDailyMemberJob =>
         app.InScopeAsync((sp, _) => sp.GetServices<IDailyMemberJob>().OfType<T>().Single().RunAsync());
 
+    private static Task<int> SyncAsync(OnboardingApp app) => app.InScopeAsync((sp, _) => sp.GetRequiredService<OfficeSync>().RunAsync());
+
     /// <summary>Stores a term without the checks, e.g. one that lies in the past.</summary>
     private static Task<OfficeTerm> StoreAsync(OnboardingApp app, Guid member, Action<OfficeTerm>? change = null) => app.InScopeAsync(async (sp, db) =>
     {
@@ -209,9 +214,9 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await CreateAsync(app, Input(bert.Id, election, "Kassier", new(2027, 1, 1)));
         Assert.Null(await FunctionAsync(app, bert.Id));
         app.Clock.Now = new(2026, 12, 31, 23, 30, 0, TimeSpan.Zero); // already 1 January in Austria
-        Assert.Equal(1, await RunAsync<OfficeSyncJob>(app));
+        Assert.Equal(1, await SyncAsync(app));
         Assert.Equal("Kassier", await FunctionAsync(app, bert.Id));
-        Assert.Equal(0, await RunAsync<OfficeSyncJob>(app));
+        Assert.Equal(0, await SyncAsync(app));
         Assert.DoesNotContain(app.Errors.Entries, e => !e.Contains("connection to database"));
     }
 
@@ -282,7 +287,8 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(1, await RunAsync<OfficeReminderJob>(app));
         var mail = Assert.Single(await app.MailsAsync(OfficeReminderJob.TermKind));
         Assert.DoesNotContain("Anna", mail.Subject);
-        Assert.Contains("Anna Musterfrau", mail.Body);
+        Assert.DoesNotContain("Anna", mail.Body);
+        Assert.Contains("als Präsident kooptiert", mail.Body);
         Assert.Equal(0, await RunAsync<OfficeReminderJob>(app));
 
         await RefusedAsync(app, Post, $"/api/offices/{id}/confirm", new { resolutionId = await ResolutionAsync(app, ResolutionBody.Praesidium) }, "Generalversammlung");
@@ -327,7 +333,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await OkAsync(app, Post, $"/api/offices/{term.Id}/resign", new { receivedOn = "2026-12-10", effectiveOn = "2026-12-20", confirmWarnings = true });
         Assert.Equal("Präsident", await FunctionAsync(app, anna.Id));
         app.Clock.Now = new(2026, 12, 20, 8, 0, 0, TimeSpan.Zero);
-        await RunAsync<OfficeSyncJob>(app);
+        await SyncAsync(app);
         Assert.Null(await FunctionAsync(app, anna.Id));
     }
 
@@ -339,7 +345,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var term = await StoreAsync(app, anna.Id, t => t.PlannedEnd = new(2026, 12, 31));
         Assert.Equal(1, await RunAsync<OfficeReminderJob>(app));
         app.Clock.Now = new(2027, 1, 5, 9, 0, 0, TimeSpan.Zero);
-        await RunAsync<OfficeSyncJob>(app);
+        await SyncAsync(app);
         var t = await TermAsync(app, term.Id);
         Assert.Equal("Expired", t.GetProperty("state").GetString());
         Assert.NotEqual("withdraw", t.GetProperty("roleSuggestion").GetString());
@@ -349,7 +355,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
         var url = $"/api/offices/{term.Id}/end";
         await RefusedAsync(app, Post, url, new { endedOn = "2027-01-06", reason = "EndOfTerm" }, "Zukunft");
-        await RefusedAsync(app, Post, url, new { endedOn = "2027-01-05", reason = "Removal" }, "angenommenen Beschluss");
+        await RefusedAsync(app, Post, url, new { endedOn = "2027-01-05", reason = "Removal", resolutionId = await ResolutionAsync(app, adopted: false) }, "angenommenen Beschluss");
         await RefusedAsync(app, Post, url, new { endedOn = "2027-01-05", reason = "Resignation" }, "zuerst den Rücktritt");
         await RefusedAsync(app, Post, url, new { endedOn = "2027-01-05", reason = "Death" }, "mindestens zwei");
         await OkAsync(app, Post, url, new { endedOn = "2027-01-05", reason = "Death", confirmWarnings = true });
@@ -374,7 +380,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal("Präsident, Kassier", (await app.JsonAsync(Get, "/api/offices", P)).GetProperty("unrecorded")[0].GetProperty("function").GetString());
         var input = new OfficeTermInput(anna.Id, "Präsident", OfficeAppointment.Elected, null, true, null, new(2023, 4, 1), new(2028, 4, 1));
         await RefusedAsync(app, Post, "/api/offices", input, "tatsächliche Datum");
-        await RefusedAsync(app, Post, "/api/offices", input with { AppointedOn = new(2026, 6, 1), StartsOn = new(2026, 6, 1), PlannedEnd = new(2031, 6, 1) }, "Beschlussregister");
+        await RefusedAsync(app, Post, "/api/offices", input with { AppointedOn = new(2026, 6, 1), StartsOn = new(2026, 6, 1), PlannedEnd = new(2031, 6, 1) }, "ohne Beschluss gespeichert");
         var id = await CreateAsync(app, input with { AppointedOn = new(2023, 3, 20) });
         var t = await TermAsync(app, id);
         Assert.Equal(("2023-03-20", true, "Representative"), (t.GetProperty("appointedOn").GetString(), t.GetProperty("recordedLater").GetBoolean(), t.GetProperty("canReport").GetString()));
@@ -582,10 +588,11 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var export = (await app.InScopeAsync(async (sp, _) => JsonSerializer.SerializeToElement(await sp.GetRequiredService<SelfService>().ExportAsync(anna)))).GetRawText();
         Assert.Contains("Geheimstadt", export);
         Assert.Contains("officeTerms", export);
+        Assert.DoesNotContain("praesident\"", export); // the login of whoever recorded it
 
         await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == anna.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.Status, MemberStatus.Left).SetProperty(m => m.ExitDate, new DateOnly(2026, 12, 12))));
         Task<string?> BlockedAsync() => app.InScopeAsync(async (sp, db) => await sp.GetRequiredService<RetentionService>().BlockedAsync(await db.Members.SingleAsync()));
-        Assert.Equal("Laufende Funktionsperiode im Präsidium", await BlockedAsync());
+        Assert.Equal("Laufende Funktionsperiode im Präsidium; Offene Meldung an die Vereinsbehörde", await BlockedAsync());
         Assert.Contains(await WarningsAsync(app), w => w.Contains("kein aktives Mitglied mehr"));
         await OkAsync(app, Post, $"/api/offices/{id}/end", new { endedOn = "2026-12-12", reason = "Death", note = "privat" });
         Assert.Equal("Offene Meldung an die Vereinsbehörde", await BlockedAsync());
@@ -635,7 +642,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await StoreAsync(app, anna.Id);
         var endpoints = app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/offices", StringComparison.Ordinal) || e.RoutePattern.RawText!.StartsWith("/api/authority-reports", StringComparison.Ordinal)).ToList();
-        Assert.Equal(24, endpoints.Count);
+        Assert.Equal(25, endpoints.Count);
         foreach (var e in endpoints)
         {
             var own = e.RoutePattern.RawText == "/api/offices/current";
@@ -650,5 +657,241 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(Get, "/api/offices/current", "mitglied", sub: "fremd")).StatusCode);
         var entry = Assert.Single((await app.JsonAsync(Get, "/api/offices/current", "mitglied", sub: "anna")).EnumerateArray());
         Assert.Equal(["function", "name"], entry.EnumerateObject().Select(p => p.Name));
+    }
+
+    private static async Task<List<JsonElement>> ChangesAsync(OnboardingApp app) => (await app.JsonAsync(Get, "/api/offices/changes", P)).EnumerateArray().ToList();
+
+    private static List<string> Whats(IEnumerable<JsonElement> changes) => changes.Select(c => c.GetProperty("what").GetString()!).ToList();
+
+    [Fact]
+    public async Task Every_step_is_logged_with_old_and_new_values_and_shown_also_after_a_deletion()
+    {
+        await using var app = new OnboardingApp(pg);
+        var anna = await MemberAsync(app, 1, "Anna");
+        var id = await CreateAsync(app, Input(anna.Id, await ResolutionAsync(app, date: new(2026, 12, 1)), start: new(2026, 12, 5)));
+        var t = await TermAsync(app, id);
+        bool Is(string name) => t.GetProperty(name).GetBoolean();
+        Assert.True(Is("appointmentBackdated") && Is("startBackdated") && !Is("endBackdated") && !Is("recordedLater"));
+        Assert.Equal(JsonValueKind.Null, t.GetProperty("changedAt").ValueKind);
+
+        await OkAsync(app, Post, $"/api/offices/{id}/role-granted");
+        // Alone and without a resolution: allowed, but marked and logged.
+        await OkAsync(app, Post, $"/api/offices/{id}/end", new { endedOn = "2026-12-10", reason = "Removal", note = "privat", confirmWarnings = true });
+        t = await TermAsync(app, id);
+        Assert.True(Is("endBackdated"));
+        Assert.Equal(("Ended", true), (t.GetProperty("lastChange").GetString(), t.GetProperty("changedBy").GetString()!.Length > 0));
+        await OkAsync(app, Post, $"/api/offices/{id}/undo-end");
+        await OkAsync(app, Delete, $"/api/offices/{id}");
+
+        var changes = await ChangesAsync(app);
+        Assert.Equal(["Fehleintrag gelöscht", "Ende zurückgenommen, die Funktion läuft wieder", "Ende eingetragen", "Login-Rolle als vergeben eingetragen", "Erfasst"], Whats(changes));
+        Assert.All(changes, c => Assert.Equal(("Anna Musterfrau", "Präsident"), (c.GetProperty("name").GetString(), c.GetProperty("function").GetString())));
+        (string?, string?) Field(int i, string name) => changes[i].GetProperty("fields").EnumerateArray().Where(f => f.GetProperty("field").GetString() == name)
+            .Select(f => (f.GetProperty("from").GetString(), f.GetProperty("to").GetString())).Single();
+        Assert.Equal(("05.12.2026", null), Field(0, "Beginn"));
+        Assert.Equal(("10.12.2026", null), Field(1, "Ende"));
+        Assert.Equal(("Enthebung", null), Field(1, "Grund des Endes"));
+        Assert.Equal((null, "10.12.2026"), Field(2, "Ende"));
+        Assert.DoesNotContain("privat", string.Join("", await app.InScopeAsync((_, db) => db.AuditEntries.Select(a => a.Changes).ToListAsync())));
+        Assert.Null(await app.InScopeAsync((_, db) => AuditChain.FirstBrokenAsync(db)));
+    }
+
+    [Fact]
+    public async Task Undone_history_is_named_in_the_log_and_arms_the_reminders()
+    {
+        await using var app = new OnboardingApp(pg);
+        var anna = await MemberAsync(app, 1, "Anna");
+        var id = await CreateAsync(app, new(anna.Id, "Präsident", OfficeAppointment.Elected, null, true, new(2018, 3, 1), new(2018, 3, 1), new(2023, 3, 1), EndedOn: new(2023, 3, 1), EndReason: OfficeEndReason.EndOfTerm));
+        Assert.True((await TermAsync(app, id)).GetProperty("history").GetBoolean());
+        Assert.Null(await FunctionAsync(app, anna.Id));
+        await OkAsync(app, Post, $"/api/offices/{id}/undo-end");
+        Assert.Equal(("HistoryReopened", false), ((await TermAsync(app, id)).GetProperty("lastChange").GetString(), (await TermAsync(app, id)).GetProperty("history").GetBoolean()));
+        Assert.Contains("HistoryReopened", await app.InScopeAsync((_, db) => db.AuditEntries.Where(a => a.EntityId == id).OrderByDescending(a => a.Id).Select(a => a.Changes).FirstAsync()));
+        Assert.Contains(Whats(await ChangesAsync(app)), w => w.Contains("Vereinsgeschichte wurde eine laufende Funktion"));
+
+        Assert.Equal(1, await RunAsync<OfficeReminderJob>(app) - 1); // the term and the general assembly
+        Assert.Equal(0, await RunAsync<OfficeReminderJob>(app));
+        await OkAsync(app, Post, $"/api/offices/{id}/end", new { endedOn = "2026-12-12", reason = "EndOfTerm", confirmWarnings = true });
+        await OkAsync(app, Post, $"/api/offices/{id}/undo-end");
+        Assert.Equal(1, await RunAsync<OfficeReminderJob>(app));
+    }
+
+    [Fact]
+    public async Task Two_workers_send_one_reminder()
+    {
+        await using var app = new OnboardingApp(pg);
+        var anna = await MemberAsync(app, 1, "Anna");
+        await StoreAsync(app, anna.Id, t => t.PlannedEnd = new(2026, 12, 31));
+        await app.InScopeAsync((_, db) =>
+        {
+            db.AuthorityReports.Add(new AuthorityReport { Kind = AuthorityReportKind.ServiceAddress, EventOn = new(2026, 11, 1), DueOn = new(2026, 11, 29), CreatedAt = app.Clock.Now });
+            return db.SaveChangesAsync();
+        });
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(i => i % 2 == 0 ? RunAsync<OfficeReminderJob>(app) : RunAsync<AuthorityReportReminderJob>(app)));
+        Assert.Single(await app.MailsAsync(OfficeReminderJob.TermKind));
+        Assert.Single(await app.MailsAsync(AuthorityReportReminderJob.Kind));
+        Assert.DoesNotContain("Anna", (await app.MailsAsync(OfficeReminderJob.TermKind))[0].Body);
+    }
+
+    [Fact]
+    public async Task Open_reports_warn_remind_and_forget_the_details_after_the_configured_months()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (anna, bert) = (await MemberAsync(app, 1, "Anna", sub: "anna"), await MemberAsync(app, 2, "Bert", "Kassier"));
+        app.Clock.Now = new(2027, 8, 31, 9, 0, 0, TimeSpan.Zero);
+        var id = await CreateAsync(app, Input(anna.Id, await ResolutionAsync(app), start: new(2027, 8, 31)));
+        var url = $"/api/authority-reports/{Assert.Single(await ReportsAsync(app)).GetProperty("id").GetGuid()}";
+        Assert.Equal(JsonValueKind.Null, (await ReportsAsync(app))[0].GetProperty("detailsDeletedOn").ValueKind);
+        await OkAsync(app, Put, url + "/details", new { birthPlace = "Geheimstadt", birthDate = "1980-05-05", address = "Verstecktweg 7" });
+        Assert.Equal("2028-02-29", (await ReportsAsync(app))[0].GetProperty("detailsDeletedOn").GetString());
+        app.Clock.Now = new(2028, 2, 20, 9, 0, 0, TimeSpan.Zero);
+        await OkAsync(app, Put, url + "/details", new { birthPlace = "Geheimdorf", birthDate = "1980-05-05", address = "Verstecktweg 7" }); // does not prolong
+        app.Clock.Now = new(2028, 2, 28, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(0, await RunAsync<ReportDetailDeletionJob>(app));
+        app.Clock.Now = new(2028, 2, 29, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(1, await RunAsync<ReportDetailDeletionJob>(app));
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var r = await db.AuthorityReports.SingleAsync();
+            Assert.Equal((AuthorityReportStatus.Open, null, null, null), (r.Status, r.BirthPlace, r.BirthDate, r.Address));
+            Assert.DoesNotContain("Geheim", string.Join("", await db.AuditEntries.Select(a => a.Changes).ToListAsync()));
+        });
+
+        // A departure: shown at once, one reminder two weeks after somebody created it, armed again by reopening.
+        await OkAsync(app, Post, url + "/not-needed", new { reason = "Test" });
+        await OkAsync(app, Post, $"/api/offices/{id}/end", new { endedOn = "2027-12-01", reason = "Death", confirmWarnings = true });
+        await OkAsync(app, Post, "/api/authority-reports", new { kind = "Departure", officeTermId = id });
+        Assert.Contains((await app.JsonAsync(Get, "/api/offices/warnings", P)).GetProperty("reports").EnumerateArray(), w => w.GetString()!.Contains("Freiwillige Meldung offen"));
+        Assert.Equal(0, await RunAsync<AuthorityReportReminderJob>(app));
+        app.Clock.Now = new(2028, 3, 14, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(1, await RunAsync<AuthorityReportReminderJob>(app));
+        Assert.Contains("freiwillig", (await app.MailsAsync(AuthorityReportReminderJob.Kind))[^1].Body);
+        Assert.Equal(0, await RunAsync<AuthorityReportReminderJob>(app));
+        var departure = (await ReportsAsync(app)).Single(r => r.GetProperty("kind").GetString() == "Departure").GetProperty("id").GetGuid();
+        await OkAsync(app, Post, $"/api/authority-reports/{departure}/not-needed", new { reason = "Test" });
+        await OkAsync(app, Post, $"/api/authority-reports/{departure}/reopen");
+        Assert.Equal(1, await RunAsync<AuthorityReportReminderJob>(app));
+
+        // It blocks the anonymisation, and the overview says so next to the other reason.
+        await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == anna.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.Status, MemberStatus.Left).SetProperty(m => m.ExitDate, new DateOnly(2020, 1, 1))));
+        await StoreAsync(app, anna.Id, t => t.Function = "Schriftführer");
+        var shown = Assert.Single((await app.JsonAsync(Get, "/api/retention/preview", P)).EnumerateArray(), r => r.GetProperty("memberId").GetGuid() == anna.Id);
+        Assert.Equal("Laufende Funktionsperiode im Präsidium; Offene Meldung an die Vereinsbehörde", shown.GetProperty("blockedBy").GetString());
+    }
+
+    [Fact]
+    public async Task Entries_without_a_term_take_a_seat_and_two_holders_cast_no_vote()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (anna, bert, cora) = (await MemberAsync(app, 1, "Anna", "Präsident, Kassier"), await MemberAsync(app, 2, "Bert"), await MemberAsync(app, 3, "Cora", "Präsident"));
+        var election = await ResolutionAsync(app);
+        await RefusedAsync(app, Post, "/api/offices", Input(bert.Id, election), "Ohne Funktionsperiode eingetragen: Anna Musterfrau, Cora Musterfrau");
+        await RefusedAsync(app, Post, "/api/offices", Input(bert.Id, election, start: new(2027, 2, 1)), "bereits besetzt");
+        // A term that was over long ago is no conflict.
+        await CreateAsync(app, new(bert.Id, "Präsident", OfficeAppointment.Elected, null, true, new(2018, 3, 1), new(2018, 3, 1), new(2023, 3, 1), EndedOn: new(2023, 3, 1), EndReason: OfficeEndReason.EndOfTerm));
+
+        Assert.Contains(await WarningsAsync(app), w => w.Contains("haben 2 Personen. Bei Stimmengleichheit entscheidet niemand"));
+        object Tie(bool? chair) => new { body = "Praesidium", title = "Patt", text = "x", yes = 1, no = 1, abstain = 0, chairVotedYes = chair };
+        await RefusedAsync(app, Post, "/api/resolutions", Tie(true), "wessen Stimme entscheidet");
+        await OkAsync(app, Post, $"/api/offices/unrecorded/{cora.Id}/clear");
+        Assert.True((await app.JsonAsync(Post, "/api/resolutions", P, Tie(true))).GetProperty("castingVoteUsed").GetBoolean());
+        // The own entry does not stand in the way of recording the real term.
+        await CreateAsync(app, Input(anna.Id, election));
+
+        await StoreAsync(app, bert.Id, t => t.Function = "Beirat");
+        await StoreAsync(app, cora.Id, t => t.Function = "Beirat");
+        OfficeOptions Seats(int n) => new() { Functions = [new() { Name = "Präsident" }, new() { Name = "Beirat", Seats = n }] };
+        Assert.Empty(await SavedWarningsAsync(app, Seats(2)));
+        Assert.Contains("haben derzeit 2 Personen", Assert.Single(await SavedWarningsAsync(app, Seats(1))));
+    }
+
+    private static async Task<List<string>> SavedWarningsAsync(OnboardingApp app, OfficeOptions offices)
+    {
+        var body = (await app.JsonAsync(Get, "/api/settings", P)).EnumerateObject().Where(p => p.Name is not "offices").ToDictionary(p => p.Name, p => (object)p.Value);
+        body["offices"] = offices;
+        return (await app.JsonAsync(Put, "/api/settings", P, body)).GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).ToList();
+    }
+
+    [Fact]
+    public async Task Quorum_votes_and_recipients_change_at_midnight_without_the_sync()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (anna, bert) = (await MemberAsync(app, 1, "Anna"), await MemberAsync(app, 2, "Bert"));
+        await StoreAsync(app, anna.Id, t => (t.EndedOn, t.EndReason) = (new(2027, 1, 1), OfficeEndReason.EndOfTerm));
+        await StoreAsync(app, bert.Id, t => (t.AppointedOn, t.StartsOn, t.PlannedEnd) = (new(2026, 12, 12), new(2027, 1, 1), new(2032, 1, 1)));
+        async Task<string> NowAsync() => await app.InScopeAsync(async (sp, _) =>
+        {
+            var s = sp.GetRequiredService<ResolutionService>();
+            var p = await s.PraesidiumAsync();
+            return $"{string.Join(",", p.Select(m => m.FirstName))}|{s.Chair(p)?.FirstName}|{string.Join(",", await sp.GetRequiredService<PraesidiumMail>().AllAsync())}";
+        });
+        app.Clock.Now = new(2026, 12, 31, 22, 59, 0, TimeSpan.Zero); // 23:59 in Austria
+        Assert.Equal("Anna|Anna|anna@example.org", await NowAsync());
+        // Invited to a meeting next year: who is in office then.
+        Assert.Equal("Bert", await app.InScopeAsync(async (sp, _) => Assert.Single(await sp.GetRequiredService<GovernanceService>().InviteesAsync(
+            new Meeting { Body = ResolutionBody.Praesidium, StartsAt = new(2027, 1, 5, 18, 0, 0, TimeSpan.Zero) })).FirstName));
+        app.Clock.Now = app.Clock.Now.AddMinutes(1);
+        Assert.Equal("Bert|Bert|bert@example.org", await NowAsync());
+        Assert.Equal("Präsident", await FunctionAsync(app, anna.Id)); // column not synced yet
+        Assert.Equal(2, await SyncAsync(app));
+        Assert.Equal((null, "Präsident"), (await FunctionAsync(app, anna.Id), await FunctionAsync(app, bert.Id)));
+    }
+
+    [Fact]
+    public async Task Circular_resolution_keeps_the_group_and_the_casting_vote_of_its_start()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (anna, bert) = (await MemberAsync(app, 1, "Anna", sub: "anna"), await MemberAsync(app, 2, "Bert", sub: "bert"));
+        var annas = await StoreAsync(app, anna.Id);
+        var berts = await StoreAsync(app, bert.Id, t => t.Function = "Kassier");
+        var id = await app.InScopeAsync(async (sp, _) => (await sp.GetRequiredService<GovernanceService>()
+            .StartCircularAsync(new("Umlauf", "Text", app.Clock.Now.AddDays(5)), anna.Id, "anna", sp.GetRequiredService<ResolutionService>())).Id);
+        // Anna leaves the Präsidium, Bert takes over her function: the tie is still decided by Anna.
+        await OkAsync(app, Post, $"/api/offices/{annas.Id}/end", new { endedOn = "2026-12-12", reason = "EndOfTerm", confirmWarnings = true });
+        await OkAsync(app, Post, $"/api/offices/{berts.Id}/end", new { endedOn = "2026-12-12", reason = "EndOfTerm", confirmWarnings = true });
+        await CreateAsync(app, Input(bert.Id, await ResolutionAsync(app)) with { ConfirmWarnings = true });
+        Task<HttpResponseMessage> VoteAsync(string who, string choice) => app.SendAsync(Post, $"/api/circulars/{id}/votes", P, new { choice }, sub: who);
+        Assert.Equal(HttpStatusCode.OK, (await VoteAsync("bert", "Yes")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await VoteAsync("anna", "No")).StatusCode);
+        var r = await app.InScopeAsync((_, db) => db.Resolutions.SingleAsync(x => x.CircularId == id));
+        Assert.Equal((ResolutionOutcome.Rejected, true, 1, 1), (r.Outcome, r.CastingVoteUsed, r.Yes, r.No));
+        // Nothing open any more: Anna can neither start nor vote.
+        Assert.NotNull((await app.InScopeAsync((sp, _) => sp.GetRequiredService<GovernanceService>().VoterAsync("anna"))).Notice);
+    }
+
+    [Theory]
+    [InlineData("9999-12-31")]
+    [InlineData("0001-01-01")]
+    public async Task Dates_at_the_end_of_the_calendar_are_refused(string date)
+    {
+        await using var app = new OnboardingApp(pg);
+        var anna = await MemberAsync(app, 1, "Anna");
+        var term = await StoreAsync(app, anna.Id);
+        await SaveOfficesAsync(app, new() { ResignationNeedsSuccessor = false });
+        var day = DateOnly.Parse(date);
+        await RefusedAsync(app, Get, $"/api/offices/agenda-suggestions?on={date}", null, "Jahre entfernt");
+        var input = Input(anna.Id, await ResolutionAsync(app), "Kassier");
+        foreach (var url in new[] { "/api/offices/check", "/api/offices" })
+        {
+            await RefusedAsync(app, Post, url, input with { StartsOn = day }, "Jahre entfernt");
+            await RefusedAsync(app, Post, url, input with { PlannedEnd = day }, "Jahre entfernt");
+            await RefusedAsync(app, Post, url, input with { RecordedLater = true, AppointedOn = day }, "Jahre entfernt");
+        }
+        await RefusedAsync(app, Post, $"/api/offices/{term.Id}/resign", new { receivedOn = "2026-12-12", effectiveOn = date }, "Jahre entfernt");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.SendAsync(Post, $"/api/offices/{term.Id}/end", P, new { endedOn = date, reason = "Death" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.SendAsync(Put, "/api/authority-reports/service-address", P, new { address = "Weg 1", validFrom = date })).StatusCode);
+        Assert.DoesNotContain(app.Errors.Entries, e => !e.Contains("connection to database"));
+    }
+
+    [Fact]
+    public async Task Report_text_puts_an_address_with_several_lines_into_one_line()
+    {
+        await using var app = new OnboardingApp(pg);
+        var anna = await MemberAsync(app, 1, "Anna");
+        await CreateAsync(app, Input(anna.Id, await ResolutionAsync(app)));
+        var url = $"/api/authority-reports/{Assert.Single(await ReportsAsync(app)).GetProperty("id").GetGuid()}";
+        await OkAsync(app, Put, url + "/details", new { birthPlace = "Geheimstadt", address = "c/o Verein\r\nVerstecktweg 7\r\nStiege 2\n9999 Musterort" });
+        var text = (await app.JsonAsync(Get, url + "/text", P)).GetProperty("text").GetString()!;
+        Assert.Contains("Anschrift: c/o Verein, Verstecktweg 7, Stiege 2, 9999 Musterort\n", text);
     }
 }

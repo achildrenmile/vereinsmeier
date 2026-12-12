@@ -35,12 +35,12 @@ public sealed record AuthorityReportDto(
     Guid Id, string Kind, string Status, string Title, string? Function, string? PersonName, DateOnly EventOn, DateOnly? EffectiveOn, DateOnly? DueOn, bool Overdue, bool Voluntary,
     string? BirthPlace, DateOnly? BirthDate, string? Address, DateOnly? MemberBirthDate, string? MemberAddress, List<string> Missing, List<string> Hints, bool CanReopen,
     DateOnly? ReportedOn, string? Channel, string? Confirmation, string? NoReportReason, DateOnly? StatutesUsableFrom,
-    DateTimeOffset CreatedAt, string CreatedBy, DateTimeOffset? ClosedAt, string? ClosedBy);
+    DateTimeOffset CreatedAt, string CreatedBy, DateTimeOffset? ClosedAt, string? ClosedBy, DateOnly? DetailsDeletedOn);
 
 public sealed record StatutesCandidate(Guid ResolutionId, string Label);
 
 /// <param name="StatutesCandidates">Adopted resolutions of the general assembly whose title sounds like changed statutes and that have no report.</param>
-public sealed record AuthorityReportOverviewDto(List<AuthorityReportDto> Reports, ServiceAddressDto? ServiceAddress, bool RegisterNumberMissing, List<StatutesCandidate> StatutesCandidates);
+public sealed record AuthorityReportOverviewDto(List<AuthorityReportDto> Reports, ServiceAddressDto? ServiceAddress, bool RegisterNumberMissing, List<StatutesCandidate> StatutesCandidates, int DetailMonths);
 
 /// <summary>UC-G-02: prepares reports to the association authority and reminds. A person sends them and records that.</summary>
 public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directory, IOptions<ClubOptions> club, ICurrentActor actor, TimeProvider clock)
@@ -98,7 +98,7 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
                     r.ResolutionId is { } rid ? labels.GetValueOrDefault(rid) : null, address?.Address))).ToList(),
             address is null ? null : new(address.Address, address.ValidFrom, address.UpdatedAt, address.UpdatedBy),
             string.IsNullOrWhiteSpace(club.Value.Offices.RegisterNumber),
-            candidates.Select(r => new StatutesCandidate(r.Id, $"{r.Label} – {r.Title}")).ToList());
+            candidates.Select(r => new StatutesCandidate(r.Id, $"{r.Label} – {r.Title}")).ToList(), club.Value.Offices.ReportDetailMonths);
     }
 
     /// <summary>Adds a report that was not created on its own: a term recorded later, a departure, changed statutes.</summary>
@@ -134,6 +134,8 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
         r.BirthPlace = Input.Optional(input.BirthPlace, "Geburtsort", 200);
         r.BirthDate = input.BirthDate;
         r.Address = Input.Optional(input.Address, "Zustellanschrift", 500);
+        // Later corrections do not prolong the period.
+        r.DetailsSavedAt = r.BirthPlace is null && r.BirthDate is null && r.Address is null ? null : r.DetailsSavedAt ?? clock.GetUtcNow();
         return Task.CompletedTask;
     }, ct);
 
@@ -176,6 +178,7 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
             throw new DomainException("Für die Zustellanschrift gibt es schon eine offene Meldung.");
         r.Status = AuthorityReportStatus.Open;
         (r.PersonName, r.ReportedOn, r.Channel, r.Confirmation, r.NoReportReason, r.StatutesUsableFrom, r.ClosedAt, r.ClosedBy) = (null, null, null, null, null, null, null, null);
+        (r.FirstReminderSentAt, r.SecondReminderSentAt) = (null, null);
     }, ct);
 
     /// <summary>The authority allowed the activity, or the waiting period passed; a person found that out.</summary>
@@ -248,6 +251,7 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
             var what = Title(r) + (r.Function is null ? "" : $" ({r.Function})");
             if (AuthorityDeadlines.Overdue(r, today)) result.Add($"{what}: Die Frist ist am {ClubTime.Text(r.DueOn!.Value)} abgelaufen. Bitte sofort melden.");
             else if (r is { Status: AuthorityReportStatus.Open, DueOn: { } due }) result.Add($"{what}: Meldung an die Vereinsbehörde offen, Frist {ClubTime.Text(due)}.");
+            else if (r is { Kind: AuthorityReportKind.Departure, Status: AuthorityReportStatus.Open }) result.Add($"{what}: Freiwillige Meldung offen. {DepartureHint}");
             else if (r.Kind == AuthorityReportKind.Statutes && r.Status == AuthorityReportStatus.Open) result.Add($"{what}: Meldung an die Vereinsbehörde offen. {StatutesWarning}");
             else if (r is { Kind: AuthorityReportKind.Statutes, Status: AuthorityReportStatus.Done, StatutesUsableFrom: null }) result.Add($"{what}: Gemeldet. {StatutesWarning}");
         }
@@ -256,6 +260,8 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
 
     public const string StatutesWarning =
         "Der Verein darf auf Grundlage der geänderten Statuten erst tätig werden, wenn die Behörde das erlaubt hat oder die gesetzliche Wartefrist abgelaufen ist (§ 14 Abs. 1 VerG).";
+
+    public const string DepartureHint = "Bitte melden oder ohne Meldung abschließen; bis dahin werden die Daten der Person nicht gelöscht.";
 
     public static string Title(AuthorityReport r) => Title(r.Kind);
 
@@ -363,6 +369,7 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
             open ? s.Member?.FullName : r.PersonName ?? (anonymised ? RetentionService.AnonymisedName : null), r.EventOn, r.EffectiveOn, r.DueOn,
             AuthorityDeadlines.Overdue(r, Today), r.Kind == AuthorityReportKind.Departure, r.BirthPlace, r.BirthDate, r.Address,
             open ? s.Member?.BirthDate : null, open ? MemberAddress(s.Member) : null, open ? Missing(s) : [], hints, !open && !anonymised,
-            r.ReportedOn, r.Channel?.ToString(), r.Confirmation, r.NoReportReason, r.StatutesUsableFrom, r.CreatedAt, r.CreatedBy, r.ClosedAt, r.ClosedBy);
+            r.ReportedOn, r.Channel?.ToString(), r.Confirmation, r.NoReportReason, r.StatutesUsableFrom, r.CreatedAt, r.CreatedBy, r.ClosedAt, r.ClosedBy,
+            AuthorityDeadlines.DetailsDeletedOn(r, club.Value.Offices.ReportDetailMonths));
     }
 }

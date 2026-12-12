@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Offices;
@@ -22,6 +23,8 @@ public sealed class OfficeOptions
     public int AssemblyYears { get; set; } = OfficeRules.MaxAssemblyYears;
     /// <summary>A resignation takes effect only with a successor. False: it has an effective date of its own.</summary>
     public bool ResignationNeedsSuccessor { get; set; } = true;
+    /// <summary>Place of birth, birth date and address entered for a report are deleted after this time even if the report is still open.</summary>
+    public int ReportDetailMonths { get; set; } = 6;
     /// <summary>Number in the central register of associations (ZVR-Zahl), used in reports to the authority.</summary>
     public string? RegisterNumber { get; set; }
 }
@@ -46,6 +49,8 @@ public static class OfficeFunctions
 
     public static string? Join(IEnumerable<string> functions) => string.Join(", ", functions) is { Length: > 0 } s ? s : null;
 
+    public static string[] Split(string? held) => (held ?? "").Split(Separator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
     public static bool Has(string? held, string function) => held is not null && held.Split(Separator).Any(f => Same(f, function));
 
     public static List<string> Validate(OfficeOptions o)
@@ -55,11 +60,13 @@ public static class OfficeFunctions
         if (functions.Count is 0 or > 20) errors.Add("Für das Präsidium sind 1 bis 20 Funktionen nötig.");
         if (functions.Any(f => string.IsNullOrWhiteSpace(f.Name) || f.Name.Trim().Length > 100 || f.Name.Contains(Separator)))
             errors.Add("Jede Funktion im Präsidium braucht eine Bezeichnung ohne Beistrich (höchstens 100 Zeichen).");
+        if (functions.Any(f => f.Name is not null && f.Name.Trim().Any(Invisible))) errors.Add("Die Bezeichnung einer Funktion im Präsidium enthält unsichtbare Zeichen. Bitte neu eintippen.");
         if (functions.GroupBy(f => f.Name?.Trim().ToLowerInvariant()).Any(g => g.Count() > 1)) errors.Add("Die Funktionen im Präsidium müssen eindeutig sein.");
         if (functions.Any(f => f.Seats is < 1 or > 20)) errors.Add("Eine Funktion können 1 bis 20 Personen gleichzeitig haben.");
         if (functions.Any(f => !string.IsNullOrEmpty(f.Role) && !AssignableRoles.Contains(f.Role))) errors.Add("Unbekannte Login-Rolle bei einer Funktion im Präsidium.");
         if (o.TermYears is < 1 or > 20) errors.Add("Die Funktionsperiode des Präsidiums muss zwischen 1 und 20 Jahren liegen.");
         if (o.ReminderDays is < 1 or > 365) errors.Add("Die Erinnerung vor dem Ende einer Funktionsperiode im Präsidium muss zwischen 1 und 365 Tagen liegen.");
+        if (o.ReportDetailMonths is < 1 or > 24) errors.Add("Angaben zu offenen Meldungen müssen nach 1 bis 24 Monaten gelöscht werden.");
         if (o.AssemblyYears is < 1 or > OfficeRules.MaxAssemblyYears)
             errors.Add($"Der Abstand der Generalversammlungen muss zwischen 1 und {OfficeRules.MaxAssemblyYears} Jahren liegen (§ 5 Abs. 2 VerG).");
         if (!string.IsNullOrWhiteSpace(o.RegisterNumber) && (o.RegisterNumber.Trim().Length > 12 || !o.RegisterNumber.Trim().All(char.IsAsciiDigit)))
@@ -67,10 +74,13 @@ public static class OfficeFunctions
         return errors;
     }
 
+    /// <summary>Control and formatting characters and line breaks: they break mails and documents, or make two names look the same.</summary>
+    private static bool Invisible(char c) => char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
     public static OfficeOptions Clean(OfficeOptions o) => new()
     {
         Functions = o.Functions.Select(f => new OfficeFunctionOption { Name = f.Name.Trim(), Seats = f.Seats, Role = string.IsNullOrEmpty(f.Role) ? null : f.Role }).ToList(),
-        TermYears = o.TermYears, ReminderDays = o.ReminderDays, AssemblyYears = o.AssemblyYears, ResignationNeedsSuccessor = o.ResignationNeedsSuccessor,
+        TermYears = o.TermYears, ReminderDays = o.ReminderDays, AssemblyYears = o.AssemblyYears, ResignationNeedsSuccessor = o.ResignationNeedsSuccessor, ReportDetailMonths = o.ReportDetailMonths,
         RegisterNumber = string.IsNullOrWhiteSpace(o.RegisterNumber) ? null : o.RegisterNumber.Trim(),
     };
 }

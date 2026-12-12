@@ -7,14 +7,18 @@ namespace Vereinsmeier.Api.Offices;
 /// <summary>UC-G-01 and UC-G-02: Präsidium only, except the current functions with their names for every member.</summary>
 public static class OfficeEndpoints
 {
-    public static IServiceCollection AddOffices(this IServiceCollection services) => services
+    public static IServiceCollection AddOffices(this IServiceCollection services, bool runWorker)
+    {
+        if (runWorker) services.AddHostedService<OfficeSyncWorker>();
+        return services
         .AddScoped<OfficeDirectory>()
         .AddScoped<OfficeService>()
         .AddScoped<AuthorityReportService>()
-        // First, so the other reminders of the day go to the people in office today.
-        .AddScoped<IDailyMemberJob, OfficeSyncJob>()
+        .AddScoped<OfficeSync>()
+        .AddScoped<IDailyMemberJob, ReportDetailDeletionJob>()
         .AddScoped<IDailyMemberJob, OfficeReminderJob>()
         .AddScoped<IDailyMemberJob, AuthorityReportReminderJob>();
+    }
 
     /// <summary>Configured functions replace the defaults; binding would append them.</summary>
     public static void BindFunctions(OfficeOptions o, IConfigurationSection club)
@@ -29,6 +33,7 @@ public static class OfficeEndpoints
 
         var g = api.MapGroup("/offices").RequireAuthorization(Policies.Praesidium);
         g.MapGet("/", (OfficeService s, CancellationToken ct) => s.OverviewAsync(ct));
+        g.MapGet("/changes", (VereinsDb db, CancellationToken ct) => OfficeHistory.ReadAsync(db, ct));
         g.MapGet("/warnings", async (OfficeService s, AuthorityReportService r, CancellationToken ct) =>
             new { offices = (await s.OverviewAsync(ct)).Warnings, reports = await r.WarningsAsync(ct) });
         g.MapGet("/agenda-suggestions", (DateOnly? on, OfficeDirectory d, CancellationToken ct) => d.AgendaAsync(on, ct));
