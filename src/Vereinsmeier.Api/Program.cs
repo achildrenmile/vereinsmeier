@@ -262,6 +262,7 @@ cashRead.MapGet("/accounts", async (HttpContext http, VereinsDb db, Cancellation
 cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationToken ct) =>
 {
     var a = new CashAccount { Name = input.Name, Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
+    if (a.IsMainBank && a.Kind != AccountKind.Bank) throw new DomainException("Nur ein Bankkonto kann das Hauptkonto sein.");
     if (a.IsMainBank && await db.CashAccounts.AnyAsync(x => x.IsMainBank, ct)) throw new DomainException("Es gibt bereits ein Hauptbankkonto.");
     db.CashAccounts.Add(a);
     await db.SaveChangesAsync(ct);
