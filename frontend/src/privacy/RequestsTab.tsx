@@ -5,7 +5,7 @@ import type { Member } from '../pages/Members'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { download } from '../download'
 import { kindHint, kindText, outcomeText, type DataRequest, type ErasurePreview, type Outcome, type RequestKind } from './model'
-import { Area, Confirm } from './shared'
+import { Area, Confirm, CopyText } from './shared'
 
 function Due({ r }: { r: DataRequest }) {
   if (r.answeredOn) return <Badge tone={r.overdue ? 'warn' : 'ok'}>{r.outcome && outcomeText[r.outcome]}{r.overdue ? ', verspätet' : ''}</Badge>
@@ -166,6 +166,7 @@ function Erasure({ url, onDone }: { url: string; onDone: () => void }) {
       {p.others.length > 0 && <div className="notice"><p>Dieselbe E-Mail-Adresse, aber ein anderer Name. Diese Daten gehören nicht zur Anfrage: {p.others.join(', ')}</p></div>}
       {!none && <Confirm label="Ausgewählte Daten löschen" yes="Ja, endgültig löschen" disabled={busy || (!member && ids.length === 0)}
         question="Das lässt sich nicht rückgängig machen. Wirklich löschen?" onYes={() => run(() => api.post(`${url}/erasure`, { member, applicationIds: ids }))} />}
+      {![p.member, ...p.applications].some(e => e && !e.blocker) && <CopyText label="Vorschlag für die Antwort" text={p.answerText} />}
       <ErrorBox error={actionError} />
     </>
   )

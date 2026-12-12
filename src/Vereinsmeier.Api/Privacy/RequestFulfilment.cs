@@ -54,6 +54,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
 
         var found = await FindAsync(r, member, ct);
         var email = r.Email?.ToLowerInvariant() ?? "";
+        // Mails and receipts are only known by address. If somebody else uses it too, they might be about that person.
+        if (found.Others.Count > 0 || await db.Members.AnyAsync(m => m.Email.ToLower() == email, ct)) email = "";
         var links = email == "" ? [] : await db.AccountLinks.AsNoTracking().Where(l => l.MemberId == null && l.Email.ToLower() == email).ToListAsync(ct);
         return new
         {
@@ -65,6 +67,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 internalNotes = PersonalData.InternalNotes(found.Applications.Any(a => a.InternalNote is not null)),
                 accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt }),
                 receiptsSent = email == "" ? [] : await PersonalData.ReceiptsAsync(db, email, ct),
+                mailsAndReceipts = email == "" ? "Nicht enthalten, weil keine E-Mail-Adresse angegeben ist oder auch andere Personen sie verwenden." : null,
                 sentMails = email == "" ? [] : await db.SentMails.AsNoTracking().Where(m => m.To.ToLower() == email).OrderBy(m => m.At)
                     .Select(m => new { m.At, m.To, m.Subject, m.Kind }).ToListAsync(ct),
                 dataSubjectRequests = new[] { PersonalData.ExportRequest(r) },
@@ -76,7 +79,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     {
         var (r, member) = await LoadAsync(id, ct);
         RequireErasure(r);
-        return await PreviewAsync(r, member, ct);
+        return await PreviewAsync(r, member, null, ct);
     }
 
     /// <summary>Erases what the person chose in the preview and keeps the suggested answer with the request.</summary>
@@ -86,7 +89,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         RequireErasure(r);
         var chosen = (input.ApplicationIds ?? []).Distinct().ToList();
         if (!input.Member && chosen.Count == 0) throw new DomainException("Bitte wähle aus, was gelöscht werden soll.");
-        var preview = await PreviewAsync(r, member, ct);
+        var preview = await PreviewAsync(r, member, input, ct);
         if (input.Member && preview.Member is null) throw new DomainException("Die Anfrage ist keinem Mitglied zugeordnet.");
         var targets = chosen.Select(a => preview.Applications.SingleOrDefault(x => x.Id == a) ?? throw new DomainException("Der Antrag gehört nicht zu dieser Anfrage.")).ToList();
         if (input.Member) targets.Add(preview.Member!);
@@ -102,7 +105,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         return preview.AnswerText;
     }
 
-    private async Task<ErasurePreviewDto> PreviewAsync(DataSubjectRequest r, Member? member, CancellationToken ct)
+    private async Task<ErasurePreviewDto> PreviewAsync(DataSubjectRequest r, Member? member, EraseInput? choice, CancellationToken ct)
     {
         var settings = await PrivacySettingsService.LoadAsync(db, ct);
         var found = await FindAsync(r, member, ct);
@@ -111,7 +114,14 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         var removed = new List<string>();
         var stays = new List<StaysDto>();
         var manual = new List<string> { "Daten außerhalb der App (Website, Chatgruppen, Fotos, Postfächer) von Hand löschen." };
-        if (apps.Count > 0) removed.Add("Anträge mit Erklärungen, Nachweis und E-Mails");
+        // Without a choice: everything that can be erased. What stays although it could go needs a reason from the person deciding.
+        bool Erases(ErasableDto e, bool chosen)
+        {
+            var erases = e.Blocker is null && (choice is null || chosen);
+            if (!erases) stays.Add(new(e.Text, e.Blocker ?? $"{ProcessingTemplates.Todo}: Grund]", null));
+            return erases;
+        }
+        if (apps.Count(a => Erases(a, choice?.ApplicationIds?.Contains(a.Id) == true)) > 0) removed.Add("Anträge mit Erklärungen, Nachweis und E-Mails");
 
         ErasableDto? erasable = null;
         var applicationIds = found.Applications.Select(a => a.Id).ToList();
@@ -119,11 +129,15 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         if (member is not null)
         {
             erasable = new(member.Id, member.FullName, "Mitgliedsdaten", await retention.BlockedAsync(member, ct));
-            removed.Add("Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen und Haushalt im Mitgliedseintrag");
-            removed.Add("Mitgliedsantrag, Erklärungen, Einwilligungen, Verknüpfung mit dem Login und E-Mails");
+            var erases = Erases(erasable, choice?.Member == true);
+            if (erases)
+            {
+                removed.Add("Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen und Haushalt im Mitgliedseintrag");
+                removed.Add("Mitgliedsantrag, Erklärungen, Einwilligungen, Verknüpfung mit dem Login und E-Mails");
+                stays.Add(new("Mitgliedsnummer, Daten der Mitgliedschaft und Ausleihen ohne Namen", "Sie lassen sich nach der Anonymisierung keiner Person mehr zuordnen.", null));
+            }
             claimIds = await db.FeeClaims.Where(c => c.MemberId == member.Id).Select(c => c.Id).ToListAsync(ct);
             applicationIds.AddRange(await db.MembershipApplications.Where(a => a.MemberId == member.Id).Select(a => a.Id).ToListAsync(ct));
-            stays.Add(new("Mitgliedsnummer, Daten der Mitgliedschaft und Ausleihen ohne Namen", "Sie lassen sich nach der Anonymisierung keiner Person mehr zuordnen.", null));
             if (await db.Resolutions.AnyAsync(x => x.MemberIds.Contains(member.Id) || x.ConflictedMemberIds.Contains(member.Id), ct)
                 || await db.Meetings.AnyAsync(x => x.PresentMemberIds.Contains(member.Id), ct) || await db.Motions.AnyAsync(x => x.MemberId == member.Id, ct))
                 stays.Add(new("Beschlüsse, Protokolle und Anträge an Sitzungen", "Nachweis der Vereinsgebarung (Art. 6 Abs. 1 lit. f, Art. 17 Abs. 3 lit. e DSGVO).", null));
@@ -135,7 +149,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 || (t.MatchedApplicationId != null && applicationIds.Contains(t.MatchedApplicationId.Value))).Select(t => t.BookingDate)
             .Concat(db.CashEntries.Where(e => (e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value))
                 || (e.ApplicationId != null && applicationIds.Contains(e.ApplicationId.Value))).Select(e => e.Date)).ToListAsync(ct);
-        if (dates.Count > 0)
+        // Older bookings lose the personal data with the next run of the retention job.
+        if (dates.Count > 0 && RetentionRules.FinancialDueOn(dates.Max(), years) > ViennaTime.Today(clock))
             stays.Insert(0, new("Buchungen und Zahlungen mit Name, IBAN und Verwendungszweck",
                 $"Gesetzliche Aufbewahrungspflicht von {Math.Max(RetentionRules.MinFinancialYears, years)} Jahren (§ 132 BAO, Art. 17 Abs. 3 lit. b DSGVO).",
                 RetentionRules.FinancialDueOn(dates.Max(), years).AddDays(-1)));

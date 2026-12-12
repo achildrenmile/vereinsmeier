@@ -80,6 +80,7 @@ public sealed class DataRequestService(VereinsDb db, MemberDeclarations declarat
         if (input.AnsweredOn > Today || input.AnsweredOn < r.ReceivedOn) throw new DomainException("Das Datum der Antwort muss zwischen dem Eingang und heute liegen.");
         if (r.IdentityCheckedOn is null && input.Outcome != RequestOutcome.Refused) throw new DomainException("Bitte prüfe zuerst die Identität der Person.");
         r.Answer = Input.Required(input.Answer, input.Outcome == RequestOutcome.Fulfilled ? "Die Antwort" : "Die Antwort mit Begründung", 10_000);
+        if (r.Answer.Contains(ProcessingTemplates.Todo, StringComparison.OrdinalIgnoreCase)) throw new DomainException("Bitte ergänze zuerst die markierten Stellen in der Antwort.");
         r.Outcome = input.Outcome;
         r.AnsweredOn = input.AnsweredOn;
         r.AnsweredBy = actor.Name;

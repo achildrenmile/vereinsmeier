@@ -5,6 +5,8 @@ public sealed record ProcessingTemplate(string Key, string Title, string Purpose
 /// <summary>
 /// Generic entries for what this app processes, derived from its entities, mails and jobs. Whoever adds processing of
 /// personal data to the app extends them. What only the club can know is marked with <see cref="Todo"/> and blocks the approval.
+/// To add one: an entry in <see cref="All"/> and its periods in <see cref="RetentionPeriods.For"/>. Still to come once their
+/// features are merged: the takeover of member data (UC-T) and the terms of the auditors (UC-K-05).
 /// </summary>
 public static class ProcessingTemplates
 {
