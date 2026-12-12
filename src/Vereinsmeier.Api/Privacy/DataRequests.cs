@@ -24,7 +24,7 @@ public sealed record RequestDto(Guid Id, RequestKind Kind, DateOnly ReceivedOn, 
 /// <summary>Data subject requests (UC-P-03): record, identity, deadline, answer.</summary>
 public sealed class DataRequestService(VereinsDb db, MemberDeclarations declarations, ICurrentActor actor, TimeProvider clock)
 {
-    private DateOnly Today => ViennaTime.Today(clock);
+    private DateOnly Today => ClubTime.Today(clock);
 
     public async Task<List<RequestDto>> ListAsync(CancellationToken ct = default)
     {
@@ -70,7 +70,7 @@ public sealed class DataRequestService(VereinsDb db, MemberDeclarations declarat
         var reason = Input.Required(input.Reason, "Die Begründung der Verlängerung", 2000);
         if (input.NoticeOn is not { } notice) throw new DomainException("Bitte gib an, wann du die Person über die Verlängerung informiert hast.");
         if (notice > Today || notice < r.ReceivedOn) throw new DomainException("Das Datum der Information muss zwischen dem Eingang und heute liegen.");
-        if (notice > first || Today > first) throw new DomainException($"Eine Verlängerung ist nur innerhalb des ersten Monats möglich (bis {ViennaTime.Text(first)}).");
+        if (notice > first || Today > first) throw new DomainException($"Eine Verlängerung ist nur innerhalb des ersten Monats möglich (bis {ClubTime.Text(first)}).");
         (r.ExtensionMonths, r.ExtensionReason, r.ExtensionNoticeOn, r.ExtendedOn) = (input.Months, reason, notice, Today);
         return Task.CompletedTask;
     }, ct);
@@ -154,7 +154,7 @@ public sealed class DataRequestReminderJob(VereinsDb db, PrivacySettingsService 
 
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
-        var today = ViennaTime.Today(clock);
+        var today = ClubTime.Today(clock);
         var open = await db.DataSubjectRequests.Where(r => r.AnsweredOn == null).ToListAsync(ct);
         var due = open.Select(r => (Request: r, DueOn: PrivacyDeadlines.RequestDue(r.ReceivedOn, r.ExtensionMonths)))
             .Where(x => today >= x.DueOn.AddDays(-PrivacyDeadlines.ReminderDays) && x.Request.RemindedFor != x.DueOn).ToList();
@@ -167,10 +167,10 @@ public sealed class DataRequestReminderJob(VereinsDb db, PrivacySettingsService 
         }
         foreach (var (r, dueOn) in due)
         {
-            var body = $"Hallo,\n\neine Anfrage zum Datenschutz ({Text(r.Kind)}), eingegangen am {ViennaTime.Text(r.ReceivedOn)}, ist noch nicht beantwortet.\n\n"
-                + (today > dueOn ? $"Die Frist ist am {ViennaTime.Text(dueOn)} abgelaufen." : $"Die Frist endet am {ViennaTime.Text(dueOn)}.")
+            var body = $"Hallo,\n\neine Anfrage zum Datenschutz ({Text(r.Kind)}), eingegangen am {ClubTime.Text(r.ReceivedOn)}, ist noch nicht beantwortet.\n\n"
+                + (today > dueOn ? $"Die Frist ist am {ClubTime.Text(dueOn)} abgelaufen." : $"Die Frist endet am {ClubTime.Text(dueOn)}.")
                 + $"\n\nZur Anfrage:\n{mail.Link($"/datenschutz/anfragen/{r.Id}")}\n\nvereinsmeier";
-            foreach (var to in recipients) await mail.QueueAsync(to, $"Anfrage zum Datenschutz: Frist {ViennaTime.Text(dueOn)}", body, ReminderKind, r.Id, ct: ct);
+            foreach (var to in recipients) await mail.QueueAsync(to, $"Anfrage zum Datenschutz: Frist {ClubTime.Text(dueOn)}", body, ReminderKind, r.Id, ct: ct);
             r.RemindedFor = dueOn;
         }
         await db.SaveChangesAsync(ct);
@@ -196,7 +196,7 @@ public sealed class DataRequestDeletionJob(VereinsDb db, TimeProvider clock) : I
 
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
-        var today = ViennaTime.Today(clock);
+        var today = ClubTime.Today(clock);
         var months = (await PrivacySettingsService.LoadAsync(db, ct)).RequestRetentionMonths;
         var old = (await db.DataSubjectRequests.Where(r => r.AnsweredOn != null).ToListAsync(ct)).Where(r => r.AnsweredOn!.Value.AddMonths(months) <= today).ToList();
         if (old.Count == 0) return 0;

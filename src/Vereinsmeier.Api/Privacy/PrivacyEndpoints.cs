@@ -114,7 +114,7 @@ public static class PrivacyEndpoints
         {
             var data = await s.ExportAsync(id, ct);
             var options = new JsonSerializerOptions(json.Value.SerializerOptions) { WriteIndented = true };
-            return Results.File(JsonSerializer.SerializeToUtf8Bytes(data, options), "application/json", $"datenauskunft-{ViennaTime.Today(clock):yyyy-MM-dd}.json");
+            return Results.File(JsonSerializer.SerializeToUtf8Bytes(data, options), "application/json", $"datenauskunft-{ClubTime.Today(clock):yyyy-MM-dd}.json");
         });
         requests.MapGet("/{id:guid}/erasure", (Guid id, RequestFulfilment s, CancellationToken ct) => s.PreviewAsync(id, ct));
         requests.MapPost("/{id:guid}/erasure", async (Guid id, EraseInput input, RequestFulfilment s, CancellationToken ct) => new { answerText = await s.EraseAsync(id, input, ct) });

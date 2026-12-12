@@ -39,7 +39,7 @@ public sealed class PrivacyInformationService(VereinsDb db, ProcessingRecord rec
         if (last?.Text == text) throw new DomainException($"Der Text ist gleich wie in Version {last.Number}.");
         var i = new PrivacyInformation
         {
-            Number = (last?.Number ?? 0) + 1, Text = text, PublishedOn = ViennaTime.Today(clock), PublishedAt = clock.GetUtcNow(), PublishedBy = approver,
+            Number = (last?.Number ?? 0) + 1, Text = text, PublishedOn = ClubTime.Today(clock), PublishedAt = clock.GetUtcNow(), PublishedBy = approver,
             ResolutionId = input.ResolutionId, ResolutionLabel = await ProcessingRecord.ResolutionLabelAsync(db, input.ResolutionId, ct),
         };
         db.PrivacyInformation.Add(i);

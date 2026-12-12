@@ -19,7 +19,7 @@ public static class AuditEndpoints
         {
             var statement = await s.StatementAsync(year, ct);
             var checks = await s.BalanceCheckAsync(statement, ct);
-            return Results.File(YearStatementPdf.Render(club.Value, statement, checks, clock.GetLocalNow()), "application/pdf",
+            return Results.File(YearStatementPdf.Render(club.Value, statement, checks, ClubTime.Now(clock)), "application/pdf",
                 $"einnahmen-ausgaben-{year}.pdf");
         });
         read.MapGet("/balance-check", async (int year, YearEndService s, CancellationToken ct) => await s.BalanceCheckAsync(year, ct));

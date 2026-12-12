@@ -132,7 +132,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     {
         var settings = await PrivacySettingsService.LoadAsync(db, ct);
         var found = await FindAsync(r, member, ct);
-        var apps = found.Applications.Select(a => new ErasableDto(a.Id, a.FullName, $"Antrag vom {ViennaTime.Text(DateOnly.FromDateTime(ViennaTime.Local(a.SubmittedAt).DateTime))}",
+        var apps = found.Applications.Select(a => new ErasableDto(a.Id, a.FullName, $"Antrag vom {ClubTime.Text(ClubTime.Date(a.SubmittedAt))}",
             a.Status is ApplicationStatus.Applied or ApplicationStatus.Accepted ? "Über den Antrag ist noch nicht endgültig entschieden. Bitte lehne ihn zuerst ab oder schließe ihn." : null)).ToList();
         var removed = new List<string>();
         var stays = new List<StaysDto>();
@@ -187,7 +187,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             .Concat(db.CashEntries.Where(e => (e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value))
                 || (e.ApplicationId != null && applicationIds.Contains(e.ApplicationId.Value))).Select(e => e.Date)).ToListAsync(ct);
         // Older bookings lose the personal data with the next run of the retention job.
-        if (dates.Count > 0 && RetentionRules.FinancialDueOn(dates.Max(), years) > ViennaTime.Today(clock))
+        if (dates.Count > 0 && RetentionRules.FinancialDueOn(dates.Max(), years) > ClubTime.Today(clock))
             stays.Insert(0, new("Buchungen und Zahlungen mit Name, IBAN und Verwendungszweck",
                 $"Gesetzliche Aufbewahrungspflicht von {Math.Max(RetentionRules.MinFinancialYears, years)} Jahren (§ 132 BAO, Art. 17 Abs. 3 lit. b DSGVO).",
                 RetentionRules.FinancialDueOn(dates.Max(), years).AddDays(-1)));
@@ -214,10 +214,10 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     }
 
     private string AnswerText(DataSubjectRequest r, List<string> removed, List<StaysDto> stays) =>
-        $"Hallo {r.Name},\n\ndeine Anfrage auf Löschung vom {ViennaTime.Text(r.ReceivedOn)} haben wir bearbeitet.\n\n"
+        $"Hallo {r.Name},\n\ndeine Anfrage auf Löschung vom {ClubTime.Text(r.ReceivedOn)} haben wir bearbeitet.\n\n"
         + (removed.Count == 0 ? "Wir haben keine Daten gefunden, die wir löschen können.\n\n" : "Gelöscht oder anonymisiert:\n" + string.Concat(removed.Select(x => $"- {x}\n")) + "\n")
         + "Folgende Daten müssen oder dürfen wir weiter aufbewahren:\n"
-        + string.Concat(stays.Select(s => $"- {s.What}{(s.Until is { } u ? $" (bis {ViennaTime.Text(u)})" : "")}: {s.Reason}\n"))
+        + string.Concat(stays.Select(s => $"- {s.What}{(s.Until is { } u ? $" (bis {ClubTime.Text(u)})" : "")}: {s.Reason}\n"))
         + $"\nBist du damit nicht einverstanden, kannst du dich bei der Österreichischen Datenschutzbehörde beschweren (dsb.gv.at) oder einen gerichtlichen Rechtsbehelf einlegen.\n\n{club.Value.Name}";
 
     private static Task<PersonalData.Found> FindAsync(VereinsDb db, DataSubjectRequest r, Member? m, CancellationToken ct) =>

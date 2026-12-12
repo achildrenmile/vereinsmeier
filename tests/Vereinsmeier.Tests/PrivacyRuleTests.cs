@@ -36,14 +36,14 @@ public class PrivacyRuleTests
     [InlineData("2027-10-31T02:30", "03.11.2027, 01:30 Uhr")] // exists twice: the first one counts
     public void A_breach_is_due_after_72_hours(string known, string due)
     {
-        var at = ViennaTime.FromLocal(DateTime.Parse(known, System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(due, ViennaTime.Text(PrivacyDeadlines.BreachDue(at)));
+        var at = ClubTime.FromLocal(DateTime.Parse(known, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(due, ClubTime.Text(PrivacyDeadlines.BreachDue(at)));
         Assert.Equal(TimeSpan.FromHours(72), PrivacyDeadlines.BreachDue(at) - at);
     }
 
     [Fact]
     public void A_time_skipped_in_spring_is_refused() =>
-        Assert.Throws<DomainException>(() => ViennaTime.FromLocal(new DateTime(2027, 3, 28, 2, 30, 0)));
+        Assert.Throws<DomainException>(() => ClubTime.FromLocal(new DateTime(2027, 3, 28, 2, 30, 0)));
 
     private static Processor Complete() => new()
     {

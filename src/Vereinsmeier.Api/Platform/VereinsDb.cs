@@ -161,7 +161,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasIndex(x => x.Year).IsUnique();
             e.Property(x => x.Recommendation).HasConversion<string>();
         });
-        b.Entity<Meeting>(e => e.Property(m => m.Body).HasConversion<string>());
+        b.Entity<Meeting>(e =>
+        {
+            e.Property(m => m.Body).HasConversion<string>();
+            e.PrimitiveCollection(m => m.VotingTypes).ElementType(t => t.HasConversion<string>());
+        });
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
         b.Entity<CircularResolution>(e =>
         {

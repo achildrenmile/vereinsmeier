@@ -42,6 +42,8 @@
   border-top: 4px solid var(--club-accent);
   border-radius: 10px;
 }
+/* The card has its own accent line above; newer keycloak.v2 versions draw a second one in the header. */
+.pf-v5-c-login__main-header { border-top: 0; }
 #vm-legal {
   display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.2rem;
   padding: 1rem; font-size: .85rem;
@@ -52,4 +54,7 @@
   #kc-header-wrapper { font-size: 22px; }
   #kc-header-wrapper::before { width: 5rem; height: 5rem; }
   .pf-v5-c-login__main { border-radius: 0; }
+  /* The hidden tooltip of the "restart login" button would make the page wider than the screen. */
+  .kc-login-tooltip .kc-tooltip-text { left: auto; right: 160%; }
+  .kc-login-tooltip .kc-tooltip-text::after { display: none; }
 }

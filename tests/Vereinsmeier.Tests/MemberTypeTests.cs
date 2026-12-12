@@ -18,7 +18,7 @@ public class MemberTypeRuleTests
         Assert.Equal([(MemberType.Supporting, false, true), (MemberType.Ordinary, true, true), (MemberType.Honorary, false, false)],
             MemberTypes.All.Select(t => (t, club.CanVote(t), club.PaysFee(t))));
         Assert.All(MemberTypes.All, t => Assert.Equal(ResolutionBody.Praesidium, club.MemberTypes.For(t).DecidedBy));
-        Assert.Equal("ordentliche Mitglieder", MemberTypes.VotingTypes(club));
+        Assert.Equal("ordentliche Mitglieder", MemberTypes.PluralLabels(club.VotingTypes()));
     }
 
     [Fact]
@@ -118,6 +118,21 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, plain.Id, "Ordinary", assembly, true)).StatusCode);
     }
 
+    [Fact]
+    public async Task Change_to_supporting_warns_about_a_Praesidium_function()
+    {
+        await using var app = new OnboardingApp(pg);
+        var plain = await AddAsync(app, 2, "Anna", MemberType.Ordinary);
+        var kassier = await AddAsync(app, 3, "Karl", MemberType.Ordinary, m => m.PraesidiumFunction = "Kassier");
+        var resolution = await ResolutionAsync(app, ResolutionBody.Praesidium);
+
+        var error = await OnboardingApp.ErrorAsync(await ChangeAsync(app, kassier.Id, "Supporting", resolution));
+        Assert.Contains("„Kassier“ im Präsidium", error);
+        Assert.DoesNotContain("Ehrenmitglieder", error);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, kassier.Id, "Supporting", resolution, true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, plain.Id, "Supporting", resolution)).StatusCode);
+    }
+
     private static async Task SaveTypesAsync(IServiceProvider sp, Action<MemberTypeOptions> change)
     {
         var s = sp.GetRequiredService<SettingsService>();
@@ -215,6 +230,54 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             Assert.Contains("ordentliche Mitglieder", ex.Message);
             Assert.Equal(ResolutionOutcome.Adopted, (await gov.ResolveAsync(meeting.Id, new("Test", "", 1, 0, 0, null, false), resolutions)).Outcome);
         });
+    }
+
+    [Fact]
+    public async Task Votes_and_minutes_use_the_type_and_the_rule_of_the_meeting()
+    {
+        await using var app = new OnboardingApp(pg);
+        var anna = await AddAsync(app, 2, "Anna", MemberType.Ordinary);
+        var bert = await AddAsync(app, 3, "Bert", MemberType.Supporting);
+        var start = app.Clock.Now;
+        var meeting = new Meeting { Body = ResolutionBody.GeneralAssembly, StartsAt = start, Location = "Vereinsheim", PresentMemberIds = [anna.Id, bert.Id] };
+        await app.InScopeAsync((_, db) => { db.Meetings.Add(meeting); return db.SaveChangesAsync(); });
+
+        // Both change after the start: Anna keeps her vote for this meeting, Bert does not get one.
+        app.Clock.Now = start.AddMinutes(20);
+        var resolution = await ResolutionAsync(app, ResolutionBody.Praesidium);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, anna.Id, "Honorary", resolution, true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(app, bert.Id, "Ordinary", resolution, true)).StatusCode);
+
+        Task<Resolution> VoteAsync(int yes) => app.InScopeAsync((sp, _) =>
+            sp.GetRequiredService<GovernanceService>().ResolveAsync(meeting.Id, new("Test", "", yes, 0, 0, null, false), sp.GetRequiredService<ResolutionService>()));
+        async Task AssertVotersAsync(params string[] names)
+        {
+            var detail = await app.JsonAsync(HttpMethod.Get, $"/api/meetings/{meeting.Id}/detail", "praesident");
+            Assert.Equal(names, detail.GetProperty("present").EnumerateArray().Where(p => p.GetProperty("canVote").GetBoolean()).Select(p => p.GetProperty("name").GetString()!.Split(' ')[0]));
+        }
+        Assert.Contains("(1; stimmberechtigt: ordentliche Mitglieder)", (await Assert.ThrowsAsync<DomainException>(() => VoteAsync(2))).Message);
+        await AssertVotersAsync("Anna");
+        // A refused vote fixes nothing, so wrong settings can still be corrected.
+        Assert.Null(await app.InScopeAsync((_, db) => db.Meetings.Select(m => m.VotingTypes).SingleAsync()));
+        await VoteAsync(1);
+
+        // From the first vote on, new settings do not matter for this meeting, neither for votes nor for the minutes.
+        await app.InScopeAsync((sp, _) => SaveTypesAsync(sp, t => t.Supporting.CanVote = true));
+        await Assert.ThrowsAsync<DomainException>(() => VoteAsync(2));
+        await app.InScopeAsync((sp, _) => sp.GetRequiredService<GovernanceService>().CloseAsync(meeting.Id, "Protokoll"));
+        await AssertVotersAsync("Anna");
+        Assert.Equal([MemberType.Ordinary], await app.InScopeAsync((_, db) => db.Meetings.Select(m => m.VotingTypes).SingleAsync()));
+        Assert.Null(await app.InScopeAsync((_, db) => AuditChain.FirstBrokenAsync(db)));
+    }
+
+    [Fact]
+    public async Task Closing_an_assembly_without_votes_fixes_the_voting_right()
+    {
+        await using var app = new OnboardingApp(pg);
+        var meeting = new Meeting { Body = ResolutionBody.GeneralAssembly, StartsAt = app.Clock.Now, Location = "Vereinsheim" };
+        await app.InScopeAsync((_, db) => { db.Meetings.Add(meeting); return db.SaveChangesAsync(); });
+        await app.InScopeAsync((sp, _) => sp.GetRequiredService<GovernanceService>().CloseAsync(meeting.Id, "Protokoll"));
+        Assert.Equal([MemberType.Ordinary], await app.InScopeAsync((_, db) => db.Meetings.Select(m => m.VotingTypes).SingleAsync()));
     }
 
     [Fact]

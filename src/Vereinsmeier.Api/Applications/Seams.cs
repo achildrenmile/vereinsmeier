@@ -9,7 +9,7 @@ public interface IAdmissionFollowUp
     Task AdmittedAsync(MembershipApplication application, IReadOnlyList<Member> members, CancellationToken ct = default);
 }
 
-/// <summary>Runs once per day after 08:00 Vienna time (worker role), each job in its own scope. Must be idempotent.</summary>
+/// <summary>Runs once per day after 08:00 club time (worker role), each job in its own scope. Must be idempotent.</summary>
 public interface IDailyMemberJob
 {
     string Name { get; }

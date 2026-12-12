@@ -35,7 +35,6 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
     private const string Duplicate = "Für diese E-Mail-Adresse gibt es bereits einen Antrag oder eine Mitgliedschaft.";
     private const string InvalidLink = "Der Link ist ungültig oder abgelaufen. Hast du mehrere Nachrichten von uns bekommen, dann verwende den Link aus der neuesten. Sonst stelle den Antrag bitte noch einmal.";
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
     private ClubOptions Club => club.Value;
 
@@ -72,7 +71,7 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
     private static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
     public ApplicationDraft Validate(ApplicationForm form, bool paper = false) =>
-        ApplicationRules.Validate(form, Club, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), clock.GetUtcNow(), paper);
+        ApplicationRules.Validate(form, Club, ClubTime.Today(clock), clock.GetUtcNow(), paper);
 
     /// <summary>
     /// Stores the application and mails the confirmation link. An unconfirmed application with the same address is
@@ -322,5 +321,5 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
     private string ConfirmationLink(string token) => mail.Link("/antrag/bestaetigen#token=" + token);
 
     private string Deadline(MembershipApplication app) =>
-        TimeZoneInfo.ConvertTime(ExpiresAt(app, Club), Vienna).ToString("dd.MM.yyyy, HH:mm 'Uhr'", De);
+        ClubTime.Text(ExpiresAt(app, Club));
 }

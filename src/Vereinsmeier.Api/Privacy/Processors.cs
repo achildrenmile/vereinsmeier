@@ -46,7 +46,7 @@ public sealed class ExternalServiceGate(VereinsDb db, TimeProvider clock)
     /// <summary>What is missing for a release, without the release itself.</summary>
     internal async Task<List<string>> MissingAsync(Processor p, CancellationToken ct)
     {
-        var missing = ProcessorRules.Missing(p, ViennaTime.Today(clock));
+        var missing = ProcessorRules.Missing(p, ClubTime.Today(clock));
         if (p.Kind != ProcessorKind.Processor) missing.Add("Einstufung als Auftragsverarbeiter");
         // A link to a deleted entry does not count.
         if (p.ActivityIds.Count > 0 && !await db.ProcessingActivities.AnyAsync(a => p.ActivityIds.Contains(a.Id), ct)) missing.Add(ProcessorRules.ActivityLabel);
@@ -119,7 +119,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
 
     public async Task<ProcessorDto> SaveAsync(Guid? id, ProcessorInput i, CancellationToken ct = default)
     {
-        var today = ViennaTime.Today(clock);
+        var today = ClubTime.Today(clock);
         var p = id is { } known ? await FindAsync(known, ct) : new Processor();
         var key = Input.Optional(i.ServiceKey, "Dienst", 50);
         if (key is not null && ExternalServices.All.All(s => s.Key != key)) throw new DomainException("Diesen Dienst gibt es in der App nicht.");
@@ -240,7 +240,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
     private async Task<ProcessorDto> DtoAsync(Processor p, CancellationToken ct) =>
         new(p.Id, p.Name, p.Kind, p.ServiceKey, p.Purpose, p.DataCategories, p.Place, p.ThirdCountry, p.Safeguards, p.AgreementDate, p.AgreementUrl,
             p.AgreementFileKey is not null, p.ActivityIds, p.EndedOn, p.ReleasedAt, p.ReleasedBy,
-            p.ServiceKey is null ? ProcessorRules.Missing(p, ViennaTime.Today(clock)) : await gate.MissingAsync(p, ct), p.UpdatedAt);
+            p.ServiceKey is null ? ProcessorRules.Missing(p, ClubTime.Today(clock)) : await gate.MissingAsync(p, ct), p.UpdatedAt);
 
     private async Task<Processor> FindAsync(Guid id, CancellationToken ct) =>
         await db.Processors.FindAsync([id], ct) ?? throw new DomainException("Eintrag nicht gefunden.");

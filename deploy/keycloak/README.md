@@ -1,13 +1,18 @@
 # Keycloak setup for vereinsmeier
 
+Tested with Keycloak 26.8.2 (the version pinned in `deploy/dev/compose.yaml`). Do not run a version below 26.7.2:
+26.0 and later are affected by CVE-2026-18963 (password reset without the confirmation by mail). Coming from an older
+version, see [Upgrading from 26.0](#upgrading-from-260).
+
 1. Import a realm with the roles `praesident`, `vizepraesident`, `kassier`, `rechnungspruefer`,
    `mitglied`, `admin` and a public client (PKCE S256) whose access tokens carry the audience
    `vereinsmeier-api` (see `deploy/dev/realm-musterverein.json` for a minimal example).
 2. Run `configure-mfa.sh` against the realm. It enforces TOTP for every user holding a privileged
    role (setup is forced at the first login) and leaves plain members with password login.
 
-Checked 2026-12-08 against Keycloak 26.0: a Kassier without TOTP is sent to the authenticator
-setup; a member without a privileged role signs in with the password only.
+Checked 2026-12-12 against Keycloak 26.8.2, with a new realm and with a realm upgraded from 26.0.8: a Kassier without
+TOTP is sent to the authenticator setup and is asked for the code at the next login; a member without a privileged role
+signs in with the password only.
 
 The API can additionally require `amr` to contain `otp` (`Auth:RequireMfa=true`), but Keycloak 26
 does not emit an `otp` value for its OTP form, so this stays off.
@@ -17,18 +22,21 @@ does not emit an `otp` value for its OTP form, so this stays off.
 After an admission the app creates the login account and lets Keycloak send the mail for setting the password
 (ADR 0008). It uses a confidential client with the single permission `manage-users`. Self-registration stays off.
 The dev realm already contains the client `vereinsmeier-invitations` (secret `dev-only`), the Mailpit SMTP settings
-and the attribute policy of step 3. Steps for a production realm (admin console, realm selected):
+and the settings of steps 3 and 4. Steps for a production realm (admin console, realm selected):
 
 1. *Clients → Create client*: ID e.g. `vereinsmeier-invitations`, *Client authentication* on, *Standard flow* and
    *Direct access grants* off, *Service accounts roles* on. Copy the secret from *Credentials*.
 2. *Service accounts roles → Assign role → Filter by clients*: `realm-management` / `manage-users`. Nothing else:
    the app reads the role `mitglied` through the user's own role list, so `view-realm` and `realm-admin` are not needed.
-3. *Realm settings → General → Unmanaged attributes*: "Only administrators can write". The app marks its accounts with
+3. Same client, *Client scopes → Add client scope*: `kc-admin-api` as *Default*. Since 26.8.2 the admin API answers 401 to
+   tokens without this scope. Keycloak creates the scope itself, also during an upgrade, but assigns it only to its own clients.
+4. *Realm settings → General → Unmanaged attributes*: "Only administrators can write". The app marks its accounts with
    the attribute `vereinsmeierMemberId`. Without this setting Keycloak drops the mark; an invitation that breaks off
    right after the account was created is then reported as "address already has an account" instead of being continued.
-4. *Realm settings → Login*: *User registration* off, *Duplicate emails* off.
-5. *Realm settings → Email*: working SMTP settings ("Test connection"). The invitation is valid for 7 days.
-6. Set on the API and the worker container, the secret from a secret store and never in a file of the repository:
+5. *Realm settings → Login*: *User registration* off, *Duplicate emails* off.
+6. *Realm settings → Email*: working SMTP settings ("Test connection"). With *Enable StartTLS* on, the mail server must
+   offer STARTTLS; since 26.8.1 Keycloak no longer falls back to an unencrypted connection. The invitation is valid for 7 days.
+7. Set on the API and the worker container, the secret from a secret store and never in a file of the repository:
 
    | Variable | Example |
    |---|---|
@@ -42,15 +50,39 @@ and the attribute policy of step 3. Steps for a production realm (admin console,
    to the internal address. The app follows no redirects.
 
 Treat the secret like an administrator password: `manage-users` can change every account and role assignment of the realm
-except those of realm administrators, and Keycloak 26.0 has no supported narrower permission. Rotate it under *Credentials → Regenerate*.
+except those of realm administrators, and this setup uses no narrower permission. Rotate it under *Credentials → Regenerate*.
 
 If one of the variables is missing, the app logs it once at the start, shows the login as "Unavailable" and everything
 else works. Local development: `Identity__BaseUrl=http://localhost:8180 Identity__Realm=musterverein
 Identity__ClientId=vereinsmeier-invitations Identity__ClientSecret=dev-only Identity__AppClientId=vereinsmeier-web dotnet run --project src/Vereinsmeier.Api`.
 A dev realm that was imported earlier must be imported again (recreate the Keycloak container).
 
-Checked 2026-12-12 against Keycloak 26.0.8 with the dev realm: account with the role `mitglied`, mail, password setup,
-login and access to the own member data; an existing account with the same address stayed unchanged.
+Checked 2026-12-12 against Keycloak 26.8.2: account with the role `mitglied`, both parts of the mail, password setup,
+link back to the app and login; also an invitation sent by 26.0.8 and opened after the upgrade.
+
+## Upgrading from 26.0
+
+The first start of the new version migrates the database. **This cannot be undone**: the only way back is the backup.
+An old version still starts on the migrated database without an error message, but that is not supported; never do it.
+
+1. Update the theme first if the deployment uses its own copy. It works with 26.0 and 26.8. Replace the container
+   afterwards instead of restarting it: Keycloak keeps compressed copies of the theme files in `data/tmp`.
+2. Check the mail server for STARTTLS (step 6 above).
+3. Stop **all** Keycloak instances. A rolling upgrade from 26.0 is not possible.
+4. Back up the Keycloak database, e.g. `pg_dump -Fc`, and test that the backup can be restored. PostgreSQL 14 or later.
+5. Start 26.8.2 with one instance and wait for `/health/ready` on the management port. With `KC_HEALTH_ENABLED=true` the
+   log says "started" and the ports are open before the migration is done; until then requests get 503. Liveness probes
+   must not stop the container during the migration.
+6. Assign the client scope `kc-admin-api` to the invitation client (step 3 above) and to every other own client that
+   calls the admin API. Until then the app cannot send invitations ("find account: HTTP 401" in its log).
+7. Check login, TOTP, password reset and one invitation.
+
+`configure-mfa.sh` does not need to run again; the migration leaves the flow `browser-mfa` as it is. Keycloak logs a
+warning that "Full scope allowed" is deprecated for the two clients of the app; it has no effect yet.
+
+Checked 2026-12-12 with PostgreSQL 17, from 26.0.8 to 26.8.2: realm settings, clients, roles, users, passwords, TOTP and
+attributes were unchanged; a password, a TOTP device and an invitation from before the upgrade still worked. Going back by
+restoring the backup worked as well.
 
 ## Club theme (login and mails)
 
@@ -68,8 +100,9 @@ on `base`). It carries no club data; each deployment supplies its own:
    `VM_THEME_PRIVACY_URL`, `VM_THEME_APP_URL` (address of the app, shown in the invitation mail).
 4. In the realm set *Login theme* and *Email theme* to `vereinsmeier` (`loginTheme`, `emailTheme`).
 
-Checked 2026-12-11 against Keycloak 26.0: login page in club colours with logo and imprint/privacy links at
-390 px and 1280 px width; the execute-actions mail renders with header colour, club name and footer links.
+Checked 2026-12-12 against Keycloak 26.8.2 at 360 px and 1280 px width: login page with logo, accent colour and
+imprint/privacy links, password reset, password setup, TOTP setup and login, error page; invitation and reset mail with
+header colour, club name and footer links.
 
 ## Web app branding
 
@@ -107,4 +140,4 @@ Mails carry the logo as an inline image, so a small file (below about 200 KB) ke
 
 Missing, unreadable or invalid values never break a PDF or a mail; the header then shows the club name in dark grey.
 
-The login is always light: `js/light.js` removes the PatternFly dark mode that keycloak.v2 turns on for browsers set to dark (Keycloak 26.0 has no switch for it; newer versions also read `darkMode=false` from `theme.properties`). A club that mounts its own copy of the theme must take `js/light.js` along.
+The login is always light: `js/light.js` removes the PatternFly dark mode that keycloak.v2 turns on for browsers set to dark (Keycloak 26.0 has no switch for it; 26.8 also reads `darkMode=false` from `theme.properties`). A club that mounts its own copy of the theme must take `js/light.js` along.

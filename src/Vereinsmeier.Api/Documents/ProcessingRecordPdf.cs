@@ -17,7 +17,7 @@ public static class ProcessingRecordPdf
         // The name of the time of the approval; logo and colour are those of today.
         var branding = new ClubOptions { Name = s.Controller, LogoPath = club.LogoPath, PrimaryColor = club.PrimaryColor };
         var (doc, section) = Create("Verzeichnis von Verarbeitungstätigkeiten", branding,
-            $"Art. 30 Abs. 1 DSGVO · Version {v.Number} · freigegeben am {ViennaTime.Text(v.ApprovedOn)}");
+            $"Art. 30 Abs. 1 DSGVO · Version {v.Number} · freigegeben am {ClubTime.Text(v.ApprovedOn)}");
 
         void Rows(params (string Label, string Value)[] rows)
         {
@@ -34,7 +34,7 @@ public static class ProcessingRecordPdf
             }
         }
 
-        Rows(("Version", $"{v.Number}"), ("Freigegeben am", ViennaTime.Text(v.ApprovedOn)), ("Freigegeben von", v.ApprovedBy),
+        Rows(("Version", $"{v.Number}"), ("Freigegeben am", ClubTime.Text(v.ApprovedOn)), ("Freigegeben von", v.ApprovedBy),
             ("Beschluss", v.ResolutionLabel ?? "–"),
             ("Verantwortlicher", s.Controller + "\n" + s.ControllerDetails),
             ("Kontaktperson", string.Join("\n", new[] { s.ContactName, s.ContactEmail, s.ContactPhone }.Where(x => !string.IsNullOrEmpty(x)))));
@@ -85,5 +85,5 @@ public static class ProcessingRecordPdf
     private static string Describe(SnapshotProcessor p) =>
         $"{p.Name} ({(p.Kind == ProcessorKind.Processor ? "Auftragsverarbeiter" : "Empfänger")}): {p.Purpose}; Ort: {p.Place}"
         + (p.ThirdCountry == true ? $"; Drittland, Garantien: {p.Safeguards}" : "")
-        + (p.AgreementDate is { } d ? $"; Vertrag vom {ViennaTime.Text(d)}" : "");
+        + (p.AgreementDate is { } d ? $"; Vertrag vom {ClubTime.Text(d)}" : "");
 }

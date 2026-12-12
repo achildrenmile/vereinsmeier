@@ -77,7 +77,7 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
     {
         if (input.ReportedAt is { } local)
         {
-            var at = ViennaTime.FromLocal(local);
+            var at = ClubTime.FromLocal(local);
             if (at > clock.GetUtcNow()) throw new DomainException("Der Zeitpunkt der Meldung liegt in der Zukunft.");
             if (at < b.KnownAt) throw new DomainException("Die Meldung kann nicht vor dem Bekanntwerden liegen.");
             var late = Input.Optional(input.LateReason, "Begründung der Verspätung");
@@ -98,7 +98,7 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
 
     public Task<BreachDto> PersonsAsync(Guid id, PersonsInput input, CancellationToken ct = default) => ChangeAsync(id, b =>
     {
-        if (input.InformedOn > ViennaTime.Today(clock)) throw new DomainException("Das Datum liegt in der Zukunft.");
+        if (input.InformedOn > ClubTime.Today(clock)) throw new DomainException("Das Datum liegt in der Zukunft.");
         var reason = Input.Optional(input.NotInformedReason, "Begründung");
         if (input.InformedOn is null && reason is null) throw new DomainException("Bitte gib das Datum der Information an oder begründe, warum die Personen nicht informiert wurden.");
         b.PersonsInformedOn = input.InformedOn;
@@ -126,15 +126,15 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
         t.Append("Meldung einer Verletzung des Schutzes personenbezogener Daten (Art. 33 DSGVO)\nAn die Österreichische Datenschutzbehörde\n\n");
         Part("Verantwortlicher", $"{club.Value.Name}\n{Or(s.ControllerDetails)}");
         Part("Kontaktperson für weitere Informationen", string.Join("\n", new[] { Or(s.ContactName), Or(s.ContactEmail), s.ContactPhone }.Where(x => x is not null)));
-        Part("Bekannt geworden am", ViennaTime.Text(b.KnownAt));
+        Part("Bekannt geworden am", ClubTime.Text(b.KnownAt));
         Part("Zeitpunkt oder Zeitraum des Vorfalls", Or(b.OccurredText));
         Part("Art der Verletzung", Or(b.Description));
-        Part("Betroffene Datenkategorien", $"{Or(b.DataCategories)}\nUngefähre Zahl der Datensätze: {b.RecordCount?.ToString(ViennaTime.De) ?? "[noch offen]"}");
-        Part("Betroffene Personengruppen", $"{Or(b.PersonCategories)}\nUngefähre Zahl der Personen: {b.PersonCount?.ToString(ViennaTime.De) ?? "[noch offen]"}");
+        Part("Betroffene Datenkategorien", $"{Or(b.DataCategories)}\nUngefähre Zahl der Datensätze: {b.RecordCount?.ToString(System.Globalization.CultureInfo.GetCultureInfo("de-AT")) ?? "[noch offen]"}");
+        Part("Betroffene Personengruppen", $"{Or(b.PersonCategories)}\nUngefähre Zahl der Personen: {b.PersonCount?.ToString(System.Globalization.CultureInfo.GetCultureInfo("de-AT")) ?? "[noch offen]"}");
         Part("Wahrscheinliche Folgen", Or(b.Consequences));
         Part("Ergriffene und vorgeschlagene Maßnahmen", Or(b.Measures));
         Part("Risikobewertung", b.Risk == BreachRisk.NotAssessed ? "[noch offen]" : $"{RiskText(b.Risk)}\n{b.RiskReason}");
-        Part("Information der betroffenen Personen", b.PersonsInformedOn is { } on ? $"Informiert am {ViennaTime.Text(on)}" : b.PersonsNotInformedReason ?? "[noch offen]");
+        Part("Information der betroffenen Personen", b.PersonsInformedOn is { } on ? $"Informiert am {ClubTime.Text(on)}" : b.PersonsNotInformedReason ?? "[noch offen]");
         if ((b.ReportedAt ?? now) > due) Part("Begründung der Verspätung", Or(b.LateReason));
         t.Append("Offene Angaben reichen wir ohne unangemessene weitere Verzögerung nach (Art. 33 Abs. 4 DSGVO).");
         return t.ToString();
@@ -169,15 +169,15 @@ public sealed class BreachService(VereinsDb db, IOptionsSnapshot<ClubOptions> cl
     {
         var due = PrivacyDeadlines.BreachDue(b.KnownAt);
         var running = b.ReportedAt is null && b.NoReportReason is null;
-        return new(b.Id, b.Number, b.Title, b.Description, b.KnownAt, ViennaTime.Local(b.KnownAt).ToString("yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture),
-            due, ViennaTime.Text(due), running, running && clock.GetUtcNow() > due, b.OccurredText, b.DataCategories, b.PersonCategories, b.PersonCount, b.RecordCount,
+        return new(b.Id, b.Number, b.Title, b.Description, b.KnownAt, ClubTime.Local(b.KnownAt).ToString("yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            due, ClubTime.Text(due), running, running && clock.GetUtcNow() > due, b.OccurredText, b.DataCategories, b.PersonCategories, b.PersonCount, b.RecordCount,
             b.Consequences, b.Measures, b.Risk, b.RiskReason, b.AssessedBy, b.AssessedAt, b.ReportedAt, b.ReportReference, b.LateReason, b.NoReportReason,
             b.PersonsInformedOn, b.PersonsNotInformedReason, b.CreatedAt, b.CreatedBy, b.ClosedAt, b.ClosedBy, OpenItems(b));
     }
 
     private void Apply(DataBreach b, BreachInput i)
     {
-        var known = ViennaTime.FromLocal(i.KnownAt);
+        var known = ClubTime.FromLocal(i.KnownAt);
         if (known > clock.GetUtcNow()) throw new DomainException("Der Zeitpunkt des Bekanntwerdens liegt in der Zukunft.");
         if (known < clock.GetUtcNow().AddYears(-10)) throw new DomainException("Bitte gib an, wann der Vorfall bekannt wurde.");
         if (i.PersonCount < 0 || i.RecordCount < 0) throw new DomainException("Die Anzahl darf nicht negativ sein.");

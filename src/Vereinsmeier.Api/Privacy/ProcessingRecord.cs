@@ -133,7 +133,7 @@ public sealed class ProcessingRecord(VereinsDb db, IOptionsSnapshot<ClubOptions>
         var v = new RecordVersion
         {
             Number = (await db.RecordVersions.MaxAsync(x => (int?)x.Number, ct) ?? 0) + 1,
-            ApprovedOn = ViennaTime.Today(clock), ApprovedAt = clock.GetUtcNow(), ApprovedBy = approver,
+            ApprovedOn = ClubTime.Today(clock), ApprovedAt = clock.GetUtcNow(), ApprovedBy = approver,
             ResolutionId = input.ResolutionId, ResolutionLabel = await ResolutionLabelAsync(db, input.ResolutionId, ct),
             Content = content, ContentSha256 = Hash(content),
         };

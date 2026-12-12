@@ -46,8 +46,8 @@ public sealed class ApplicationPaymentJob(VereinsDb db, IOptions<ClubOptions> cl
         await MemberNumbers.LockAsync(db, ct);
         // Read under the lock: the payment may have been confirmed in the meantime.
         if (await Unpaid().SingleOrDefaultAsync(a => a.Id == id, ct) is not { } a) return false;
-        var sentOn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.PaymentMailSentAt!.Value, clock.LocalTimeZone).DateTime);
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var sentOn = ClubTime.Date(a.PaymentMailSentAt!.Value);
+        var today = ClubTime.Today(clock);
 
         var lastDay = sentOn.AddDays(o.PaymentLapseDays - 1);
         if (today < sentOn.AddDays(o.PaymentReminderDays) && today <= lastDay) return false;

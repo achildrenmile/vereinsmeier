@@ -1,39 +1,12 @@
 using System.Globalization;
-using Vereinsmeier.Api.Members;
-using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Privacy;
-
-/// <summary>Deadlines count in local time, whatever time zone the server runs in.</summary>
-public static class ViennaTime
-{
-    public static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
-
-    public static DateTimeOffset Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Zone);
-
-    public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(Local(clock.GetUtcNow()).DateTime);
-
-    public static string Text(DateTimeOffset t) => Local(t).ToString("dd.MM.yyyy, HH:mm 'Uhr'", De);
-
-    public static string Text(DateOnly d) => d.ToString("dd.MM.yyyy", De);
-
-    /// <summary>
-    /// A wall clock time entered by a person as an instant. The hour that exists twice in autumn counts as the first
-    /// one, so a deadline is never too late; the hour that does not exist in spring is refused.
-    /// </summary>
-    public static DateTimeOffset FromLocal(DateTime local)
-    {
-        if (local.Kind != DateTimeKind.Unspecified) return new DateTimeOffset(local.ToUniversalTime());
-        if (Zone.IsInvalidTime(local)) throw new DomainException("Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht.");
-        var offset = Zone.IsAmbiguousTime(local) ? Zone.GetAmbiguousTimeOffsets(local).Max() : Zone.GetUtcOffset(local);
-        return new DateTimeOffset(local, offset).ToUniversalTime();
-    }
-}
 
 /// <summary>Legal deadlines of the GDPR.</summary>
 public static class PrivacyDeadlines
 {
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
+
     public const int ReminderDays = 7;
     public const int MaxExtensionMonths = 2;
 
@@ -46,7 +19,7 @@ public static class PrivacyDeadlines
     /// <summary>For information only, the deadline itself does not move: "Sonntag", "Feiertag (Staatsfeiertag)" or null.</summary>
     public static string? NonWorkingDay(DateOnly d) =>
         Holiday(d) is { } name ? $"Feiertag ({name})"
-        : d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? ViennaTime.De.DateTimeFormat.GetDayName(d.DayOfWeek)
+        : d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? De.DateTimeFormat.GetDayName(d.DayOfWeek)
         : null;
 
     /// <summary>Public holidays in Austria (§ 7 ARG).</summary>

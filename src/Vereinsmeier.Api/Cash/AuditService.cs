@@ -94,18 +94,29 @@ public sealed class AuditService(VereinsDb db, ICurrentActor actor, TimeProvider
     public async Task<AuditOverviewDto> OverviewAsync(int year, CancellationToken ct = default)
     {
         var directory = new AuditorDirectory(db, clock);
-        var d = await DeadlinesAsync(db, year, clock.LocalTimeZone, ct);
+        var d = await DeadlinesAsync(db, year, ct);
         // A year without bookings was kept outside the app: its deadlines are shown, but nothing is called overdue.
         var kept = await db.CashEntries.AnyAsync(e => e.Date.Year == year, ct);
         return new(year, await directory.NamesAsync(year, ct), d.StatementDue, d.StatementOn, kept && d.StatementOverdue(directory.Today),
             d.AuditDue, d.AuditedOn, kept && d.AuditOverdue(directory.Today));
     }
 
-    public static async Task<AuditDeadlines> DeadlinesAsync(VereinsDb db, int year, TimeZoneInfo zone, CancellationToken ct = default)
+    /// <summary>All past years with bookings whose statement or audit is still missing after its deadline, oldest first.</summary>
+    public async Task<List<AuditDeadlines>> OverdueAsync(CancellationToken ct = default)
+    {
+        var today = ClubTime.Today(clock);
+        var years = await db.CashEntries.Where(e => e.Date.Year < today.Year).Select(e => e.Date.Year).Distinct().OrderBy(y => y).ToListAsync(ct);
+        var result = new List<AuditDeadlines>();
+        foreach (var year in years)
+            if (await DeadlinesAsync(db, year, ct) is var d && (d.StatementOverdue(today) || d.AuditOverdue(today))) result.Add(d);
+        return result;
+    }
+
+    public static async Task<AuditDeadlines> DeadlinesAsync(VereinsDb db, int year, CancellationToken ct = default)
     {
         var closedAt = await db.FiscalYears.Where(f => f.Year == year).Select(f => (DateTimeOffset?)f.ClosedAt).FirstOrDefaultAsync(ct);
         var auditedOn = await db.AuditReports.Where(r => r.Year == year).Select(r => (DateOnly?)r.Date).FirstOrDefaultAsync(ct);
-        return AuditDeadlines.For(year, closedAt is { } at ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime) : null, auditedOn);
+        return AuditDeadlines.For(year, closedAt is { } at ? ClubTime.Date(at) : null, auditedOn);
     }
 
     /// <summary>
@@ -122,7 +133,7 @@ public sealed class AuditService(VereinsDb db, ICurrentActor actor, TimeProvider
     /// <summary>Creates or updates the audit report. The audit date cannot lie in the future or before the end of the audited year.</summary>
     public async Task<AuditReport> SaveReportAsync(int year, AuditReportInput input, CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var today = ClubTime.Today(clock);
         if (input.Date > today) throw new DomainException("Das Prüfdatum darf nicht in der Zukunft liegen.");
         if (input.Date <= new DateOnly(year, 12, 31)) throw new DomainException($"Das Prüfdatum muss nach dem Ende des Jahres {year} liegen.");
         var result = Required(input.Result, "Bitte das Prüfergebnis eingeben.");
