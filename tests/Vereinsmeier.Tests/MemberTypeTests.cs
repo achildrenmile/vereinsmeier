@@ -230,4 +230,21 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         var export = JsonSerializer.Serialize(await app.InScopeAsync((sp, _) => sp.GetRequiredService<SelfService>().ExportAsync(m)));
         Assert.Contains("Ehrenmitglied", export);
     }
+
+    [Fact]
+    public async Task A_new_payer_is_not_charged_for_a_year_the_household_was_already_charged_for()
+    {
+        await using var app = new OnboardingApp(pg);
+        var head = await AddAsync(app, 2, "Anna", MemberType.Ordinary);
+        var other = await AddAsync(app, 3, "Bert", MemberType.Supporting, m => m.HouseholdHeadId = head.Id);
+        async Task<int> RunAsync(int year) =>
+            (await app.JsonAsync(HttpMethod.Post, $"/api/fees/runs/{year}", "kassier", new { dueDate = $"{year}-12-31" })).GetProperty("created").GetInt32();
+
+        Assert.Equal(1, await RunAsync(2026));
+        Assert.Equal(HttpStatusCode.OK, (await app.SendAsync(HttpMethod.Post, $"/api/members/{other.Id}/household-payer", "praesident")).StatusCode);
+        Assert.Equal(0, await RunAsync(2026)); // a second run for members who joined later
+        Assert.Equal(1, await RunAsync(2027));
+        Assert.Equal([(head.Id, 2026), (other.Id, 2027)], await app.InScopeAsync(async (_, db) =>
+            (await db.FeeClaims.OrderBy(c => c.Year).ToListAsync()).Select(c => (c.MemberId, c.Year)).ToList()));
+    }
 }
