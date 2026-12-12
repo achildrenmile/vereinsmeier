@@ -17,6 +17,7 @@ public class BrandingScriptTests
 
     private static (int Code, string Out, string Err) Run(params string[] args)
     {
+        ExternalProgram.Require("python3");
         var psi = new ProcessStartInfo("python3") { RedirectStandardOutput = true, RedirectStandardError = true };
         psi.ArgumentList.Add("-I");
         psi.ArgumentList.Add(Script);
@@ -50,7 +51,7 @@ public class BrandingScriptTests
         }
         """;
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Creates_css_js_env_and_copies_the_files()
     {
         var s = Setup(Config);
@@ -61,10 +62,10 @@ public class BrandingScriptTests
         Assert.Contains("--club-brand-dark: #095c6b;", css);
         Assert.Contains("--club-accent: #e8590c;", css);
         Assert.Contains("--club-font: Seewinkel, \"Segoe UI\", sans-serif;", css);
-        Assert.Contains("--club-logo: url(\"../club/logo.png\");", css);
-        Assert.Contains("--club-emblem: url(\"../club/emblem.png\");", css);
+        Assert.Matches(@"--club-logo: url\(""\.\./club/logo\.png\?v=[0-9a-f]{10}""\);", css);
+        Assert.Matches(@"--club-emblem: url\(""\.\./club/emblem\.png\?v=[0-9a-f]{10}""\);", css);
         Assert.Contains("--club-emblem-display: block;", css);
-        Assert.Contains("@import url(\"../club/fonts.css\");", css);
+        Assert.Matches(@"@import url\(""\.\./club/fonts\.css\?v=[0-9a-f]{10}""\);", css);
         Assert.Contains("\"imprintUrl\": \"https://seewinkel.example/impressum?lang=de\\u0026x=1\"", File.ReadAllText(Path.Combine(s.Out, "club.js")));
         Assert.Equal(File.ReadAllBytes(Path.Combine(s.Branding, "logo.png")), File.ReadAllBytes(Path.Combine(s.Out, "logo.png")));
         Assert.True(File.Exists(Path.Combine(s.Out, "Seewinkel.woff2")));
@@ -77,7 +78,80 @@ public class BrandingScriptTests
         Assert.Contains("VM_THEME_PRIVACY_URL=https://seewinkel.example/datenschutz", env);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
+    public void Addresses_of_theme_files_carry_a_hash_of_their_content()
+    {
+        var s = Setup(Config);
+        Assert.Equal(0, Run(s.Args).Code);
+        var css = File.ReadAllText(Path.Combine(s.Out, "club.css"));
+        var fonts = File.ReadAllText(Path.Combine(s.Out, "fonts.css"));
+        var logoHash = System.Text.RegularExpressions.Regex.Match(css, @"logo\.png\?v=([0-9a-f]{10})""\)").Groups[1].Value;
+        Assert.NotEmpty(logoHash);
+        Assert.Matches(@"emblem\.png\?v=[0-9a-f]{10}", css);
+        Assert.Matches(@"@import url\(""\.\./club/fonts\.css\?v=[0-9a-f]{10}""\)", css);
+        Assert.Matches(@"url\(""Seewinkel\.woff2\?v=[0-9a-f]{10}""\)", fonts); // a reference inside a copied stylesheet
+        var env = File.ReadAllLines(s.Env).Single(l => l.StartsWith("VM_THEME_VERSION="));
+        Assert.Matches("^VM_THEME_VERSION=[0-9a-f]{10}$", env);
+
+        // The theme's theme.properties takes the version from this variable for every file of the theme.
+        var props = File.ReadAllText(Path.Combine(RepoRoot(), "deploy", "keycloak", "themes", "vereinsmeier", "login", "theme.properties"));
+        foreach (var file in new[] { "css/vereinsmeier.css", "club/club.css", "js/light.js", "club/club.js", "js/legal.js" })
+            Assert.Contains($"{file}?v=${{env.VM_THEME_VERSION:", props);
+    }
+
+    [RequiresProgramFact("python3")]
+    public void The_version_changes_with_the_content_and_check_notices_it()
+    {
+        var s = Setup(Config);
+        Assert.Equal(0, Run(s.Args).Code);
+        string Version() => File.ReadAllLines(s.Env).Single(l => l.StartsWith("VM_THEME_VERSION="));
+        var first = Version();
+        var cssBefore = File.ReadAllText(Path.Combine(s.Out, "club.css"));
+
+        Assert.Equal(0, Run(s.Args).Code);
+        Assert.Equal(first, Version()); // same content, same version
+
+        File.WriteAllText(Path.Combine(s.Branding, "config.json"), Config.Replace("#0b7285", "#7048e8"));
+        var check = Run([.. s.Args, "--check"]);
+        Assert.Equal(1, check.Code);
+        Assert.Contains("VM_THEME_VERSION", check.Out);
+        Assert.Equal(0, Run(s.Args).Code);
+        Assert.NotEqual(first, Version());
+        Assert.NotEqual(cssBefore, File.ReadAllText(Path.Combine(s.Out, "club.css")));
+
+        // A changed image gets a new address as well.
+        var logoRef = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(s.Out, "club.css")), @"logo\.png\?v=[0-9a-f]{10}").Value;
+        File.WriteAllBytes(Path.Combine(s.Branding, "logo.png"), ClubBrandingTests.Png(16));
+        Assert.Equal(0, Run(s.Args).Code);
+        Assert.NotEqual(logoRef, System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(s.Out, "club.css")), @"logo\.png\?v=[0-9a-f]{10}").Value);
+    }
+
+    [RequiresProgramFact("python3")]
+    public void A_changed_theme_file_changes_the_version_and_check_notices_a_login_that_fell_behind()
+    {
+        var theme = Path.Combine(Work(), "theme");
+        CopyDirectory(Path.Combine(RepoRoot(), "deploy", "keycloak", "themes", "vereinsmeier"), theme);
+        var s = Setup(Config, ["--theme-dir", theme]);
+        Assert.Equal(0, Run(s.Args).Code);
+        Assert.Equal(0, Run([.. s.Args, "--check"]).Code);
+
+        // The theme is upgraded (here: a changed script) but the script was not run again.
+        File.AppendAllText(Path.Combine(theme, "login", "resources", "js", "legal.js"), "\n// changed\n");
+        var check = Run([.. s.Args, "--check"]);
+        Assert.Equal(1, check.Code);
+        Assert.Contains("VM_THEME_VERSION", check.Out);
+        Assert.Equal(0, Run(s.Args).Code);
+        Assert.Equal(0, Run([.. s.Args, "--check"]).Code);
+    }
+
+    private static void CopyDirectory(string from, string to)
+    {
+        System.IO.Directory.CreateDirectory(to);
+        foreach (var f in System.IO.Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
+        foreach (var d in System.IO.Directory.GetDirectories(from)) CopyDirectory(d, Path.Combine(to, Path.GetFileName(d)));
+    }
+
+    [RequiresProgramFact("python3")]
     public void Is_repeatable_and_check_passes_afterwards()
     {
         var s = Setup(Config);
@@ -92,7 +166,7 @@ public class BrandingScriptTests
         Assert.Contains("up to date", check.Out);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Check_changes_nothing_lists_the_differences_and_fails()
     {
         var s = Setup(Config);
@@ -123,7 +197,7 @@ public class BrandingScriptTests
         Assert.Equal(0, Run([.. s.Args, "--check"]).Code);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void A_changed_colour_is_noticed_by_check()
     {
         var s = Setup(Config);
@@ -135,7 +209,7 @@ public class BrandingScriptTests
         Assert.Contains("VM_THEME_BRAND", check.Out);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Hostile_values_are_escaped_or_left_out()
     {
         var hostile = """
@@ -179,7 +253,7 @@ public class BrandingScriptTests
         return s.Env;
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void A_logo_outside_the_directory_is_not_used_or_copied()
     {
         var s = Setup(Config.Replace("/club/logo.png", "../secret.png"));
@@ -189,7 +263,7 @@ public class BrandingScriptTests
         Assert.DoesNotContain("VM_THEME_LOGO_URL", File.ReadAllText(s.Env));
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Without_images_the_neutral_variables_stay_and_a_changed_emblem_is_noticed_by_check()
     {
         var s = Setup(Config.Replace("\"logo\": \"/club/logo.png\", \"emblem\": \"/club/emblem.png\", ", ""));
@@ -210,7 +284,7 @@ public class BrandingScriptTests
         Assert.Contains("emblem.png", check.Out);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void A_broken_config_stops_with_exit_code_2_and_writes_nothing()
     {
         var s = Setup("{ not json");
@@ -222,7 +296,7 @@ public class BrandingScriptTests
 
 public class ThemeDefaultsTests
 {
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void The_scripts_defaults_match_the_neutral_club_css_of_the_theme()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -231,6 +305,7 @@ public class ThemeDefaultsTests
         var neutral = Directory.CreateTempSubdirectory("vm-neutral").FullName;
         File.WriteAllText(Path.Combine(neutral, "config.json"), "{}");
         var outDir = Path.Combine(neutral, "out");
+        ExternalProgram.Require("python3");
         var psi = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardOutput = true };
         foreach (var a in new[] { "-I", Path.Combine(dir.FullName, "deploy", "branding", "login-theme.py"), neutral, "--out", outDir }) psi.ArgumentList.Add(a);
         using (var p = System.Diagnostics.Process.Start(psi)!) { p.StandardOutput.ReadToEnd(); p.WaitForExit(); Assert.Equal(0, p.ExitCode); }

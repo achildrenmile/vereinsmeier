@@ -32,12 +32,12 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
 
         public App(PostgresFixture pg, bool kestrel, (string Key, string Value)[] settings, Action<IServiceCollection>? services = null)
         {
-            var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "i" + Guid.NewGuid().ToString("N") };
+            var connection = pg.NewDatabase("i");
             Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
             {
-                b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+                b.UseSetting("ConnectionStrings:Db", connection);
                 b.UseSetting("VM_ROLE", "api");
-                b.UseSetting("Db:MigrateOnStart", "true");
+                b.UseSetting("Db:MigrateOnStart", "false");
                 b.UseSetting("Storage:Root", Storage);
                 b.UseSetting("PublicUrl", "https://app.example.org");
                 b.UseSetting("Application:ChallengeDifficulty", "0");

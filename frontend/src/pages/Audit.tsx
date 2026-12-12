@@ -92,18 +92,20 @@ export default function Audit({ canAudit: isAuditor, canAnswer }: { canAudit: bo
 
 /** Verifies the hash chain of the whole audit log, only on request because it reads every entry. */
 function AuditLogCheck() {
-  const [result, setResult] = useState<{ firstBroken: number | null; at: string } | null>(null)
+  const [result, setResult] = useState<{ firstBroken: number | null; appendOnly: boolean | null; at: string } | null>(null)
   const [run, error, busy] = useAction()
   return (
     <Card title="Änderungsprotokoll">
       <p className="muted">Die App protokolliert jede Änderung an Personen- und Finanzdaten. Die Prüfung zeigt, ob gespeicherte Einträge nachträglich verändert wurden. Sie gilt für das ganze Protokoll, nicht nur für das gewählte Jahr.</p>
       <button className="secondary" disabled={busy} onClick={() => run(async () => {
         setResult(null)
-        const r = await api.get<{ firstBroken: number | null }>('/api/audit/verify')
-        setResult({ firstBroken: r.firstBroken, at: new Date().toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' }) })
+        const r = await api.get<{ firstBroken: number | null; appendOnly: boolean | null }>('/api/audit/verify')
+        setResult({ firstBroken: r.firstBroken, appendOnly: r.appendOnly, at: new Date().toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' }) })
       })}>{busy ? 'Wird geprüft …' : 'Änderungsprotokoll prüfen'}</button>
       <div role="status">
         {result && result.firstBroken === null && <p><Badge tone="ok">unverändert</Badge> geprüft am {result.at}</p>}
+        {result?.appendOnly === true && <p className="muted">Die App selbst kann Einträge nur hinzufügen, nicht ändern oder löschen.</p>}
+        {result?.appendOnly === false && <p className="muted">Das Datenbankkonto der App ist nicht auf das Hinzufügen von Einträgen beschränkt. Die Person, die den Server betreut, kann das einrichten.</p>}
       </div>
       {result && result.firstBroken !== null && <div className="error" role="alert">
         <b>Achtung: Das Änderungsprotokoll stimmt ab Eintrag Nr. {result.firstBroken} nicht mehr</b> (geprüft am {result.at}).

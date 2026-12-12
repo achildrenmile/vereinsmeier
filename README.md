@@ -10,6 +10,7 @@ Status: **early development**, not ready for real data.
 - **Cash book**: bank and cash accounts, income/expense statement, four-eyes approval, year-end export for auditors.
 - **Receipts**: send a photo to a receipt mailbox; the tool stores it, detects duplicates, suggests date, amount, supplier (from the subject or by OCR with Tesseract) and matching bank line; a human confirms.
 - **Resolutions and GA**: meetings with quorum check, resolution register, GA invitation with notice period, motions, minutes.
+- **Offices and authority**: terms of the Präsidium with appointment, resignation and end, reminders for elections and the general assembly, prepared reports to the association authority with deadlines.
 - **Inventory**: items with photo, locations, loans to members, maintenance log, QR labels.
 - **Data protection**: record of processing activities with approved versions, processors, data subject requests with deadlines, breach register, versioned privacy information.
 
@@ -39,6 +40,9 @@ Every endpoint has one line in `tests/Vereinsmeier.Tests/EndpointAccessTable.cs`
 
 `dotnet test --filter "FullyQualifiedName~EndpointAccess"` runs these tests.
 
+### Tests with a database
+`PostgresFixture.NewDatabase("x")` returns a migrated database, connected with the limited account of the app. Use it for every test of the app, so that missing rights are found before operation. `pg.Owner(...)` is for migrations and for what the app must not be able to do.
+
 ### Configuration
 Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fees, dunning levels and mail texts in the app ("Einstellungen"). Mail delivery goes through an outbox sent by the worker (ADR 0007). Mail settings (environment variables use `__`, e.g. `Mail__SmtpHost`):
 
@@ -51,11 +55,17 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxMaxAttempts` | 8 | Attempts before a mail is marked failed |
 | `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
+| `ConnectionStrings:Migrations`, `Db:AppRole`, `Db:RequireLimitedAccount` | – | Separate database accounts for migration and operation, see [hardening.md](docs/operations/hardening.md#2-database-one-account-to-migrate-one-to-run) |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
 | `Club:Takeover:CompletionDays` | 14 | Validity of the personal link for completing the own data |
 | `Club:Takeover:StatutesText`, `StatutesTextVersion` | see `TakeoverModel.cs` | Declaration on that link; change the version with the text |
+| `Club:Offices:Functions` | Präsident, Vizepräsident, Schriftführer, Kassier | Functions of the Präsidium with `Name`, `Seats` and the suggested login `Role`; editable in the app (ADR 0012) |
+| `Club:Offices:TermYears`, `AssemblyYears`, `ReminderDays` | 5, 5, 120 | Length of a term, years between general assemblies (at most 5), days a reminder comes before |
+| `Club:Offices:ReportDetailMonths` | 6 | Months after which place of birth and address of a report that is still open are deleted (1 to 24) |
+| `Club:Offices:ResignationNeedsSuccessor` | `true` | A resignation takes effect only with a successor |
+| `Club:Offices:RegisterNumber` | – | Number in the register of associations (ZVR-Zahl) for reports |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ### Club branding: one place
@@ -67,7 +77,7 @@ A club keeps **one directory** with its `config.json` (name, colours, logo, favi
 | PDFs and mails (logo, emblem, primary colour, club name, privacy link) | `Club__BrandingPath=<the same directory, mounted into the API>`; the images are `branding.logo` and `branding.emblem`, the colour `branding.colors.brand` |
 | Login and Keycloak mails | `python3 deploy/branding/login-theme.py <directory> --out <club dir of the theme> --env-file <file> --app-url https://…`; `--check` fails if the login has fallen behind |
 
-Two images are possible: `branding.logo` (square, left of the club name; may have a light background; the web app rounds its corners only if the image has opaque corners, a logo with its own transparent rounded corners and border is shown as it is) and the optional `branding.emblem` (tall and narrow, about 3:5, usually with transparency, right of the name). Both are decorative (the name is text), are never cropped or stretched and have the same height. **PNG or JPEG for both**: WEBP and SVG would work in the web app but not in PDFs. 1024 px is recommended (at least 256 px; the settings page warns below that). The favicon is `branding.favicon`, otherwise the emblem, otherwise the logo.
+Two images are possible: `branding.logo` (square, left of the club name; may have a light background; the web app rounds its corners only if the image has opaque corners, a logo with its own transparent rounded corners and border is shown as it is) and the optional `branding.emblem` (tall and narrow, about 3:5, usually with transparency, right of the name). Both are decorative (the name is text), are never cropped or stretched and have the same height. **PNG or JPEG for both**: WEBP and SVG would work in the web app but not in PDFs. 1024 px is recommended (at least 256 px; the settings page warns below that). The favicon is `branding.favicon`, otherwise the emblem, otherwise the logo. Files below `/club/` may be cached by a proxy in front of the web app (`config.json` is always revalidated): when you replace an image, give it a new file name (for example `logo-2.png`) and change the name in `config.json`; the login theme adds a content hash to its own addresses by itself (see `deploy/keycloak/README.md`, "Browser cache").
 
 `Club__LogoPath`, `Club__PrimaryColor` and the name saved in "Einstellungen" still win where set, so existing installations do not change. A missing, unreadable or too small logo never breaks a PDF or mail; it is logged once at start and shown on the settings page. The Keycloak realm needs its own display name (it is shown in authenticator apps next to the TOTP entry).
 

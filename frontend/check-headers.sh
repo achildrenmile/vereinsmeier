@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks the response headers of the web image. Usage: check-headers.sh http://localhost:8080 <existing /assets/ file>
-# The container needs a file /usr/share/nginx/html/club/logo.png (a club's mount; the CI step creates one).
+# The container needs the files /usr/share/nginx/html/club/logo.png and club/config.json (a club's mount; the CI step creates them).
 set -eu
 BASE=${1:?base url}; ASSET=${2:?path of an existing file below /assets/}
 bad=0
@@ -15,6 +15,8 @@ check /                 200 Cross-Origin-Resource-Policy same-origin
 check /                 200 Cache-Control no-cache
 check /config.json      200 Cross-Origin-Resource-Policy same-origin
 check /config.json      200 Cache-Control no-cache
+check /club/config.json 200 Cache-Control no-cache
+check /club/config.json 200 Cross-Origin-Resource-Policy cross-origin
 check "$ASSET"          200 Cross-Origin-Resource-Policy same-origin
 check /club/logo.png    200 Cross-Origin-Resource-Policy cross-origin
 check /club/missing.png 404 Cross-Origin-Resource-Policy cross-origin

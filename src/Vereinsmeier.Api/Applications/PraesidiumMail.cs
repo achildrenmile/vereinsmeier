@@ -47,8 +47,7 @@ public sealed class PraesidiumMail(VereinsDb db, IMailSender mail, IOptions<Club
     public static bool IsDecider(string function) => function.Contains("präsident", StringComparison.OrdinalIgnoreCase);
 
     private async Task<List<(string Email, string Function)>> FunctionsAsync(CancellationToken ct) =>
-        (await db.Members.Where(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.Email != "")
-            .OrderBy(m => m.Number).Select(m => new { m.Email, m.PraesidiumFunction }).ToListAsync(ct))
+        (await Offices.OfficeDirectory.PraesidiumAsync(db, club.Value.Offices, ClubTime.Today(clock), ct)).Where(m => m.Email != "")
         .Select(m => (m.Email, m.PraesidiumFunction!)).ToList();
 
     /// <summary>Queues the mail and its <see cref="SentMail"/> entry; both are stored by the caller's SaveChanges.</summary>

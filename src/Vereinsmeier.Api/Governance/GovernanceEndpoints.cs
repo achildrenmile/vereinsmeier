@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
@@ -97,7 +98,7 @@ public static class GovernanceEndpoints
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
             var kept = await MinutesPeople.KeptAsync(db, id, ct);
-            var present = await MinutesPeople.PresentAsync(db, m, kept, ct);
+            var present = await MinutesPeople.PresentAsync(db, m, kept, ct, club.Value.Offices);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var voting = club.Value.VotingTypes(m);
@@ -115,7 +116,7 @@ public static class GovernanceEndpoints
         g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
-            var present = await MinutesPeople.PresentAsync(db, m, await MinutesPeople.KeptAsync(db, id, ct), ct);
+            var present = await MinutesPeople.PresentAsync(db, m, await MinutesPeople.KeptAsync(db, id, ct), ct, club.Value.Offices);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
             var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock));
