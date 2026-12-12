@@ -1,42 +1,52 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
 
+/// <param name="ChangesStatutes">General assembly only: an adopted resolution opens a report to the authority (UC-G-02).</param>
 public sealed record ResolutionInput(ResolutionBody Body, string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes,
-    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null);
+    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, bool ChangesStatutes = false);
 
 public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions>? club = null)
 {
     private string ChairFunction => club?.Value.ChairFunction ?? new ClubOptions().ChairFunction;
 
-    /// <summary>Active members with a Präsidium function.</summary>
-    public Task<List<Member>> PraesidiumAsync(CancellationToken ct = default) =>
-        db.Members.Where(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null).OrderBy(m => m.Number).ToListAsync(ct);
+    /// <summary>Active members with a Präsidium function on the day, default today.</summary>
+    public Task<List<Member>> PraesidiumAsync(CancellationToken ct = default, DateOnly? on = null) =>
+        OfficeDirectory.PraesidiumAsync(db, club?.Value.Offices ?? new OfficeOptions(), on ?? ClubTime.Today(clock), ct);
 
-    /// <summary>The member whose vote decides a tie (configured chair function, default "Präsident").</summary>
-    public Member? Chair(IEnumerable<Member> praesidium) =>
-        praesidium.FirstOrDefault(m => string.Equals(m.PraesidiumFunction?.Trim(), ChairFunction, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Everyone with the function whose vote decides a tie (configured chair function, default "Präsident").</summary>
+    public List<Member> Chairs(IEnumerable<Member> praesidium) => praesidium.Where(m => OfficeFunctions.Has(m.PraesidiumFunction, ChairFunction)).ToList();
+
+    /// <summary>The member whose vote decides a tie; null if nobody or more than one has the function, so it never goes to the wrong person.</summary>
+    public Member? Chair(IEnumerable<Member> praesidium) => Chairs(praesidium) is [var only] ? only : null;
+
+    public string ChairConflict => $"Die Funktion „{ChairFunction}“ haben mehrere Personen. Bei Stimmengleichheit ist deshalb nicht klar, wessen Stimme entscheidet. Bitte zuerst unter „Funktionen & Meldungen“ klären.";
 
     /// <summary>
     /// Records a resolution with today's date and the next number of the year. No backdating.
     /// Members with a conflict of interest are excluded; see <see cref="Voting.DecideWithConflicts"/>.
     /// </summary>
-    public async Task<Resolution> RecordAsync(ResolutionInput input, CancellationToken ct = default)
+    /// <param name="on">Day whose Präsidium counts; null: today.</param>
+    public async Task<Resolution> RecordAsync(ResolutionInput input, CancellationToken ct = default, DateOnly? on = null)
     {
         if (string.IsNullOrWhiteSpace(input.Title)) throw new DomainException("Titel ist Pflicht.");
         if (input.Yes < 0 || input.No < 0 || input.Abstain < 0) throw new DomainException("Stimmen dürfen nicht negativ sein.");
+        if (input.ChangesStatutes && input.Body != ResolutionBody.GeneralAssembly) throw new DomainException("Die Statuten ändert nur die Generalversammlung.");
         var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
         var requiresAll = input.RequiresAllPraesidium && input.Body == ResolutionBody.Praesidium;
 
         var chairConflicted = false;
         var eligible = 0;
-        if (conflicted.Count > 0 || requiresAll)
+        var tie = !requiresAll && input.ChairVotedYes is not null && input.Yes > 0 && input.Yes == input.No;
+        if (conflicted.Count > 0 || requiresAll || tie)
         {
-            var praesidium = await PraesidiumAsync(ct);
-            if (input.Body == ResolutionBody.Praesidium)
+            var praesidium = await PraesidiumAsync(ct, on);
+            if (tie && Chairs(praesidium).Count > 1) throw new DomainException(ChairConflict);
+            if (input.Body == ResolutionBody.Praesidium && (conflicted.Count > 0 || requiresAll))
             {
                 if (conflicted.Any(id => praesidium.All(p => p.Id != id)))
                     throw new DomainException("Befangen können nur Präsidiumsmitglieder sein.");
@@ -58,6 +68,11 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
             RequiresAllPraesidium = requiresAll, ConflictedMemberIds = conflicted,
         };
         await SetLinksAsync(r, input.MemberIds, input.CashEntryIds, ct);
+        if (input.ChangesStatutes && outcome == ResolutionOutcome.Adopted)
+        {
+            r.Date = ClubTime.Today(clock);
+            db.AuthorityReports.Add(AuthorityReportService.ForStatutes(r, clock.GetUtcNow(), "system"));
+        }
         return await AddAsync(r, ct);
     }
 

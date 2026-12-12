@@ -15,6 +15,7 @@ public static class ProcessingTemplates
     public const string Fees = "fees";
     public const string Cash = "cash";
     public const string Auditors = "auditors";
+    public const string Offices = "offices";
     public const string Governance = "governance";
     public const string Inventory = "inventory";
     public const string Mail = "mail";
@@ -72,6 +73,12 @@ public static class ProcessingTemplates
             "Rechnungsprüfer, die Mitglied sind oder von außen kommen",
             "Name und E-Mail externer Personen oder Bezug zum Mitglied, Tag der Wahl oder Auswahl, Beschluss, Beginn und Ende, Rechnungsjahre, Notiz zum vorzeitigen Ende, Vermerke zur Rolle im Anmeldedienst",
             Hosting),
+        new(Offices, "Funktionen im Präsidium und Meldungen an die Vereinsbehörde",
+            "Nachweis von Wahl, Kooptierung und Ende der Funktionen im Präsidium, Erinnerung vor dem Ende der Funktionsperiode, Vorbereitung und Nachweis der Meldungen an die Vereinsbehörde",
+            "Art. 6 Abs. 1 lit. c DSGVO (§ 5 und § 14 VerG); Art. 6 Abs. 1 lit. f DSGVO (Vereinsgeschichte und Verwaltung des Zugangs)",
+            "Aktive und ehemalige Mitglieder des Präsidiums",
+            "Bezug zum Mitglied, Funktion, Tag der Wahl oder Kooptierung, Beschluss, Beginn und Ende mit Grund, Notiz, Vermerke zur Rolle im Anmeldedienst; für eine offene Meldung zusätzlich Geburtsdatum, Geburtsort und Zustellanschrift; Datum, Weg und Bestätigung der Meldung; Zustellanschrift des Vereins",
+            "Intern: Präsidium; aktuelle Funktionen mit Namen auch alle Mitglieder. Extern: Vereinsbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
         new(Governance, "Beschlüsse, Sitzungen und Generalversammlung",
             "Einladung, Anwesenheit, Anträge, Abstimmungen, Umlaufbeschlüsse, Protokolle und Beschlussregister",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Statuten); Art. 6 Abs. 1 lit. c DSGVO (VerG)",
