@@ -17,6 +17,16 @@ No third-party service and no new dependency. `GET /api/applications/challenge` 
 ## Links in mails
 Confirmation tokens are 256-bit random values; only the SHA-256 hash is stored. Links point to the web app (`PublicUrl`) with the token in the URL fragment, so it does not reach server logs, and the page needs a click: mail scanners that open links do not confirm anything. Decision links only open the application (`/antraege/{id}?aktion=annehmen|ablehnen`); they never change a status.
 
+Sent mails stay in `outbox_mails`, so a raw token is readable in the mail body there until the link is used. On confirmation the body is replaced by a short note; a link that is never used expires after `ConfirmationDays`, and the daily job deletes the application together with its mails. Backups made in between can contain a token, which is worthless after use or expiry.
+
+## Intake rules
+- The public form answers a duplicate address exactly like a success. The address itself gets a notice, at most one in 24 hours. Validation errors never mention existing applications or members.
+- The mail to an unconfirmed address contains nothing that was typed into the form. Names that could carry a web address are rejected, because the applicant's name is mailed to the guardian.
+- The confirmation period counts from the submission for both confirmations. Expired applications are ignored everywhere before the daily job deletes them.
+- A proof or guardian that the category or age does not need is not stored. The content type of a proof comes from its first bytes; it is served as attachment only.
+- All writes of the intake run under one Postgres advisory lock, so parallel requests cannot pass the duplicate check or confirm twice.
+- A used challenge is remembered in memory until it expires: this needs a single API replica.
+
 ## API contract
 Enums are JSON strings, dates `yyyy-MM-dd`, errors `422 {error}`. Property names are camelCase.
 
