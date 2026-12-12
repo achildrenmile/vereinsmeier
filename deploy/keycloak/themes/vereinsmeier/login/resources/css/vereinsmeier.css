@@ -38,7 +38,6 @@
   display: var(--club-logo-display);
   flex: none;
   width: 5.5rem; height: 5.5rem;
-  border-radius: .5rem;
   background: var(--club-logo) center / contain no-repeat;
 }
 /* The emblem is tall and narrow (about 3:5): the same height as the logo, never cropped or stretched. */

@@ -119,6 +119,10 @@ export default function Settings() {
   const [msg, setMsg] = useState<string | null>(null)
   const [run, actionError, busy] = useAction(reload)
 
+  const web = webBranding()
+  const logoProblem = useWebLogoProblem(web.logo)
+  const emblemProblem = useWebLogoProblem(web.emblem, 'Wappen', true)
+
   if (!s) return <ErrorBox error={error} />
   const set = (patch: Partial<Settings>) => { setS({ ...s, ...patch }); setMsg(null) }
   const setCat = (i: number, patch: Partial<FeeCategory>) => set({ feeCategories: s.feeCategories.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
@@ -126,9 +130,6 @@ export default function Settings() {
   const setApp = (patch: Partial<ApplicationOptions>) => set({ application: { ...s.application, ...patch } })
   const textsChanged = loaded != null && declarationFields.some(([k]) => loaded.application[k] !== s.application[k]) && loaded.application.textVersion === s.application.textVersion
   const ibanOk = ibanValid(s.iban)
-  const web = webBranding()
-  const logoProblem = useWebLogoProblem(web.logo)
-  const emblemProblem = useWebLogoProblem(web.emblem, 'Wappen', true)
   const b = s.branding
 
   const save = () => run(async () => {

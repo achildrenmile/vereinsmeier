@@ -28,7 +28,7 @@ public static partial class MailHtml
         var name = WebUtility.HtmlEncode(club.Name);
         // Both images are decorative (the name is text), so they have no alt text and the mail reads the same without them.
         var logo = logoCid is null ? "" :
-            $"""<td style="padding-right:12px;vertical-align:middle;"><img src="cid:{logoCid}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;border-radius:6px;"></td>""";
+            $"""<td style="padding-right:12px;vertical-align:middle;"><img src="cid:{logoCid}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td>""";
         var emblem = emblemCid is null ? "" :
             $"""<td style="padding-left:12px;vertical-align:middle;"><img src="cid:{emblemCid}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td>""";
         var align = emblemCid is null ? "left" : "center";

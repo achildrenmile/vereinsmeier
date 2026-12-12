@@ -8,7 +8,7 @@
     <tr><td style="background:${properties.clubBrand};border-bottom:4px solid ${properties.clubAccent};padding:16px 24px;color:#ffffff;font-size:18px;font-weight:bold;">
       <#-- Logo left, name in the middle, emblem right; both images are decorative, the name is text. -->
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <#if properties.clubLogoUrl?has_content><td style="vertical-align:middle;padding-right:12px;width:1%;"><img src="${properties.clubLogoUrl}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;border-radius:6px;"></td></#if>
+        <#if properties.clubLogoUrl?has_content><td style="vertical-align:middle;padding-right:12px;width:1%;"><img src="${properties.clubLogoUrl}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td></#if>
         <td style="vertical-align:middle;color:#ffffff;font-size:18px;font-weight:bold;text-align:${properties.clubEmblemUrl?has_content?then('center','left')};">${properties.clubName?has_content?then(properties.clubName, realmName!"")}</td>
         <#if properties.clubEmblemUrl?has_content><td style="vertical-align:middle;padding-left:12px;width:1%;"><img src="${properties.clubEmblemUrl}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td></#if>
       </tr></table>
