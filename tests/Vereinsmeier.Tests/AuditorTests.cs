@@ -273,6 +273,33 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Contains("Neues Konto", await (await app.SendAsync(HttpMethod.Get, "/api/cash/accounts", "kassier")).Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task Audit_log_check_is_open_to_finance_and_auditors_with_a_term_and_names_the_changed_entry()
+    {
+        await using var app = new OnboardingApp(pg);
+        const string url = "/api/audit/verify";
+        Assert.Equal(HttpStatusCode.Forbidden, (await AsAuditorAsync(app, HttpMethod.Get, url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(HttpMethod.Get, url, "mitglied")).StatusCode);
+        await StoreAsync(app);
+        async Task AssertResultAsync(long? expected)
+        {
+            foreach (var res in new[] { await AsAuditorAsync(app, HttpMethod.Get, url), await app.SendAsync(HttpMethod.Get, url, "praesident"), await app.SendAsync(HttpMethod.Get, url, "kassier") })
+            {
+                Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+                var broken = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement.GetProperty("firstBroken");
+                Assert.Equal(expected, broken.ValueKind == JsonValueKind.Null ? null : broken.GetInt64());
+            }
+        }
+        await AssertResultAsync(null);
+        var id = await app.InScopeAsync(async (_, db) =>
+        {
+            var first = await db.AuditEntries.MinAsync(a => a.Id);
+            await db.Database.ExecuteSqlAsync($"UPDATE audit_entries SET actor = 'mallory' WHERE id = {first}");
+            return first;
+        });
+        await AssertResultAsync(id);
+    }
+
     /// <summary>Goes through the registered endpoints, so a new one cannot be forgotten.</summary>
     [Fact]
     public async Task Every_finance_endpoint_refuses_an_auditor_without_a_term_or_for_a_later_year()
@@ -397,6 +424,30 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         await AssertOverdueAsync(false);
         await BookAsync(new(2025, 12, 31));
         await AssertOverdueAsync(true);
+    }
+
+    [Fact]
+    public async Task Every_recorded_year_stays_in_the_warnings_until_it_is_done()
+    {
+        await using var app = new OnboardingApp(pg);
+        async Task AssertWarningsAsync(params string[] expected)
+        {
+            var all = (await OverviewAsync(app)).GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).Where(w => w.Contains("§ 21")).ToList();
+            Assert.Equal(expected.Length, all.Count);
+            Assert.All(expected.Zip(all), x => Assert.StartsWith(x.First, x.Second));
+        }
+        Task AddAsync(params object[] rows) => app.InScopeAsync((_, db) => { db.AddRange(rows); return db.SaveChangesAsync(); });
+
+        var account = new CashAccount { Name = "Konto", Kind = AccountKind.Bank, OpeningDate = new(2023, 1, 1) };
+        // 2024 was kept outside the app; 2026 is not over.
+        await AddAsync([account, .. new[] { 2023, 2025, 2026 }.Select(y =>
+            new CashEntry { AccountId = account.Id, Date = new(y, 6, 1), Amount = -1, Category = "Material", Text = "a", CreatedBy = "x" })]);
+        await AssertWarningsAsync("Die Einnahmen-Ausgaben-Rechnung 2023", "Die Rechnungsprüfung 2023", "Die Einnahmen-Ausgaben-Rechnung 2025", "Die Rechnungsprüfung 2025");
+
+        await AddAsync(new FiscalYear { Year = 2023, ClosedAt = new(2024, 2, 1, 12, 0, 0, TimeSpan.Zero) });
+        await AssertWarningsAsync("Die Rechnungsprüfung 2023", "Die Einnahmen-Ausgaben-Rechnung 2025", "Die Rechnungsprüfung 2025");
+        await AddAsync(new AuditReport { Year = 2023, Date = new(2026, 12, 1), Result = "In Ordnung" });
+        await AssertWarningsAsync("Die Einnahmen-Ausgaben-Rechnung 2025", "Die Rechnungsprüfung 2025");
     }
 
     [Fact]

@@ -31,7 +31,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
     private const int MaxNote = 2000;
 
     private ClubOptions Club => options.Value;
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     public async Task<AcceptancePreview> PreviewAcceptanceAsync(Guid id, AcceptancePreviewInput input, CancellationToken ct = default)
     {
@@ -325,7 +325,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
         if (decimal.Round(amount, 2) != amount) throw new DomainException("Betrag hat mehr als zwei Nachkommastellen.");
     }
 
-    private DateOnly LocalDate(DateTimeOffset t) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t, clock.LocalTimeZone).DateTime);
+    private DateOnly LocalDate(DateTimeOffset t) => ClubTime.Date(t);
 
     /// <summary>Under the admission lock; a failed acceptance rolls the counter back.</summary>
     private async Task<string> TakeReferenceAsync(int year, CancellationToken ct)

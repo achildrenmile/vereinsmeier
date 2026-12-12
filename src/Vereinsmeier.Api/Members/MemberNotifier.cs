@@ -14,7 +14,7 @@ public sealed class MemberNotifier(VereinsDb db, IMailSender mail, IOptions<Club
 
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
     private ClubOptions Club => club.Value;
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>Welcome mail to the new member after admission.</summary>
     public async Task<bool> WelcomeAsync(Member m, CancellationToken ct = default)
@@ -56,7 +56,7 @@ public sealed class MemberNotifier(VereinsDb db, IMailSender mail, IOptions<Club
         foreach (var m in due)
         {
             // Already warned in the current window? The window moves with a renewed proof date.
-            var windowStart = new DateTimeOffset(MemberLifecycleRules.WarningWindowStart(m.ExemptionProofUntil!.Value, Club).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var windowStart = ClubTime.StartOfDay(MemberLifecycleRules.WarningWindowStart(m.ExemptionProofUntil!.Value, Club));
             if (await db.SentMails.AnyAsync(s => s.Kind == ProofWarningKind && s.RelatedId == m.Id && s.Error == null && s.At >= windowStart, ct))
                 continue;
             var until = m.ExemptionProofUntil!.Value.ToString("dd.MM.yyyy", De);
@@ -93,16 +93,15 @@ public sealed class MemberNotifier(VereinsDb db, IMailSender mail, IOptions<Club
     }
 }
 
-/// <summary>Runs the daily member job (exemption proof warnings) once per day after 08:00 Vienna time.</summary>
+/// <summary>Runs the daily member job (exemption proof warnings) once per day after 08:00 club time.</summary>
 public sealed class MemberDailyJobWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<MemberDailyJobWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
         DateOnly? lastRun = null;
         while (!stoppingToken.IsCancellationRequested)
         {
-            var local = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), vienna);
+            var local = ClubTime.Now(clock);
             var today = DateOnly.FromDateTime(local.DateTime);
             if (local.Hour >= 8 && lastRun != today)
             {

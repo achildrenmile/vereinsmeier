@@ -14,7 +14,7 @@ public sealed record NotifyResult(int Sent, int Failed, int WithoutEmail);
 public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOptions> club, TimeProvider clock, ILogger<FeeNotifier> log)
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>Notices for all open claims of the year that have not been sent yet.</summary>
     public async Task<NotifyResult> SendNoticesAsync(int year, CancellationToken ct = default)
@@ -103,16 +103,15 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
     }
 }
 
-/// <summary>Runs the daily reminder job once per day after 08:00 Vienna time.</summary>
+/// <summary>Runs the daily reminder job once per day after 08:00 club time.</summary>
 public sealed class DailyJobWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<DailyJobWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
         DateOnly? lastRun = null;
         while (!stoppingToken.IsCancellationRequested)
         {
-            var local = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), vienna);
+            var local = ClubTime.Now(clock);
             var today = DateOnly.FromDateTime(local.DateTime);
             if (local.Hour >= 8 && lastRun != today)
             {

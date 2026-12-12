@@ -55,12 +55,13 @@ public static class MemberTypes
     public static bool CanVote(this ClubOptions club, MemberType t) => club.MemberTypes.For(t).CanVote;
     public static bool PaysFee(this ClubOptions club, MemberType t) => club.MemberTypes.For(t).PaysFee;
 
+    public static List<MemberType> VotingTypes(this ClubOptions club) => All.Where(t => club.CanVote(t)).ToList();
+
+    /// <summary>Who votes in this general assembly: the types fixed for it, otherwise those of the settings.</summary>
+    public static List<MemberType> VotingTypes(this ClubOptions club, Meeting m) => m.VotingTypes ?? club.VotingTypes();
+
     /// <summary>"ordentliche Mitglieder", or several types joined with "und".</summary>
-    public static string VotingTypes(ClubOptions club)
-    {
-        var types = All.Where(t => club.CanVote(t)).Select(PluralLabel).ToList();
-        return types.Count == 0 ? "niemand" : string.Join(" und ", types);
-    }
+    public static string PluralLabels(IReadOnlyCollection<MemberType> types) => types.Count == 0 ? "niemand" : string.Join(" und ", types.Select(PluralLabel));
 
     public static string BodyLabel(ResolutionBody b) => b == ResolutionBody.Praesidium ? "Präsidium" : "Generalversammlung";
 

@@ -20,12 +20,11 @@ public sealed record AuditorAccess(int? MaxYear, IReadOnlyList<(int First, int L
 /// <summary>Reads auditor terms: who audits a year, and which account belongs to which term.</summary>
 public sealed class AuditorDirectory(VereinsDb db, TimeProvider clock)
 {
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
     public const string NoTerm = "Für deinen Zugang ist keine Funktionsperiode als Rechnungsprüfer/in erfasst, deshalb siehst du keine Finanzdaten. "
         + "Bitte wende dich an das Präsidium. Wenn du Mitglied bist, muss dein Zugang außerdem unter „Mein Bereich“ mit deinem Mitgliedseintrag verknüpft sein.";
 
-    public DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    public DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>Days on which a general assembly was held, from the meetings and from the resolutions in the register.</summary>
     public async Task<List<DateOnly>> AssembliesAsync(CancellationToken ct = default)
@@ -34,7 +33,7 @@ public sealed class AuditorDirectory(VereinsDb db, TimeProvider clock)
         var meetings = await db.Meetings.AsNoTracking().Where(m => m.Body == ResolutionBody.GeneralAssembly && m.StartsAt <= now).ToListAsync(ct);
         var resolved = await db.Resolutions.AsNoTracking().Where(r => r.Body == ResolutionBody.GeneralAssembly).Select(r => r.Date).Distinct().ToListAsync(ct);
         return meetings.Where(m => m.ClosedAt is not null || m.PresentMemberIds.Count > 0)
-            .Select(m => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(m.StartsAt, Vienna).DateTime)).Concat(resolved).Distinct().Order().ToList();
+            .Select(m => ClubTime.Date(m.StartsAt)).Concat(resolved).Distinct().Order().ToList();
     }
 
     /// <summary>Names of the auditors whose term covers the fiscal year.</summary>

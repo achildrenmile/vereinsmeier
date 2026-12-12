@@ -64,7 +64,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     /// <summary>External auditor: name and address are removed some time after the last term (UC-K-05).</summary>
     public const string ActionAuditor = "auditor";
 
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>What the daily job would anonymise today, plus what becomes due within <paramref name="aheadDays"/>.</summary>
     public async Task<List<RetentionCandidate>> PreviewAsync(int aheadDays = 0, CancellationToken ct = default)
@@ -359,16 +359,15 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     }
 }
 
-/// <summary>Runs the retention job once per day after 03:00 Vienna time (worker role).</summary>
+/// <summary>Runs the retention job once per day after 03:00 club time (worker role).</summary>
 public sealed class RetentionWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<RetentionWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
         DateOnly? lastRun = null;
         while (!stoppingToken.IsCancellationRequested)
         {
-            var local = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), vienna);
+            var local = ClubTime.Now(clock);
             var today = DateOnly.FromDateTime(local.DateTime);
             if (local.Hour >= 3 && lastRun != today)
             {

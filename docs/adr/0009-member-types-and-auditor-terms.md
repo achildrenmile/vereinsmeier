@@ -7,8 +7,9 @@ Status: accepted (2026-12-12). Requirements: UC-M-11, UC-K-05.
 - Per type the settings hold the deciding body, the vote in the general assembly and the fee duty (`Club:MemberTypes`, editable under "Einstellungen"). Defaults: the Präsidium decides about all types; only ordinary members vote; honorary members pay nothing. At least one type must have a vote. An empty settings column means that the configuration applies.
 - A type is granted and revoked by its own body. If the general assembly is responsible for the old or the new type, only its adopted resolution is accepted. A resolution of the other body does not count, in either direction.
 - Admission knows only `Supporting` and, if the Präsidium decides about it, `Ordinary`. An honorary membership is granted to a member by a resolution of its own. The public form and the paper form have no field for a type; a value sent anyway is ignored.
-- Warnings do not block. The change from ordinary to honorary (stronger with a Präsidium function), and the change of a paying household head to a type without a fee, need `confirmWarnings`. The app does not touch the Präsidium function.
+- Warnings do not block. The change from ordinary to honorary, the change of an ordinary member with a Präsidium function to any other type, and the change of a paying household head to a type without a fee, need `confirmWarnings`. The app does not touch the Präsidium function.
 - `MemberTypeChange.RecordedAt` was added so that minutes show the type a person had when the meeting started, even if the same assembly changed it. Older entries only have a date; one from the day of the meeting counts as made before it.
+- The vote check and the minutes use the same basis: the type at the start of the meeting and the voting types of the meeting (`Meeting.VotingTypes`). These are copied from the settings with the first resolution of a general assembly, or at closing, and no longer change. Meetings closed before this was stored have no copy and follow the current settings; the app does not guess what applied then.
 - A supporting member can become honorary as well; the use case does not forbid it.
 
 ### Fees
@@ -22,7 +23,7 @@ Status: accepted (2026-12-12). Requirements: UC-M-11, UC-K-05.
 - The first fiscal year can be the one before the start at the earliest, the last one the year of the planned end at the latest. The length from the settings (default 5 years) is a warning, not a limit, because the statutes decide.
 - Ending a term early needs the real day, not a future one. The fiscal year of that day and later ones are then no longer covered; a replacement audits them.
 - An entry made by mistake can be deleted as long as no audit report exists for a covered year. The audit log keeps the deletion.
-- Two auditors as a minimum and the deadlines of § 21 VerG are law and therefore constants. Closing the fiscal year in the app counts as the statement: 5 months after year-end, then 4 months after the closing date, or after the 5 months as long as the year is open. A year without bookings in the app is never called overdue.
+- Two auditors as a minimum and the deadlines of § 21 VerG are law and therefore constants. Closing the fiscal year in the app counts as the statement: 5 months after year-end, then 4 months after the closing date, or after the 5 months as long as the year is open. A year without bookings in the app is never called overdue. Every other past year stays in the warnings until its statement and its audit exist.
 
 ### Independence: what the app knows and what a person checks
 Refused:

@@ -49,7 +49,7 @@ public static class SelfServiceEndpoints
         {
             var member = LinkedMemberHandler.Member(http);
             if (await s.ClaimAsync(member, id, ct) is not { } c) return Results.NotFound();
-            var pdf = Documents.FeeNoticePdf.Render(club.Value, member, c, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), null);
+            var pdf = Documents.FeeNoticePdf.Render(club.Value, member, c, ClubTime.Today(clock), null);
             return Results.File(pdf, "application/pdf", $"Beitrag-{c.Year}-{c.Reference}.pdf");
         });
         me.MapGet("/loans", (HttpContext http, SelfService s, CancellationToken ct) => s.LoansAsync(LinkedMemberHandler.Member(http), ct));
@@ -58,7 +58,7 @@ public static class SelfServiceEndpoints
             var data = await s.ExportAsync(LinkedMemberHandler.Member(http), ct);
             var options = new JsonSerializerOptions(json.Value.SerializerOptions) { WriteIndented = true };
             var bytes = JsonSerializer.SerializeToUtf8Bytes(data, options);
-            return Results.File(bytes, "application/json", $"datenauskunft-{DateOnly.FromDateTime(clock.GetLocalNow().DateTime):yyyy-MM-dd}.json");
+            return Results.File(bytes, "application/json", $"datenauskunft-{ClubTime.Today(clock):yyyy-MM-dd}.json");
         });
 
         // Präsidium: confirm links and email changes once.

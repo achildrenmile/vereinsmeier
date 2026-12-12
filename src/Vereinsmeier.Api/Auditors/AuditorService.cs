@@ -268,8 +268,11 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
         else if (valid.Count - endingSoon.Intersect(valid).Count() < AuditorRules.Minimum)
             warnings.Add("Funktionsperioden von Rechnungsprüfer/innen enden bald. Bitte die Wahl auf die Tagesordnung der nächsten Generalversammlung setzen.");
         var lastYear = await audits.OverviewAsync(today.Year - 1, ct);
-        if (lastYear.StatementOverdue) warnings.Add($"Die Einnahmen-Ausgaben-Rechnung {lastYear.Year} war bis {lastYear.StatementDue:dd.MM.yyyy} fällig (§ 21 VerG).");
-        if (lastYear.AuditOverdue) warnings.Add($"Die Rechnungsprüfung {lastYear.Year} war bis {lastYear.AuditDue:dd.MM.yyyy} fällig (§ 21 VerG).");
+        foreach (var d in await audits.OverdueAsync(ct))
+        {
+            if (d.StatementOverdue(today)) warnings.Add($"Die Einnahmen-Ausgaben-Rechnung {d.Year} war bis {d.StatementDue:dd.MM.yyyy} fällig (§ 21 VerG).");
+            if (d.AuditOverdue(today)) warnings.Add($"Die Rechnungsprüfung {d.Year} war bis {d.AuditDue:dd.MM.yyyy} fällig (§ 21 VerG).");
+        }
         if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Rollen von Rechnungsprüfer/innen sind im Login-System zu vergeben oder zu entziehen.");
         return new(AuditorRules.Minimum, valid.Count, club.Value.Auditors.TermYears, warnings, lastYear, terms);
     }

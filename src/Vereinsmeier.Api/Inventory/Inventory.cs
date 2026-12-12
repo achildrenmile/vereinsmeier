@@ -65,7 +65,7 @@ public sealed record MaintenanceInput(DateOnly Date, string Text, DateOnly? Next
 
 public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentActor actor)
 {
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     public async Task<InventoryItem> AddAsync(ItemInput input, CancellationToken ct = default)
     {

@@ -64,7 +64,7 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
     /// <summary>Gives the resolution today's date and the next number of the year for its body, then saves it.</summary>
     public async Task<Resolution> AddAsync(Resolution r, CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var today = ClubTime.Today(clock);
         var yearStart = new DateOnly(today.Year, 1, 1);
         r.Date = today;
         r.Number = (await db.Resolutions

@@ -13,7 +13,6 @@ namespace Vereinsmeier.Api.Applications;
 public static class ApplicationPdf
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
     public static byte[] Render(ClubOptions club, MembershipApplication app, IEnumerable<Declaration> declarations) =>
         DocumentBranding.Render(Build(club, app, declarations.ToList()));
@@ -100,5 +99,5 @@ public static class ApplicationPdf
     private static string Date(DateOnly d) => d.ToString("dd.MM.yyyy", De);
 
     private static string Time(DateTimeOffset? t) =>
-        t is null ? "noch offen" : TimeZoneInfo.ConvertTime(t.Value, Vienna).ToString("dd.MM.yyyy, HH:mm 'Uhr'", De);
+        t is null ? "noch offen" : ClubTime.Text(t.Value);
 }

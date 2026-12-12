@@ -40,6 +40,7 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
+| `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ## Documentation
 - `docs/use-cases/` – use cases with acceptance criteria
