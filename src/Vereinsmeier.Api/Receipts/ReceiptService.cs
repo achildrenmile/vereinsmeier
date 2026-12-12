@@ -90,11 +90,13 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
         r.Status = ReceiptStatus.Confirmed;
         r.ConfirmedBy = actor.Name;
 
-        // Link the receipt to the cash book line of that bank transaction and take over the category.
-        if (input.BankTransactionId is { } bankId
-            && await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == bankId, ct) is { } entry
-            && !await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct))
+        // Link the receipt to the cash book lines of that bank transaction (a split payment has two) and take over the category.
+        var entries = input.BankTransactionId is { } bankId
+            ? await db.CashEntries.Where(e => e.BankTransactionId == bankId).ToListAsync(ct)
+            : [];
+        foreach (var entry in entries)
         {
+            if (await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct)) continue;
             entry.ReceiptId = r.Id;
             if (entry.Category == Cash.CashCategories.Uncategorized && !string.IsNullOrWhiteSpace(input.Category))
                 entry.Category = input.Category.Trim();

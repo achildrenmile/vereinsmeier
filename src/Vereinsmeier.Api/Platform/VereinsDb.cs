@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
@@ -36,11 +37,29 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AccountLink> AccountLinks => Set<AccountLink>();
     public DbSet<OutboxMail> OutboxMails => Set<OutboxMail>();
     public DbSet<ClubSettings> ClubSettings => Set<ClubSettings>();
+    public DbSet<MembershipApplication> MembershipApplications => Set<MembershipApplication>();
+    public DbSet<ApplicationPerson> ApplicationPersons => Set<ApplicationPerson>();
+    public DbSet<Declaration> Declarations => Set<Declaration>();
+    public DbSet<ApplicationReferenceCounter> ApplicationReferenceCounters => Set<ApplicationReferenceCounter>();
+    public DbSet<OnboardingItem> OnboardingItems => Set<OnboardingItem>();
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    private const long AuditLock = 7300802;
+
+    /// <summary>
+    /// Saves with audited changes run one after the other (advisory lock until the transaction ends), so that
+    /// two parallel saves cannot continue the audit chain from the same entry.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         MailOutbox.LinkSentMails(this);
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var audited = ChangeTracker.Entries().Any(e => e.Entity is IAudited && e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
+        if (!audited) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        await using var own = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        await Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({AuditLock})", cancellationToken);
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (own is not null) await own.CommitAsync(cancellationToken);
+        return saved;
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -73,6 +92,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         b.Entity<BankTransaction>(e =>
         {
             e.HasIndex(t => t.ExternalId).IsUnique();
+            e.HasIndex(t => t.MatchedApplicationId);
             e.Property(t => t.Amount).HasPrecision(12, 2);
         });
         b.Entity<FeePayment>(e =>
@@ -99,7 +119,9 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         b.Entity<CashEntry>(e =>
         {
             e.HasIndex(x => new { x.AccountId, x.Date });
-            e.HasIndex(x => x.BankTransactionId).IsUnique();
+            // Not unique: one payment for membership and course fee is split into two lines.
+            e.HasIndex(x => x.BankTransactionId);
+            e.HasIndex(x => x.ApplicationId);
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.Amount).HasPrecision(12, 2);
         });
@@ -159,6 +181,43 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.FeeCategories).HasColumnType("text");
             e.Property(s => s.DunningLevels).HasColumnType("text");
             e.Property(s => s.MailTemplates).HasColumnType("text");
+            e.Property(s => s.Application).HasColumnType("text");
+            e.Property(s => s.Course).HasColumnType("text");
+        });
+        b.Entity<MembershipApplication>(e =>
+        {
+            e.HasIndex(a => a.Email);
+            e.HasIndex(a => a.Status);
+            e.HasIndex(a => a.Reference).IsUnique();
+            e.HasIndex(a => a.ConfirmTokenHash).IsUnique();
+            e.HasIndex(a => a.GuardianTokenHash).IsUnique();
+            e.HasIndex(a => a.MemberId);
+            e.Property(a => a.Status).HasConversion<string>();
+            e.Property(a => a.MemberType).HasConversion<string>();
+            e.Property(a => a.MembershipFee).HasPrecision(10, 2);
+            e.Property(a => a.CourseFee).HasPrecision(10, 2);
+            e.Ignore(a => a.FullName);
+            e.Ignore(a => a.Total);
+            e.Ignore(a => a.CoursePaid);
+            e.HasMany(a => a.Household).WithOne().HasForeignKey(p => p.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(a => a.Declarations).WithOne().HasForeignKey(d => d.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            // Postgres xmin as row version: two people cannot decide the same application twice.
+            e.Property<uint>("Version").IsRowVersion();
+        });
+        b.Entity<ApplicationReferenceCounter>(e =>
+        {
+            e.HasKey(c => c.Year);
+            e.Property(c => c.Year).ValueGeneratedNever();
+        });
+        b.Entity<Declaration>(e =>
+        {
+            e.HasIndex(d => d.MemberId);
+            e.Property(d => d.Kind).HasConversion<string>();
+        });
+        b.Entity<OnboardingItem>(e =>
+        {
+            e.HasIndex(i => new { i.MemberId, i.Kind }).IsUnique();
+            e.Property(i => i.Kind).HasConversion<string>();
         });
         b.Entity<InventoryItem>(e =>
         {

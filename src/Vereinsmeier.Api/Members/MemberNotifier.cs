@@ -6,38 +6,15 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Members;
 
-/// <summary>Mails of the member lifecycle: application notice, welcome mail, exemption proof warnings. Every mail is logged in SentMails.</summary>
+/// <summary>Mails of the member lifecycle: welcome mail, exemption proof warnings. Every mail is logged in SentMails.</summary>
 public sealed class MemberNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOptions> club, TimeProvider clock, ILogger<MemberNotifier> log)
 {
-    public const string ApplicationKind = "application-notice";
     public const string WelcomeKind = "welcome";
     public const string ProofWarningKind = "exemption-proof-warning";
 
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
     private ClubOptions Club => club.Value;
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-
-    /// <summary>Notifies the Präsidium about a new application. Returns the number of mails sent.</summary>
-    public async Task<int> ApplicationReceivedAsync(Member m, CancellationToken ct = default)
-    {
-        var recipients = Club.ApplicationNotificationEmails.Count > 0
-            ? Club.ApplicationNotificationEmails
-            : await db.Members.Where(x => x.Status == MemberStatus.Active && x.PraesidiumFunction != null && x.Email != "")
-                .OrderBy(x => x.Number).Select(x => x.Email).ToListAsync(ct);
-        var category = Club.FeeCategories.FirstOrDefault(c => c.Key == m.FeeCategory)?.Label ?? m.FeeCategory;
-        var body = $"Hallo,\n\nes ist ein neuer Mitgliedsantrag eingegangen:\n\n"
-            + $"Name: {m.FullName}\n"
-            + (string.IsNullOrWhiteSpace(m.CallSign) ? "" : $"Rufzeichen: {m.CallSign}\n")
-            + $"Beitragskategorie: {category}\n"
-            + $"Antrag vom: {m.AppliedOn.ToString("dd.MM.yyyy", De)}\n\n"
-            + "Über die Aufnahme entscheidet das Präsidium per Beschluss. Der Antrag ist unter „Mitglieder → Anträge“ zu finden.\n\n"
-            + "vereinsmeier";
-        var sent = 0;
-        foreach (var to in recipients.Distinct(StringComparer.OrdinalIgnoreCase))
-            if (await LoggedAsync(to, $"Neuer Mitgliedsantrag: {m.FullName}", body, ApplicationKind, m.Id, ct)) sent++;
-        await db.SaveChangesAsync(ct);
-        return sent;
-    }
 
     /// <summary>Welcome mail to the new member after admission.</summary>
     public async Task<bool> WelcomeAsync(Member m, CancellationToken ct = default)
@@ -135,6 +112,7 @@ public sealed class MemberDailyJobWorker(IServiceScopeFactory scopes, TimeProvid
                     await using var scope = scopes.CreateAsyncScope();
                     var sent = await scope.ServiceProvider.GetRequiredService<MemberNotifier>().ExemptionProofWarningsAsync(stoppingToken);
                     log.LogInformation("Member daily job: {Sent} exemption proof warnings sent", sent);
+                    await RunJobsAsync(stoppingToken);
                     lastRun = today;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -143,6 +121,27 @@ public sealed class MemberDailyJobWorker(IServiceScopeFactory scopes, TimeProvid
                 }
             }
             await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken);
+        }
+    }
+
+    /// <summary>One failing job is logged and does not stop the others; it runs again the next day.</summary>
+    private async Task RunJobsAsync(CancellationToken ct)
+    {
+        int count;
+        await using (var scope = scopes.CreateAsyncScope())
+            count = scope.ServiceProvider.GetServices<Applications.IDailyMemberJob>().Count();
+        for (var i = 0; i < count; i++)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var job = scope.ServiceProvider.GetServices<Applications.IDailyMemberJob>().ElementAt(i);
+            try
+            {
+                log.LogInformation("Daily job {Job}: {Count} processed", job.Name, await job.RunAsync(ct));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogError(ex, "Daily job {Job} failed", job.Name);
+            }
         }
     }
 }

@@ -7,7 +7,7 @@
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden;">
     <tr><td style="background:${properties.clubBrand};border-bottom:4px solid ${properties.clubAccent};padding:16px 24px;color:#ffffff;font-size:18px;font-weight:bold;">
       <#if properties.clubLogoUrl?has_content><img src="${properties.clubLogoUrl}" alt="" width="48" height="48" style="vertical-align:middle;margin-right:12px;border:0;"></#if>
-      ${properties.clubName?has_content?then(properties.clubName, realm.displayName!realm.name)}
+      ${properties.clubName?has_content?then(properties.clubName, realmName!"")}
     </td></tr>
     <tr><td style="padding:24px;font-size:15px;line-height:1.5;">
       <#nested>

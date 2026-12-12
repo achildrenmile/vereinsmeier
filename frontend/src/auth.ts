@@ -20,6 +20,42 @@ export function userManager(): UserManager {
   return manager
 }
 
+const RETURN_KEY = 'returnTo'
+
+/**
+ * Reduces a stored address to a path inside this app; anything else becomes "/".
+ * The resolved path is checked as well: "/.//host" would turn into "//host", which browsers read as another origin.
+ */
+export function safeReturnPath(raw: string | null): string {
+  if (!raw?.startsWith('/')) return '/'
+  try {
+    const url = new URL(raw, location.origin)
+    if (url.origin !== location.origin || url.pathname.startsWith('//') || url.pathname === '/callback') return '/'
+    return url.pathname + url.search
+  } catch {
+    return '/'
+  }
+}
+
+/** Starts the login and remembers the opened page, e.g. the decision link from a mail. */
+export function signIn() {
+  sessionStorage.setItem(RETURN_KEY, location.pathname + location.search)
+  return userManager().signinRedirect()
+}
+
+let callback: Promise<{ user: User | null; returnTo: string }> | null = null
+
+/** Finishes the login once, even if the callback page renders twice. */
+export function finishSignIn() {
+  callback ??= (async () => {
+    const returnTo = safeReturnPath(sessionStorage.getItem(RETURN_KEY))
+    sessionStorage.removeItem(RETURN_KEY)
+    const user = await userManager().signinRedirectCallback().catch(() => null)
+    return { user, returnTo }
+  })()
+  return callback
+}
+
 export function roles(user: User | null): string[] {
   if (!user) return []
   const token = user.access_token.split('.')[1]

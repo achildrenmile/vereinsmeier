@@ -56,17 +56,32 @@ public sealed class MfaResultHandler : IAuthorizationMiddlewareResultHandler
 public static class RateLimits
 {
     public const string Applications = "applications";
+    /// <summary>Opening and confirming the links in application mails.</summary>
+    public const string Confirmations = "application-confirmations";
 
-    /// <summary>Client IP: CF-Connecting-IP (set by Cloudflare; the app is only reachable through the tunnel), else the socket address.</summary>
+    /// <summary>
+    /// Key of the client for the limits: CF-Connecting-IP (set by Cloudflare; the app is only reachable through the
+    /// tunnel), else the socket address. An IPv6 client counts by its /64, because it can change the rest at will.
+    /// </summary>
     public static string ClientIp(HttpContext ctx) =>
         ctx.Request.Headers["CF-Connecting-IP"].FirstOrDefault() is { } h && IPAddress.TryParse(h, out var ip)
-            ? ip.ToString()
-            : ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            ? Network(ip)
+            : ctx.Connection.RemoteIpAddress is { } remote ? Network(remote) : "unknown";
+
+    private static string Network(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return ip.ToString();
+        var bytes = ip.GetAddressBytes();
+        bytes.AsSpan(8).Clear();
+        return new IPAddress(bytes) + "/64";
+    }
 
     public static void Add(IServiceCollection services, IConfiguration cfg)
     {
         var perMinute = cfg.GetValue("RateLimit:PerMinute", 300);
         var applicationsPerHour = cfg.GetValue("RateLimit:ApplicationsPerHour", 5);
+        var confirmationsPerHour = cfg.GetValue("RateLimit:ConfirmationsPerHour", 60);
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -82,6 +97,9 @@ public static class RateLimits
             // Public application form: few per IP and hour (spam).
             o.AddPolicy(Applications, ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = applicationsPerHour, Window = TimeSpan.FromHours(1) }));
+            // A household may share one IP and every link takes two requests.
+            o.AddPolicy(Confirmations, ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = confirmationsPerHour, Window = TimeSpan.FromHours(1) }));
         });
     }
 }

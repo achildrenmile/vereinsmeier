@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Members;
 
 namespace Vereinsmeier.Api.Platform;
@@ -26,6 +27,10 @@ public sealed class ClubSettings : IAudited
     public string DunningLevels { get; set; } = "[]";
     /// <summary>JSON object <see cref="MailTemplateOptions"/>.</summary>
     public string MailTemplates { get; set; } = "{}";
+    /// <summary>JSON object <see cref="ApplicationOptions"/>; empty: configuration applies.</summary>
+    public string Application { get; set; } = "";
+    /// <summary>JSON object <see cref="CourseOptions"/>, "null" for no open course; empty: configuration applies.</summary>
+    public string Course { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 
@@ -40,6 +45,8 @@ public sealed class ClubSettings : IAudited
         o.FeeCategories = JsonSerializer.Deserialize<List<FeeCategoryOption>>(FeeCategories, Json) ?? o.FeeCategories;
         o.DunningLevels = JsonSerializer.Deserialize<List<DunningLevelOption>>(DunningLevels, Json) ?? o.DunningLevels;
         o.MailTemplates = JsonSerializer.Deserialize<MailTemplateOptions>(MailTemplates, Json) ?? o.MailTemplates;
+        if (Application != "") o.Application = JsonSerializer.Deserialize<ApplicationOptions>(Application, Json) ?? o.Application;
+        if (Course != "") o.Course = JsonSerializer.Deserialize<CourseOptions>(Course, Json);
     }
 }
 
@@ -188,6 +195,8 @@ public static partial class MailTemplate
         ["FeeNotice"] = ["verein", "vorname", "nachname", "jahr", "betrag", "faellig", "iban", "verwendungszweck"],
         ["Dunning"] = ["verein", "vorname", "nachname", "jahr", "betrag", "faellig", "iban", "verwendungszweck", "stufe"],
         ["LoanReminder"] = ["verein", "vorname", "nachname", "gegenstand", "inventarnummer", "ausgeliehen", "rueckgabe"],
+        ["Acceptance"] = ["verein", "vorname", "nachname", "positionen", "betrag", "iban", "verwendungszweck", "faellig"],
+        ["Rejection"] = ["verein", "vorname", "nachname"],
     };
 
     [GeneratedRegex(@"\{([a-z_]+)\}")]
@@ -206,12 +215,16 @@ public static partial class MailTemplate
 public sealed record ClubSettingsDto(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
+    ApplicationOptions Application, CourseOptions? Course,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
     IReadOnlyDictionary<string, string[]>? Placeholders = null);
 
+/// <param name="Application">Omitted: the stored values stay.</param>
+/// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
 public sealed record ClubSettingsInput(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
-    List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates);
+    List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
+    ApplicationOptions? Application = null, JsonElement Course = default);
 
 /// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0007).</summary>
 public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock)
@@ -225,7 +238,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
+            o.Application, o.Course, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -238,9 +251,23 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             .Select(m => m.FeeCategory).Distinct().ToListAsync(ct);
         var missing = inUse.Where(k => !keys.Contains(k)).ToList();
         if (missing.Count > 0) errors.Add($"Beitragskategorie wird noch von Mitgliedern verwendet: {string.Join(", ", missing)}.");
-        if (errors.Count > 0) throw new DomainException(string.Join(" ", errors));
+        var openApplications = await db.MembershipApplications
+            .Where(a => a.Status == ApplicationStatus.Unconfirmed || a.Status == ApplicationStatus.Applied || a.Status == ApplicationStatus.Accepted)
+            .Select(a => a.FeeCategory).Distinct().ToListAsync(ct);
+        missing = openApplications.Where(k => !keys.Contains(k)).ToList();
+        if (missing.Count > 0) errors.Add($"Beitragskategorie wird noch von offenen Anträgen verwendet: {string.Join(", ", missing)}.");
 
         var row = await db.ClubSettings.SingleOrDefaultAsync(s => s.Id == ClubSettings.SingletonId, ct);
+        var application = input.Application is null ? null : Clean(input.Application);
+        if (application is not null)
+        {
+            var before = Copy(club.Value);
+            row?.ApplyTo(before);
+            if (DeclarationTextChanged(Clean(before.Application), application))
+                errors.Add("Ein Erklärungstext wurde geändert: Bitte auch die Textversion ändern.");
+        }
+        if (errors.Count > 0) throw new DomainException(string.Join(" ", errors));
+
         if (row is null) db.ClubSettings.Add(row = new ClubSettings());
         row.Name = input.Name.Trim();
         row.Iban = BankDetails.NormalizeIban(input.Iban);
@@ -256,6 +283,12 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             Level = l.Level, DaysAfterDue = l.DaysAfterDue, Label = l.Label.Trim(), Text = string.IsNullOrWhiteSpace(l.Text) ? null : l.Text,
         }), ClubSettings.Json);
         row.MailTemplates = JsonSerializer.Serialize(input.MailTemplates, ClubSettings.Json);
+        if (application is not null) row.Application = JsonSerializer.Serialize(application, ClubSettings.Json);
+        if (input.Course.ValueKind != JsonValueKind.Undefined)
+        {
+            TryReadCourse(input.Course, out var course);
+            row.Course = JsonSerializer.Serialize(course, ClubSettings.Json);
+        }
         if (db.Entry(row).State == EntityState.Added || db.ChangeTracker.HasChanges())
         {
             row.UpdatedAt = clock.GetUtcNow();
@@ -265,7 +298,8 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         cache.Invalidate();
         var o = Copy(club.Value);
         row.ApplyTo(o);
-        return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates, true, row.UpdatedAt, row.UpdatedBy,
+        return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
+            o.Application, o.Course, true, row.UpdatedAt, row.UpdatedBy,
             MailTemplate.Placeholders);
     }
 
@@ -309,6 +343,8 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             ("FeeNotice", "Betreff Vorschreibung", t.FeeNoticeSubject, true), ("FeeNotice", "Text Vorschreibung", t.FeeNoticeBody, true),
             ("Dunning", "Betreff Mahnung", t.DunningSubject, true), ("Dunning", "Text Mahnung", t.DunningBody, true),
             ("LoanReminder", "Betreff Rückgabe", t.LoanReminderSubject, true), ("LoanReminder", "Text Rückgabe", t.LoanReminderBody, true),
+            ("Acceptance", "Betreff Aufnahme", t.AcceptanceSubject, true), ("Acceptance", "Text Aufnahme", t.AcceptanceBody, true),
+            ("Rejection", "Betreff Ablehnung", t.RejectionSubject, true), ("Rejection", "Text Ablehnung", t.RejectionBody, true),
         }.Concat(levels.Select(l => ("Dunning", $"Text Mahnstufe {l.Level}", l.Text, false)));
         foreach (var (kind, label, text, required) in texts)
         {
@@ -320,8 +356,69 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             var unknown = MailTemplate.Unknown(text, MailTemplate.Placeholders[kind]).ToList();
             if (unknown.Count > 0) errors.Add($"{label}: unbekannte Platzhalter {string.Join(", ", unknown.Select(u => "{" + u + "}"))}.");
         }
+        if (input.Application is { } a) ValidateApplication(a, errors);
+        if (input.Course.ValueKind != JsonValueKind.Undefined)
+        {
+            if (!TryReadCourse(input.Course, out var course)) errors.Add("Die Angaben zum Kurs sind ungültig.");
+            else if (course is not null)
+            {
+                if (string.IsNullOrWhiteSpace(course.Name)) errors.Add("Der Kursname fehlt.");
+                else if (course.Name.Length > 200) errors.Add("Der Kursname ist zu lang.");
+                if (course.Fee is < 0 or > 100_000 || decimal.Round(course.Fee, 2) != course.Fee)
+                    errors.Add("Die Kursgebühr muss zwischen 0 und 100.000 € liegen und höchstens zwei Nachkommastellen haben.");
+            }
+        }
         return errors;
     }
+
+    private static void ValidateApplication(ApplicationOptions a, List<string> errors)
+    {
+        foreach (var (label, text) in new[] { ("Statuten", a.StatutesText), ("Datenschutz", a.PrivacyText), ("Fotos", a.PhotoText) })
+            if (string.IsNullOrWhiteSpace(text)) errors.Add($"Der Erklärungstext „{label}“ fehlt.");
+        if (string.IsNullOrWhiteSpace(a.TextVersion)) errors.Add("Die Textversion fehlt.");
+        else if (a.TextVersion.Trim().Length > 50) errors.Add("Die Textversion ist zu lang.");
+        foreach (var (label, url) in new[] { ("Statuten", a.StatutesUrl), ("Datenschutz", a.PrivacyUrl) })
+            if (!string.IsNullOrWhiteSpace(url) && !(Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https"))
+                errors.Add($"Der Link „{label}“ muss mit http:// oder https:// beginnen.");
+        if (new[] { a.ConfirmationDays, a.PaymentReminderDays, a.PaymentLapseDays, a.OnboardingReminderDays }.Any(d => d is < 1 or > 365))
+            errors.Add("Fristen müssen zwischen 1 und 365 Tagen liegen.");
+        if (a.ClosedRetentionMonths is < 1 or > 120) errors.Add("Die Aufbewahrung abgelehnter Anträge muss zwischen 1 und 120 Monaten liegen.");
+        if (a.PaymentReminderDays >= a.PaymentLapseDays) errors.Add("Die Zahlungserinnerung muss vor dem Verfall des Antrags kommen.");
+    }
+
+    /// <summary>False if the JSON is not a course; JSON null yields no course.</summary>
+    private static bool TryReadCourse(JsonElement json, out CourseOptions? course)
+    {
+        try
+        {
+            course = json.Deserialize<CourseOptions>(ClubSettings.Json);
+            if (course is not null) course.Name = (course.Name ?? "").Trim();
+            return true;
+        }
+        catch (JsonException)
+        {
+            course = null;
+            return false;
+        }
+    }
+
+    private static ApplicationOptions Clean(ApplicationOptions a)
+    {
+        static string? Optional(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        static string Text(string? s) => (s ?? "").ReplaceLineEndings("\n").Trim();
+        return new()
+        {
+            FrameworkResolution = Optional(a.FrameworkResolution), StatutesUrl = Optional(a.StatutesUrl), PrivacyUrl = Optional(a.PrivacyUrl),
+            TextVersion = Text(a.TextVersion), StatutesText = Text(a.StatutesText), PrivacyText = Text(a.PrivacyText), PhotoText = Text(a.PhotoText),
+            ConfirmationDays = a.ConfirmationDays, PaymentReminderDays = a.PaymentReminderDays, PaymentLapseDays = a.PaymentLapseDays,
+            ClosedRetentionMonths = a.ClosedRetentionMonths, OnboardingReminderDays = a.OnboardingReminderDays,
+        };
+    }
+
+    /// <summary>A declaration refers to its text by version, so one version must never stand for two texts.</summary>
+    private static bool DeclarationTextChanged(ApplicationOptions before, ApplicationOptions after) =>
+        before.TextVersion == after.TextVersion
+        && (before.StatutesText, before.PrivacyText, before.PhotoText) != (after.StatutesText, after.PrivacyText, after.PhotoText);
 
     private static bool FallbacksResolve(List<FeeCategoryOption> cats)
     {

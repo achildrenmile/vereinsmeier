@@ -63,6 +63,19 @@ td.neg { color: var(--bad); }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
 .row > input, .row > select { width: auto; flex: 1; min-width: 8rem; }
 .row .field { margin-bottom: 0; }
+fieldset { min-width: 0; }
+fieldset.plain { border: 0; margin: 0; padding: 0; }
+fieldset.card { margin: .6rem 0; }
+.application h2 { margin: 1.4rem 0 .6rem; }
+.application h1:focus { outline: none; }
+.declaration { margin-bottom: .8rem; }
+.declaration > a, .declaration > p { display: inline-block; margin: 0 0 0 1.6rem; }
+.notice { background: var(--brand-soft); border-radius: 8px; padding: .1rem .9rem; margin-bottom: 1rem; }
+.notice p { margin: .6rem 0; }
+td.wrap { white-space: normal; overflow-wrap: anywhere; }
+.choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.choice > div { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.facts dd { overflow-wrap: anywhere; }
 .muted { color: var(--muted); font-size: .9em; }
 .ok { color: var(--ok); }
 .error { background: #fdecea; color: var(--bad); padding: .5rem .7rem; border-radius: 6px; margin: .5rem 0; }
@@ -118,6 +131,10 @@ img.receipt { max-width: 100%; max-height: 60vh; border-radius: 6px; border: 1px
 /* Touch devices: targets of at least 44 px. */
 @media (pointer: coarse) {
   button, input, select, nav a { min-height: 44px; }
-  button.link { min-height: 0; padding: .6rem .5rem; }
-  .check input { width: 22px; height: 22px; min-height: 0; }
+  button.link { padding: .6rem .5rem; }
+  .check { min-height: 44px; padding: .4rem 0; margin: 0; }
+  .check input { width: 22px; height: 22px; min-height: 0; flex: none; }
+  nav footer.legal a { min-height: 44px; display: inline-flex; align-items: center; }
+  .declaration > a, .declaration > p { margin-left: 2.3rem; }
+  .declaration > a, td a, a.tap { display: inline-flex; align-items: center; min-height: 44px; }
 }

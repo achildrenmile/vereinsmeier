@@ -9,21 +9,25 @@ public sealed record MatchResult(BankTransaction Transaction, FeeClaim Claim, Ma
 /// <summary>
 /// Matches incoming bank credits to open fee claims: first by payment reference in the remittance text,
 /// then by exact outstanding amount plus member name in the counterparty name, only if unique.
-/// Everything else stays for manual assignment.
+/// Everything else stays for manual assignment. Credits that belong to a membership application, or that
+/// carry the payment reference of one, are never matched to a claim.
 /// </summary>
 public static class PaymentMatcher
 {
     public static List<MatchResult> Match(
         IEnumerable<BankTransaction> transactions,
         IReadOnlyCollection<FeeClaim> openClaims,
-        IReadOnlyDictionary<Guid, Member> members)
+        IReadOnlyDictionary<Guid, Member> members,
+        IReadOnlyCollection<string>? applicationReferences = null)
     {
+        var applications = (applicationReferences ?? []).Select(FeeRules.Normalize).Where(r => r != "").ToList();
         var results = new List<MatchResult>();
         var taken = new HashSet<Guid>();
 
-        foreach (var tx in transactions.Where(t => t.Amount > 0 && t.MatchedClaimId is null && !t.Ignored))
+        foreach (var tx in transactions.Where(t => t.Amount > 0 && t.MatchedClaimId is null && t.MatchedApplicationId is null && !t.Ignored))
         {
             var text = FeeRules.Normalize(tx.RemittanceInfo);
+            if (applications.Any(text.Contains)) continue;
             var byRef = openClaims.Where(c => !taken.Contains(c.Id) && text.Contains(FeeRules.Normalize(c.Reference))).ToList();
             if (byRef.Count == 1)
             {

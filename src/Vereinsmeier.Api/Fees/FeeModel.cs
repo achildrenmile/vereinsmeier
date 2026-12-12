@@ -34,5 +34,7 @@ public sealed class BankTransaction : IAudited
     public string? CounterpartyIban { get; set; }
     public string? RemittanceInfo { get; set; }
     public Guid? MatchedClaimId { get; set; }
+    /// <summary>Payment for a membership application (first membership fee and/or course fee).</summary>
+    public Guid? MatchedApplicationId { get; set; }
     public bool Ignored { get; set; }
 }

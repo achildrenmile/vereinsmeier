@@ -1,5 +1,7 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
 
@@ -47,12 +49,14 @@ public sealed record RetentionRunResult(int MembersAnonymised, int FinancialReco
 /// Anonymises former members after the retention period. Personal data (name, contact, address, birth date, call sign)
 /// is removed from the member record, the mail log and the account link; fee claims, bookings and amounts stay.
 /// The personal parts of bank lines and cash entries (payer name, IBAN, remittance text) stay for the BAO period
-/// and are removed afterwards. Every anonymisation writes an audit entry that names the fields but not their old values.
+/// and are removed afterwards. The online application of the member is deleted with its mails and proof file; its
+/// payments live on in the cash book. Every anonymisation writes an audit entry that names the fields but not their old values.
 /// </summary>
-public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, ILogger<RetentionService> log)
+public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, ILogger<RetentionService> log, IFileStore? files = null)
 {
     public const string AnonymisedName = "Anonymisiert";
     public const string AnonymisedBookingText = "Mitgliedsbeitrag (anonymisiert)";
+    public const string AnonymisedCourseText = "Kursgebühr (anonymisiert)";
     public const string ActionPersonal = "personal";
     public const string ActionFinancial = "financial";
 
@@ -108,7 +112,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
                     break;
                 case Cash.CashEntry e:
                     e.Counterparty = null;
-                    e.Text = AnonymisedBookingText;
+                    e.Text = e.ApplicationId is null ? AnonymisedBookingText : AnonymisedCourseText;
                     break;
             }
             records++;
@@ -119,7 +123,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
-        var oldEmail = m.Email;
+        var (oldFirstName, oldLastName, oldEmail) = (m.FirstName, m.LastName, m.Email);
+        var proofs = new List<string>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         AuditRedaction.Mark(m);
         m.FirstName = AnonymisedName;
@@ -141,19 +146,74 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(link);
             db.AccountLinks.Remove(link);
         }
-        if (oldEmail != "")
+        foreach (var a in await db.MembershipApplications.Include(a => a.Household).Include(a => a.Declarations).AsSplitQuery()
+            .Where(a => a.MemberId == m.Id).ToListAsync(ct))
         {
-            // A household may share one address: then only the mails about this person lose the recipient.
-            var shared = await db.Members.AnyAsync(o => o.Id != m.Id && o.Email == oldEmail, ct);
-            var related = await db.FeeClaims.Where(c => c.MemberId == m.Id).Select(c => c.Id)
-                .Concat(db.Loans.Where(l => l.MemberId == m.Id).Select(l => l.Id)).ToListAsync(ct);
-            related.Add(m.Id);
-            await db.SentMails.Where(s => s.To == oldEmail && (!shared || (s.RelatedId != null && related.Contains(s.RelatedId.Value))))
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.To, ""), ct);
+            await db.SentMails.Where(s => s.RelatedId == a.Id).ExecuteDeleteAsync(ct);
+            await db.OutboxMails.Where(o => o.RelatedId == a.Id).ExecuteDeleteAsync(ct);
+            if (a.ProofStorageKey is not null) proofs.Add(a.ProofStorageKey);
+            AuditRedaction.Mark(a);
+            db.MembershipApplications.Remove(a);
         }
+        // Household members outlive the applicant's record and the other way round: only this person's entry goes.
+        db.ApplicationPersons.RemoveRange(await db.ApplicationPersons.Where(p => p.MemberId == m.Id).ToListAsync(ct));
+        foreach (var d in await db.Declarations.Where(d => d.MemberId == m.Id).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(d);
+            db.Declarations.Remove(d);
+        }
+        foreach (var i in await db.OnboardingItems.Where(i => i.MemberId == m.Id).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(i);
+            db.OnboardingItems.Remove(i);
+        }
+        await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (files is not null)
+            foreach (var key in proofs) await files.DeleteAsync(key, ct);
     }
+
+    /// <summary>
+    /// Mails in the outbox carry names in text and attachments: those about the person or to the person are deleted.
+    /// The mail log (sent_mails) stays as metadata without address and name.
+    /// </summary>
+    private async Task AnonymiseMailsAsync(Guid memberId, string firstName, string lastName, string email, CancellationToken ct)
+    {
+        var records = await db.FeeClaims.Where(c => c.MemberId == memberId).Select(c => c.Id)
+            .Concat(db.Loans.Where(l => l.MemberId == memberId).Select(l => l.Id)).ToListAsync(ct);
+        var related = new List<Guid>(records) { memberId };
+        related.AddRange(await db.Declarations.Where(d => d.MemberId == memberId).Select(d => d.Id)
+            .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id)).ToListAsync(ct));
+        await db.OutboxMails.Where(o => o.RelatedId != null && related.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
+        // The mails about a family application name every person of the household.
+        await db.OutboxMails.Where(o => o.Status != OutboxStatus.Queued
+            && db.ApplicationPersons.Any(p => p.MemberId == memberId && p.ApplicationId == o.RelatedId)).ExecuteDeleteAsync(ct);
+
+        var address = email.ToLowerInvariant();
+        // A household may share one address: then only the mails about this person lose the recipient.
+        var shared = email == "" || await db.Members.AnyAsync(o => o.Id != memberId && o.Email.ToLower() == address, ct);
+        // Somebody who applies again gets new mails at the old address.
+        if (!shared && !await db.MembershipApplications.AnyAsync(a => a.MemberId != memberId && (a.Email.ToLower() == address || a.GuardianEmail!.ToLower() == address), ct))
+            await db.OutboxMails.Where(o => o.To.ToLower() == address).ExecuteDeleteAsync(ct);
+
+        var fullName = $"{firstName} {lastName}".Trim();
+        var needle = fullName.ToLowerInvariant();
+        var log = await db.SentMails.Where(s => (s.RelatedId != null && related.Contains(s.RelatedId.Value))
+            || (!shared && s.To.ToLower() == address) || (needle != "" && s.Subject.ToLower().Contains(needle))).ToListAsync(ct);
+        foreach (var s in log)
+        {
+            s.Subject = WithoutName(s.Subject, fullName);
+            // A single name is only removed where the mail is known to be about this person.
+            if ((s.RelatedId is { } id && related.Contains(id)) || (!shared && string.Equals(s.To, email, StringComparison.OrdinalIgnoreCase)))
+                s.Subject = WithoutName(WithoutName(s.Subject, lastName), firstName);
+            if (email != "" && string.Equals(s.To, email, StringComparison.OrdinalIgnoreCase) && (!shared || (s.RelatedId is { } r && related.Contains(r))))
+                s.To = "";
+        }
+    }
+
+    private static string WithoutName(string text, string name) => string.IsNullOrWhiteSpace(name) ? text
+        : Regex.Replace(text, $@"(?<!\w){Regex.Escape(name)}(?!\w)", AnonymisedName, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private async Task<List<(Member Member, DateOnly? Reference, DateOnly DueOn)>> PersonalCandidatesAsync(DateOnly horizon, CancellationToken ct)
     {
@@ -213,6 +273,20 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         foreach (var e in entries)
             if (RetentionRules.FinancialDueOn(e.Date, years) is var due && due <= horizon)
                 result.Add(new(members[claims[e.FeeClaimId!.Value]], e, due));
+
+        // Payments of an application: the application is deleted when its member is anonymised, so a line that points to
+        // a missing application belongs to such a member. Who it was is not known any more.
+        var unknown = new Member { Id = Guid.Empty, FirstName = AnonymisedName, Status = MemberStatus.Left };
+        foreach (var t in await db.BankTransactions
+            .Where(t => t.MatchedApplicationId != null && !db.MembershipApplications.Any(a => a.Id == t.MatchedApplicationId)
+                && (t.CounterpartyName != null || t.CounterpartyIban != null || t.RemittanceInfo != null)).ToListAsync(ct))
+            if (RetentionRules.FinancialDueOn(t.BookingDate, years) is var due && due <= horizon)
+                result.Add(new(unknown, t, due));
+        foreach (var e in await db.CashEntries
+            .Where(e => e.ApplicationId != null && !db.MembershipApplications.Any(a => a.Id == e.ApplicationId)
+                && (e.Counterparty != null || e.Text != AnonymisedCourseText)).ToListAsync(ct))
+            if (RetentionRules.FinancialDueOn(e.Date, years) is var due && due <= horizon)
+                result.Add(new(unknown, e, due));
         return result;
     }
 }

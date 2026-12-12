@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
 
@@ -91,7 +92,10 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .ToList();
     }
 
-    /// <summary>GDPR Art. 15/20: everything stored about the member, as one JSON document.</summary>
+    /// <summary>
+    /// GDPR Art. 15/20: what is stored about the member, as one JSON document. The text of the Präsidium's internal
+    /// note on the application is not included.
+    /// </summary>
     public async Task<object> ExportAsync(Member member, CancellationToken ct = default)
     {
         var claims = await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Year).ToListAsync(ct);
@@ -99,19 +103,33 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var loans = await LoansAsync(member, ct);
         var loanIds = loans.Select(l => l.Id).ToList();
         var links = await db.AccountLinks.AsNoTracking().Where(l => l.MemberId == member.Id).ToListAsync(ct);
+        var application = await db.MembershipApplications.AsNoTracking().Include(a => a.Household).FirstOrDefaultAsync(a => a.MemberId == member.Id, ct);
+        var applicationId = application?.Id;
+        // A household member gets the own entry, not the applicant's data.
+        var householdEntry = await db.ApplicationPersons.AsNoTracking().FirstOrDefaultAsync(p => p.MemberId == member.Id, ct);
+        var declarations = await db.Declarations.AsNoTracking().Where(d => d.MemberId == member.Id).OrderBy(d => d.GivenAt).ToListAsync(ct);
+        var onboarding = await db.OnboardingItems.AsNoTracking().Where(i => i.MemberId == member.Id).OrderBy(i => i.CreatedAt).ThenBy(i => i.Kind).ToListAsync(ct);
         var entityIds = new List<Guid> { member.Id };
+        if (applicationId is { } aid) entityIds.Add(aid);
+        if (householdEntry is not null) entityIds.Add(householdEntry.Id);
+        entityIds.AddRange(declarations.Select(d => d.Id));
         entityIds.AddRange(claimIds);
         entityIds.AddRange(loanIds);
         entityIds.AddRange(links.Select(l => l.Id));
 
         var bank = await db.BankTransactions.AsNoTracking()
-            .Where(t => t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value)).OrderBy(t => t.BookingDate).ToListAsync(ct);
+            .Where(t => (t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value))
+                || (applicationId != null && t.MatchedApplicationId == applicationId)).OrderBy(t => t.BookingDate).ToListAsync(ct);
         var bookings = await db.CashEntries.AsNoTracking()
-            .Where(e => e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value)).OrderBy(e => e.Date).ToListAsync(ct);
-        var related = new List<Guid>(entityIds);
+            .Where(e => (e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value))
+                || (applicationId != null && e.ApplicationId == applicationId)).OrderBy(e => e.Date).ToListAsync(ct);
+        // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
+        var related = entityIds.Where(id => id != applicationId).ToList();
         var email = member.Email;
+        var applicationEmail = application?.Email;
         var mails = await db.SentMails.AsNoTracking()
-            .Where(m => (email != "" && m.To == email) || (m.RelatedId != null && related.Contains(m.RelatedId.Value)))
+            .Where(m => (email != "" && m.To == email) || (m.RelatedId != null && related.Contains(m.RelatedId.Value))
+                || (applicationId != null && m.RelatedId == applicationId && m.To == applicationEmail))
             .OrderBy(m => m.At).ToListAsync(ct);
         var history = await db.AuditEntries.AsNoTracking()
             .Where(a => entityIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
@@ -132,6 +150,24 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
             },
             consents = new { privacyPolicy = member.PrivacyConsentAt },
+            declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.GivenAt, d.RevokedAt }),
+            application = application is null ? null : new
+            {
+                application.Id, Status = application.Status.ToString(), application.FirstName, application.LastName, application.Email, application.Phone,
+                application.CallSign, application.BirthDate, application.Street, application.PostalCode, application.City, application.FeeCategory,
+                hasProof = application.ProofStorageKey is not null, application.ExemptionProofUntil, application.Paper, application.SubmittedAt,
+                application.ConfirmedAt, application.GuardianName, application.GuardianEmail, application.GuardianConfirmedAt,
+                application.DecidedAt, application.DecidedBy, application.ClosedAt, application.FrameworkResolution, MemberType = application.MemberType.ToString(),
+                application.Reference, application.FeeYear, application.MembershipFee, application.MembershipFeePaidOn,
+                application.PaymentMailSentAt, application.PaymentReminderSentAt,
+                application.CourseName, application.CourseFee, application.CourseFeeReason, application.CourseFeePaidOn,
+                household = application.Household.Select(p => new { p.FirstName, p.LastName, p.BirthDate, p.Email, p.Phone, p.CallSign }),
+            },
+            householdApplication = householdEntry is null ? null : new
+            {
+                householdEntry.FirstName, householdEntry.LastName, householdEntry.BirthDate, householdEntry.Email, householdEntry.Phone, householdEntry.CallSign,
+            },
+            onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, i.DoneBy }),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
             feeClaims = claims.Select(c => new
             {
@@ -140,8 +176,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             }),
             payments = new
             {
-                bankTransactions = bank.Select(t => new { t.BookingDate, t.Amount, t.CounterpartyName, t.CounterpartyIban, t.RemittanceInfo, t.MatchedClaimId }),
-                bookings = bookings.Select(e => new { e.Date, e.Amount, e.Category, e.Counterparty, e.Text, e.FeeClaimId }),
+                bankTransactions = bank.Select(t => new { t.BookingDate, t.Amount, t.CounterpartyName, t.CounterpartyIban, t.RemittanceInfo, t.MatchedClaimId, t.MatchedApplicationId }),
+                bookings = bookings.Select(e => new { e.Date, e.Amount, e.Category, e.Counterparty, e.Text, e.FeeClaimId, e.ApplicationId }),
             },
             loans,
             motions = motions.Select(m => new { m.MeetingId, m.Title, m.Text, m.SubmittedAt }),

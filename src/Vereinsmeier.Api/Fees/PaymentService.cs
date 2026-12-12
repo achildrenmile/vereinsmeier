@@ -61,7 +61,7 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (input.Kind == PaymentKind.Cash)
         {
-            var account = await CashAccountAsync(input.AccountId, ct);
+            var account = await CashAccountAsync(db, input.AccountId, ct);
             var member = await db.Members.FindAsync([claim.MemberId], ct);
             var entry = await cash.AddAsync(new EntryInput(account.Id, input.Date, input.Amount, CashCategories.Fees,
                 member?.FullName, $"Mitgliedsbeitrag {claim.Year} {claim.Reference} (bar)" + (note is null ? "" : $" – {note}"), input.ReceiptId), ct);
@@ -76,7 +76,8 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
         return payment;
     }
 
-    private async Task<CashAccount> CashAccountAsync(Guid? id, CancellationToken ct)
+    /// <summary>The cash box for a cash payment: the given one, or the only one.</summary>
+    internal static async Task<CashAccount> CashAccountAsync(VereinsDb db, Guid? id, CancellationToken ct)
     {
         if (id is { } given)
         {
@@ -84,7 +85,7 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
             if (a.Kind != AccountKind.Cash) throw new DomainException("Barzahlungen werden in eine Kassa gebucht, nicht auf ein Bankkonto.");
             return a;
         }
-        var cashAccounts = await db.CashAccounts.Where(a => a.Kind == AccountKind.Cash).Take(2).ToListAsync(ct);
+        var cashAccounts = await db.CashAccounts.Where(a => a.Kind == AccountKind.Cash).OrderBy(a => a.Id).Take(2).ToListAsync(ct);
         return cashAccounts.Count switch
         {
             1 => cashAccounts[0],
@@ -99,9 +100,14 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
     /// </summary>
     public async Task LinkBankTransactionAsync(Guid transactionId, Guid paymentId, CancellationToken ct = default)
     {
-        var tx = await db.BankTransactions.FindAsync([transactionId], ct) ?? throw new DomainException("Buchung nicht gefunden.");
+        await using var dbTx = await db.Database.BeginTransactionAsync(ct);
+        // Same locks in the same order as the payment of an application (AdmissionService): admission, bank line, audit.
+        // Both can link the recorded payment, and only the lock in front keeps them from doing it twice.
+        await MemberNumbers.LockAsync(db, ct);
+        var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
         var payment = await db.FeePayments.FindAsync([paymentId], ct) ?? throw new DomainException("Zahlung nicht gefunden.");
-        if (tx.MatchedClaimId is not null) throw new DomainException("Buchung ist bereits zugeordnet.");
+        await db.Entry(payment).ReloadAsync(ct);
+        if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (payment.Kind != PaymentKind.Bank) throw new DomainException("Nur Bankzahlungen können mit einer Kontobuchung verknüpft werden.");
         if (payment.BankTransactionId is not null) throw new DomainException("Die Zahlung ist bereits mit einer Kontobuchung verknüpft.");
         if (tx.Amount != payment.Amount) throw new DomainException("Beträge von Buchung und Zahlung stimmen nicht überein.");
@@ -115,5 +121,6 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
             entry.FeeClaimId = payment.ClaimId;
         }
         await db.SaveChangesAsync(ct);
+        await dbTx.CommitAsync(ct);
     }
 }

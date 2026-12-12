@@ -1,64 +1,95 @@
-import { useState } from 'react'
-import { getConfig } from '../config'
-import { ErrorBox, Field, LegalLinks, Logo } from '../ui'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { publicRequest } from '../api'
+import ApplicationFields from '../applications/Fields'
+import { emptyDraft, isMinor, toRequest, type ApplicationForm, type Draft } from '../applications/model'
+import { submitApplication } from '../applications/submit'
+import { ErrorBox, LegalLinks, Logo, useLoad } from '../ui'
 
-/** Public membership application (no login). */
+/** Public membership application (no login, UC-M-01). */
 export default function Application({ club }: { club: string }) {
-  const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '', callSign: '', birthDate: '', street: '', postalCode: '', city: '', feeCategory: 'single', privacyConsent: false, website: '' })
+  const [form, loadError, reload] = useLoad(() => publicRequest<ApplicationForm>('GET', '/api/applications/form'))
+  const [draft, setDraft] = useState<Draft>(emptyDraft)
+  const [website, setWebsite] = useState('')
   const [error, setError] = useState<string | null>(null)
+  /** Number of tried values while the proof of work runs; null: not sending. */
+  const [tried, setTried] = useState<number | null>(null)
   const [done, setDone] = useState(false)
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setF({ ...f, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value })
+  const running = useRef<AbortController | null>(null)
+  useEffect(() => () => running.current?.abort(), [])
 
-  const submit = async (e: React.FormEvent) => {
+  if (done) return <Sent draft={draft} days={form?.confirmationDays ?? 7} />
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (!form || tried != null) return
     setError(null)
-    const res = await fetch('/api/applications', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...f, birthDate: f.birthDate || null, householdHeadId: null }),
-    })
-    if (res.ok) setDone(true)
-    else setError((await res.json().catch(() => null))?.error ?? 'Antrag konnte nicht gesendet werden.')
+    setTried(0)
+    const abort = running.current = new AbortController()
+    try {
+      await submitApplication({ ...toRequest(draft, form), website }, setTried, abort.signal)
+      setDone(true)
+    } catch (err) {
+      if (!abort.signal.aborted) setError((err as Error).message)
+    } finally {
+      setTried(null)
+    }
   }
 
-  const privacyUrl = getConfig().privacyUrl
-  if (done) return <div className="login"><Logo className="logo-big" /><h1>Danke!</h1><p>Dein Antrag ist eingegangen. Über die Aufnahme entscheidet das Präsidium, du bekommst dann eine E-Mail.</p><LegalLinks /></div>
   return (
     <>
-    <form className="narrow card" onSubmit={submit}>
-      {/* Honeypot for bots: hidden from people and screen readers. */}
-      <input type="text" name="website" value={f.website} onChange={set('website')} tabIndex={-1} autoComplete="off" aria-hidden="true"
-        style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }} />
-      <div className="form-head"><Logo /><h1>Mitgliedsantrag {club}</h1></div>
-      <div className="grid2">
-        <Field label="Vorname *"><input required value={f.firstName} onChange={set('firstName')} /></Field>
-        <Field label="Nachname *"><input required value={f.lastName} onChange={set('lastName')} /></Field>
-      </div>
-      <Field label="E-Mail *"><input required type="email" value={f.email} onChange={set('email')} /></Field>
-      <div className="grid2">
-        <Field label="Telefon"><input value={f.phone} onChange={set('phone')} /></Field>
-        <Field label="Rufzeichen"><input value={f.callSign} onChange={set('callSign')} /></Field>
-      </div>
-      <Field label="Geburtsdatum"><input type="date" value={f.birthDate} onChange={set('birthDate')} /></Field>
-      <Field label="Straße"><input value={f.street} onChange={set('street')} /></Field>
-      <div className="grid2">
-        <Field label="PLZ"><input value={f.postalCode} onChange={set('postalCode')} /></Field>
-        <Field label="Ort"><input value={f.city} onChange={set('city')} /></Field>
-      </div>
-      <Field label="Beitragskategorie">
-        <select value={f.feeCategory} onChange={set('feeCategory')}>
-          <option value="single">Einzelmitglied</option>
-          <option value="family">Familie</option>
-          <option value="youth">Unter 18</option>
-          <option value="student">Schüler/in oder Student/in (Nachweis nötig)</option>
-        </select>
-      </Field>
-      <label className="check"><input type="checkbox" checked={f.privacyConsent} onChange={set('privacyConsent')} />
-        <span>Ich habe die {privacyUrl ? <a href={privacyUrl} target="_blank" rel="noopener">Datenschutzerklärung</a> : 'Datenschutzerklärung'} gelesen und stimme der Verarbeitung meiner Daten für die Mitgliederverwaltung zu. *</span></label>
-      <ErrorBox error={error} />
-      <button type="submit">Antrag senden</button>
-    </form>
-    <LegalLinks />
+      <form className="narrow card application" onSubmit={submit}>
+        {/* Honeypot for bots: hidden from people and screen readers. */}
+        <input type="text" name="website" value={website} onChange={e => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true"
+          style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }} />
+        <div className="form-head"><Logo /><h1>Mitgliedsantrag {club}</h1></div>
+        <div className="notice">
+          <p><strong>Vor der Aufnahme zahlst du nichts.</strong> Den ersten Beitrag überweist du erst, wenn dein Antrag angenommen ist.</p>
+          <p>Nach dem Absenden bekommst du eine E-Mail mit einem Link. Erst wenn du ihn bestätigst, wird dein Antrag bearbeitet.</p>
+        </div>
+        {loadError && <>
+          <ErrorBox error={loadError} />
+          <button type="button" className="secondary" onClick={reload}>Noch einmal versuchen</button>
+        </>}
+        {!form && !loadError && <p className="muted" role="status">Formular wird geladen …</p>}
+        {form && <>
+          <p className="muted">Felder mit * sind Pflichtfelder.</p>
+          <fieldset className="plain" disabled={tried != null}>
+            <ApplicationFields form={form} draft={draft} onChange={patch => setDraft(d => ({ ...d, ...patch }))} />
+          </fieldset>
+          <ErrorBox error={error} />
+          <button type="submit" disabled={tried != null}>{tried != null ? 'Wird gesendet …' : 'Antrag senden'}</button>
+          <div role="status">
+            {tried != null && <p className="muted">Sicherheitsprüfung gegen automatische Anträge läuft. Das dauert meist nur ein paar Sekunden, bitte lass die Seite offen.
+              {tried > 0 && <span aria-hidden="true"> ({tried.toLocaleString('de-AT')} Versuche)</span>}</p>}
+          </div>
+        </>}
+      </form>
+      <LegalLinks />
+    </>
+  )
+}
+
+const dayText = (n: number) => (n === 1 ? 'einen Tag' : `${n} Tage`)
+
+function Sent({ draft, days }: { draft: Draft; days: number }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { window.scrollTo(0, 0); heading.current?.focus() }, [])
+  return (
+    <>
+      <section className="narrow card application">
+        <Logo className="logo-big" />
+        <h1 ref={heading} tabIndex={-1}>Fast fertig: Bitte bestätige deinen Antrag</h1>
+        <p>Danke, {draft.firstName}! Wir haben dir eine E-Mail an <strong>{draft.email}</strong> geschickt.</p>
+        <ol>
+          <li>Öffne die E-Mail und klick auf den Link. Er gilt <strong>{dayText(days)}</strong>.</li>
+          <li>Bestätige auf der Seite, die sich öffnet, deinen Antrag.</li>
+          {isMinor(draft.birthDate) && <li>Danach bekommt {draft.guardianName} eine eigene E-Mail und muss ebenfalls bestätigen.</li>}
+          <li>Danach entscheidet das Präsidium, und du bekommst Bescheid per E-Mail.</li>
+        </ol>
+        <p>Keine E-Mail da? Schau bitte auch im <strong>Spam-Ordner</strong> nach. Ohne Bestätigung wird der Antrag nicht bearbeitet und automatisch gelöscht, du kannst dann einfach einen neuen stellen.</p>
+        <p className="muted">Bitte überweise noch nichts. Den Beitrag zahlst du erst, wenn dein Antrag angenommen ist.</p>
+      </section>
+      <LegalLinks />
     </>
   )
 }

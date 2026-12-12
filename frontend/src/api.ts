@@ -1,6 +1,13 @@
-import { userManager } from './auth'
+import { signIn, userManager } from './auth'
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** HTTP status; undefined when no answer arrived. */
+  status?: number
+  constructor(message: string, status?: number) {
+    super(message)
+    this.status = status
+  }
+}
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const user = await userManager().getUser()
@@ -14,7 +21,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   const res = await fetch(url, { method, headers, body: payload })
   if (res.status === 401) {
-    await userManager().signinRedirect()
+    await signIn()
     throw new ApiError('Nicht angemeldet')
   }
   if (res.status === 403) {
@@ -23,7 +30,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   if (!res.ok) {
     const err = await res.json().catch(() => null)
-    throw new ApiError(err?.error ?? `Fehler ${res.status}`)
+    throw new ApiError(err?.error ?? (res.status >= 502 && res.status <= 504
+      ? 'Der Server ist gerade nicht erreichbar. Bitte versuche es in ein paar Minuten noch einmal.' : `Das hat nicht geklappt (Fehler ${res.status}).`), res.status)
   }
   if (res.status === 204) return undefined as T
   const type = res.headers.get('content-type') ?? ''
@@ -37,12 +45,29 @@ export const api = {
   del: <T,>(url: string) => request<T>('DELETE', url),
 }
 
+/** Request from a public page: no login, no token and no redirect to the login. */
+export async function publicRequest<T>(method: 'GET' | 'POST', url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  }).catch(() => { throw new ApiError('Keine Verbindung zum Server. Bitte prüfe deine Internetverbindung und versuche es noch einmal.') })
+  const data = await res.json().catch(() => null)
+  if (res.ok) return data as T
+  throw new ApiError(
+    data?.error ?? (res.status === 429 ? 'Zu viele Anfragen von deinem Anschluss. Bitte versuche es später noch einmal.'
+      : res.status === 413 ? 'Die hochgeladene Datei ist zu groß.' : `Das hat leider nicht geklappt (Fehler ${res.status}). Bitte versuche es später noch einmal.`),
+    res.status)
+}
+
 /** Opens a protected file (PDF, image) in a new tab. */
 export async function openFile(url: string) {
   const user = await userManager().getUser()
   const res = await fetch(url, { headers: user ? { Authorization: `Bearer ${user.access_token}` } : {} })
   if (!res.ok) throw new ApiError(`Fehler ${res.status}`)
-  window.open(URL.createObjectURL(await res.blob()), '_blank')
+  const blob = await res.blob()
+  // A blob page runs in this app's origin, so an uploaded file must never open as a web page.
+  if (/html|xml/i.test(blob.type)) throw new ApiError('Dieser Dateityp kann nicht angezeigt werden.')
+  window.open(URL.createObjectURL(blob), '_blank')
 }
 
 export const eur = (n: number | null | undefined) =>

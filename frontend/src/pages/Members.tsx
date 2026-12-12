@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, date } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MemberLifecycle from './MemberLifecycle'
@@ -21,10 +22,10 @@ export default function Members() {
   return (
     <>
       <Card title="Mitglieder" actions={
-        <select value={filter} onChange={e => setFilter(e.target.value)}>
-          <option value="Active">aktiv</option><option value="Applied">Anträge</option><option value="Left">ausgetreten</option><option value="">alle</option>
+        <select aria-label="Status" value={filter} onChange={e => setFilter(e.target.value)}>
+          <option value="Active">aktiv</option><option value="Applied">Anträge (vor dem Online-Antrag)</option><option value="Left">ausgetreten</option><option value="">alle</option>
         </select>}>
-        <input placeholder="Suchen …" value={q} onChange={e => setQ(e.target.value)} />
+        <input type="search" aria-label="Mitglieder suchen" placeholder="Suchen …" value={q} onChange={e => setQ(e.target.value)} />
         <ErrorBox error={error} />
         <table>
           <thead><tr><th>Nr.</th><th>Name</th><th className="hide-sm">E-Mail</th><th>Art</th><th>Status</th></tr></thead>
@@ -40,7 +41,7 @@ export default function Members() {
             ))}
           </tbody>
         </table>
-        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>.</p>
+        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a> und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
       </Card>
       {selected && <MemberDetail m={selected} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
     </>
@@ -66,6 +67,7 @@ function MemberDetail({ m, resolutions, onDone }: { m: Member; resolutions: Reso
       </dl>
       {m.status === 'Applied' && <>
         <h3>Aufnahme</h3>
+        <p className="muted">Dieser Antrag stammt aus der Zeit vor dem Online-Antrag und wird noch mit einem Beschluss entschieden.</p>
         {adopted.length === 0 ? <p className="muted">Zuerst den Aufnahmebeschluss unter „Beschlüsse“ erfassen.</p> : <>
           <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
             {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>

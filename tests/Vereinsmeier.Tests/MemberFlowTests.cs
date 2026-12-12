@@ -41,21 +41,15 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         return (db, clock);
     }
 
-    private static ApplicationInput Application(string last, string email, string category = "single") =>
-        new("Test", last, email, null, "oe8xxx", null, null, null, null, category, true, null);
-
     [Fact]
     public async Task Application_admission_fee_run_and_bank_import()
     {
         var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db, clock, Options.Create(Club));
+        var members = new MemberService(db);
         var resolutions = new ResolutionService(db, clock);
         var fees = new FeeService(db, Options.Create(Club), new Vereinsmeier.Api.Cash.CashService(db, new SystemActor(), clock, Options.Create(Club)));
 
-        var anna = await members.ApplyAsync(Application("Musterfrau", "Anna@Example.org"));
-        Assert.Equal(MemberStatus.Applied, anna.Status);
-        Assert.Equal("anna@example.org", anna.Email);
-        Assert.Equal("OE8XXX", anna.CallSign);
+        var anna = await LegacyApplications.AddAsync(db, clock, "Musterfrau");
 
         // No admission without an adopted Präsidium resolution.
         var rejected = await resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Aufnahme Test", "", 1, 2, 0, null));
@@ -89,22 +83,12 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     }
 
     [Fact]
-    public async Task Duplicate_application_and_missing_consent_are_rejected()
-    {
-        var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db, clock, Options.Create(Club));
-        await members.ApplyAsync(Application("Huber", "huber@example.org"));
-        await Assert.ThrowsAsync<DomainException>(() => members.ApplyAsync(Application("Huber", "HUBER@example.org")));
-        await Assert.ThrowsAsync<DomainException>(() => members.ApplyAsync(Application("Maier", "maier@example.org") with { PrivacyConsent = false }));
-    }
-
-    [Fact]
     public async Task Termination_for_arrears_needs_a_resolution()
     {
         var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db, clock, Options.Create(Club));
+        var members = new MemberService(db);
         var resolutions = new ResolutionService(db, clock);
-        var m = await members.ApplyAsync(Application("Berger", "berger@example.org"));
+        var m = await LegacyApplications.AddAsync(db, clock, "Berger");
         var adm = await resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Aufnahme", "", 3, 0, 0, null));
         await members.AdmitAsync(m.Id, adm.Id, MemberType.Supporting);
 
@@ -118,9 +102,8 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     public async Task Tampering_with_the_audit_log_is_detected()
     {
         var (db, clock) = await NewDbAsync();
-        var members = new MemberService(db, clock, Options.Create(Club));
-        await members.ApplyAsync(Application("Koller", "koller@example.org"));
-        await members.ApplyAsync(Application("Wagner", "wagner@example.org"));
+        await LegacyApplications.AddAsync(db, clock, "Koller");
+        await LegacyApplications.AddAsync(db, clock, "Wagner");
         var first = await db.AuditEntries.OrderBy(a => a.Id).FirstAsync();
         await db.Database.ExecuteSqlRawAsync("UPDATE audit_entries SET actor = 'mallory' WHERE id = {0}", first.Id);
         Assert.Equal(first.Id, await AuditChain.FirstBrokenAsync(db));

@@ -28,7 +28,7 @@ export function useAction(done?: () => void): [(fn: () => Promise<unknown>) => P
   return [run, error, busy]
 }
 
-export const ErrorBox = ({ error }: { error: string | null }) => (error ? <div className="error">{error}</div> : null)
+export const ErrorBox = ({ error }: { error: string | null }) => (error ? <div className="error" role="alert">{error}</div> : null)
 
 export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <label className="field"><span>{label}</span>{children}</label>

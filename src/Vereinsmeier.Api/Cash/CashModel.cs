@@ -30,6 +30,8 @@ public sealed class CashEntry : IAudited
     public Guid? ReceiptId { get; set; }
     public Guid? BankTransactionId { get; set; }
     public Guid? FeeClaimId { get; set; }
+    /// <summary>Membership application the line was paid for (course fee, UC-M-09).</summary>
+    public Guid? ApplicationId { get; set; }
     public EntryStatus Status { get; set; }
     public string CreatedBy { get; set; } = "";
     public string? ApprovedBy { get; set; }
@@ -46,6 +48,7 @@ public sealed class FiscalYear : IAudited
 public static class CashCategories
 {
     public const string Fees = "Mitgliedsbeiträge";
+    public const string Courses = "Kursgebühren";
     public const string Uncategorized = "Nicht zugeordnet";
     public const string Transfer = "Umbuchung";
 }

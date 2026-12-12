@@ -107,42 +107,15 @@ public class MemberLifecycleTests(PostgresFixture pg) : IClassFixture<PostgresFi
         var mail = new FakeMail();
         var o = Options.Create(club);
         var notifier = new MemberNotifier(db, mail, o, clock, NullLogger<MemberNotifier>.Instance);
-        return new Ctx(db, clock, mail, club, new MemberService(db, clock, o, notifier), new ResolutionService(db, clock), notifier,
+        return new Ctx(db, clock, mail, club, new MemberService(db, notifier), new ResolutionService(db, clock), notifier,
             new MemberLifecycleService(db, clock, o));
     }
 
-    private static ApplicationInput Application(string last, string email, string category = "single") =>
-        new("Test", last, email, null, null, null, null, null, null, category, true, null);
-
     private static async Task<Member> AdmitAsync(Ctx c, string last, string category = "single", MemberType type = MemberType.Supporting)
     {
-        var m = await c.Members.ApplyAsync(Application(last, $"{last.ToLowerInvariant()}@example.org", category));
+        var m = await LegacyApplications.AddAsync(c.Db, c.Clock, last, category);
         var r = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, $"Aufnahme {last}", "", 3, 0, 0, null));
         return await c.Members.AdmitAsync(m.Id, r.Id, type);
-    }
-
-    [Fact]
-    public async Task Application_notifies_the_Praesidium_and_charges_no_fee()
-    {
-        var c = await SetupAsync();
-        var m = await c.Members.ApplyAsync(Application("Neumann", "neumann@example.org"));
-
-        Assert.Equal(MemberStatus.Applied, m.Status);
-        Assert.Equal(["kassier@example.org", "praesidentin@example.org"], c.Mail.Sent.Select(s => s.To).Order().ToArray());
-        Assert.All(c.Mail.Sent, s => Assert.Equal("Neuer Mitgliedsantrag: Test Neumann", s.Subject));
-        Assert.Equal(2, await c.Db.SentMails.CountAsync(s => s.Kind == MemberNotifier.ApplicationKind && s.RelatedId == m.Id));
-
-        // UC-M-01 AC: no fee before admission.
-        var fees = new FeeService(c.Db, Options.Create(c.Club), new Vereinsmeier.Api.Cash.CashService(c.Db, new SystemActor(), c.Clock, Options.Create(c.Club)));
-        Assert.DoesNotContain(await fees.PreviewAsync(2027, new DateOnly(2026, 12, 11)), l => l.MemberId == m.Id);
-    }
-
-    [Fact]
-    public async Task Configured_application_recipients_replace_the_Praesidium_addresses()
-    {
-        var c = await SetupAsync(new ClubOptions { Name = "Musterverein", ApplicationNotificationEmails = ["antraege@example.org"] });
-        await c.Members.ApplyAsync(Application("Neumann", "neumann@example.org"));
-        Assert.Equal("antraege@example.org", Assert.Single(c.Mail.Sent).To);
     }
 
     [Fact]

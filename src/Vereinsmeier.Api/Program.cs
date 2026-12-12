@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
@@ -64,6 +65,8 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<MailOutboxWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
+builder.Services.AddScoped<PraesidiumMail>();
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -93,24 +96,29 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 
 var app = builder.Build();
 
-app.UseExceptionHandler(e => e.Run(async ctx =>
+app.UseExceptionHandler(new ExceptionHandlerOptions
 {
-    var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-    if (ex is BadHttpRequestException bad)
+    // Rejected input is an ordinary answer, not a crash; visitors must not be able to fill the error log with it.
+    SuppressDiagnosticsCallback = c => c.Exception is DomainException or BadHttpRequestException,
+    ExceptionHandler = async ctx =>
     {
-        ctx.Response.StatusCode = bad.StatusCode;
-        await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
-        return;
-    }
-    if (ex is DomainException)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-        await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
-        return;
-    }
-    ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-    await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
-}));
+        var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+        if (ex is BadHttpRequestException bad)
+        {
+            ctx.Response.StatusCode = bad.StatusCode;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
+            return;
+        }
+        if (ex is DomainException)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
+            return;
+        }
+        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
+    },
+});
 app.Use(async (ctx, next) =>
 {
     ctx.Response.OnStarting(() =>
@@ -132,16 +140,10 @@ app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api");
 api.MapMemberLifecycle();
+api.MapApplicationIntake().MapAdmission().MapOnboarding();
 api.MapGovernance();
 
 // Members
-api.MapPost("/applications", async (ApplicationInput input, MemberService s, CancellationToken ct) =>
-    // Honeypot: the hidden "website" field is only filled in by bots; answer as if saved.
-    !string.IsNullOrEmpty(input.Website)
-        ? Results.Created("", new { })
-        : Results.Created("", MemberDto.From(await s.ApplyAsync(input, ct))))
-    .AllowAnonymous().RequireRateLimiting(RateLimits.Applications);
-
 var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);
 members.MapGet("/", async (VereinsDb db, MemberStatus? status, CancellationToken ct) =>
     (await db.Members.Where(m => status == null || m.Status == status)
@@ -215,7 +217,7 @@ fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEn
     return result;
 }).DisableAntiforgery();
 fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
-    await db.BankTransactions.Where(t => t.Amount > 0 && t.MatchedClaimId == null && !t.Ignored).OrderBy(t => t.BookingDate).ToListAsync(ct));
+    await db.BankTransactions.Where(BankCredits.Unassigned).OrderBy(t => t.BookingDate).ToListAsync(ct));
 fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput input, FeeService s, CancellationToken ct) =>
 {
     await s.AssignAsync(id, input.ClaimId, ct);
