@@ -27,7 +27,7 @@ type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
-  memberTypes: TypeRules; auditors: AuditorSettings
+  memberTypes: TypeRules; auditors: AuditorSettings; tasks: { retentionMonths: number }
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>
 }
@@ -170,6 +170,11 @@ export default function Settings() {
           <Field label="Wechsel anregen nach (Perioden in Folge, 0 = nie)"><input type="number" min="0" max="20" value={s.auditors.changeHintAfterTerms} onChange={e => set({ auditors: { ...s.auditors, changeHintAfterTerms: +e.target.value } })} /></Field>
         </div>
         <p className="muted">Fest vorgegeben durch das Vereinsgesetz: mindestens zwei Rechnungsprüfer/innen (§ 5 Abs. 5) und die Fristen für Abschluss und Prüfung (§ 21).</p>
+      </Card>
+
+      <Card title="Aufgaben">
+        <Field label="Erledigte und entfallene Aufgaben ohne Beschluss löschen nach (Monaten)"><input type="number" min="1" max="120" value={s.tasks.retentionMonths} onChange={e => set({ tasks: { retentionMonths: +e.target.value } })} /></Field>
+        <p className="muted">Aufgaben zu einem Beschluss bleiben beim Beschluss.</p>
       </Card>
 
       <Card title="Mahnstufen" actions={<button className="secondary" onClick={() => {
