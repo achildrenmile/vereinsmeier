@@ -283,6 +283,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(t);
             t.EndNote = null;
         }
+        await Offices.OfficePersonalData.AnonymiseAsync(db, m.Id, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);
@@ -301,6 +302,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         related.AddRange(await db.Declarations.Where(d => d.MemberId == memberId).Select(d => d.Id)
             .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id))
             .Concat(db.AuditorTerms.Where(t => t.MemberId == memberId).Select(t => t.Id)).ToListAsync(ct));
+        related.AddRange(await Offices.OfficePersonalData.IdsAsync(db, memberId, ct));
         await db.OutboxMails.Where(o => o.RelatedId != null && related.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
         // The mails about a family application name every person of the household.
         await db.OutboxMails.Where(o => o.Status != OutboxStatus.Queued
@@ -352,22 +354,21 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         return result;
     }
 
-    /// <summary>Open debts and unreturned items must be settled before the person can be anonymised.</summary>
+    /// <summary>Open debts and unreturned items must be settled before the person can be anonymised. Names every reason, so none hides behind another.</summary>
     private async Task<string?> BlockerAsync(Member m, CancellationToken ct)
     {
-        if (await db.FeeClaims.AnyAsync(c => c.MemberId == m.Id && c.Status == ClaimStatus.Open && c.Amount > c.PaidAmount, ct))
-            return "Offene Beitragsforderung";
-        if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct))
-            return "Nicht zurückgegebener Gegenstand";
-        if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct))
-            return "Offene Anfrage zum Datenschutz";
+        var reasons = new List<string>();
+        if (await db.FeeClaims.AnyAsync(c => c.MemberId == m.Id && c.Status == ClaimStatus.Open && c.Amount > c.PaidAmount, ct)) reasons.Add("Offene Beitragsforderung");
+        if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct)) reasons.Add("Nicht zurückgegebener Gegenstand");
+        if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct)) reasons.Add("Offene Anfrage zum Datenschutz");
+        reasons.AddRange(await Offices.OfficePersonalData.BlockersAsync(db, m.Id, Today, ct));
         var terms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == m.Id).ToListAsync(ct);
         if (terms.Count > 0)
         {
             var assemblies = await new AuditorDirectory(db, clock).AssembliesAsync(ct);
-            if (terms.Any(t => AuditorRules.LastDay(t, assemblies) >= Today)) return "Laufende Funktionsperiode als Rechnungsprüfer/in";
+            if (terms.Any(t => AuditorRules.LastDay(t, assemblies) >= Today)) reasons.Add("Laufende Funktionsperiode als Rechnungsprüfer/in");
         }
-        return null;
+        return reasons.Count == 0 ? null : string.Join("; ", reasons);
     }
 
     private sealed record FinancialRecord(Member Member, object Entity, DateOnly DueOn);

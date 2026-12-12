@@ -113,6 +113,32 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     }
 
     [Fact]
+    public async Task Functions_from_before_the_office_terms_stay_and_get_no_invented_dates()
+    {
+        await using var db = NewDb();
+        var all = db.Database.GetMigrations().ToList();
+        await db.GetService<IMigrator>().MigrateAsync(all[all.FindIndex(m => m.EndsWith("_OfficesAndReports", StringComparison.Ordinal)) - 1]);
+        Assert.EndsWith("_MeetingPersons", (await db.Database.GetAppliedMigrationsAsync()).Last());
+        const string templates = "{}";
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on, praesidium_function)
+            VALUES ({Guid.NewGuid()}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01', 'Präsidentin');
+            INSERT INTO club_settings (id, name, iban, approval_threshold, fee_categories, dunning_levels, mail_templates, application, course, member_types, updated_at, updated_by)
+            VALUES ({ClubSettings.SingletonId}, 'Testverein', 'AT611904300234573201', 100, '[]', '[]', {templates}, '', '', '', now(), 'tester');
+            """);
+
+        await db.Database.MigrateAsync();
+        Assert.Equal("Präsidentin", (await db.Members.SingleAsync()).PraesidiumFunction);
+        Assert.Empty(await db.OfficeTerms.ToListAsync());
+        Assert.Empty(await db.AuthorityReports.ToListAsync());
+        var row = await db.ClubSettings.SingleAsync();
+        Assert.Equal("", row.Offices);
+        var club = new ClubOptions();
+        row.ApplyTo(club);
+        Assert.Equal((5, 4), (club.Offices.TermYears, club.Offices.Functions.Count));
+    }
+
+    [Fact]
     public async Task Type_changes_settings_and_reports_survive_the_member_type_upgrade()
     {
         await using var db = NewDb();

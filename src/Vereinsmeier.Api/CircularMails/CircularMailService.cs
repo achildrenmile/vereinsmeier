@@ -71,7 +71,7 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
         var ids = active.Select(m => m.Id).ToHashSet();
         return new(MemberTypeDto.AllFrom(Club),
             (await CircularMailAudience.CoursesAsync(db, ct)).Where(c => ids.Contains(c.MemberId)).Select(c => c.Course).Distinct().Order().ToList(),
-            CircularMailAudience.CurrentFunctions(active).Values.SelectMany(f => f).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList(),
+            (await CircularMailAudience.CurrentFunctionsAsync(db, Club.Offices, ClubTime.Today(clock), ct)).Values.SelectMany(f => f).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList(),
             CircularMailText.BodyPlaceholders, CircularMailText.SubjectPlaceholders, mail.Value.CircularAttachmentBytes, mail.Value.CircularPerHour, ReplyTo(), ownAddress);
     }
 
@@ -343,7 +343,7 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
 
     private async Task<(PreviewDto Preview, AudienceResult Audience)> PreviewAsync(CircularMail c, CancellationToken ct)
     {
-        var audience = await CircularMailAudience.ResolveAsync(db, c, ct);
+        var audience = await CircularMailAudience.ResolveAsync(db, c, Club.Offices, ClubTime.Today(clock), ct);
         var problems = ContentProblems(c);
         if (audience.Mails.Count == 0) problems.Add("Es gibt keine Empfänger mit E-Mail-Adresse, die diese Mail bekommen dürfen.");
         var attachments = await db.CircularAttachments.AsNoTracking().Where(a => a.CircularMailId == c.Id).OrderBy(a => a.Position).Select(a => new { a.Id, a.Name, a.Sha256 }).ToListAsync(ct);

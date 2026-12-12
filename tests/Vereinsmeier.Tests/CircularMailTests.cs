@@ -10,6 +10,7 @@ using MimeKit;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Tests;
@@ -582,6 +583,36 @@ public class CircularMailTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         return await app.CreateClient().SendAsync(r);
     }
 
+    /// <summary>UC-G-01: who holds a function today comes from the terms, also before the entry at the member follows.</summary>
+    [Fact]
+    public async Task Recipients_by_function_come_from_the_terms_of_office()
+    {
+        await using var app = App();
+        var members = Many(4);
+        members[2].PraesidiumFunction = "Kassier";
+        members[3].PraesidiumFunction = "Schriftführer";
+        await AddAsync(app, members);
+        var today = ClubTime.Today(app.Clock);
+        OfficeTerm Term(int i, string function, DateOnly? ended = null) => new()
+        {
+            MemberId = members[i].Id, Function = function, RecordedLater = true, AppointedOn = today.AddYears(-1), StartsOn = today.AddYears(-1), PlannedEnd = today.AddYears(3), EndedOn = ended,
+        };
+        await app.InScopeAsync((_, db) =>
+        {
+            db.OfficeTerms.AddRange(Term(0, "Präsident"), Term(1, "Vizepräsident"), Term(1, "Kassier"), Term(2, "Kassier", today));
+            return db.SaveChangesAsync();
+        });
+        Task<string[]> ToAsync(string function) => AddressesAsync(app, Draft(audience: "Functions", more: ("functions", new[] { function })));
+        Assert.Equal(["p01@example.org"], await ToAsync("Präsident"));
+        Assert.Equal(["p02@example.org"], await ToAsync("Vizepräsident"));
+        // The term of the third one ended today, although the entry at the member is still there.
+        Assert.Equal(["p02@example.org"], await ToAsync("Kassier"));
+        // Entered before there were terms.
+        Assert.Equal(["p04@example.org"], await ToAsync("Schriftführer"));
+        Assert.Equal(["Kassier", "Präsident", "Schriftführer", "Vizepräsident"],
+            (await app.JsonAsync(Get, $"{Url}/options", P)).GetProperty("functions").EnumerateArray().Select(f => f.GetString()!));
+    }
+
     private static Member[] Many(int n) => Enumerable.Range(1, n).Select(i => OnboardingApp.Member(i, "Person" + i, "Beispiel", $"p{i:00}@example.org")).ToArray();
 
     private static async Task<Dictionary<string, string>> StatesAsync(OnboardingApp app, Guid id) =>
@@ -611,6 +642,8 @@ public class CircularMailTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         await DeliverAsync(app, transport);
 
         var states = await StatesAsync(app, id);
+        // Locks, deliveries and deletions ran with the rights of the app in operation.
+        Assert.Equal(PostgresFixture.AppAccount, await app.InScopeAsync((_, db) => db.Database.SqlQuery<string>($"SELECT current_user::text AS \"Value\"").SingleAsync()));
         Assert.Equal(40, states.Count);
         Assert.Equal(transport.To, states.Where(s => s.Value == "Sent").Select(s => s.Key).Order());
         var stopped = states.Count(s => s.Value == "Stopped");

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MimeKit;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.CircularMails;
@@ -29,12 +30,9 @@ public static class CircularMailAudience
     public static Task<List<Member>> ActiveAsync(VereinsDb db, CancellationToken ct) =>
         db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active && m.AnonymisedAt == null).OrderBy(m => m.Number).ThenBy(m => m.LastName).ToListAsync(ct);
 
-    /// <summary>
-    /// The current functions per member. The only place of this module that knows where they come from; with the terms of
-    /// office (UC-G-01) only this method changes.
-    /// </summary>
-    public static Dictionary<Guid, string[]> CurrentFunctions(IEnumerable<Member> active) =>
-        active.Where(m => !string.IsNullOrWhiteSpace(m.PraesidiumFunction)).ToDictionary(m => m.Id, m => new[] { m.PraesidiumFunction!.Trim() });
+    /// <summary>The functions each member holds on the given day, calculated from the terms of office (ADR 0012).</summary>
+    public static async Task<Dictionary<Guid, string[]>> CurrentFunctionsAsync(VereinsDb db, OfficeOptions offices, DateOnly today, CancellationToken ct) =>
+        (await OfficeDirectory.PraesidiumAsync(db, offices, today, ct)).ToDictionary(m => m.Id, m => OfficeFunctions.Split(m.PraesidiumFunction));
 
     /// <summary>Course bookings come from the applications of members.</summary>
     public static async Task<List<(Guid MemberId, string Course)>> CoursesAsync(VereinsDb db, CancellationToken ct) =>
@@ -48,7 +46,7 @@ public static class CircularMailAudience
         .Where(g => g.OrderByDescending(d => d.GivenAt).ThenByDescending(d => d.RevokedAt).First().RevokedAt is null)
         .Select(g => g.Key).ToHashSet();
 
-    public static async Task<AudienceResult> ResolveAsync(VereinsDb db, CircularMail c, CancellationToken ct)
+    public static async Task<AudienceResult> ResolveAsync(VereinsDb db, CircularMail c, OfficeOptions offices, DateOnly today, CancellationToken ct)
     {
         var active = await ActiveAsync(db, ct);
         HashSet<Guid> chosen = c.Audience switch
@@ -56,7 +54,7 @@ public static class CircularMailAudience
             CircularAudience.AllActive => active.Select(m => m.Id).ToHashSet(),
             CircularAudience.MemberTypes => active.Where(m => c.MemberTypes.Contains(m.Type)).Select(m => m.Id).ToHashSet(),
             CircularAudience.Course => (await CoursesAsync(db, ct)).Where(x => x.Course == c.CourseName).Select(x => x.MemberId).ToHashSet(),
-            CircularAudience.Functions => CurrentFunctions(active).Where(f => f.Value.Intersect(c.Functions, StringComparer.OrdinalIgnoreCase).Any()).Select(f => f.Key).ToHashSet(),
+            CircularAudience.Functions => (await CurrentFunctionsAsync(db, offices, today, ct)).Where(f => f.Value.Intersect(c.Functions, StringComparer.OrdinalIgnoreCase).Any()).Select(f => f.Key).ToHashSet(),
             _ => [],
         };
         chosen.UnionWith(c.AddedMemberIds);

@@ -1,6 +1,6 @@
 # ADR 0013: Circular mail to members
 
-Status: proposed (2026-12-12), implements UC-N-01. ADR 0012 is left to the offices (UC-G-01).
+Status: proposed (2026-12-12), implements UC-N-01.
 
 ## Context
 The Präsidium writes to all or some members from the app. Nobody may see other addresses, nobody may get a mail twice, and nothing may go out without a person who has seen the number. The outbox (ADR 0007) delivers at least once, which is right for an invitation but not here.
@@ -15,7 +15,7 @@ The Präsidium writes to all or some members from the app. Nobody may see other 
 - One mail per address. Somebody without an address is reached through the paying member of the household. Members without a usable address are listed.
 - Club information leaves out who switched it off, and who could only be reached through a paying member who switched it off.
 - Advertising needs the consent of the person and of every active member who owns the address, because all of them read it. The latest declaration counts.
-- Functions come from `Member.PraesidiumFunction`, read in `CircularMailAudience.CurrentFunctions` only. With the terms of office (UC-G-01) only that method changes. Courses come from the applications of members.
+- Functions are calculated from the terms of office as of today (ADR 0012), in `CircularMailAudience.CurrentFunctionsAsync` only. Somebody with two functions is found by either. Courses come from the applications of members.
 
 **Sending.** One transaction under an advisory lock sets the mail to sent and queues one outbox row per address; address and circular mail are unique in the database. A second click finds the mail sent and changes nothing. Attachments are stored once with the circular mail and added at delivery.
 

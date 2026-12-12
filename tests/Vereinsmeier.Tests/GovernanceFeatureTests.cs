@@ -20,10 +20,9 @@ public class GovernanceFeatureTests(PostgresFixture pg) : IClassFixture<Postgres
     {
         var club = options ?? new ClubOptions { Name = "Musterverein", Iban = "AT611904300234573201" };
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "gf" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("gf");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
-        await db.Database.EnsureCreatedAsync();
 
         string[] functions = ["Präsident", "1. Vizepräsident", "2. Vizepräsident", "Kassier"];
         var p = functions.Select((f, i) => new Member

@@ -112,6 +112,7 @@ public class TesseractReceiptOcrTests
     /// <summary>A stand-in for the tesseract binary: a shell script.</summary>
     private static string Script(string body)
     {
+        ExternalProgram.Require("sh");
         var path = Path.Combine(Directory.CreateTempSubdirectory("vm-ocr").FullName, "fake-tesseract");
         File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -124,7 +125,7 @@ public class TesseractReceiptOcrTests
         Assert.Null(await Ocr(new ReceiptOcrOptions()).ReadTextAsync(new IncomingFile("a.png", "image/png", Png)));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Runs_the_command_with_languages_and_cleans_up_the_temp_file()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -138,7 +139,7 @@ public class TesseractReceiptOcrTests
         Assert.Empty(Directory.GetFiles(tmp));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Times_out_and_returns_null()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -149,7 +150,7 @@ public class TesseractReceiptOcrTests
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Failing_or_missing_command_returns_null()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -157,7 +158,7 @@ public class TesseractReceiptOcrTests
         Assert.Null(await Ocr(new() { Enabled = true, Command = "/nonexistent/tesseract" }).ReadTextAsync(new IncomingFile("a.png", "image/png", Png)));
     }
 
-    [Fact]
+    [RequiresProgramFact("sh")]
     public async Task Heic_is_skipped()
     {
         byte[] heic = [0, 0, 0, 24, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c', 0, 0, 0, 0];
@@ -195,13 +196,12 @@ public class ReceiptOcrIngestTests(PostgresFixture pg) : IClassFixture<PostgresF
 {
     private const string OcrText = "Baumarkt Muster GmbH\nDatum 03.12.2026\nSUMME EUR 12,90";
 
-    private async Task<VereinsDb> NewDbAsync(TimeProvider clock)
+    private Task<VereinsDb> NewDbAsync(TimeProvider clock)
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "o" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("o");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock)).Options);
-        await db.Database.EnsureCreatedAsync();
-        return db;
+        return Task.FromResult(db);
     }
 
     private static IncomingFile Photo(int seed)

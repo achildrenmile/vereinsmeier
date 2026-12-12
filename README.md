@@ -10,6 +10,7 @@ Status: **early development**, not ready for real data.
 - **Cash book**: bank and cash accounts, income/expense statement, four-eyes approval, year-end export for auditors.
 - **Receipts**: send a photo to a receipt mailbox; the tool stores it, detects duplicates, suggests date, amount, supplier (from the subject or by OCR with Tesseract) and matching bank line; a human confirms.
 - **Resolutions and GA**: meetings with quorum check, resolution register, GA invitation with notice period, motions, minutes.
+- **Offices and authority**: terms of the Präsidium with appointment, resignation and end, reminders for elections and the general assembly, prepared reports to the association authority with deadlines.
 - **Inventory**: items with photo, locations, loans to members, maintenance log, QR labels.
 - **Data protection**: record of processing activities with approved versions, processors, data subject requests with deadlines, breach register, versioned privacy information.
 
@@ -39,6 +40,9 @@ Every endpoint has one line in `tests/Vereinsmeier.Tests/EndpointAccessTable.cs`
 
 `dotnet test --filter "FullyQualifiedName~EndpointAccess"` runs these tests.
 
+### Tests with a database
+`PostgresFixture.NewDatabase("x")` returns a migrated database, connected with the limited account of the app. Use it for every test of the app, so that missing rights are found before operation. `pg.Owner(...)` is for migrations and for what the app must not be able to do.
+
 ### Configuration
 Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fees, dunning levels and mail texts in the app ("Einstellungen"). Mail delivery goes through an outbox sent by the worker (ADR 0007). Mail settings (environment variables use `__`, e.g. `Mail__SmtpHost`):
 
@@ -55,11 +59,17 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:CircularTestMailsPerHour` | 10 | Test mails of circular mails per account and hour |
 | `Mail:CircularAttachmentsMaxMb` | 5 | All attachments of one circular mail together (at most 25) |
 | `RateLimit:MailPreferencesPerHour` | 60 | Requests per address and hour to the links that switch circular mails off |
+| `ConnectionStrings:Migrations`, `Db:AppRole`, `Db:RequireLimitedAccount` | – | Separate database accounts for migration and operation, see [hardening.md](docs/operations/hardening.md#2-database-one-account-to-migrate-one-to-run) |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
 | `Club:Takeover:CompletionDays` | 14 | Validity of the personal link for completing the own data |
 | `Club:Takeover:StatutesText`, `StatutesTextVersion` | see `TakeoverModel.cs` | Declaration on that link; change the version with the text |
+| `Club:Offices:Functions` | Präsident, Vizepräsident, Schriftführer, Kassier | Functions of the Präsidium with `Name`, `Seats` and the suggested login `Role`; editable in the app (ADR 0012) |
+| `Club:Offices:TermYears`, `AssemblyYears`, `ReminderDays` | 5, 5, 120 | Length of a term, years between general assemblies (at most 5), days a reminder comes before |
+| `Club:Offices:ReportDetailMonths` | 6 | Months after which place of birth and address of a report that is still open are deleted (1 to 24) |
+| `Club:Offices:ResignationNeedsSuccessor` | `true` | A resignation takes effect only with a successor |
+| `Club:Offices:RegisterNumber` | – | Number in the register of associations (ZVR-Zahl) for reports |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ### Club branding: one place

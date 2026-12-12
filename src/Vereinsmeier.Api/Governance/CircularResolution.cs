@@ -23,6 +23,8 @@ public sealed class CircularResolution : IAudited
     public bool RequiresAllPraesidium { get; set; }
     /// <summary>Präsidium members at the start; the circular is decided by this group (minus conflicted members).</summary>
     public List<Guid> PraesidiumMemberIds { get; set; } = [];
+    /// <summary>Who had the function with the casting vote at the start; more than one: nobody can cast it. Null: started before this was stored.</summary>
+    public List<Guid>? ChairMemberIds { get; set; }
     public List<Guid> ConflictedMemberIds { get; set; } = [];
     public List<Guid> MemberIds { get; set; } = [];
     public List<Guid> CashEntryIds { get; set; } = [];

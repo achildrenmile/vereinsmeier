@@ -7,6 +7,7 @@ using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
@@ -67,6 +68,9 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<CircularAttachment> CircularAttachments => Set<CircularAttachment>();
     public DbSet<CircularRecipient> CircularRecipients => Set<CircularRecipient>();
     public DbSet<CircularTestMail> CircularTestMails => Set<CircularTestMail>();
+    public DbSet<OfficeTerm> OfficeTerms => Set<OfficeTerm>();
+    public DbSet<AuthorityReport> AuthorityReports => Set<AuthorityReport>();
+    public DbSet<ClubServiceAddress> ClubServiceAddresses => Set<ClubServiceAddress>();
 
     private const long AuditLock = 7300802;
 
@@ -221,6 +225,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.MemberTypes).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Auditors).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.CircularMail).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Offices).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
         {
@@ -295,6 +300,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         });
         b.AddPrivacy();
         b.AddCircularMails();
+        b.AddOffices();
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

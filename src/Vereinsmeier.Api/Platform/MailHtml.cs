@@ -28,9 +28,9 @@ public static partial class MailHtml
         var name = WebUtility.HtmlEncode(club.Name);
         // Both images are decorative (the name is text), so they have no alt text and the mail reads the same without them.
         var logo = logoCid is null ? "" :
-            $"""<td style="padding-right:12px;vertical-align:middle;"><img src="cid:{logoCid}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td>""";
+            $"""<td width="1" valign="middle" style="width:1%;white-space:nowrap;padding-right:12px;vertical-align:middle;"><img src="cid:{logoCid}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td>""";
         var emblem = emblemCid is null ? "" :
-            $"""<td style="padding-left:12px;vertical-align:middle;"><img src="cid:{emblemCid}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td>""";
+            $"""<td width="1" align="right" valign="middle" style="width:1%;white-space:nowrap;text-align:right;padding-left:12px;vertical-align:middle;"><img src="cid:{emblemCid}" alt="" height="48" style="display:block;height:48px;width:auto;border:0;"></td>""";
         var align = emblemCid is null ? "left" : "center";
         return $"""
             <!DOCTYPE html>
@@ -45,7 +45,7 @@ public static partial class MailHtml
             <tr><td align="center" style="padding:24px 12px;">
             <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;border-top:4px solid {brand};">
             <tr><td style="padding:20px 24px 0 24px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>{logo}<td align="{align}" style="text-align:{align};vertical-align:middle;font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:bold;color:{strong};">{name}</td>{emblem}</tr></table>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>{logo}<td width="100%" align="{align}" valign="middle" style="width:100%;text-align:{align};vertical-align:middle;font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:bold;color:{strong};">{name}</td>{emblem}</tr></table>
             </td></tr>
             <tr><td style="padding:20px 24px 24px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:{Ink};word-break:break-word;">
             {Body(text, strong)}

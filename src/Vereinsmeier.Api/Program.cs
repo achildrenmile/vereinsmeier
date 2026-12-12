@@ -11,6 +11,7 @@ using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
@@ -24,6 +25,7 @@ builder.Services.Configure<ClubOptions>(o =>
     var section = builder.Configuration.GetSection("Club");
     section.Bind(o);
     if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
+    OfficeEndpoints.BindFunctions(o.Offices, section);
     if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
     ClubBranding.Apply(o);
 });
@@ -61,6 +63,9 @@ builder.Services.AddScoped<AccountLinkService>();
 builder.Services.AddScoped<SelfService>();
 builder.Services.AddScoped<RetentionService>();
 
+// First of the hosted services: with Db:RequireLimitedAccount nothing else may start before it.
+builder.Services.AddHostedService<DatabaseAccountCheck>();
+
 // VM_ROLE: "api" serves HTTP only, "worker" runs background jobs, "all" (default, for development) does both.
 var role = builder.Configuration["VM_ROLE"] ?? "all";
 if (role is "worker" or "all")
@@ -72,7 +77,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<CircularClosingWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
-builder.Services.AddScoped<PraesidiumMail>().AddAuditors();
+builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors();
 builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -287,7 +292,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
-api.MapCashAudit().MapAuditors();
+api.MapCashAudit().MapAuditors().MapOffices();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
@@ -319,14 +324,19 @@ api.MapSelfService();
 api.MapSettings();
 
 // Audit
-api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
-    new { firstBroken = await AuditChain.FirstBrokenAsync(db, ct) }).RequireAuthorization(Policies.FinanceRead).FiscalYear(FiscalYearFrom.AnyTerm);
+api.MapGet("/audit/verify", async (VereinsDb db, IConfiguration cfg, System.Security.Claims.ClaimsPrincipal user, CancellationToken ct) => new
+{
+    firstBroken = await AuditChain.FirstBrokenAsync(db, ct),
+    // Only for the Präsidium: whether the app's own database account is limited to adding entries.
+    appendOnly = user.IsInRole(Roles.Praesident) || user.IsInRole(Roles.Vizepraesident)
+        ? (await DatabaseAccounts.ProblemsAsync(db, cfg, ct)).Count == 0 : (bool?)null,
+}).RequireAuthorization(Policies.FinanceRead).FiscalYear(FiscalYearFrom.AnyTerm);
 
-// VM_ROLE=migrate applies database migrations and exits (Kubernetes init container / job).
+// VM_ROLE=migrate applies database migrations, sets the rights of the app account and exits (Kubernetes init container / job).
 if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))
 {
     using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.MigrateAsync();
+    await DatabaseAccounts.MigrateAsync(scope.ServiceProvider.GetRequiredService<VereinsDb>(), app.Configuration, app.Logger);
     if (role == "migrate") return;
 }
 

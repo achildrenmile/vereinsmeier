@@ -17,6 +17,7 @@ public class BrandingScriptTests
 
     private static (int Code, string Out, string Err) Run(params string[] args)
     {
+        ExternalProgram.Require("python3");
         var psi = new ProcessStartInfo("python3") { RedirectStandardOutput = true, RedirectStandardError = true };
         psi.ArgumentList.Add("-I");
         psi.ArgumentList.Add(Script);
@@ -50,7 +51,7 @@ public class BrandingScriptTests
         }
         """;
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Creates_css_js_env_and_copies_the_files()
     {
         var s = Setup(Config);
@@ -77,7 +78,7 @@ public class BrandingScriptTests
         Assert.Contains("VM_THEME_PRIVACY_URL=https://seewinkel.example/datenschutz", env);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Is_repeatable_and_check_passes_afterwards()
     {
         var s = Setup(Config);
@@ -92,7 +93,7 @@ public class BrandingScriptTests
         Assert.Contains("up to date", check.Out);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Check_changes_nothing_lists_the_differences_and_fails()
     {
         var s = Setup(Config);
@@ -123,7 +124,7 @@ public class BrandingScriptTests
         Assert.Equal(0, Run([.. s.Args, "--check"]).Code);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void A_changed_colour_is_noticed_by_check()
     {
         var s = Setup(Config);
@@ -135,7 +136,7 @@ public class BrandingScriptTests
         Assert.Contains("VM_THEME_BRAND", check.Out);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Hostile_values_are_escaped_or_left_out()
     {
         var hostile = """
@@ -179,7 +180,7 @@ public class BrandingScriptTests
         return s.Env;
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void A_logo_outside_the_directory_is_not_used_or_copied()
     {
         var s = Setup(Config.Replace("/club/logo.png", "../secret.png"));
@@ -189,7 +190,7 @@ public class BrandingScriptTests
         Assert.DoesNotContain("VM_THEME_LOGO_URL", File.ReadAllText(s.Env));
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void Without_images_the_neutral_variables_stay_and_a_changed_emblem_is_noticed_by_check()
     {
         var s = Setup(Config.Replace("\"logo\": \"/club/logo.png\", \"emblem\": \"/club/emblem.png\", ", ""));
@@ -210,7 +211,7 @@ public class BrandingScriptTests
         Assert.Contains("emblem.png", check.Out);
     }
 
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void A_broken_config_stops_with_exit_code_2_and_writes_nothing()
     {
         var s = Setup("{ not json");
@@ -222,7 +223,7 @@ public class BrandingScriptTests
 
 public class ThemeDefaultsTests
 {
-    [Fact]
+    [RequiresProgramFact("python3")]
     public void The_scripts_defaults_match_the_neutral_club_css_of_the_theme()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -231,6 +232,7 @@ public class ThemeDefaultsTests
         var neutral = Directory.CreateTempSubdirectory("vm-neutral").FullName;
         File.WriteAllText(Path.Combine(neutral, "config.json"), "{}");
         var outDir = Path.Combine(neutral, "out");
+        ExternalProgram.Require("python3");
         var psi = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardOutput = true };
         foreach (var a in new[] { "-I", Path.Combine(dir.FullName, "deploy", "branding", "login-theme.py"), neutral, "--out", outDir }) psi.ArgumentList.Add(a);
         using (var p = System.Diagnostics.Process.Start(psi)!) { p.StandardOutput.ReadToEnd(); p.WaitForExit(); Assert.Equal(0, p.ExitCode); }
