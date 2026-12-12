@@ -31,3 +31,7 @@ updates:
       # a newer Ubuntu would bring libraries built against a newer glibc. Move both together.
       - dependency-name: "ubuntu"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  # Dev stack (Keycloak, PostgreSQL, Mailpit, GreenMail): images are pinned by digest with the tag kept next to it.
+  - package-ecosystem: docker-compose
+    directory: /deploy/dev
+    schedule: { interval: weekly }
