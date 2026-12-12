@@ -19,7 +19,8 @@ public sealed record FieldValue(string Value, string Key, string Source, Takeove
 public sealed record FieldState(TakeoverField Field, FieldStatus Status, string? Value, FieldChoice? Choice, IReadOnlyList<FieldValue> Values);
 
 /// <summary>A declaration given through the personal link.</summary>
-public sealed record GivenDeclaration(DeclarationKind Kind, string Text, string TextVersion, DateTimeOffset GivenAt);
+/// <param name="PrivacyInformationNumber">The published privacy information that was shown (UC-P-05); null: none.</param>
+public sealed record GivenDeclaration(DeclarationKind Kind, string Text, string TextVersion, DateTimeOffset GivenAt, int? PrivacyInformationNumber = null);
 
 /// <summary>
 /// The whole staging area in memory (a few thousand rows at most). Merged persons form a group under one root; everything
