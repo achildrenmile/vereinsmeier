@@ -76,8 +76,8 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
             {data.typeChanges.map(c => (
               <tr key={c.id}>
                 <td>{date(c.date)}</td>
-                <td>{typeLabel(c.from)} → {typeLabel(c.to)}</td>
-                <td>{c.resolutionLabel ?? '–'}{c.resolutionTitle && <span className="muted hide-sm"> {c.resolutionTitle}</span>}</td>
+                <td className="wrap">{typeLabel(c.from)} → {typeLabel(c.to)}</td>
+                <td className="wrap">{c.resolutionLabel ?? '–'}{c.resolutionTitle && <span className="muted hide-sm"> {c.resolutionTitle}</span>}</td>
               </tr>
             ))}
           </tbody>
