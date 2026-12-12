@@ -134,5 +134,6 @@ img.receipt { max-width: 100%; max-height: 60vh; border-radius: 6px; border: 1px
   button.link { padding: .6rem .5rem; }
   .check { min-height: 44px; padding: .4rem 0; margin: 0; }
   .check input { width: 22px; height: 22px; min-height: 0; flex: none; }
+  .declaration > a, .declaration > p { margin-left: 2.3rem; }
   .declaration > a, td a, a.tap { display: inline-flex; align-items: center; min-height: 44px; }
 }

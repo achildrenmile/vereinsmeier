@@ -15,7 +15,7 @@ export default function ApplicationDetail() {
 
 function View({ id }: { id: string }) {
   const [a, error, reload] = useLoad(() => api.get<Detail>(`/api/membership-applications/${encodeURIComponent(id)}`))
-  const [form] = useLoad(() => publicRequest<ApplicationForm>('GET', '/api/applications/form'))
+  const [form, formError] = useLoad(() => publicRequest<ApplicationForm>('GET', '/api/applications/form'))
   // Decision links from mails carry ?aktion=…; it only opens the section.
   const [params, setParams] = useSearchParams()
   const [msg, setMsg] = useState<string | null>(null)
@@ -28,6 +28,8 @@ function View({ id }: { id: string }) {
   const finished = (text: string) => { setMsg(text); choose(null); reload() }
   const open = openFees(a)
   const [label, tone] = statusText[a.status] ?? [a.status, 'neutral']
+  // The fee of the open course may have changed since the application.
+  const standardFee = form?.course && form.course.name === a.courseName ? form.course.fee : a.courseFee
   const decided = ['Accepted', 'Completed', 'Rejected', 'Lapsed'].includes(a.status)
 
   return (
@@ -78,7 +80,7 @@ function View({ id }: { id: string }) {
           <button className={action === 'annehmen' ? '' : 'secondary'} aria-expanded={action === 'annehmen'} onClick={() => choose('annehmen')}>Annehmen …</button>
           <button className={action === 'ablehnen' ? '' : 'secondary'} aria-expanded={action === 'ablehnen'} onClick={() => choose('ablehnen')}>Ablehnen …</button>
         </div>
-        {action === 'annehmen' && <><h3>Antrag annehmen</h3><AcceptForm a={a} onDone={() => finished('Antrag angenommen, die E-Mail ist unterwegs.')} /></>}
+        {action === 'annehmen' && (form || formError) && <><h3>Antrag annehmen</h3><AcceptForm a={a} standardFee={standardFee} onDone={() => finished('Antrag angenommen, die E-Mail ist unterwegs.')} /></>}
         {action === 'ablehnen' && <><h3>Antrag ablehnen</h3><RejectForm a={a} onDone={() => finished('Antrag abgelehnt, die E-Mail ist unterwegs.')} /></>}
       </Card>}
       {open.membership + open.course > 0 && <Payment key={`${open.membership}|${open.course}`} a={a} onDone={() => finished('Zahlung bestätigt.')} />}

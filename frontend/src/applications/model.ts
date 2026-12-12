@@ -25,6 +25,8 @@ export const emptyDraft: Draft = {
   accepted: { Statutes: false, Privacy: false, Photo: false },
 }
 
+export const emptyPerson = (key: number) => ({ key, firstName: '', lastName: '', birthDate: '', email: '', phone: '', callSign: '' })
+
 /** Only this category takes further persons (UC-M-08). */
 export const FAMILY = 'family'
 

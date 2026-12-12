@@ -63,7 +63,7 @@ function Confirmation({ token }: { token: string }) {
       <div role="alert">
         <h1>Link abgelaufen oder ungültig</h1>
         <p>{error.message}</p>
-        <p>Ein Bestätigungslink gilt 7 Tage. Danach wird der Antrag gelöscht, und du kannst <a href="/antrag">einen neuen Antrag stellen</a>.</p>
+        <p>Ein Antrag muss innerhalb von 7 Tagen bestätigt werden, sonst wird er gelöscht. Du kannst jederzeit <a href="/antrag">einen neuen stellen</a>.</p>
       </div>
     )
   if (!info)
@@ -99,7 +99,7 @@ function Done({ guardian, result }: { guardian: boolean; result: Result }) {
     <div role="status">
       <h1>Danke, bestätigt!</h1>
       {result.waitingForGuardian
-        ? <p>Jetzt fehlt noch die Bestätigung der erziehungsberechtigten Person. Sie hat dafür eine eigene E-Mail mit einem Link bekommen. Bitte erinnere sie daran, der Link gilt 7 Tage.</p>
+        ? <p>Jetzt fehlt noch die Bestätigung der erziehungsberechtigten Person. Sie bekommt dafür eine eigene E-Mail mit einem Link. Bitte erinnere sie daran und schaut auch im Spam-Ordner nach.</p>
         : result.status === 'Unconfirmed'
           ? <p>Jetzt fehlt noch die Bestätigung {guardian ? 'der antragstellenden Person über ihren eigenen Link' : 'der zweiten Person'}.</p>
           : <p>Der Antrag ist vollständig und liegt beim Präsidium. Die Entscheidung kommt per E-Mail.</p>}

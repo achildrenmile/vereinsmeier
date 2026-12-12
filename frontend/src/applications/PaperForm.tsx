@@ -5,14 +5,17 @@ import ApplicationFields from './Fields'
 import { emptyDraft, toRequest, type ApplicationForm, type Draft } from './model'
 
 /** Entry of a signed paper form: no confirmation mail, ready for the decision at once. */
-export default function PaperForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => void }) {
+export default function PaperForm({ onSaved, onCancel }: { onSaved: (id?: string) => void; onCancel: () => void }) {
   const [form, loadError] = useLoad(() => publicRequest<ApplicationForm>('GET', '/api/applications/form'))
   const [draft, setDraft] = useState<Draft>(emptyDraft)
-  const [run, error, busy] = useAction(onSaved)
+  const [run, error, busy] = useAction()
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (form) run(() => api.post('/api/membership-applications', toRequest(draft, form)))
+    if (form) run(async () => {
+      const saved = await api.post<{ id?: string } | null>('/api/membership-applications', toRequest(draft, form))
+      onSaved(saved?.id)
+    })
   }
 
   return (

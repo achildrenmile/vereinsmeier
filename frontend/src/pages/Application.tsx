@@ -81,7 +81,7 @@ function Sent({ draft }: { draft: Draft }) {
         <ol>
           <li>Öffne die E-Mail und klick auf den Link. Er gilt <strong>7 Tage</strong>.</li>
           <li>Bestätige auf der Seite, die sich öffnet, deinen Antrag.</li>
-          {isMinor(draft.birthDate) && <li>{draft.guardianName} bekommt eine eigene E-Mail und muss ebenfalls bestätigen.</li>}
+          {isMinor(draft.birthDate) && <li>Danach bekommt {draft.guardianName} eine eigene E-Mail und muss ebenfalls bestätigen.</li>}
           <li>Danach entscheidet das Präsidium, und du bekommst Bescheid per E-Mail.</li>
         </ol>
         <p>Keine E-Mail da? Schau bitte auch im <strong>Spam-Ordner</strong> nach. Ohne Bestätigung wird der Antrag nach 7 Tagen gelöscht, du kannst dann einfach einen neuen stellen.</p>

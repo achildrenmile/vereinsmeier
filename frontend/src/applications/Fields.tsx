@@ -2,7 +2,7 @@ import { useState, type ChangeEvent } from 'react'
 import { date, eur, today } from '../api'
 import { getConfig } from '../config'
 import { ErrorBox, Field } from '../ui'
-import { ageOf, FAMILY, isMinor, type ApplicationForm, type Draft, type FormDeclaration, type Person } from './model'
+import { ageOf, emptyPerson, FAMILY, isMinor, type ApplicationForm, type Draft, type FormDeclaration, type Person } from './model'
 
 const MAX_PROOF_BYTES = 5 * 1024 * 1024
 const PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
@@ -18,7 +18,7 @@ type Props = {
   form: ApplicationForm
   draft: Draft
   onChange: (patch: Partial<Draft>) => void
-  /** Entry from a signed paper form by the Präsidium: no confirmation mails, proof can be checked on paper. */
+  /** Entry from a signed paper form by the Präsidium: no confirmation mails. */
   paper?: boolean
 }
 
@@ -40,8 +40,8 @@ export default function ApplicationFields({ form, draft: d, onChange, paper = fa
         <Field label="Nachname *"><input required maxLength={100} autoComplete={auto('family-name')} {...text('lastName')} /></Field>
         <Field label="Geburtsdatum *"><input required type="date" min="1900-01-01" max={today()} autoComplete={auto('bday')} {...text('birthDate')} /></Field>
         <Field label="Rufzeichen (falls vorhanden)"><input maxLength={20} autoCapitalize="characters" autoComplete="off" {...text('callSign')} /></Field>
-        <Field label="E-Mail *"><input required type="email" maxLength={200} autoComplete={auto('email')} {...text('email')} /></Field>
-        <Field label="Handynummer *"><input required type="tel" maxLength={50} autoComplete={auto('tel')} {...text('phone')} /></Field>
+        <Field label="E-Mail *"><input required type="email" maxLength={254} autoComplete={auto('email')} {...text('email')} /></Field>
+        <Field label="Handynummer *"><input required type="tel" maxLength={40} autoComplete={auto('tel')} {...text('phone')} /></Field>
       </div>
       <Field label="Straße und Hausnummer *"><input required maxLength={200} autoComplete={auto('street-address')} {...text('street')} /></Field>
       <div className="grid2">
@@ -53,16 +53,19 @@ export default function ApplicationFields({ form, draft: d, onChange, paper = fa
         <h2>Erziehungsberechtigte Person</h2>
         <p className="muted">{paper
           ? 'Die Person ist unter 18. Trag ein, wer den Antrag als erziehungsberechtigte Person unterschrieben hat.'
-          : 'Du bist unter 18. Deshalb muss auch eine erziehungsberechtigte Person deinen Antrag bestätigen. Sie bekommt dafür eine eigene E-Mail.'}</p>
+          : 'Du bist unter 18. Deshalb muss auch eine erziehungsberechtigte Person deinen Antrag bestätigen. Sie bekommt dafür eine eigene E-Mail, sobald du bestätigt hast.'}</p>
         <div className="grid2">
-          <Field label="Name *"><input required maxLength={200} autoComplete="off" {...text('guardianName')} /></Field>
-          <Field label="E-Mail *"><input required type="email" maxLength={200} autoComplete="off" {...text('guardianEmail')} /></Field>
+          <Field label="Name *"><input required maxLength={100} autoComplete="off" {...text('guardianName')} /></Field>
+          <Field label="E-Mail *"><input required type="email" maxLength={254} autoComplete="off" {...text('guardianEmail')} /></Field>
         </div>
       </section>}
 
       <h2>Mitgliedschaft</h2>
       <Field label="Beitragskategorie *">
-        <select required value={d.feeCategory} onChange={e => onChange({ feeCategory: e.target.value, proof: null })}>
+        <select required value={d.feeCategory} onChange={e => onChange({
+          feeCategory: e.target.value, proof: null,
+          ...(e.target.value === FAMILY && d.household.length === 0 && { household: [emptyPerson(1)] }),
+        })}>
           <option value="">Bitte wählen …</option>
           {form.feeCategories.map(c => (
             <option key={c.key} value={c.key}>{c.label}: {c.amount === 0 ? 'kostenlos' : `${eur(c.amount)} pro Jahr`}{c.requiresProof ? ' (mit Nachweis)' : ''}</option>
@@ -72,7 +75,7 @@ export default function ApplicationFields({ form, draft: d, onChange, paper = fa
       {category?.maxAge != null && age != null && age > category.maxAge &&
         <p className="error" role="alert">„{category.label}“ gilt nur bis {category.maxAge} Jahre. Bitte wähle eine andere Kategorie.</p>}
 
-      {category?.requiresProof && <ProofUpload key={category.key} paper={paper} draft={d} onChange={onChange} />}
+      {category?.requiresProof && <ProofUpload key={category.key} draft={d} onChange={onChange} />}
       {d.feeCategory === FAMILY && <Household persons={d.household} paper={paper} onChange={household => onChange({ household })} />}
 
       {form.course && <>
@@ -109,7 +112,7 @@ function Declaration({ declaration: x, checked, onChange }: { declaration: FormD
   )
 }
 
-function ProofUpload({ paper, draft, onChange }: { paper: boolean; draft: Draft; onChange: (patch: Partial<Draft>) => void }) {
+function ProofUpload({ draft, onChange }: { draft: Draft; onChange: (patch: Partial<Draft>) => void }) {
   const [error, setError] = useState<string | null>(null)
 
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -135,8 +138,8 @@ function ProofUpload({ paper, draft, onChange }: { paper: boolean; draft: Draft;
 
   return (
     <>
-      <Field label={`Nachweis, z. B. Schul- oder Studienbestätigung (PDF, JPEG oder PNG, höchstens 5 MB)${paper ? '' : ' *'}`}>
-        <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required={!paper} onChange={pick} />
+      <Field label="Nachweis, z. B. Schul- oder Studienbestätigung (PDF, JPEG oder PNG, höchstens 5 MB) *">
+        <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required onChange={pick} />
       </Field>
       {draft.proof && <p className="ok" role="status">{draft.proof.fileName} ist ausgewählt.</p>}
       <ErrorBox error={error} />
@@ -150,9 +153,7 @@ function Household({ persons, paper, onChange }: { persons: Draft['household']; 
     onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(persons.map((p, j) => (j === i ? { ...p, [key]: e.target.value } : p))),
     autoComplete: 'off',
   })
-  const add = () => onChange([...persons, {
-    key: Math.max(0, ...persons.map(p => p.key)) + 1, firstName: '', lastName: '', birthDate: '', email: '', phone: '', callSign: '',
-  }])
+  const add = () => onChange([...persons, emptyPerson(Math.max(0, ...persons.map(p => p.key)) + 1)])
 
   return (
     <section aria-label="Weitere Personen im Haushalt">
@@ -166,10 +167,10 @@ function Household({ persons, paper, onChange }: { persons: Draft['household']; 
             <Field label="Nachname *"><input required maxLength={100} {...text(i, 'lastName')} /></Field>
             <Field label="Geburtsdatum *"><input required type="date" min="1900-01-01" max={today()} {...text(i, 'birthDate')} /></Field>
             <Field label="Rufzeichen (falls vorhanden)"><input maxLength={20} {...text(i, 'callSign')} /></Field>
-            <Field label="E-Mail (freiwillig)"><input type="email" maxLength={200} {...text(i, 'email')} /></Field>
-            <Field label="Handynummer (freiwillig)"><input type="tel" maxLength={50} {...text(i, 'phone')} /></Field>
+            <Field label="E-Mail (freiwillig)"><input type="email" maxLength={254} {...text(i, 'email')} /></Field>
+            <Field label="Handynummer (freiwillig)"><input type="tel" maxLength={40} {...text(i, 'phone')} /></Field>
           </div>
-          <button type="button" className="link" aria-label={`Person ${i + 2} entfernen`} onClick={() => onChange(persons.filter(x => x.key !== p.key))}>Entfernen</button>
+          {persons.length > 1 && <button type="button" className="link" aria-label={`Person ${i + 2} entfernen`} onClick={() => onChange(persons.filter(x => x.key !== p.key))}>Entfernen</button>}
         </fieldset>
       ))}
       <button type="button" className="secondary" onClick={add}>Person hinzufügen</button>

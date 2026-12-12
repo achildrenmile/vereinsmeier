@@ -22,10 +22,10 @@ function MailFields({ to, subject, body, onChange }: { to: string; subject: stri
  * Accept in two steps: first the conditions, then the mail the server prepared for exactly these conditions.
  * The conditions are locked in the second step, so the mail can never name another amount than the one stored.
  */
-export function AcceptForm({ a, onDone }: { a: Detail; onDone: () => void }) {
+export function AcceptForm({ a, standardFee, onDone }: { a: Detail; standardFee: number; onDone: () => void }) {
   const [memberType, setMemberType] = useState<MemberType>(a.memberType ?? 'Supporting')
   const [proofUntil, setProofUntil] = useState(a.exemptionProofUntil ?? '')
-  const [fee, setFee] = useState(formatAmount(a.courseFee))
+  const [fee, setFee] = useState(formatAmount(standardFee))
   const [reason, setReason] = useState(a.courseFeeReason ?? '')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [mail, setMail] = useState({ subject: '', body: '' })
@@ -34,7 +34,7 @@ export function AcceptForm({ a, onDone }: { a: Detail; onDone: () => void }) {
   const course = a.courseName != null
   const courseFee = parseAmount(fee)
   const feeInvalid = course && (fee.trim() === '' || Number.isNaN(courseFee))
-  const feeChanged = course && !feeInvalid && toCents(courseFee) !== toCents(a.courseFee)
+  const feeChanged = course && !feeInvalid && toCents(courseFee) !== toCents(standardFee)
   const conditions = {
     memberType,
     exemptionProofUntil: a.requiresProof ? proofUntil || null : null,
@@ -71,7 +71,7 @@ export function AcceptForm({ a, onDone }: { a: Detail; onDone: () => void }) {
             </Field>}
           </div>
           {feeInvalid && <p className="error" role="alert">Bitte gib den Kursbeitrag als Betrag ein, z. B. 50,00.</p>}
-          {feeChanged && <Field label={`Grund für den geänderten Kursbeitrag (vorgesehen: ${eur(a.courseFee)}) *`}>
+          {feeChanged && <Field label={`Grund für den geänderten Kursbeitrag (vorgesehen: ${eur(standardFee)}) *`}>
             <input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
           </Field>}
         </fieldset>
