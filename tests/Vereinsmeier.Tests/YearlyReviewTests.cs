@@ -1,0 +1,324 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Documents;
+using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Privacy;
+
+namespace Vereinsmeier.Tests;
+
+/// <summary>UC-P-06 through the API and the daily job. All persons are invented. Every test runs with the limited database account.</summary>
+[Trait("Category", "Integration")]
+public class YearlyReviewTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+{
+    private const string P = "praesident";
+    private static readonly HttpMethod Get = HttpMethod.Get, Post = HttpMethod.Post, Put = HttpMethod.Put, Delete = HttpMethod.Delete;
+
+    private static string S(JsonElement e, string name) => e.GetProperty(name).GetString()!;
+    private static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
+    private static string[] Open(JsonElement e) => e.GetProperty("open").EnumerateArray().Select(x => x.GetString()!).ToArray();
+    private static JsonElement Item(JsonElement review, string key) => review.GetProperty("items").EnumerateArray().Single(i => S(i, "key") == key);
+    private static string[] Facts(JsonElement review, string key) => Item(review, key).GetProperty("facts").EnumerateArray().Select(f => S(f, "text")).ToArray();
+
+    private static Task RefusedAsync(OnboardingApp app, HttpMethod method, string url, object? body, string part) =>
+        Task.Run(async () => Assert.Contains(part, await OnboardingApp.ErrorAsync(await app.SendAsync(method, url, P, body))));
+
+    private static Task ContactAsync(OnboardingApp app, string? email = "datenschutz@example.org", int? reminderMonths = null) =>
+        app.JsonAsync(Put, "/api/privacy/settings", P, new
+        {
+            controllerDetails = "Testgasse 1, 9999 Teststadt", contactName = email is null ? null : "Dora Muster", contactEmail = email, requestRetentionMonths = 36, reviewReminderMonths = reminderMonths,
+        });
+
+    private static Task<int> RemindAsync(OnboardingApp app) =>
+        app.InScopeAsync((sp, _) => sp.GetServices<IDailyMemberJob>().OfType<ReviewReminderJob>().Single().RunAsync());
+
+    private static async Task<JsonElement> StartAsync(OnboardingApp app) => await app.JsonAsync(Post, "/api/privacy/reviews", P);
+
+    /// <summary>Ticks everything and decides as a person would; the suggestions are assessed by the caller.</summary>
+    private static async Task FillAsync(OnboardingApp app, Guid id, string? skip = null)
+    {
+        var url = $"/api/privacy/reviews/{id}";
+        await app.JsonAsync(Put, $"{url}/backup-test", P, new { testedOn = "2026-12-01", note = "Sicherung zurückgespielt, App läuft mit den Daten." });
+        foreach (var item in ReviewItems.All.Where(i => i.Key != skip))
+            await app.JsonAsync(Put, $"{url}/items/{item.Key}", P, new { done = true, note = (string?)null });
+        await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "DataProtectionOfficer", decision = "NotNeeded", reason = "Keine umfangreiche Verarbeitung besonderer Daten." });
+        await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "ImpactAssessment", decision = "NotNeeded", reason = "Kein hohes Risiko für die Betroffenen." });
+    }
+
+    [Fact]
+    public async Task A_review_starts_empty_needs_every_point_and_a_reasoned_assessment_and_is_fixed_afterwards()
+    {
+        await using var app = new OnboardingApp(pg);
+        await ContactAsync(app);
+        var status = await app.JsonAsync(Get, "/api/privacy/reviews/status", P);
+        Assert.Equal("Never", S(status, "state"));
+
+        var review = await StartAsync(app);
+        var id = Id(review);
+        await RefusedAsync(app, Post, "/api/privacy/reviews", null, "läuft schon");
+        Assert.Equal(1, review.GetProperty("number").GetInt32());
+        Assert.Equal(ReviewItems.All.Count, review.GetProperty("items").GetArrayLength());
+        // Nothing is ticked and nothing is decided for the person.
+        Assert.All(review.GetProperty("items").EnumerateArray(), i => Assert.False(i.GetProperty("done").GetBoolean()));
+        Assert.All(review.GetProperty("assessments").EnumerateArray(), a => { Assert.Equal(JsonValueKind.Null, a.GetProperty("decision").ValueKind); Assert.Equal("", S(a, "reason")); });
+        Assert.Equal(ReviewItems.All.Count + 4, Open(review).Length);
+        var url = $"/api/privacy/reviews/{id}";
+        await RefusedAsync(app, Post, $"{url}/complete", new { }, "noch nicht vollständig");
+
+        // The restore test is a date and a note by a person.
+        await RefusedAsync(app, Put, $"{url}/items/backup", new { done = true }, "Datum und Notiz");
+        await RefusedAsync(app, Put, $"{url}/backup-test", new { testedOn = "2026-12-13", note = "x" }, "Zukunft");
+        await RefusedAsync(app, Put, $"{url}/backup-test", new { testedOn = "2026-12-01", note = " " }, "Notiz");
+        await RefusedAsync(app, Put, $"{url}/items/unbekannt", new { done = true }, "gibt es nicht");
+
+        await FillAsync(app, id, skip: ReviewItems.Information);
+        await RefusedAsync(app, Post, $"{url}/complete", new { }, "Datenschutzinformation: noch nicht abgehakt");
+        await app.JsonAsync(Put, $"{url}/items/{ReviewItems.Information}", P, new { done = true, note = "Version 1 passt." });
+        // A decision without reason does not count.
+        await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "ImpactAssessment", decision = "Needed", reason = "" });
+        await RefusedAsync(app, Post, $"{url}/complete", new { }, "Folgenabschätzung: Begründung fehlt");
+        await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "ImpactAssessment", decision = "NotNeeded", reason = "Kein hohes Risiko." });
+
+        app.Clock.Now = new(2026, 12, 13, 23, 30, 0, TimeSpan.Zero);
+        var done = await app.JsonAsync(Post, $"{url}/complete", P, new { summary = "Alles in Ordnung." });
+        Assert.True(done.GetProperty("completed").GetBoolean());
+        // The real day in club time (23:30 UTC is already the 14th), the user, and twelve months of validity.
+        Assert.Equal("2026-12-14", S(done, "completedOn"));
+        Assert.Equal("2027-12-14", S(done, "validUntil"));
+        Assert.Contains("tester", S(done, "completedBy"));
+        Assert.Equal("Current", S(await app.JsonAsync(Get, "/api/privacy/reviews/status", P), "state"));
+
+        // Fixed: no change, no deletion; only a new review.
+        await RefusedAsync(app, Put, $"{url}/items/record", new { done = false }, "abgeschlossen");
+        await RefusedAsync(app, Put, $"{url}/assessments", new { kind = "ImpactAssessment", decision = "Needed", reason = "anders" }, "abgeschlossen");
+        await RefusedAsync(app, Put, $"{url}/backup-test", new { testedOn = "2026-12-02", note = "anders" }, "abgeschlossen");
+        await RefusedAsync(app, Post, $"{url}/complete", new { }, "abgeschlossen");
+        await RefusedAsync(app, Delete, url, null, "abgeschlossen");
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var row = await db.PrivacyReviews.SingleAsync();
+            row.Summary = "nachträglich";
+            Assert.Contains("fixed", (await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync())).Message);
+            db.ChangeTracker.Clear();
+            db.PrivacyReviews.Remove(await db.PrivacyReviews.SingleAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        });
+
+        // The history keeps it, and a new review for the next year gets the next number.
+        var second = await StartAsync(app);
+        Assert.Equal(2, second.GetProperty("number").GetInt32());
+        var list = (await app.JsonAsync(Get, "/api/privacy/reviews", P)).EnumerateArray().ToList();
+        Assert.Equal([2, 1], list.Select(r => r.GetProperty("number").GetInt32()));
+        Assert.False(list[0].GetProperty("completed").GetBoolean());
+        Assert.Equal("Alles in Ordnung.", S(await app.JsonAsync(Get, url, P), "summary"));
+        Assert.Equal(HttpStatusCode.NoContent, (await app.SendAsync(Delete, $"/api/privacy/reviews/{Id(second)}", P)).StatusCode);
+        Assert.Single((await app.JsonAsync(Get, "/api/privacy/reviews", P)).EnumerateArray());
+
+        // Audited with the user, and the chain is intact.
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var audit = await db.AuditEntries.Where(a => a.Entity == nameof(PrivacyReview)).ToListAsync();
+            Assert.Contains(audit, a => a.Action == "Added");
+            Assert.Contains(audit, a => a.Action == "Modified" && a.Changes.Contains("CompletedAt"));
+            Assert.Contains(audit, a => a.Action == "Deleted");
+            Assert.All(audit, a => Assert.Equal("tester", a.Actor));
+            Assert.Null(await AuditChain.FirstBrokenAsync(db));
+        });
+    }
+
+    [Fact]
+    public async Task The_checklist_shows_what_the_app_knows_and_the_person_still_ticks()
+    {
+        await using var app = new OnboardingApp(pg);
+        await ContactAsync(app);
+        app.Clock.Now = new(2027, 3, 10, 9, 0, 0, TimeSpan.Zero);
+        await app.InScopeAsync(async (_, db) =>
+        {
+            db.DataSubjectRequests.AddRange(
+                new DataSubjectRequest { Kind = RequestKind.Access, ReceivedOn = new(2027, 1, 10), Name = "Nina Niemand", CreatedAt = app.Clock.Now, CreatedBy = "x" },
+                new DataSubjectRequest { Kind = RequestKind.Erasure, ReceivedOn = new(2027, 3, 1), Name = "Otto Ohne", CreatedAt = app.Clock.Now, CreatedBy = "x" });
+            await db.SaveChangesAsync();
+        });
+        var review = await StartAsync(app);
+        Assert.Equal(["2 offene Anfragen.", "1 davon mit abgelaufener Frist."], Facts(review, ReviewItems.Requests));
+        Assert.Contains("Das Verzeichnis wurde noch nie freigegeben.", Facts(review, ReviewItems.Record));
+        Assert.Contains("Es ist noch keine Datenschutzinformation veröffentlicht.", Facts(review, ReviewItems.Information));
+        Assert.Empty(Facts(review, ReviewItems.Backup));
+        Assert.True(Item(review, ReviewItems.Requests).GetProperty("facts")[1].GetProperty("attention").GetBoolean());
+        Assert.Equal("/datenschutz/anfragen", S(Item(review, ReviewItems.Requests), "link"));
+        // The facts are no tick.
+        Assert.False(Item(review, ReviewItems.Requests).GetProperty("done").GetBoolean());
+
+        // A completed review keeps the facts of its day.
+        await FillAsync(app, Id(review));
+        await app.JsonAsync(Post, $"/api/privacy/reviews/{Id(review)}/complete", P, new { });
+        await app.InScopeAsync(async (_, db) =>
+        {
+            db.DataSubjectRequests.RemoveRange(await db.DataSubjectRequests.ToListAsync());
+            await db.SaveChangesAsync();
+        });
+        var kept = await app.JsonAsync(Get, $"/api/privacy/reviews/{Id(review)}", P);
+        Assert.Equal(["2 offene Anfragen.", "1 davon mit abgelaufener Frist."], Facts(kept, ReviewItems.Requests));
+
+        var pdf = await app.SendAsync(Get, $"/api/privacy/reviews/{Id(review)}/review.pdf", P);
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("%PDF"u8.ToArray(), (await pdf.Content.ReadAsByteArrayAsync())[..4]);
+        var text = PrivacyReviewPdf.PlainText(new ClubOptions { Name = "Testverein" }, (await app.InScopeAsync(async (sp, _) => (await sp.GetRequiredService<PrivacyReviewService>().GetAsync(Id(review)))!)));
+        Assert.Contains("Keine umfangreiche Verarbeitung besonderer Daten.", text);
+        Assert.Contains("1 davon mit abgelaufener Frist.", text);
+        Assert.Contains("10.03.2027", text);
+        Assert.Contains("Sicherung zurückgespielt", text);
+    }
+
+    [Fact]
+    public async Task New_processing_the_app_sees_is_assessed_separately()
+    {
+        await using var app = new OnboardingApp(pg);
+        await ContactAsync(app);
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var kid = OnboardingApp.Member(1, "Kim", "Klein", "kim@example.org");
+            kid.BirthDate = new DateOnly(2016, 5, 1);
+            var adult = OnboardingApp.Member(2, "Alex", "Alt", "alex@example.org");
+            adult.BirthDate = new DateOnly(1980, 5, 1);
+            db.Members.AddRange(kid, adult);
+            db.Processors.Add(new Processor { Name = "KI-Anbieter", Kind = ProcessorKind.Processor, ServiceKey = ExternalServices.AiRecognition, UpdatedAt = DateTimeOffset.UnixEpoch, UpdatedBy = "x" });
+            await db.SaveChangesAsync();
+        });
+        var review = await StartAsync(app);
+        var url = $"/api/privacy/reviews/{Id(review)}";
+        Assert.Equal(["KI-Erkennung von Bildern und Scans", "Jugendarbeit"], review.GetProperty("suggestions").EnumerateArray().Select(s => S(s, "subject")));
+        Assert.Contains("1 aktive Mitglieder sind unter 18.", review.GetProperty("suggestions")[1].GetProperty("reason").GetString());
+        await FillAsync(app, Id(review));
+        await RefusedAsync(app, Post, $"{url}/complete", new { }, "Neue Verarbeitung „KI-Erkennung von Bildern und Scans“: noch nicht eingeschätzt");
+
+        // The person decides, with a reason; an assessment without one is refused at the end.
+        await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "NewProcessing", subject = "Jugendarbeit", decision = "NotNeeded" });
+        await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "NewProcessing", subject = "KI-Erkennung von Bildern und Scans", decision = "Needed", reason = "Fotos von Kindern: Folgenabschätzung machen." });
+        await RefusedAsync(app, Post, $"{url}/complete", new { }, "„Jugendarbeit“: Entscheidung und Begründung fehlen");
+        var again = await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "NewProcessing", subject = "jugendarbeit", decision = "NotNeeded", reason = "Nur Namen und Geburtsjahr." });
+        Assert.Equal(4, again.GetProperty("assessments").GetArrayLength());
+        Assert.All(again.GetProperty("suggestions").EnumerateArray(), s => Assert.True(s.GetProperty("assessed").GetBoolean()));
+        await RefusedAsync(app, Put, $"{url}/assessments", new { kind = "NewProcessing", subject = " ", decision = "NotNeeded", reason = "x" }, "Bezeichnung");
+        await RefusedAsync(app, Delete, $"{url}/assessments/{again.GetProperty("assessments")[0].GetProperty("id").GetGuid()}", null, "gehört immer zur Prüfung");
+        // Another processing of the person's own can be added and removed.
+        var own = await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "NewProcessing", subject = "Newsletter", decision = "NotNeeded", reason = "Nur Mitglieder." });
+        var ownId = own.GetProperty("assessments").EnumerateArray().Single(a => S(a, "subject") == "Newsletter").GetProperty("id").GetGuid();
+        await app.JsonAsync(Delete, $"{url}/assessments/{ownId}", P);
+        Assert.True((await app.JsonAsync(Post, $"{url}/complete", P, new { })).GetProperty("completed").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_dashboard_status_and_the_reminder_follow_the_twelve_months()
+    {
+        await using var app = new OnboardingApp(pg);
+        await ContactAsync(app);
+        app.Clock.Now = new(2027, 3, 10, 9, 0, 0, TimeSpan.Zero);
+        // Never done: due at once, one mail, then nothing the same month.
+        var status = await app.JsonAsync(Get, "/api/privacy/reviews/status", P);
+        Assert.Equal("Never", S(status, "state"));
+        Assert.Contains("noch nie", S(status, "message"));
+        Assert.Equal(1, await RemindAsync(app));
+        Assert.Equal(0, await RemindAsync(app));
+        app.Clock.Now = new(2027, 4, 9, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(0, await RemindAsync(app));
+        app.Clock.Now = new(2027, 4, 10, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(1, await RemindAsync(app));
+        var mails = await app.MailsAsync(ReviewReminderJob.Kind);
+        Assert.Equal(2, mails.Count);
+        Assert.All(mails, m => Assert.Equal("datenschutz@example.org", m.To));
+        Assert.Contains("https://app.example.org/datenschutz/pruefung", mails[0].Body);
+        Assert.DoesNotContain("Dora", mails[0].Body);
+
+        // Done on 2027-04-12: no reminder for twelve months, the dashboard stays quiet.
+        app.Clock.Now = new(2027, 4, 12, 9, 0, 0, TimeSpan.Zero);
+        var review = await StartAsync(app);
+        await FillAsync(app, Id(review));
+        await app.JsonAsync(Post, $"/api/privacy/reviews/{Id(review)}/complete", P, new { });
+        app.Clock.Now = new(2028, 4, 12, 9, 0, 0, TimeSpan.Zero);
+        status = await app.JsonAsync(Get, "/api/privacy/reviews/status", P);
+        Assert.Equal("Current", S(status, "state"));
+        Assert.Equal("2028-04-12", S(status, "validUntil"));
+        Assert.Equal(0, await RemindAsync(app));
+
+        // Older than twelve months: the dashboard shows it and the contact person is reminded, once, then monthly.
+        app.Clock.Now = new(2028, 4, 13, 9, 0, 0, TimeSpan.Zero);
+        status = await app.JsonAsync(Get, "/api/privacy/reviews/status", P);
+        Assert.Equal("Due", S(status, "state"));
+        Assert.Contains("überfällig", S(status, "message"));
+        Assert.Equal(1, await RemindAsync(app));
+        Assert.Equal(0, await RemindAsync(app));
+        app.Clock.Now = new(2028, 5, 12, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(0, await RemindAsync(app));
+        app.Clock.Now = new(2028, 5, 13, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(1, await RemindAsync(app));
+        Assert.Equal(4, (await app.MailsAsync(ReviewReminderJob.Kind)).Count);
+        Assert.Contains("12.04.2027", (await app.MailsAsync(ReviewReminderJob.Kind)).Last().Body);
+    }
+
+    [Fact]
+    public async Task Two_jobs_at_the_same_time_send_one_reminder_and_the_interval_is_a_setting()
+    {
+        await using var app = new OnboardingApp(pg);
+        await ContactAsync(app, reminderMonths: 3);
+        Assert.Equal(3, (await app.JsonAsync(Get, "/api/privacy/settings", P)).GetProperty("reviewReminderMonths").GetInt32());
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => RemindAsync(app)));
+        Assert.Equal(1, results.Sum());
+        Assert.Single(await app.MailsAsync(ReviewReminderJob.Kind));
+        app.Clock.Now = app.Clock.Now.AddMonths(2);
+        Assert.Equal(0, await RemindAsync(app));
+        app.Clock.Now = app.Clock.Now.AddMonths(1);
+        Assert.Equal(1, await RemindAsync(app));
+
+        await RefusedAsync(app, Put, "/api/privacy/settings", new { controllerDetails = "x", requestRetentionMonths = 36, reviewReminderMonths = 13 }, "zwischen 1 und 12");
+        // A page that does not send the setting leaves it as it is.
+        await app.JsonAsync(Put, "/api/privacy/settings", P, new { controllerDetails = "x", requestRetentionMonths = 36 });
+        Assert.Equal(3, (await app.JsonAsync(Get, "/api/privacy/settings", P)).GetProperty("reviewReminderMonths").GetInt32());
+    }
+
+    [Fact]
+    public async Task Without_a_contact_person_the_Praesidium_is_reminded_and_without_anybody_nothing_is_sent()
+    {
+        await using var app = new OnboardingApp(pg);
+        await ContactAsync(app, email: null);
+        Assert.Equal(0, await RemindAsync(app));
+
+        await app.InScopeAsync(async (_, db) =>
+        {
+            db.Members.AddRange(
+                new Member { Number = 1, FirstName = "Paula", LastName = "Test", Email = "praesidentin@example.org", Status = MemberStatus.Active, PraesidiumFunction = "Präsidentin" },
+                new Member { Number = 2, FirstName = "Karl", LastName = "Test", Email = "kassier@example.org", Status = MemberStatus.Active, PraesidiumFunction = "Kassier" });
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal(1, await RemindAsync(app));
+        var mail = Assert.Single(await app.MailsAsync(ReviewReminderJob.Kind));
+        Assert.Equal("praesidentin@example.org", mail.To);
+    }
+
+    [Fact]
+    public async Task The_limited_account_can_work_with_reviews_but_not_with_the_audit_log()
+    {
+        var connection = pg.NewDatabase("rv");
+        var name = new Npgsql.NpgsqlConnectionStringBuilder(connection).Database!;
+        foreach (var privilege in new[] { "SELECT", "INSERT", "UPDATE", "DELETE" })
+            Assert.Equal(true, ScalarAsOwner(name, $"SELECT has_table_privilege('{PostgresFixture.AppAccount}', 'privacy_reviews', '{privilege}')"));
+        Assert.Equal(false, ScalarAsOwner(name, $"SELECT has_table_privilege('{PostgresFixture.AppAccount}', 'privacy_reviews', 'TRUNCATE')"));
+        Assert.Equal(false, ScalarAsOwner(name, $"SELECT has_table_privilege('{PostgresFixture.AppAccount}', 'audit_entries', 'UPDATE')"));
+        Assert.Equal(false, ScalarAsOwner(name, $"SELECT has_schema_privilege('{PostgresFixture.AppAccount}', 'public', 'CREATE')"));
+        await using var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention().Options);
+        db.PrivacyReviews.Add(new PrivacyReview { Number = 1, StartedAt = DateTimeOffset.UnixEpoch, StartedBy = "x" });
+        await db.SaveChangesAsync();
+        Assert.Equal(1, await db.PrivacyReviews.CountAsync());
+    }
+
+    private object? ScalarAsOwner(string database, string sql)
+    {
+        using var con = new Npgsql.NpgsqlConnection(pg.Owner(database));
+        con.Open();
+        using var cmd = new Npgsql.NpgsqlCommand(sql, con);
+        return cmd.ExecuteScalar();
+    }
+}
