@@ -13,6 +13,13 @@ public interface IAudited
     Guid Id { get; }
 }
 
+/// <summary>
+/// The audit log records that this property changed, but not its value. For personal data that must be
+/// deletable: the log is append-only and hash-chained, so a value written there can never be removed.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class AuditRedactedAttribute : Attribute;
+
 /// <summary>Append-only audit entry. Each entry hashes its content plus the previous hash.</summary>
 public sealed class AuditEntry
 {
@@ -97,12 +104,21 @@ public sealed class AuditInterceptor(ICurrentActor actor, TimeProvider clock) : 
     private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset t) =>
         new(t.UtcTicks - t.UtcTicks % 10, TimeSpan.Zero);
 
+    private static string? Hide(object? value) => value is null ? null : AuditRedaction.Placeholder;
+
     private static Dictionary<string, object?[]> Diff(EntityEntry entry, bool redact)
     {
         var result = new Dictionary<string, object?[]>();
         foreach (var p in entry.Properties)
         {
             if (p.Metadata.IsShadowProperty()) continue;
+            if (p.Metadata.PropertyInfo?.IsDefined(typeof(AuditRedactedAttribute), false) == true)
+            {
+                if (entry.State != EntityState.Modified || (p.IsModified && !Equals(p.OriginalValue, p.CurrentValue)))
+                    result[p.Metadata.Name] = [Hide(entry.State == EntityState.Added ? null : p.OriginalValue),
+                        Hide(entry.State == EntityState.Deleted ? null : p.CurrentValue)];
+                continue;
+            }
             switch (entry.State)
             {
                 case EntityState.Added:

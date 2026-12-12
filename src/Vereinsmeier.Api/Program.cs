@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
@@ -64,6 +65,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<MailOutboxWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -132,6 +134,7 @@ app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api");
 api.MapMemberLifecycle();
+api.MapApplicationIntake().MapAdmission().MapOnboarding();
 api.MapGovernance();
 
 // Members

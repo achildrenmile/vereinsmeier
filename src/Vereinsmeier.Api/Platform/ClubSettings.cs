@@ -26,6 +26,10 @@ public sealed class ClubSettings : IAudited
     public string DunningLevels { get; set; } = "[]";
     /// <summary>JSON object <see cref="MailTemplateOptions"/>.</summary>
     public string MailTemplates { get; set; } = "{}";
+    /// <summary>JSON object <see cref="ApplicationOptions"/>; empty: configuration applies.</summary>
+    public string Application { get; set; } = "";
+    /// <summary>JSON object <see cref="CourseOptions"/>, "null" for no open course; empty: configuration applies.</summary>
+    public string Course { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 
@@ -40,6 +44,8 @@ public sealed class ClubSettings : IAudited
         o.FeeCategories = JsonSerializer.Deserialize<List<FeeCategoryOption>>(FeeCategories, Json) ?? o.FeeCategories;
         o.DunningLevels = JsonSerializer.Deserialize<List<DunningLevelOption>>(DunningLevels, Json) ?? o.DunningLevels;
         o.MailTemplates = JsonSerializer.Deserialize<MailTemplateOptions>(MailTemplates, Json) ?? o.MailTemplates;
+        if (Application != "") o.Application = JsonSerializer.Deserialize<ApplicationOptions>(Application, Json) ?? o.Application;
+        if (Course != "") o.Course = JsonSerializer.Deserialize<CourseOptions>(Course, Json);
     }
 }
 

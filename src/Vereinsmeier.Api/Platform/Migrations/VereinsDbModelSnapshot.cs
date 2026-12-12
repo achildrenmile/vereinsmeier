@@ -18,10 +18,360 @@ namespace Vereinsmeier.Api.Platform.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.ApplicationPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<DateOnly>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
+                    b.Property<string>("CallSign")
+                        .HasColumnType("text")
+                        .HasColumnName("call_sign");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("first_name");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("last_name");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("text")
+                        .HasColumnName("phone");
+
+                    b.HasKey("Id")
+                        .HasName("pk_application_persons");
+
+                    b.HasIndex("ApplicationId")
+                        .HasDatabaseName("ix_application_persons_application_id");
+
+                    b.ToTable("application_persons", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.Declaration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<DateTimeOffset>("GivenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("given_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<string>("TextVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_declarations");
+
+                    b.HasIndex("ApplicationId")
+                        .HasDatabaseName("ix_declarations_application_id");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_declarations_member_id");
+
+                    b.ToTable("declarations", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.MembershipApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
+                    b.Property<string>("CallSign")
+                        .HasColumnType("text")
+                        .HasColumnName("call_sign");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("city");
+
+                    b.Property<string>("ConfirmTokenHash")
+                        .HasColumnType("text")
+                        .HasColumnName("confirm_token_hash");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<decimal>("CourseFee")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("course_fee");
+
+                    b.Property<DateOnly?>("CourseFeePaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("course_fee_paid_on");
+
+                    b.Property<string>("CourseFeeReason")
+                        .HasColumnType("text")
+                        .HasColumnName("course_fee_reason");
+
+                    b.Property<string>("CourseName")
+                        .HasColumnType("text")
+                        .HasColumnName("course_name");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecidedByEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("decided_by_email");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<DateOnly?>("ExemptionProofUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("exemption_proof_until");
+
+                    b.Property<string>("FeeCategory")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("fee_category");
+
+                    b.Property<int?>("FeeYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("fee_year");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("first_name");
+
+                    b.Property<string>("FrameworkResolution")
+                        .HasColumnType("text")
+                        .HasColumnName("framework_resolution");
+
+                    b.Property<DateTimeOffset?>("GuardianConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("guardian_confirmed_at");
+
+                    b.Property<string>("GuardianEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("guardian_email");
+
+                    b.Property<string>("GuardianName")
+                        .HasColumnType("text")
+                        .HasColumnName("guardian_name");
+
+                    b.Property<string>("GuardianTokenHash")
+                        .HasColumnType("text")
+                        .HasColumnName("guardian_token_hash");
+
+                    b.Property<string>("InternalNote")
+                        .HasColumnType("text")
+                        .HasColumnName("internal_note");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("last_name");
+
+                    b.Property<Guid?>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("MemberType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("member_type");
+
+                    b.Property<decimal>("MembershipFee")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("membership_fee");
+
+                    b.Property<DateOnly?>("MembershipFeePaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("membership_fee_paid_on");
+
+                    b.Property<DateTimeOffset?>("OnboardingReminderSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("onboarding_reminder_sent_at");
+
+                    b.Property<bool>("Paper")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paper");
+
+                    b.Property<DateTimeOffset?>("PaymentMailSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("payment_mail_sent_at");
+
+                    b.Property<DateTimeOffset?>("PaymentReminderSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("payment_reminder_sent_at");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("PostalCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("postal_code");
+
+                    b.Property<string>("ProofContentType")
+                        .HasColumnType("text")
+                        .HasColumnName("proof_content_type");
+
+                    b.Property<string>("ProofStorageKey")
+                        .HasColumnType("text")
+                        .HasColumnName("proof_storage_key");
+
+                    b.Property<string>("Reference")
+                        .HasColumnType("text")
+                        .HasColumnName("reference");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("street");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_membership_applications");
+
+                    b.HasIndex("ConfirmTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_membership_applications_confirm_token_hash");
+
+                    b.HasIndex("Email")
+                        .HasDatabaseName("ix_membership_applications_email");
+
+                    b.HasIndex("GuardianTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_membership_applications_guardian_token_hash");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_membership_applications_member_id");
+
+                    b.HasIndex("Reference")
+                        .IsUnique()
+                        .HasDatabaseName("ix_membership_applications_reference");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_membership_applications_status");
+
+                    b.ToTable("membership_applications", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.OnboardingItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("done_at");
+
+                    b.Property<string>("DoneBy")
+                        .HasColumnType("text")
+                        .HasColumnName("done_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_onboarding_items");
+
+                    b.HasIndex("MemberId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_onboarding_items_member_id_kind");
+
+                    b.ToTable("onboarding_items", (string)null);
+                });
 
             modelBuilder.Entity("Vereinsmeier.Api.Cash.AuditFinding", b =>
                 {
@@ -242,6 +592,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("amount");
 
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
                     b.Property<string>("ApprovedBy")
                         .HasColumnType("text")
                         .HasColumnName("approved_by");
@@ -289,8 +643,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.HasKey("Id")
                         .HasName("pk_cash_entries");
 
+                    b.HasIndex("ApplicationId")
+                        .HasDatabaseName("ix_cash_entries_application_id");
+
                     b.HasIndex("BankTransactionId")
-                        .IsUnique()
                         .HasDatabaseName("ix_cash_entries_bank_transaction_id");
 
                     b.HasIndex("AccountId", "Date")
@@ -427,6 +783,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("ignored");
 
+                    b.Property<Guid?>("MatchedApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matched_application_id");
+
                     b.Property<Guid?>("MatchedClaimId")
                         .HasColumnType("uuid")
                         .HasColumnName("matched_claim_id");
@@ -441,6 +801,9 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.HasIndex("ExternalId")
                         .IsUnique()
                         .HasDatabaseName("ix_bank_transactions_external_id");
+
+                    b.HasIndex("MatchedApplicationId")
+                        .HasDatabaseName("ix_bank_transactions_matched_application_id");
 
                     b.ToTable("bank_transactions", (string)null);
                 });
@@ -1401,6 +1764,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Application")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("application");
+
                     b.Property<decimal>("ApprovalThreshold")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)")
@@ -1409,6 +1777,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<string>("Bic")
                         .HasColumnType("text")
                         .HasColumnName("bic");
+
+                    b.Property<string>("Course")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("course");
 
                     b.Property<string>("DunningLevels")
                         .IsRequired()
@@ -1684,6 +2057,25 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("receipts", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.ApplicationPerson", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Applications.MembershipApplication", null)
+                        .WithMany("Household")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_application_persons_membership_applications_application_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.Declaration", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Applications.MembershipApplication", null)
+                        .WithMany("Declarations")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_declarations_membership_applications_application_id");
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxAttachment", b =>
                 {
                     b.HasOne("Vereinsmeier.Api.Platform.OutboxMail", null)
@@ -1692,6 +2084,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_outbox_attachments_outbox_mails_outbox_mail_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Applications.MembershipApplication", b =>
+                {
+                    b.Navigation("Declarations");
+
+                    b.Navigation("Household");
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Platform.OutboxMail", b =>

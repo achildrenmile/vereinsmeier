@@ -53,6 +53,38 @@ public sealed class ClubOptions
     public int FinancialRetentionYears { get; set; } = 7;
     /// <summary>Texts of the fee and reminder mails; see <see cref="MailTemplate"/> for the placeholders.</summary>
     public MailTemplateOptions MailTemplates { get; set; } = new();
+    /// <summary>Online application: declarations and deadlines (UC-M-01, M-02).</summary>
+    public ApplicationOptions Application { get; set; } = new();
+    /// <summary>Course open for booking; null: no course open (UC-M-09).</summary>
+    public CourseOptions? Course { get; set; }
+}
+
+public sealed class ApplicationOptions
+{
+    /// <summary>Reference of the framework resolution that delegates the decision, e.g. "P-2026-001".</summary>
+    public string? FrameworkResolution { get; set; }
+    public string? StatutesUrl { get; set; }
+    public string? PrivacyUrl { get; set; }
+    /// <summary>Stored with every declaration; change it whenever a text changes.</summary>
+    public string TextVersion { get; set; } = "1";
+    public string StatutesText { get; set; } = "Ich beantrage die Mitgliedschaft und erkenne die Statuten des Vereins an.";
+    public string PrivacyText { get; set; } = "Ich habe die Datenschutzinformation zur Mitgliederverwaltung gelesen.";
+    public string PhotoText { get; set; } =
+        "Ich bin einverstanden, dass Fotos von Vereinsveranstaltungen, auf denen ich zu sehen bin, vom Verein veröffentlicht werden. "
+        + "Diese Einwilligung ist freiwillig und jederzeit widerrufbar.";
+    public int ConfirmationDays { get; set; } = 7;
+    public int PaymentReminderDays { get; set; } = 14;
+    public int PaymentLapseDays { get; set; } = 30;
+    /// <summary>Rejected and lapsed applications are deleted after this time.</summary>
+    public int ClosedRetentionMonths { get; set; } = 6;
+    public int OnboardingReminderDays { get; set; } = 3;
+}
+
+public sealed class CourseOptions
+{
+    public string Name { get; set; } = "";
+    public decimal Fee { get; set; }
+    public DateOnly? StartsOn { get; set; }
 }
 
 public sealed class FeeCategoryOption
@@ -98,6 +130,18 @@ public sealed class MailTemplateOptions
         "Liebe/r {vorname},\n\ndu hast \"{gegenstand}\" ({inventarnummer}) am {ausgeliehen} ausgeliehen. "
         + "Vereinbart war die Rückgabe bis {rueckgabe}. Bitte bring den Gegenstand zurück oder melde dich, wenn du ihn länger brauchst.\n\n"
         + "Danke!\nDas Präsidium von {verein}";
+    public string AcceptanceSubject { get; set; } = "Willkommen bei {verein} – dein Mitgliedsantrag";
+    /// <summary>{positionen}: one line per fee (membership, course).</summary>
+    public string AcceptanceBody { get; set; } =
+        "Liebe/r {vorname},\n\ndanke für deinen Antrag! Wir freuen uns, dich bei {verein} aufzunehmen. "
+        + "Deine Mitgliedschaft beginnt, sobald der erste Mitgliedsbeitrag bei uns eingegangen ist.\n\n"
+        + "{positionen}\nGesamt: {betrag} €\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\n"
+        + "Bitte überweise den Betrag bis {faellig}.\n\nDanke!\nDas Präsidium von {verein}";
+    public string RejectionSubject { get; set; } = "Dein Mitgliedsantrag bei {verein}";
+    public string RejectionBody { get; set; } =
+        "Liebe/r {vorname},\n\ndanke für dein Interesse an {verein}. "
+        + "Wir können deinen Antrag auf Mitgliedschaft leider nicht annehmen.\n\n"
+        + "Wir wünschen dir alles Gute!\nDas Präsidium von {verein}";
 }
 
 public sealed class CircularResolutionOptions

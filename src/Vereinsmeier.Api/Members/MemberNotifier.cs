@@ -135,6 +135,7 @@ public sealed class MemberDailyJobWorker(IServiceScopeFactory scopes, TimeProvid
                     await using var scope = scopes.CreateAsyncScope();
                     var sent = await scope.ServiceProvider.GetRequiredService<MemberNotifier>().ExemptionProofWarningsAsync(stoppingToken);
                     log.LogInformation("Member daily job: {Sent} exemption proof warnings sent", sent);
+                    await RunJobsAsync(stoppingToken);
                     lastRun = today;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -143,6 +144,27 @@ public sealed class MemberDailyJobWorker(IServiceScopeFactory scopes, TimeProvid
                 }
             }
             await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken);
+        }
+    }
+
+    /// <summary>One failing job is logged and does not stop the others; it runs again the next day.</summary>
+    private async Task RunJobsAsync(CancellationToken ct)
+    {
+        int count;
+        await using (var scope = scopes.CreateAsyncScope())
+            count = scope.ServiceProvider.GetServices<Applications.IDailyMemberJob>().Count();
+        for (var i = 0; i < count; i++)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var job = scope.ServiceProvider.GetServices<Applications.IDailyMemberJob>().ElementAt(i);
+            try
+            {
+                log.LogInformation("Daily job {Job}: {Count} processed", job.Name, await job.RunAsync(ct));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogError(ex, "Daily job {Job} failed", job.Name);
+            }
         }
     }
 }
