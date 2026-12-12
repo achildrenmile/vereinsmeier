@@ -25,7 +25,17 @@ public sealed class LocalFileStore(string root) : IFileStore
         var path = PathFor(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await using var f = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-        await content.CopyToAsync(f, ct);
+        try
+        {
+            await content.CopyToAsync(f, ct);
+            await f.FlushAsync(ct);
+        }
+        catch
+        {
+            // A full disk or a cancelled request must not leave half a file under this name.
+            File.Delete(path);
+            throw;
+        }
     }
 
     public Task<Stream?> OpenAsync(string key, CancellationToken ct = default)

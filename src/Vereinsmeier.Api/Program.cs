@@ -246,11 +246,7 @@ receipts.MapPost("/", async (IFormFile file, string? note, ReceiptService s, ICu
     return r.Rejected is not null ? Results.UnprocessableEntity(new { error = r.Rejected }) : Results.Ok(new { r.Receipt, r.Duplicate });
 }).DisableAntiforgery();
 receipts.MapGet("/{id:guid}/file", async (Guid id, VereinsDb db, IFileStore store, CancellationToken ct) =>
-{
-    var r = await db.Receipts.FindAsync([id], ct);
-    if (r is null || await store.OpenAsync(r.StorageKey, ct) is not { } stream) return Results.NotFound();
-    return Results.File(stream, r.ContentType, r.FiledName is null ? r.OriginalFileName : Path.GetFileName(r.FiledName));
-});
+    await ReceiptFiles.ServeAsync(await db.Receipts.FindAsync([id], ct), store, ct));
 receipts.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmInput input, ReceiptService s, CancellationToken ct) => await s.ConfirmAsync(id, input, ct));
 receipts.MapPost("/{id:guid}/reject", async (Guid id, ReceiptService s, CancellationToken ct) => await s.RejectAsync(id, ct));
 

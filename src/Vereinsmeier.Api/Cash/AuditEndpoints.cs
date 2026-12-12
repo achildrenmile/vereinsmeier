@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Receipts;
 
 namespace Vereinsmeier.Api.Cash;
 
@@ -65,9 +66,7 @@ public static class AuditEndpoints
         audit.MapGet("/receipts/{id:guid}/file", async (Guid id, VereinsDb db, IFileStore store, CancellationToken ct) =>
         {
             if (!await db.CashEntries.AnyAsync(e => e.ReceiptId == id, ct)) return Results.NotFound();
-            var r = await db.Receipts.FindAsync([id], ct);
-            if (r is null || await store.OpenAsync(r.StorageKey, ct) is not { } stream) return Results.NotFound();
-            return Results.File(stream, r.ContentType, r.FiledName is null ? r.OriginalFileName : Path.GetFileName(r.FiledName));
+            return await ReceiptFiles.ServeAsync(await db.Receipts.FindAsync([id], ct), store, ct);
         }).FiscalYear(FiscalYearFrom.Receipt);
         return api;
     }

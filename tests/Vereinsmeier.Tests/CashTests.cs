@@ -108,7 +108,7 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var store = new LocalFileStore(Directory.CreateTempSubdirectory("vm-cash").FullName);
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.Zero));
         var receipts = new Vereinsmeier.Api.Receipts.ReceiptService(db, store, clock, new SystemActor());
-        var ingest = await receipts.IngestAsync(new("bank.pdf", "application/pdf", [1, 2, 3, 4]), Vereinsmeier.Api.Receipts.ReceiptSource.Upload, "kassier", "Bank 12,50");
+        var ingest = await receipts.IngestAsync(new("bank.pdf", "application/pdf", "%PDF-1.4"u8.ToArray()), Vereinsmeier.Api.Receipts.ReceiptSource.Upload, "kassier", "Bank 12,50");
         Assert.Equal(debit.Id, ingest.Receipt!.SuggestedBankTransactionId);
         await receipts.ConfirmAsync(ingest.Receipt.Id, new(new DateOnly(2026, 12, 9), 12.5m, "Bank", "Bankspesen", debit.Id));
         var line = await db.CashEntries.SingleAsync(e => e.BankTransactionId == debit.Id);
