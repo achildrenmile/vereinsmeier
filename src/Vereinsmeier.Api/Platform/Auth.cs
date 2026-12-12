@@ -36,6 +36,9 @@ public static class Policies
         o.AddPolicy(FinanceRead, p => p.RequireRole(Roles.Praesident, Roles.Vizepraesident, Roles.Kassier, Roles.Rechnungspruefer)
             .AddRequirements(mfa, new Auditors.AuditorTermRequirement(Write: false)));
         o.AddPolicy(LinkedMember, p => p.RequireAuthenticatedUser().AddRequirements(new Members.LinkedMemberRequirement()));
+        // An endpoint without a rule of its own is closed. Unknown addresses (404) and wrong methods (405) have no route.
+        o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+            .RequireAssertion(c => c.Resource is HttpContext http && http.GetEndpoint() is not RouteEndpoint).Build();
         o.AddPolicy(Audit, p => p.RequireRole(Roles.Rechnungspruefer).AddRequirements(mfa, new Auditors.AuditorTermRequirement(Write: true)));
     }
 }

@@ -107,7 +107,7 @@ public class MemberLifecycleTests(PostgresFixture pg) : IClassFixture<PostgresFi
         var mail = new FakeMail();
         var o = Options.Create(club);
         var notifier = new MemberNotifier(db, mail, o, clock, NullLogger<MemberNotifier>.Instance);
-        return new Ctx(db, clock, mail, club, new MemberService(db, notifier), new ResolutionService(db, clock), notifier,
+        return new Ctx(db, clock, mail, club, new MemberService(db, notifier, clock: clock), new ResolutionService(db, clock), notifier,
             new MemberLifecycleService(db, clock, o));
     }
 

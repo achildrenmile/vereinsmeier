@@ -47,6 +47,38 @@ public static class MemberLifecycleRules
                 : $"{purpose} braucht einen angenommenen Beschluss der Generalversammlung.");
     }
 
+    /// <summary>
+    /// A rejection is written down either as an adopted "Ablehnung" or as an "Aufnahme" that was voted down, so the outcome is
+    /// not checked; the Präsidium must have decided, and not about somebody else.
+    /// </summary>
+    public static void RequireRejectionResolution(Resolution? r, Member member)
+    {
+        if (r is null) throw new DomainException("Beschluss nicht gefunden.");
+        if (r.Body != ResolutionBody.Praesidium) throw new DomainException("Die Ablehnung braucht einen Beschluss des Präsidiums.");
+        if (r.MemberIds.Count > 0 && !r.MemberIds.Contains(member.Id)) throw new DomainException("Dieser Beschluss betrifft eine andere Person.");
+    }
+
+    /// <summary>
+    /// Nothing is backdated: a voluntary exit counts from today on, a termination from its resolution on. Only a death has
+    /// its real date in the past. Exits can be entered ahead until the end of the next year.
+    /// </summary>
+    public static void RequireExitDate(Member m, ExitReason reason, DateOnly date, Resolution? resolution, DateOnly today)
+    {
+        if (m.EntryDate is { } entry && date < entry) throw new DomainException($"Das Datum liegt vor dem Eintritt am {entry:dd.MM.yyyy}.");
+        if (reason == ExitReason.Deceased)
+        {
+            if (date > today) throw new DomainException("Das Datum darf nicht in der Zukunft liegen.");
+            return;
+        }
+        if (reason is ExitReason.Arrears or ExitReason.Expelled)
+        {
+            if (resolution is not null && date < resolution.Date) throw new DomainException($"Das Datum liegt vor dem Beschluss vom {resolution.Date:dd.MM.yyyy}.");
+        }
+        else if (date < today) throw new DomainException("Der Austritt darf nicht in der Vergangenheit liegen. Trag das heutige oder ein späteres Datum ein.");
+        var last = new DateOnly(today.Year + 1, 12, 31);
+        if (date > last) throw new DomainException($"Der Austritt kann höchstens bis {last:dd.MM.yyyy} im Voraus eingetragen werden.");
+    }
+
     /// <summary>A termination letter exists only for exits by termination (arrears, expulsion) decided by a resolution.</summary>
     public static bool HasTerminationLetter(Member m) =>
         m.Status == MemberStatus.Left

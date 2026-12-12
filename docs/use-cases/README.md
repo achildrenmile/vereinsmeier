@@ -13,7 +13,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 
 **UC-M-04 Change of status** – supporting to ordinary and back only by resolution; history kept. MVP.
 
-**UC-M-05 Exit and termination** – voluntary exit (date), termination for arrears (§ 9.4, after 2 months) or by Präsidium (§ 9.5): the tool *suggests*, a resolution decides, a letter is generated. AC: Given 2 months of arrears, Then the member appears on the termination list, and nothing ends automatically. MVP.
+**UC-M-05 Exit and termination** – voluntary exit (date), termination for arrears (§ 9.4, after 2 months) or by Präsidium (§ 9.5): the tool *suggests*, a resolution decides, a letter is generated. Dates: a voluntary exit is today or later, a termination not before its resolution, both at most until the end of the next year and never before the entry; only a death is entered with its real past date. AC: Given 2 months of arrears, Then the member appears on the termination list, and nothing ends automatically. MVP.
 
 **UC-M-06 Self-service** – member sees and corrects contact data, sees fee status and loans, downloads GDPR export. Members do not register themselves: after admission the app sends an invitation, which creates the login account linked to the member record. Member data (name, address, call sign, birth date, email, phone) is kept only in vereinsmeier; the identity provider holds login and second factor only. AC: Given a person without admission, Then no login account can be created for them. MVP.
 
@@ -53,7 +53,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 ### Resolutions and GA
 **UC-B-01 Präsidium meeting** – invitation to all Präsidium members, attendance, quorum check (all invited, configurable quorum, e.g. 3 of 4 present), agenda items, minutes. Attendance, resolutions and closing are possible only from the start time on. Closed minutes keep the names and functions of everybody they name. AC: Given a meeting in the future, Then invitation and draft are possible, but attendance, resolutions and closing are refused with the start time; Given closed minutes, When a member changes the name or the function, Then page and PDF stay as they were; Given an erasure, Then the name in the attendance list is removed. MVP.
 
-**UC-B-02 Resolution** – motion, votes (yes/no/abstain, members with conflict excluded), simple majority, casting vote of the Präsident; § 15.3 business needs all Präsidium members; circular resolution in writing possible. Date is always the real date, nothing backdated. AC: Given 2 yes and 2 no, Then the Präsident's vote decides. MVP.
+**UC-B-02 Resolution** – motion, votes (yes/no/abstain, members with conflict excluded), simple majority, casting vote of the Präsident; § 15.3 business needs all Präsidium members; circular resolution in writing possible. Votes in writing need an account with a confirmed link to the member record. Date is always the real date, nothing backdated. AC: Given 2 yes and 2 no, Then the Präsident's vote decides. MVP.
 
 **UC-B-03 Resolution register** – numbered list, searchable, PDF export, links to members and bookings. MVP.
 
