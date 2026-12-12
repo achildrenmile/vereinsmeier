@@ -399,9 +399,10 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
     }
 
     [Theory]
-    [InlineData(ApplicationStatus.Rejected, true)]
-    [InlineData(ApplicationStatus.Lapsed, false)] // without decision date: from the submission
-    public async Task Closed_applications_are_deleted_after_six_months(ApplicationStatus status, bool decided)
+    [InlineData(ApplicationStatus.Rejected, true, false)]
+    [InlineData(ApplicationStatus.Lapsed, false, false)] // without decision date: from the submission
+    [InlineData(ApplicationStatus.Lapsed, true, true)] // closed long after the acceptance: from the closing
+    public async Task Closed_applications_are_deleted_after_six_months(ApplicationStatus status, bool decided, bool closedLater)
     {
         await using var app = new App(pg);
         await app.AddPraesidiumAsync();
@@ -409,12 +410,14 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
         await app.ConfirmAsync(await app.TokenAsync("student@example.org"));
         await app.SubmitAsync(ApplicationForms.Adult("bleibt@example.org") with { FirstName = "Bleibt" });
         await app.ConfirmAsync(await app.TokenAsync("bleibt@example.org"));
-        var from = decided ? Start.AddDays(10) : Start;
+        var decidedAt = Start.AddDays(10);
+        var from = closedLater ? decidedAt.AddMonths(7) : decided ? decidedAt : Start;
         await app.DbAsync(async db =>
         {
             var a = await db.MembershipApplications.SingleAsync(x => x.Email == "student@example.org");
             a.Status = status;
-            a.DecidedAt = decided ? from : null;
+            a.DecidedAt = decided ? decidedAt : null;
+            a.ClosedAt = closedLater ? from : null;
             a.InternalNote = "Notiz Probemann";
             return await db.SaveChangesAsync();
         });

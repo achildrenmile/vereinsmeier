@@ -55,6 +55,8 @@ public sealed class MembershipApplication : IAudited
 
     public DateTimeOffset? DecidedAt { get; set; }
     public string? DecidedBy { get; set; }
+    /// <summary>When the application was rejected, lapsed or closed by hand; the retention period starts here.</summary>
+    public DateTimeOffset? ClosedAt { get; set; }
     /// <summary>Address of the deciding person, for the onboarding mails.</summary>
     [AuditRedacted] public string? DecidedByEmail { get; set; }
     /// <summary>Reference of the framework resolution at the time of the decision (recorded, not enforced).</summary>

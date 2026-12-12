@@ -632,6 +632,7 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(ApplicationStatus.Accepted, (await GetAsync(c, id)).Status);
         Assert.Equal(1, await On(30));
         Assert.Equal(ApplicationStatus.Lapsed, (await GetAsync(c, id)).Status);
+        Assert.NotNull((await GetAsync(c, id)).ClosedAt);
         Assert.Equal(0, await On(31));
         // To the applicant and to the decider, not to the Kassier.
         Assert.Equal(["musterfrau@example.org", "praesidentin@example.org"],
@@ -726,6 +727,7 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         c.Db.ChangeTracker.Clear();
         var a = await GetAsync(c, id);
         Assert.Equal(ApplicationStatus.Lapsed, a.Status);
+        Assert.NotNull(a.ClosedAt);
         Assert.Contains(Note, a.InternalNote);
         Assert.Equal(before + 3, await c.Db.OutboxMails.CountAsync()); // applicant and both Präsidium members
         Assert.Contains("geschlossen", (await c.Db.OutboxMails.SingleAsync(m => m.To == a.Email && m.Kind == AdmissionMails.LapsedKind)).Subject);

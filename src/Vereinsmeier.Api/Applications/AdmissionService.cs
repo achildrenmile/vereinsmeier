@@ -101,6 +101,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
         if (note.Length > MaxNote) throw new DomainException($"Die interne Notiz ist zu lang (max. {MaxNote} Zeichen).");
         AddNote(a, $"Antrag geschlossen. {note}");
         a.Status = ApplicationStatus.Lapsed;
+        a.ClosedAt = clock.GetUtcNow();
         await mails.ClosedAsync(a, actor.Name, ct);
     }, ct);
 
@@ -204,6 +205,7 @@ public sealed class AdmissionService(VereinsDb db, IOptions<ClubOptions> options
     {
         a.Status = status;
         a.DecidedAt = clock.GetUtcNow();
+        if (status == ApplicationStatus.Rejected) a.ClosedAt = a.DecidedAt;
         a.DecidedBy = actor.Name;
         a.DecidedByEmail = string.IsNullOrWhiteSpace(deciderEmail) ? null : deciderEmail.Trim();
         a.FrameworkResolution = string.IsNullOrWhiteSpace(Club.Application.FrameworkResolution) ? null : Club.Application.FrameworkResolution.Trim();

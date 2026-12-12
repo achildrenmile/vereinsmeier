@@ -157,7 +157,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 application.CallSign, application.BirthDate, application.Street, application.PostalCode, application.City, application.FeeCategory,
                 hasProof = application.ProofStorageKey is not null, application.ExemptionProofUntil, application.Paper, application.SubmittedAt,
                 application.ConfirmedAt, application.GuardianName, application.GuardianEmail, application.GuardianConfirmedAt,
-                application.DecidedAt, application.DecidedBy, application.FrameworkResolution, MemberType = application.MemberType.ToString(),
+                application.DecidedAt, application.DecidedBy, application.ClosedAt, application.FrameworkResolution, MemberType = application.MemberType.ToString(),
                 application.Reference, application.FeeYear, application.MembershipFee, application.MembershipFeePaidOn,
                 application.PaymentMailSentAt, application.PaymentReminderSentAt,
                 application.CourseName, application.CourseFee, application.CourseFeeReason, application.CourseFeePaidOn,

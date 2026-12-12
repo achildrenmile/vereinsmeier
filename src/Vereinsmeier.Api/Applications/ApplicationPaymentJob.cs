@@ -62,6 +62,7 @@ public sealed class ApplicationPaymentJob(VereinsDb db, IOptions<ClubOptions> cl
             if (byReference == 0)
             {
                 a.Status = ApplicationStatus.Lapsed;
+                a.ClosedAt = clock.GetUtcNow();
                 await mails.LapsedAsync(a, unreported, ct);
             }
             else

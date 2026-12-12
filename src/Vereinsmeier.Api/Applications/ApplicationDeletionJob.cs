@@ -19,7 +19,7 @@ public sealed class ApplicationDeletionJob(VereinsDb db, IFileStore files, IOpti
         var closed = now.AddMonths(-Math.Max(0, club.Value.Application.ClosedRetentionMonths));
         var due = db.MembershipApplications.Where(a =>
             (a.Status == ApplicationStatus.Unconfirmed && a.SubmittedAt <= unconfirmed)
-            || ((a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Lapsed) && (a.DecidedAt ?? a.SubmittedAt) <= closed));
+            || ((a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Lapsed) && (a.ClosedAt ?? a.DecidedAt ?? a.SubmittedAt) <= closed));
 
         var deleted = 0;
         foreach (var id in await due.Select(a => a.Id).ToListAsync(ct))

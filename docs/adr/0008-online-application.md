@@ -3,7 +3,7 @@
 Status: accepted (2026-12-12). Requirements: UC-M-01, M-02, M-02a, M-06, M-08, M-09, M-10.
 
 ## Data model
-- `MembershipApplication` is separate from `Member`. Member records are created only when the admission becomes effective. Unconfirmed, rejected and lapsed applications are therefore deleted as whole rows, including household, declarations, proof file, related `sent_mails` and `outbox_mails`.
+- `MembershipApplication` is separate from `Member`. Member records are created only when the admission becomes effective. Rejected, lapsed and closed applications are kept for the retention period counted from `ClosedAt`, not from the acceptance. Unconfirmed, rejected and lapsed applications are deleted as whole rows, including household, declarations, proof file, related `sent_mails` and `outbox_mails`.
 - The audit log is append-only and hash-chained, so a value written there can never be removed. Personal properties of an application carry `[AuditRedacted]`: the log shows who changed which field and when, not the value.
 - Status: `Unconfirmed → Applied → Accepted → Completed`, or `Rejected`, or `Lapsed`. A transition is checked in the service and protected by the row version (`xmin`).
 - `Declaration` stores the exact text shown, its version and the time. On admission it moves to the member (`MemberId` set, `ApplicationId` cleared). Photo consent can be revoked.
