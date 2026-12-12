@@ -16,7 +16,7 @@ public sealed record ErasableDto(Guid Id, string Name, string Text, string? Bloc
 
 /// <param name="Auditor">Terms of an external auditor (UC-K-05).</param>
 /// <param name="Takeover">Records in the staging area of the takeover (UC-T-01).</param>
-/// <param name="Unclear">Staged records that may belong to the person; somebody has to look at them.</param>
+/// <param name="Unclear">Staged records that may belong to the person and tasks that name them; somebody has to look at them.</param>
 /// <param name="Removed">What the erasure removes.</param>
 /// <param name="Manual">What a person has to do outside this function.</param>
 /// <param name="Others">Records with the same address but another name; they are not part of the request.</param>
@@ -96,7 +96,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     {
         var (r, member) = await LoadAsync(id, ct);
         var found = await FindAsync(r, member, ct);
-        return new(found.Others, found.Staged.Unclear);
+        return new(found.Others, await UnclearAsync(r, member, found, ct));
     }
 
     public async Task<ErasurePreviewDto> PreviewAsync(Guid id, CancellationToken ct = default)
@@ -206,6 +206,11 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Mitgliedsnummer, Mitgliedsart, Daten der Mitgliedschaft, Funktionsperioden als Rechnungsprüfer/in und Ausleihen",
                     "Im Mitgliedseintrag steht danach kein Name mehr. Ein Bezug zu dir ist nur noch über die hier genannten Aufzeichnungen möglich.", null));
             }
+            if (erases && await Tasks.TaskPersonalData.InvolvedAsync(db, member.Id, ct))
+            {
+                removed.Add("Bezug zu dir und dein voller Name bei Aufgaben des Vereins, E-Mails dazu");
+                stays.Add(new("Aufgaben des Vereins ohne Bezug zu dir", "Nachweis, wie Beschlüsse umgesetzt wurden (Art. 6 Abs. 1 lit. f DSGVO).", null));
+            }
             claimIds = await db.FeeClaims.Where(c => c.MemberId == member.Id).Select(c => c.Id).ToListAsync(ct);
             applicationIds.AddRange(await db.MembershipApplications.Where(a => a.MemberId == member.Id).Select(a => a.Id).ToListAsync(ct));
             if (await db.Resolutions.AnyAsync(x => x.MemberIds.Contains(member.Id) || x.ConflictedMemberIds.Contains(member.Id), ct)
@@ -243,7 +248,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             stays.Add(new("Eingesandte Belege", "Belege sind mindestens sieben Jahre aufzubewahren (§ 132 BAO).", null));
         stays.Add(new("Diese Anfrage samt Antwort", "Nachweis, dass die Anfrage beantwortet wurde (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO). "
             + $"Löschung {settings.RequestRetentionMonths} Monate nach der Antwort.", null));
-        return new(erasable, auditor, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays), takeover, found.Staged.Unclear);
+        return new(erasable, auditor, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays), takeover, await UnclearAsync(r, member, found, ct));
     }
 
     private string AnswerText(DataSubjectRequest r, List<string> removed, List<StaysDto> stays) =>
@@ -255,6 +260,10 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
 
     private Task<PersonalData.Found> FindAsync(DataSubjectRequest r, Member? m, CancellationToken ct) =>
         PersonalData.FindAsync(db, [r.Email, m?.Email], m is null ? [r.Name] : [r.Name, m.FullName], ct, m?.Id, club.Value.Takeover);
+
+    /// <summary>Records that may be about the person; the app cannot tell, somebody has to look at them.</summary>
+    private async Task<List<string>> UnclearAsync(DataSubjectRequest r, Member? m, PersonalData.Found found, CancellationToken ct) =>
+        [.. found.Staged.Unclear, .. await Tasks.TaskPersonalData.MentionsAsync(db, [r.Name, m?.FullName ?? ""], ct)];
 
     private static void RequireErasure(DataSubjectRequest r)
     {

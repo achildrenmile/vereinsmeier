@@ -139,7 +139,7 @@ type HintLists = Pick<ErasurePreview, 'others' | 'unclear'>
 /** Records that are not part of the request, because the app cannot tell whose they are. */
 const Hints = ({ h }: { h: HintLists }) => <>
   {h.others.length > 0 && <div className="notice"><p>Dieselbe E-Mail-Adresse, aber ein anderer Name. Diese Daten gehören nicht zur Anfrage: {h.others.join(', ')}</p></div>}
-  {h.unclear.length > 0 && <div className="notice"><p>Bitte prüfe diese Einträge unter „Übernahme“. Die App kann nicht entscheiden, ob sie zu dieser Person gehören:</p>
+  {h.unclear.length > 0 && <div className="notice"><p>Bitte prüfe diese Einträge unter „Übernahme“ oder „Aufgaben“. Die App kann nicht entscheiden, ob sie zu dieser Person gehören:</p>
     <ul>{h.unclear.map(x => <li key={x}>{x}</li>)}</ul></div>}
 </>
 
