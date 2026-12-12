@@ -1,6 +1,6 @@
 <#-- Branded layout for all HTML mails; values from theme.properties (environment variables). -->
 <#macro emailLayout>
-<html>
+<html lang="${(locale.language)!"de"}">
 <body style="margin:0;padding:0;background:#f4f4f0;font-family:Arial,Helvetica,sans-serif;color:#2b2b2b;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f0;padding:24px 0;">
 <tr><td align="center">
