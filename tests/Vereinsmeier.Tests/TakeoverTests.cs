@@ -768,4 +768,45 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     // Review
+
+    [Fact]
+    public async Task Undone_merge_leaves_no_value_of_the_other_person_behind()
+    {
+        await using var app = new App(pg);
+        await app.ListAsync("Vorname;Nachname;E-Mail;Telefon\nAnna;Muster;anna@example.org;0660 1111111\nBerta;Muster;berta@example.org;0660 2222222\n");
+        var (a, b) = (await app.IdAsync("Anna Muster"), await app.IdAsync("Berta Muster"));
+        await app.PostAsync("/takeover/duplicates/confirm", new { personId = a, target = "Row", targetId = b });
+        app.Clock.Now += TimeSpan.FromMinutes(1);
+        await app.ChooseAsync(a, TakeoverField.Email, "berta@example.org");
+        await app.ChooseAsync(a, TakeoverField.Phone, "0660 3333333");
+        await app.PostAsync($"/takeover/persons/{a}/split", new { personId = b });
+        // Otherwise the personal link of Anna would go to Berta.
+        Assert.Equal("anna@example.org", (await app.FieldAsync(a, TakeoverField.Email)).GetProperty("value").GetString());
+        // A value that came from nobody's list was typed in for the person who stays.
+        Assert.Equal("+436603333333", (await app.FieldAsync(a, TakeoverField.Phone)).GetProperty("value").GetString());
+        Assert.Equal("berta@example.org", (await app.FieldAsync(b, TakeoverField.Email)).GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public async Task Undone_merge_gives_everybody_the_own_answers_back()
+    {
+        await using var app = new App(pg);
+        await app.ListAsync("Vorname;Nachname;E-Mail\nAnna;Muster;anna@example.org\nBerta;Muster;berta@example.org\n");
+        var (a, b) = (await app.IdAsync("Anna Muster"), await app.IdAsync("Berta Muster"));
+        async Task AnswerAsync(string id, string email, string first, string city)
+        {
+            await app.PostAsync($"/takeover/persons/{id}/link");
+            var token = await app.TokenAsync(email);
+            await app.CallAsync(HttpMethod.Post, "/takeover-completion/submit", Form(token, new { textVersion = await VersionAsync(app, token), firstName = first, email, city }), null);
+            await app.PostAsync($"/takeover/persons/{id}/review", new { accept = false });
+        }
+        await AnswerAsync(b, "berta@example.org", "Berta", "Graz");
+        await app.PostAsync("/takeover/duplicates/confirm", new { personId = a, target = "Row", targetId = b });
+        app.Clock.Now += TimeSpan.FromMinutes(1);
+        await app.ChooseAsync(a, TakeoverField.Email, "anna@example.org");
+        await AnswerAsync(a, "anna@example.org", "Anna", "Wien");
+        await app.PostAsync($"/takeover/persons/{a}/split", new { personId = b });
+        Assert.Contains("Wien", (await app.FieldAsync(a, TakeoverField.Address)).GetProperty("value").GetString());
+        Assert.Contains("Graz", (await app.FieldAsync(b, TakeoverField.Address)).GetProperty("value").GetString());
+    }
 }

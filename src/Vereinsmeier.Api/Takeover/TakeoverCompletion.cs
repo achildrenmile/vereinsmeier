@@ -262,13 +262,14 @@ public sealed class TakeoverCompletion(VereinsDb db, PraesidiumMail mail, Applic
         await TakeoverCleanup.ClearTokenAsync(db, i.Id, GuardianKind, ct);
     }, ct);
 
-    /// <summary>The answers become a row of the source "Angaben der Person"; a later answer replaces the earlier one.</summary>
+    /// <summary>The answers become a row of the source "Angaben der Person"; a later answer replaces the earlier one of the same record,
+    /// but never that of a merged one, which would keep it after the merge is undone.</summary>
     private void Complete(TakeoverState state, TakeoverPerson person, TakeoverInvitation i, Dictionary<TakeoverField, string> answers, DateTimeOffset now)
     {
         var source = state.Sources.Values.FirstOrDefault(s => s.Kind == TakeoverSourceKind.Completion);
         if (source is null)
             db.TakeoverSources.Add(source = new() { Kind = TakeoverSourceKind.Completion, Name = TakeoverState.CompletionSource, CreatedAt = now, CreatedBy = actor.Name });
-        var row = state.RowsOf(person).FirstOrDefault(r => r.SourceId == source.Id);
+        var row = state.Rows.FirstOrDefault(r => r.SourceId == source.Id && r.PersonId == person.Id);
         if (row is null)
         {
             var key = TakeoverValues.Hash(source.Id.ToString("N"), person.Id.ToString("N"));

@@ -179,9 +179,21 @@ public sealed class TakeoverClarification(VereinsDb db, IOptions<ClubOptions> cl
         // A link that came with the merge leaves with it.
         if (merged.MemberId is not null && merged.MemberId == p.MemberId) p.MemberId = null;
         if (merged.ApplicationId is not null && merged.ApplicationId == p.ApplicationId) p.ApplicationId = null;
+        var mergedAt = merged.MergedAt;
         merged.MergedIntoId = null;
         merged.MergedAt = null;
         state.GroupsChanged();
+        // A value of the other person that was chosen in the meantime leaves as well.
+        var choices = TakeoverState.Choices(p);
+        foreach (var (field, choice) in choices.Where(c => c.Value.Value != "" && c.Value.At >= mergedAt).ToList())
+        {
+            var key = TakeoverValues.Key(field, choice.Value);
+            var theirs = state.Field(merged, field);
+            if (state.Field(p, field).Values.All(v => v.Key != key)
+                && (theirs.Values.Any(v => v.Key == key) || (theirs.Choice is { } c && TakeoverValues.Key(field, c.Value) == key)))
+                choices.Remove(field);
+        }
+        TakeoverState.SetChoices(p, choices);
     }, ct);
 
     /// <summary>Removes the link to a member or an application.</summary>
