@@ -5,18 +5,22 @@ using Vereinsmeier.Api.Documents;
 
 namespace Vereinsmeier.Api.Platform;
 
-/// <summary>State of the logo used for PDFs and mails.</summary>
-public enum LogoState { None, Ok, Missing, Unreadable, OutsideDirectory, TooSmall }
+/// <summary>State of a branding image (logo or emblem) used for PDFs and mails.</summary>
+public enum LogoState { None, Ok, Missing, Unreadable, OutsideDirectory, TooSmall, WrongFormat }
+
+/// <summary>One branding image as the settings page shows it.</summary>
+/// <param name="File">The file in use, or null.</param>
+/// <param name="Source">"settings" (Club__LogoPath), "branding" (config.json) or "none".</param>
+/// <param name="MailTooLarge">The file is too large to be an inline image in mails; mails then show the name only.</param>
+public sealed record BrandingImage(string? File, string Source, LogoState State, int? Width, int? Height, bool MailTooLarge);
 
 /// <summary>What <see cref="ClubBranding.Inspect"/> found; shown read-only on the settings page.</summary>
 /// <param name="Directory">The branding directory (<c>Club__BrandingPath</c>), or null.</param>
 /// <param name="ConfigFound">config.json in that directory was read.</param>
-/// <param name="LogoSource">"settings" (Club__LogoPath), "branding" (config.json) or "none".</param>
-/// <param name="ColorSource">Same for the primary colour.</param>
 public sealed record BrandingStatus(
     string? Directory, bool ConfigFound, string? ClubName, string? LogoFile, string LogoSource, LogoState Logo,
-    int? LogoWidth, int? LogoHeight, string? PrimaryColor, string ColorSource, string? ImprintUrl, string? PrivacyUrl,
-    IReadOnlyList<string> Problems);
+    int? LogoWidth, int? LogoHeight, BrandingImage Emblem, bool LogoMailTooLarge, string? PrimaryColor, string ColorSource,
+    string? ImprintUrl, string? PrivacyUrl, IReadOnlyList<string> Problems);
 
 /// <summary>
 /// One source for the club branding (UC-D-01): the directory <c>Club__BrandingPath</c> holds the same config.json the web
@@ -25,11 +29,20 @@ public sealed record BrandingStatus(
 /// </summary>
 public static class ClubBranding
 {
-    /// <summary>The logo should be a square of at least this many pixels.</summary>
-    public const int MinLogoPixels = 1024;
+    /// <summary>
+    /// Smallest size that still gives a sharp PDF header (1.8 cm at 300 dpi is about 210 px) and a sharp large logo on a
+    /// high-resolution screen (128 CSS px at 2x). The logo is judged by its shorter side, the emblem by its height.
+    /// </summary>
+    public const int MinLogoPixels = 256;
+
+    /// <summary>Size to recommend: sharp everywhere, also for later uses.</summary>
+    public const int RecommendedLogoPixels = 1024;
+
+    /// <summary>Inline images in mails above this size are left out; the club name stays readable.</summary>
+    public const int MaxMailImageBytes = 200 * 1024;
 
     /// <summary>The values of config.json that the API uses.</summary>
-    public sealed record Config(string? ClubName, string? Logo, string? BrandColor, string? ImprintUrl, string? PrivacyUrl);
+    public sealed record Config(string? ClubName, string? Logo, string? Emblem, string? BrandColor, string? ImprintUrl, string? PrivacyUrl);
 
     /// <summary>Reads config.json from the directory; null with a problem text if it is missing or not valid JSON.</summary>
     public static Config? ReadConfig(string? directory, out string? problem)
@@ -44,7 +57,7 @@ public static class ClubBranding
             var root = doc.RootElement;
             var branding = Obj(root, "branding");
             var colors = branding is { } b ? Obj(b, "colors") : null;
-            return new Config(Str(root, "clubName"), branding is { } b2 ? Str(b2, "logo") : null,
+            return new Config(Str(root, "clubName"), branding is { } b2 ? Str(b2, "logo") : null, branding is { } b3 ? Str(b3, "emblem") : null,
                 colors is { } c ? Str(c, "brand") : null, Str(root, "imprintUrl"), Str(root, "privacyUrl"));
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -103,6 +116,7 @@ public static class ClubBranding
         var config = ReadConfig(o.BrandingPath, out _);
         if (config is null) return;
         if (string.IsNullOrWhiteSpace(o.LogoPath) && config.Logo is not null) o.LogoPath = ResolveInside(o.BrandingPath, config.Logo);
+        if (string.IsNullOrWhiteSpace(o.EmblemPath) && config.Emblem is not null) o.EmblemPath = ResolveInside(o.BrandingPath, config.Emblem);
         if (string.IsNullOrWhiteSpace(o.PrimaryColor) && DocumentBranding.ParseColor(config.BrandColor) is not null) o.PrimaryColor = config.BrandColor;
         if (config.ClubName is not null && (string.IsNullOrWhiteSpace(o.Name) || o.Name == new ClubOptions().Name)) o.Name = config.ClubName;
         if (config.PrivacyUrl is not null && string.IsNullOrWhiteSpace(o.Application.PrivacyUrl) && Uri.TryCreate(config.PrivacyUrl, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
@@ -121,42 +135,67 @@ public static class ClubBranding
             if (problem is not null) problems.Add(problem);
         }
 
-        var logoFromSettings = !string.IsNullOrWhiteSpace(o.LogoPath) && !(config?.Logo is not null && dir is not null && o.LogoPath == ResolveInside(dir, config.Logo));
-        var logoSource = logoFromSettings ? "settings" : config?.Logo is not null ? "branding" : "none";
-        string? file = logoFromSettings ? o.LogoPath : null;
-        var state = LogoState.None;
-        int? w = null, h = null;
-        if (!logoFromSettings && config?.Logo is not null && dir is not null)
-        {
-            file = ResolveInside(dir, config.Logo);
-            if (file is null) { state = LogoState.OutsideDirectory; problems.Add($"logo path '{config.Logo}' is not a file inside the branding directory"); }
-        }
-        if (file is not null && state == LogoState.None)
-        {
-            if (!File.Exists(file)) { state = LogoState.Missing; problems.Add("logo file not found: " + file); }
-            else if (DocumentBranding.LoadLogoBytes(file) is not { } bytes) { state = LogoState.Unreadable; problems.Add("logo file is not a readable PNG or JPEG of at most 5 MB: " + file); }
-            else
-            {
-                try
-                {
-                    using var img = XImage.FromStream(new MemoryStream(bytes));
-                    (w, h) = (img.PixelWidth, img.PixelHeight);
-                }
-                catch (Exception) { state = LogoState.Unreadable; }
-                if (state == LogoState.None)
-                {
-                    state = Math.Min(w ?? 0, h ?? 0) < MinLogoPixels ? LogoState.TooSmall : LogoState.Ok;
-                    if (state == LogoState.TooSmall) problems.Add($"logo is {w} x {h} px, the source should be at least {MinLogoPixels} x {MinLogoPixels} px");
-                }
-            }
-        }
-
+        var logo = InspectImage("logo", o.LogoPath, config?.Logo, dir, shorterSide: true, problems);
+        var emblem = InspectImage("emblem", o.EmblemPath, config?.Emblem, dir, shorterSide: false, problems);
         var color = !string.IsNullOrWhiteSpace(o.PrimaryColor) ? o.PrimaryColor : null;
         var colorSource = color is null ? "none" : config?.BrandColor is not null && color == config.BrandColor ? "branding" : "settings";
-        if (color is not null && DocumentBranding.ParseColor(color) is null) { problems.Add($"primary colour '{color}' is not a hex colour; PDFs and mails use dark grey"); }
-        if (config is not null && config.BrandColor is not null && DocumentBranding.ParseColor(config.BrandColor) is null)
+        if (color is not null && DocumentBranding.ParseColor(color) is null) problems.Add($"primary colour '{color}' is not a hex colour; PDFs and mails use dark grey");
+        if (config?.BrandColor is not null && DocumentBranding.ParseColor(config.BrandColor) is null)
             problems.Add($"branding.colors.brand '{config.BrandColor}' is not a hex colour");
-        return new(dir, config is not null, config?.ClubName, file, logoSource, state, w, h, color, colorSource, config?.ImprintUrl, config?.PrivacyUrl, problems);
+        return new(dir, config is not null, config?.ClubName, logo.File, logo.Source, logo.State, logo.Width, logo.Height, emblem, logo.MailTooLarge,
+            color, colorSource, config?.ImprintUrl, config?.PrivacyUrl, problems);
+    }
+
+    private static BrandingImage InspectImage(string what, string? effectivePath, string? configPath, string? dir, bool shorterSide, List<string> problems)
+    {
+        var fromSettings = !string.IsNullOrWhiteSpace(effectivePath) && !(configPath is not null && dir is not null && effectivePath == ResolveInside(dir, configPath));
+        var source = fromSettings ? "settings" : configPath is not null ? "branding" : "none";
+        var file = fromSettings ? effectivePath : null;
+        var state = LogoState.None;
+        if (!fromSettings && configPath is not null && dir is not null)
+        {
+            file = ResolveInside(dir, configPath);
+            if (file is null) { state = LogoState.OutsideDirectory; problems.Add($"{what} path '{configPath}' is not a file inside the branding directory"); }
+        }
+        if (file is null || state != LogoState.None) return new(file, source, state, null, null, false);
+        if (!File.Exists(file)) { problems.Add($"{what} file not found: {file}"); return new(file, source, LogoState.Missing, null, null, false); }
+        if (DocumentBranding.LoadLogoBytes(file) is not { } bytes)
+        {
+            var wrong = IsOtherImage(file);
+            problems.Add(wrong
+                ? $"{what} file is not PNG or JPEG (WEBP and SVG do not work in PDFs): {file}"
+                : $"{what} file is not a readable PNG or JPEG of at most 5 MB: {file}");
+            return new(file, source, wrong ? LogoState.WrongFormat : LogoState.Unreadable, null, null, false);
+        }
+        int w, h;
+        try
+        {
+            using var img = XImage.FromStream(new MemoryStream(bytes));
+            (w, h) = (img.PixelWidth, img.PixelHeight);
+        }
+        catch (Exception)
+        {
+            problems.Add($"{what} file cannot be decoded: {file}");
+            return new(file, source, LogoState.Unreadable, null, null, false);
+        }
+        var tooLarge = bytes.Length > MaxMailImageBytes;
+        if (tooLarge) problems.Add($"{what} is {bytes.Length / 1024} KB; mails show it only up to {MaxMailImageBytes / 1024} KB, PDFs and the web app are not affected");
+        var small = (shorterSide ? Math.Min(w, h) : h) < MinLogoPixels;
+        if (small) problems.Add($"{what} is {w} x {h} px; for a sharp PDF and screen it needs at least {MinLogoPixels} px {(shorterSide ? "on the shorter side" : "in height")} ({RecommendedLogoPixels} px recommended)");
+        return new(file, source, small ? LogoState.TooSmall : LogoState.Ok, w, h, tooLarge);
+    }
+
+    private static bool IsOtherImage(string file)
+    {
+        try
+        {
+            using var f = File.OpenRead(file);
+            var head = new byte[16];
+            var n = f.Read(head, 0, head.Length);
+            var text = System.Text.Encoding.ASCII.GetString(head, 0, n);
+            return (text.StartsWith("RIFF") && text.Contains("WEBP")) || text.StartsWith("GIF8") || text.StartsWith("<?xml") || text.StartsWith("<svg") || text.StartsWith("BM");
+        }
+        catch (Exception) { return false; }
     }
 }
 

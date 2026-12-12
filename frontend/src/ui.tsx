@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { publicRequest } from './api'
-import { getConfig, logoUrl } from './config'
+import { emblemUrl, getConfig, logoUrl } from './config'
 
 /** Loads data on mount and on reload(); returns [data, error, reload]. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []): [T | null, string | null, () => void] {
@@ -51,6 +51,21 @@ export const Card = ({ title, children, actions }: { title?: string; children: R
 export const Badge = ({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'ok' | 'warn' | 'bad' | 'neutral' }) => (
   <span className={`badge ${tone}`}>{children}</span>
 )
+
+/**
+ * Logo, club name and emblem as one group (logo left, emblem right, both decorative: the name is text). Without images
+ * only the name shows. `big`: larger and centred, for the pages before login and the public pages.
+ */
+export const BrandGroup = ({ big, heading }: { big?: boolean; heading?: boolean }) => {
+  const logo = logoUrl(), emblem = emblemUrl(), name = getConfig().clubName
+  return (
+    <div className={big ? 'brand-group big' : 'brand-group'}>
+      {logo && <img className="brand-logo" src={logo} alt="" />}
+      {name && (heading ? <h1 className="brand-name">{name}</h1> : <strong className="brand-name">{name}</strong>)}
+      {emblem && <img className="brand-emblem" src={emblem} alt="" />}
+    </div>
+  )
+}
 
 /** The club logo from the configuration; renders nothing if none is set. */
 export const Logo = ({ className }: { className?: string }) => {

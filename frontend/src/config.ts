@@ -2,9 +2,11 @@
 export type ColorToken = 'brand' | 'brandInk' | 'brandDark' | 'accent' | 'accentInk' | 'bg' | 'card' | 'ink' | 'muted' | 'line'
 
 export type Branding = {
-  /** Path to the logo (SVG or square raster, at least 1024 px), served from the same origin. */
+  /** Path to the logo (square, PNG or JPEG; 1024 px recommended), shown left of the club name; decorative. Same origin. */
   logo?: string
-  /** Path to the favicon; defaults to the logo. */
+  /** Path to the emblem (PNG or JPEG, tall and narrow, e.g. 3:5), shown right of the club name; decorative. */
+  emblem?: string
+  /** Path to the favicon; defaults to the emblem, then the logo. */
   favicon?: string
   colors?: Partial<Record<ColorToken, string>>
   fontFamily?: string
@@ -27,11 +29,23 @@ let config: AppConfig | null = null
 /** Runtime config from /config.json, so the same image serves any club. */
 export async function loadConfig(): Promise<AppConfig> {
   if (!config) {
-    config = (await (await fetch('/config.json')).json()) as AppConfig
+    config = await readConfig()
     if (typeof config.clubName !== 'string') config.clubName = ''
     applyBranding(config)
   }
   return config
+}
+
+/**
+ * The club directory first (`/club/config.json`: config.json, logo, favicon and fonts in one place), then the
+ * `/config.json` next to index.html. Where the club directory has no config.json the web server answers with index.html.
+ */
+async function readConfig(): Promise<AppConfig> {
+  try {
+    const r = await fetch('/club/config.json')
+    if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) return (await r.json()) as AppConfig
+  } catch { /* fall back to the older location */ }
+  return (await (await fetch('/config.json')).json()) as AppConfig
 }
 
 export const getConfig = () => {
@@ -57,7 +71,7 @@ function applyBranding(c: AppConfig) {
     link.href = b.stylesheet
     document.head.appendChild(link)
   }
-  const icon = b.favicon ?? b.logo
+  const icon = b.favicon ?? b.emblem ?? b.logo
   if (icon && isLocalPath(icon)) {
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
     if (link) { link.href = icon; link.removeAttribute('type') }
@@ -70,11 +84,17 @@ function applyBranding(c: AppConfig) {
 /** Logo, colour and name as the web app uses them; the settings page shows them next to what PDFs and mails use. */
 export const webBranding = () => {
   const c = getConfig()
-  return { clubName: c.clubName, logo: logoUrl(), brand: c.branding?.colors?.brand ?? null, favicon: c.branding?.favicon ?? c.branding?.logo ?? null }
+  return { clubName: c.clubName, logo: logoUrl(), emblem: emblemUrl(), brand: c.branding?.colors?.brand ?? null }
 }
 
 /** The logo path, if one is configured and served from the same origin (the CSP allows no other images). */
 export const logoUrl = () => {
   const logo = getConfig().branding?.logo
   return logo && isLocalPath(logo) ? logo : null
+}
+
+/** The emblem path, under the same rules as the logo. */
+export const emblemUrl = () => {
+  const emblem = getConfig().branding?.emblem
+  return emblem && isLocalPath(emblem) ? emblem : null
 }

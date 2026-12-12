@@ -16,14 +16,14 @@ public class ClubBrandingTests
           "clubName": "Segelclub Seewinkel",
           "authority": "https://login.seewinkel.example/realms/seewinkel",
           "clientId": "vereinsmeier-web",
-          "branding": { "logo": "/club/logo.png", "colors": { "brand": "#0b7285", "accent": "#e8590c" } },
+          "branding": { "logo": "/club/logo.png", "emblem": "/club/emblem.png", "colors": { "brand": "#0b7285", "accent": "#e8590c" } },
           "imprintUrl": "https://seewinkel.example/impressum",
           "privacyUrl": "https://seewinkel.example/datenschutz"
         }
         """;
 
-    internal static byte[] Png(int pixelsPerModule) =>
-        new PngByteQRCode(new QRCodeGenerator().CreateQrCode("seewinkel", QRCodeGenerator.ECCLevel.L)).GetGraphic(pixelsPerModule, [11, 114, 133, 255], [255, 255, 255, 0]);
+    internal static byte[] Png(int pixelsPerModule, string text = "seewinkel") =>
+        new PngByteQRCode(new QRCodeGenerator().CreateQrCode(text, QRCodeGenerator.ECCLevel.L)).GetGraphic(pixelsPerModule, [11, 114, 133, 255], [255, 255, 255, 0]);
 
     /// <summary>A branding directory of the invented club; <paramref name="config"/> replaces the default config.json.</summary>
     internal static string Directory(string? config = ConfigJson, byte[]? logo = null, string logoName = "logo.png")
@@ -31,12 +31,13 @@ public class ClubBrandingTests
         var dir = System.IO.Directory.CreateTempSubdirectory("vm-branding").FullName;
         if (config is not null) File.WriteAllText(Path.Combine(dir, "config.json"), config);
         File.WriteAllBytes(Path.Combine(dir, logoName), logo ?? Png(40));
+        File.WriteAllBytes(Path.Combine(dir, "emblem.png"), Png(24, "emblem"));
         return dir;
     }
 
-    private static ClubOptions Applied(string? dir, string? logoPath = null, string? color = null)
+    private static ClubOptions Applied(string? dir, string? logoPath = null, string? color = null, string? emblemPath = null)
     {
-        var o = new ClubOptions { BrandingPath = dir, LogoPath = logoPath, PrimaryColor = color };
+        var o = new ClubOptions { BrandingPath = dir, LogoPath = logoPath, PrimaryColor = color, EmblemPath = emblemPath };
         ClubBranding.Apply(o);
         return o;
     }
@@ -53,6 +54,7 @@ public class ClubBrandingTests
         var dir = Directory();
         var o = Applied(dir);
         Assert.Equal(Path.Combine(dir, "logo.png"), o.LogoPath);
+        Assert.Equal(Path.Combine(dir, "emblem.png"), o.EmblemPath);
         Assert.Equal("#0b7285", o.PrimaryColor);
         Assert.Equal("Segelclub Seewinkel", o.Name);
         Assert.Equal("https://seewinkel.example/datenschutz", o.Application.PrivacyUrl);
@@ -150,13 +152,14 @@ public class ClubBrandingTests
         Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
         var message = MailOutbox.Build(new OutboxMail { To = "anna@example.org", Subject = "Hallo", Body = "Text", MessageId = "x@seewinkel.example" },
             new MailOptions { FromAddress = "verwaltung@seewinkel.example" }, o);
-        Assert.DoesNotContain("cid:", message.HtmlBody);
+        Assert.DoesNotContain("cid:logo", message.HtmlBody);
     }
 
     [Fact]
     public void Broken_logo_is_reported_and_the_pdf_still_works()
     {
         var dir = Directory(logo: Encoding.ASCII.GetBytes("this is not an image"));
+        File.Delete(Path.Combine(dir, "emblem.png"));
         var o = Applied(dir);
         o.Iban = "AT611904300234573201";
         Assert.Equal(LogoState.Unreadable, ClubBranding.Inspect(o).Logo);
@@ -168,10 +171,11 @@ public class ClubBrandingTests
     [Fact]
     public void Small_logo_is_a_warning_but_still_used()
     {
-        var o = Applied(Directory(logo: Png(8)));
+        var o = Applied(Directory(logo: Png(8, "x")));
         var status = ClubBranding.Inspect(o);
         Assert.Equal(LogoState.TooSmall, status.Logo);
-        Assert.True(status.LogoWidth < 1024);
+        Assert.True(status.LogoWidth < ClubBranding.MinLogoPixels);
+        Assert.Contains("1024 px recommended", Assert.Single(status.Problems));
         Assert.NotNull(o.LogoPath);
         Assert.NotNull(DocumentBranding.LoadLogo(o.LogoPath));
     }
@@ -220,5 +224,85 @@ public class ClubBrandingTests
         var dir = Directory();
         Assert.Equal(Path.Combine(dir, "logo.png"), ClubBranding.ResolveInside(dir, "logo.png"));
         Assert.Equal(Path.Combine(dir, "img", "logo.png"), ClubBranding.ResolveInside(dir, "/club/img/logo.png"));
+    }
+
+    [Fact]
+    public void Logo_of_1024_is_not_needed_but_256_is()
+    {
+        Assert.Equal(LogoState.Ok, ClubBranding.Inspect(Applied(Directory(logo: Png(16, "x")))).Logo); // about 460 px: sharp enough, no warning
+        Assert.Equal(LogoState.TooSmall, ClubBranding.Inspect(Applied(Directory(logo: Png(8, "x")))).Logo); // about 230 px
+    }
+
+    [Fact]
+    public void Emblem_goes_right_of_the_name_in_pdf_and_mail()
+    {
+        var club = Applied(Directory());
+        club.Iban = "AT611904300234573201";
+        var withoutEmblem = Applied(Directory());
+        withoutEmblem.EmblemPath = null;
+        withoutEmblem.Iban = club.Iban;
+        Assert.True(ImageCount(FeeNoticePdf.Render(club, Anna, Claim, new DateOnly(2026, 12, 7), null)) > ImageCount(FeeNoticePdf.Render(withoutEmblem, Anna, Claim, new DateOnly(2026, 12, 7), null)));
+
+        var message = MailOutbox.Build(new OutboxMail { To = "anna@example.org", Subject = "Hallo", Body = "Text", MessageId = "x@seewinkel.example" },
+            new MailOptions { FromAddress = "verwaltung@seewinkel.example" }, club);
+        var html = message.HtmlBody!;
+        var (logoAt, nameAt, emblemAt) = (html.IndexOf("cid:logo@", StringComparison.Ordinal), html.IndexOf(">Segelclub Seewinkel</td>", StringComparison.Ordinal), html.IndexOf("cid:emblem@", StringComparison.Ordinal));
+        Assert.True(logoAt > 0 && logoAt < nameAt && nameAt < emblemAt, "order logo, name, emblem");
+        Assert.Equal(2, html.Split("alt=\"\"").Length - 1); // both decorative
+        Assert.Equal(2, message.BodyParts.Count(p => p.ContentType.MediaType == "image"));
+
+        var single = MailOutbox.Build(new OutboxMail { To = "anna@example.org", Subject = "Hallo", Body = "Text", MessageId = "x@seewinkel.example" },
+            new MailOptions { FromAddress = "verwaltung@seewinkel.example" }, withoutEmblem);
+        Assert.DoesNotContain("cid:emblem", single.HtmlBody);
+        Assert.Contains("text-align:left", single.HtmlBody);
+    }
+
+    [Fact]
+    public void Emblem_only_pdf_still_renders_and_a_broken_emblem_is_ignored()
+    {
+        var club = new ClubOptions { Iban = "AT611904300234573201", EmblemPath = Path.Combine(Directory(), "emblem.png") };
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(FeeNoticePdf.Render(club, Anna, Claim, new DateOnly(2026, 12, 7), null), 0, 4));
+        club.EmblemPath = Path.Combine(Directory(), "config.json");
+        var pdf = FeeNoticePdf.Render(club, Anna, Claim, new DateOnly(2026, 12, 7), null);
+        Assert.Equal(ImageCount(FeeNoticePdf.Render(new ClubOptions { Iban = club.Iban }, Anna, Claim, new DateOnly(2026, 12, 7), null)), ImageCount(pdf));
+    }
+
+    [Fact]
+    public void Emblem_path_outside_missing_or_in_a_wrong_format_is_reported()
+    {
+        var outside = Applied(Directory(config: ConfigJson.Replace("/club/emblem.png", "../secret.png")));
+        Assert.Null(outside.EmblemPath);
+        Assert.Equal(LogoState.OutsideDirectory, ClubBranding.Inspect(outside).Emblem.State);
+
+        var dir = Directory();
+        File.Delete(Path.Combine(dir, "emblem.png"));
+        Assert.Equal(LogoState.Missing, ClubBranding.Inspect(Applied(dir)).Emblem.State);
+
+        File.WriteAllBytes(Path.Combine(dir, "emblem.png"), Encoding.ASCII.GetBytes("RIFF\0\0\0\0WEBPVP8 ........"));
+        var webp = ClubBranding.Inspect(Applied(dir));
+        Assert.Equal(LogoState.WrongFormat, webp.Emblem.State);
+        Assert.Contains("WEBP", Assert.Single(webp.Problems));
+        Assert.Equal(LogoState.Ok, webp.Logo); // the logo is not affected
+    }
+
+    [Fact]
+    public void Old_emblem_setting_wins_and_a_large_image_stays_out_of_mails()
+    {
+        var other = Path.Combine(Directory(), "other.png");
+        File.WriteAllBytes(other, Png(12));
+        var o = Applied(Directory(), emblemPath: other);
+        Assert.Equal(other, o.EmblemPath);
+        Assert.Equal("settings", ClubBranding.Inspect(o).Emblem.Source);
+
+        var big = Directory(logo: Png(40));
+        File.WriteAllBytes(Path.Combine(big, "logo.png"), [.. Png(40), .. new byte[ClubBranding.MaxMailImageBytes]]); // valid PNG followed by padding
+        var club = Applied(big);
+        var status = ClubBranding.Inspect(club);
+        Assert.True(status.LogoMailTooLarge);
+        var message = MailOutbox.Build(new OutboxMail { To = "anna@example.org", Subject = "Hallo", Body = "Text", MessageId = "x@seewinkel.example" },
+            new MailOptions { FromAddress = "verwaltung@seewinkel.example" }, club);
+        Assert.DoesNotContain("cid:logo", message.HtmlBody);
+        Assert.Contains("cid:emblem", message.HtmlBody);
+        Assert.Contains("Segelclub Seewinkel", message.HtmlBody);
     }
 }

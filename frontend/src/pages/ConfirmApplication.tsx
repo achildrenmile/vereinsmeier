@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { ApiError, publicRequest } from '../api'
 import type { ApplicationStatus, DeclarationKind } from '../applications/model'
-import { ErrorBox, LegalLinks, Logo } from '../ui'
+import { ErrorBox, LegalLinks, BrandGroup } from '../ui'
 
 type Info = {
   role: 'Applicant' | 'Guardian'; applicantName: string; confirmed: boolean; declarations: { kind: DeclarationKind; text: string }[]
@@ -29,7 +29,7 @@ export default function ConfirmApplication() {
   return (
     <>
       <section className="narrow card application">
-        <Logo className="logo-big" />
+        <BrandGroup big />
         {token ? <Confirmation key={token} token={token} />
           : <>
             <h1>Link unvollständig</h1>
