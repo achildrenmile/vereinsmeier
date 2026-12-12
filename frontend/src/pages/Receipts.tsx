@@ -39,8 +39,8 @@ export default function Receipts() {
         <ErrorBox error={error} />
         <table><tbody>{(list ?? []).map(r => (
           <tr key={r.id} className="clickable" onClick={() => setOpen(r)}>
-            <td>{date(r.receivedAt)}</td>
-            <td>{r.filedName ?? r.note ?? r.originalFileName}<br /><span className="muted">{r.sender}</span></td>
+            <td className="hide-sm">{date(r.receivedAt)}</td>
+            <td className="wrap">{r.filedName ?? r.note ?? r.originalFileName}<br /><span className="muted">{r.sender}</span><div className="only-sm muted">{date(r.receivedAt)}</div></td>
             <td>{eur(r.amount ?? r.suggestedAmount)}</td>
             <td><Badge tone={r.status === 'Confirmed' ? 'ok' : r.status === 'Rejected' ? 'neutral' : 'warn'}>{{ Pending: 'zu prüfen', Confirmed: 'abgelegt', Rejected: 'verworfen' }[r.status]}</Badge></td>
           </tr>))}</tbody></table>

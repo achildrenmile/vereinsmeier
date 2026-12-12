@@ -22,7 +22,7 @@ export default function YearEnd({ year, canWrite, closed, onChange }: { year: nu
       </button>}>
       <p className="muted">Kontostand laut Kontoauszug zum 31.12. mit dem Buchstand vergleichen. Eine Differenz muss geklärt oder begründet werden, bevor das Jahr abgeschlossen werden kann.</p>
       <table>
-        <thead><tr><th>Konto</th><th>Buchstand</th><th>Laut Auszug</th><th>Differenz</th><th></th></tr></thead>
+        <thead><tr><th>Konto</th><th>Buchstand</th><th className="hide-sm">Laut Auszug</th><th>Differenz</th><th className="hide-sm"></th></tr></thead>
         <tbody>{(lines ?? []).map(l => <BalanceRow key={l.accountId} year={year} l={l} canWrite={canWrite && !closed} onDone={done} />)}</tbody>
       </table>
       <ErrorBox error={pdfError ?? error} />
@@ -40,28 +40,32 @@ function BalanceRow({ year, l, canWrite, onDone }: { year: number; l: BalanceLin
     : l.difference === 0 ? <Badge tone="ok">stimmt</Badge>
     : l.acknowledged ? <Badge tone="warn">bestätigt</Badge> : <Badge tone="bad">offen</Badge>
 
-  return (
+  const statement = <>{l.statementBalance == null ? '–' : eur(l.statementBalance)}
+    {l.statementDate && <><br /><span className="muted">{date(l.statementDate)}{l.source === 'Camt053' ? ' · camt.053' : ''} · {l.recordedBy}</span></>}</>
+  const actions = <>
+    {canWrite && <div className="row">
+      {l.imported && <button className="secondary" disabled={busy} onClick={() => run(() => api.put(url, { statementBalance: null, useImported: true }))}>
+        Aus Auszug {date(l.imported.date)} übernehmen ({eur(l.imported.amount)})</button>}
+      <input type="number" step="0.01" placeholder="Stand laut Auszug" value={amount} onChange={e => setAmount(e.target.value)} />
+      <button className="secondary" disabled={busy || amount === ''} onClick={() => run(() => api.put(url, { statementBalance: +amount, useImported: false }))}>Erfassen</button>
+    </div>}
+    {canWrite && l.difference != null && l.difference !== 0 && !l.acknowledged && <div className="row">
+      <input placeholder="Begründung der Differenz" value={note} onChange={e => setNote(e.target.value)} />
+      <button className="secondary" disabled={busy || !note.trim()} onClick={() => run(() => api.post(`${url}/acknowledge`, { note }))}>Differenz bestätigen</button>
+    </div>}
+    <ErrorBox error={error} />
+  </>
+
+  // On a phone the statement and the actions get a line of their own below the account.
+  return <>
     <tr>
-      <td>{l.name}<br /><span className="muted">{l.kind === 'Bank' ? 'Bank' : 'Kassa (Kassasturz)'}</span></td>
+      <td className="wrap">{l.name}<br /><span className="muted">{l.kind === 'Bank' ? 'Bank' : 'Kassa (Kassasturz)'}</span></td>
       <td>{eur(l.bookBalance)}</td>
-      <td>{l.statementBalance == null ? '–' : eur(l.statementBalance)}
-        {l.statementDate && <><br /><span className="muted">{date(l.statementDate)}{l.source === 'Camt053' ? ' · camt.053' : ''} · {l.recordedBy}</span></>}</td>
-      <td className={l.difference ? 'neg' : ''}>{l.difference == null ? '–' : eur(l.difference)}
+      <td className="hide-sm">{statement}</td>
+      <td className={l.difference ? 'neg wrap' : 'wrap'}>{l.difference == null ? '–' : eur(l.difference)}
         {l.acknowledgedNote && <><br /><span className="muted">{l.acknowledgedBy}: {l.acknowledgedNote}</span></>}</td>
-      <td>
-        {status}
-        {canWrite && <div className="row">
-          {l.imported && <button className="secondary" disabled={busy} onClick={() => run(() => api.put(url, { statementBalance: null, useImported: true }))}>
-            Aus Auszug {date(l.imported.date)} übernehmen ({eur(l.imported.amount)})</button>}
-          <input type="number" step="0.01" placeholder="Stand laut Auszug" value={amount} onChange={e => setAmount(e.target.value)} />
-          <button className="secondary" disabled={busy || amount === ''} onClick={() => run(() => api.put(url, { statementBalance: +amount, useImported: false }))}>Erfassen</button>
-        </div>}
-        {canWrite && l.difference != null && l.difference !== 0 && !l.acknowledged && <div className="row">
-          <input placeholder="Begründung der Differenz" value={note} onChange={e => setNote(e.target.value)} />
-          <button className="secondary" disabled={busy || !note.trim()} onClick={() => run(() => api.post(`${url}/acknowledge`, { note }))}>Differenz bestätigen</button>
-        </div>}
-        <ErrorBox error={error} />
-      </td>
+      <td className="hide-sm">{status}{actions}</td>
     </tr>
-  )
+    <tr className="only-sm"><td colSpan={3} className="wrap">{status} laut Auszug: {statement}{actions}</td></tr>
+  </>
 }

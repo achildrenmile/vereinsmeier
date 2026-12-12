@@ -55,12 +55,12 @@ export default function ResolutionRegister({ version }: { version: number }) {
 function RegisterRow({ r, open, onToggle, onChanged }: { r: ResolutionDetail; open: boolean; onToggle: () => void; onChanged: () => void }) {
   return <>
     <tr className="clickable" onClick={onToggle}>
-      <td>{r.label}</td><td className="hide-sm">{date(r.date)}</td>
+      <td>{r.label}<div className="only-sm muted">{date(r.date)}</div></td><td className="hide-sm">{date(r.date)}</td>
       <td className="wrap">{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.withoutMeetingReason && <> <Badge tone="warn">ohne Sitzung erfasst</Badge></>}{r.requirement && <div className="muted">{r.requirement}</div>}</td>
       <td className="hide-sm">{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</td>
       <td><Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge></td>
     </tr>
-    {open && <tr><td colSpan={5}><ResolutionDetails r={r} onChanged={onChanged} /></td></tr>}
+    {open && <tr><td colSpan={5} className="wrap"><ResolutionDetails r={r} onChanged={onChanged} /></td></tr>}
   </>
 }
 
