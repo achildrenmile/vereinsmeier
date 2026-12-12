@@ -22,12 +22,17 @@ Confirmation tokens are 256-bit random values; only the SHA-256 hash is stored. 
 Sent mails stay in `outbox_mails`, so a raw token is readable in the mail body there until the link is used. On confirmation the body is replaced by a short note; a link that is never used expires after `ConfirmationDays`, and the daily job deletes the application together with its mails. Backups made in between can contain a token, which is worthless after use or expiry.
 
 ## Intake rules
-- The public form answers a duplicate address exactly like a success. The address itself gets a notice, at most one in 24 hours. Validation errors never mention existing applications or members.
+- The public form answers every valid submission the same way, whatever is known about the address. An application in progress (`Applied`, `Accepted`) or a membership stays untouched and the address gets a notice, at most one in 24 hours. Validation errors never mention existing applications or members.
+- An `Unconfirmed` application does not block its address: a new submission replaces it completely (row, proof, mails, tokens), also after the applicant confirmed and while the guardian is still missing. This covers mistyped guardian addresses, lost mails and applications by strangers. A paper entry replaces it as well.
+- The confirmation page shows what was entered, so that the recipient notices data typed in by somebody else.
+- Mail limits per recipient and 24 hours: `Application:ConfirmationMailsPerDay` and `Application:GuardianMailsPerDay` (default 3 each). Above the first the form answers as usual and changes nothing; above the second the applicant's confirmation is refused with 429 and a message, and the link can be used again later. The counts are kept in memory only: the mails of a replaced application are deleted, and keeping the address elsewhere would defeat that. A restart resets them.
+- At most `Application:MaxUnconfirmed` (default 200) unconfirmed applications can be open; above that the form answers 503 for every address alike.
+- Rate limits count an IPv6 client by its /64.
 - The mail to an unconfirmed address contains nothing that was typed into the form. Names that could carry a web address are rejected, because the applicant's name is mailed to the guardian.
-- The confirmation period counts from the submission for both confirmations. Expired applications are ignored everywhere before the daily job deletes them.
+- The confirmation period (`ConfirmationDays`) counts from the submission. The guardian has at least 3 days from the moment the own mail is sent, which is the time of the applicant's confirmation. Expired applications are ignored everywhere before the daily job deletes them.
 - A proof or guardian that the category or age does not need is not stored. The content type of a proof comes from its first bytes; it is served as attachment only.
 - All writes of the intake run under one Postgres advisory lock, so parallel requests cannot pass the duplicate check or confirm twice.
-- A used challenge is remembered in memory until it expires: this needs a single API replica.
+- Used challenges and mail counts are remembered in memory: this needs a single API replica.
 
 ## API contract
 Enums are JSON strings, dates `yyyy-MM-dd`, errors `422 {error}`. Property names are camelCase.
@@ -35,9 +40,9 @@ Enums are JSON strings, dates `yyyy-MM-dd`, errors `422 {error}`. Property names
 ### Public (anonymous)
 - `GET /api/applications/form` → `{ feeCategories: [{key,label,amount,maxAge,requiresProof}], declarations: [{kind,text,required,url}], textVersion, course: {name,fee,startsOn}|null, confirmationDays }`
 - `GET /api/applications/challenge` → `{ challenge, difficulty }`
-- `POST /api/applications` (rate limited) → `201 {}`. Body: `{ firstName, lastName, email, phone, callSign, birthDate, street, postalCode, city, feeCategory, proof: {fileName, contentBase64}|null, household: [{firstName,lastName,birthDate,email,phone,callSign}], course: bool, guardianName, guardianEmail, statutesAccepted, privacyAccepted, photoConsent, textVersion, challenge, nonce, website }`
-- `POST /api/applications/confirmation` `{token}` → `{ role: "Applicant"|"Guardian", applicantName, confirmed, declarations: [{kind,text}] }` (reads only)
-- `POST /api/applications/confirm` `{token}` → `{ status, waitingForGuardian }`
+- `POST /api/applications` (rate limited) → `201 {}`, `503 {error}` when too many are unconfirmed. Body: `{ firstName, lastName, email, phone, callSign, birthDate, street, postalCode, city, feeCategory, proof: {fileName, contentBase64}|null, household: [{firstName,lastName,birthDate,email,phone,callSign}], course: bool, guardianName, guardianEmail, statutesAccepted, privacyAccepted, photoConsent, textVersion, challenge, nonce, website }`
+- `POST /api/applications/confirmation` `{token}` → `{ role: "Applicant"|"Guardian", applicantName, confirmed, declarations: [{kind,text}], details: [{label,value}] }` (reads only). `details` is what was entered, with German labels; empty once this person has confirmed
+- `POST /api/applications/confirm` `{token}` → `{ status, waitingForGuardian }`, `429 {error}` when the guardian's address got too many mails
 
 ### Präsidium (`Policies.Praesidium`)
 - `GET /api/membership-applications?status=` → `ApplicationListItem[]`: `{ id, status, name, callSign, feeCategory, courseName, submittedAt, decidedAt, total, suggestedPayments }` (number of suggested bank lines)

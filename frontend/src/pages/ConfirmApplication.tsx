@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ApiError, publicRequest } from '../api'
 import type { ApplicationStatus, DeclarationKind } from '../applications/model'
 import { ErrorBox, LegalLinks, Logo } from '../ui'
 
-type Info = { role: 'Applicant' | 'Guardian'; applicantName: string; confirmed: boolean; declarations: { kind: DeclarationKind; text: string }[] }
+type Info = {
+  role: 'Applicant' | 'Guardian'; applicantName: string; confirmed: boolean; declarations: { kind: DeclarationKind; text: string }[]
+  /** What was entered; empty after the confirmation. */
+  details: { label: string; value: string }[]
+}
 type Result = { status: ApplicationStatus; waitingForGuardian: boolean }
 
 /** The link carries the token as "#<token>" or "#token=<token>". */
@@ -83,11 +87,16 @@ function Confirmation({ token }: { token: string }) {
       {guardian
         ? <p><strong>{info.applicantName}</strong> ist unter 18 und möchte Mitglied werden. Mit deiner Bestätigung stimmst du als erziehungsberechtigte Person dem Antrag zu.</p>
         : <p>Du bestätigst den Mitgliedsantrag von <strong>{info.applicantName}</strong> und dass diese E-Mail-Adresse dir gehört.</p>}
+      {info.details.length > 0 && <>
+        <h2>Angaben im Antrag</h2>
+        <p>Bitte prüfe, ob alles stimmt. Bestätige nicht, wenn jemand anderer diese Daten eingegeben hat.</p>
+        <dl className="facts">{info.details.map(d => <Fragment key={d.label}><dt>{d.label}</dt><dd>{d.value}</dd></Fragment>)}</dl>
+      </>}
       {info.declarations.length > 0 && <>
         <h2>Abgegebene Erklärungen</h2>
         <ul>{info.declarations.map(d => <li key={d.kind}>{d.text}</li>)}</ul>
       </>}
-      <p className="muted">Du kennst diesen Antrag nicht? Dann schließ die Seite einfach. Ohne Bestätigung wird er automatisch gelöscht.</p>
+      <p className="muted">Etwas stimmt nicht? {guardian ? 'Dann bestätige nicht und bitte die antragstellende Person, den Antrag neu zu stellen.' : <>Dann <a href="/antrag">stelle den Antrag neu</a>; er ersetzt diesen.</>} Du kennst diesen Antrag nicht? Dann schließ die Seite einfach. Ohne Bestätigung wird er automatisch gelöscht.</p>
       <ErrorBox error={error?.message ?? null} />
       <button disabled={busy} onClick={confirm}>{busy ? 'Wird bestätigt …' : 'Jetzt bestätigen'}</button>
     </>
