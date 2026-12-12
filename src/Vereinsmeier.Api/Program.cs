@@ -65,6 +65,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<MailOutboxWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
+builder.Services.AddScoped<PraesidiumMail>();
 builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
