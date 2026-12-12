@@ -139,13 +139,6 @@ api.MapApplicationIntake().MapAdmission().MapOnboarding();
 api.MapGovernance();
 
 // Members
-api.MapPost("/applications", async (ApplicationInput input, MemberService s, CancellationToken ct) =>
-    // Honeypot: the hidden "website" field is only filled in by bots; answer as if saved.
-    !string.IsNullOrEmpty(input.Website)
-        ? Results.Created("", new { })
-        : Results.Created("", MemberDto.From(await s.ApplyAsync(input, ct))))
-    .AllowAnonymous().RequireRateLimiting(RateLimits.Applications);
-
 var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);
 members.MapGet("/", async (VereinsDb db, MemberStatus? status, CancellationToken ct) =>
     (await db.Members.Where(m => status == null || m.Status == status)

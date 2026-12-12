@@ -64,7 +64,7 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
-    public async Task Health_public_application_and_role_protection()
+    public async Task Health_and_role_protection()
     {
         await using var f = Factory();
         var http = f.CreateClient();
@@ -72,23 +72,12 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/healthz")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/members")).StatusCode);
 
-        var apply = await http.PostAsJsonAsync("/api/applications", new
-        {
-            firstName = "Anna", lastName = "Musterfrau", email = "anna@example.org", feeCategory = "single", privacyConsent = true,
-        });
-        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
-
-        var bad = await http.PostAsJsonAsync("/api/applications", new { firstName = "X", lastName = "Y", email = "x@example.org", feeCategory = "single", privacyConsent = false });
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.StatusCode);
-        Assert.Contains("Datenschutz", await bad.Content.ReadAsStringAsync());
-
         var member = new HttpRequestMessage(HttpMethod.Get, "/api/members");
         member.Headers.Add("X-Test-Roles", "mitglied");
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(member)).StatusCode);
 
         var list = await http.SendAsync(As(HttpMethod.Get, "/api/members", "praesident"));
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Contains("Musterfrau", await list.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, "/api/cash/years/2026/report", "rechnungspruefer"))).StatusCode);
         var auditorWrite = As(HttpMethod.Post, "/api/cash/entries", "rechnungspruefer");
@@ -211,26 +200,5 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(HttpStatusCode.OK, withOtp.StatusCode);
         Assert.Equal("nosniff", withOtp.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("no-store", withOtp.Headers.CacheControl?.ToString());
-    }
-
-    [Fact]
-    public async Task Application_form_is_rate_limited_and_has_a_honeypot()
-    {
-        await using var f = Factory();
-        var http = f.CreateClient();
-        object App(int i, string? website = null) => new
-        {
-            firstName = "Bot", lastName = "Test" + i, email = $"t{i}@example.org", feeCategory = "single", privacyConsent = true, website,
-        };
-
-        var trap = await http.PostAsJsonAsync("/api/applications", App(0, "https://spam.example"));
-        Assert.Equal(HttpStatusCode.Created, trap.StatusCode);
-        var list = await http.SendAsync(As(HttpMethod.Get, "/api/members", "praesident"));
-        Assert.DoesNotContain("Test0", await list.Content.ReadAsStringAsync());
-
-        // Limit 5 per IP and hour; the honeypot request above counts as well.
-        for (var i = 1; i <= 4; i++)
-            Assert.Equal(HttpStatusCode.Created, (await http.PostAsJsonAsync("/api/applications", App(i))).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await http.PostAsJsonAsync("/api/applications", App(5))).StatusCode);
     }
 }

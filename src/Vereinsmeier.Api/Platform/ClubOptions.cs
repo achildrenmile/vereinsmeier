@@ -35,7 +35,7 @@ public sealed class ClubOptions
     /// <summary>Arrears after which termination is suggested (statutes: 2 months).</summary>
     public int TerminationSuggestionMonths { get; set; } = 2;
 
-    /// <summary>Recipients of new-application notices. Empty: all active members with a Präsidium function.</summary>
+    /// <summary>Recipients of new-application notices. Empty: Präsident and Vizepräsidenten.</summary>
     public List<string> ApplicationNotificationEmails { get; set; } = [];
     /// <summary>Recipients of expiring exemption proof warnings. Empty: active members whose Präsidium function is "Kassier".</summary>
     public List<string> KassierEmails { get; set; } = [];
