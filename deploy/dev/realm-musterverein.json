@@ -50,6 +50,14 @@
   },
   "clients": [
     {
+      "clientId": "admin-cli",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "fullScopeAllowed": false
+    },
+    {
       "clientId": "vereinsmeier-web",
       "publicClient": true,
       "standardFlowEnabled": true,
@@ -164,10 +172,10 @@
   "permanentLockout": false,
   "failureFactor": 5,
   "maxFailureWaitSeconds": 900,
-  "waitIncrement": 60,
+  "waitIncrementSeconds": 60,
   "minimumQuickLoginWaitSeconds": 60,
   "maxDeltaTimeSeconds": 43200,
-  "passwordPolicy": "length(12) and notUsername and notEmail and passwordHistory(3)",
+  "passwordPolicy": "length(8) and notUsername and notEmail and passwordHistory(3)",
   "revokeRefreshToken": true,
   "refreshTokenMaxReuse": 0,
   "accessTokenLifespan": 300,
