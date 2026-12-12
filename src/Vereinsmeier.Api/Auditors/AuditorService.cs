@@ -306,18 +306,20 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
         if (t.MemberId is not null) throw new DomainException("Mitglieder finden ihre Daten unter „Mein Bereich“.");
         var terms = await db.AuditorTerms.AsNoTracking().Where(x => x.MemberId == null && x.Email == t.Email).OrderBy(x => x.StartsOn).ToListAsync(ct);
         var ids = terms.Select(x => x.Id).ToList();
-        var mails = await db.SentMails.AsNoTracking().Where(m => m.To.ToLower() == t.Email).OrderBy(m => m.At).ToListAsync(ct);
-        var links = await db.AccountLinks.AsNoTracking().Where(l => l.Email.ToLower() == t.Email).ToListAsync(ct);
-        var history = await db.AuditEntries.AsNoTracking().Where(a => ids.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
+        // Mails and accounts are only known by the address; if somebody else uses it too, they might be about that person.
         var name = t.Name ?? "";
-        var reports = (await db.AuditReports.AsNoTracking().OrderBy(r => r.Year).ToListAsync(ct)).Where(r => name != "" && r.Auditors.Contains(name, StringComparison.OrdinalIgnoreCase));
+        var shared = await db.Members.AnyAsync(m => m.Email.ToLower() == t.Email, ct)
+            || (await Privacy.PersonalData.FindAsync(db, [t.Email], terms.Select(x => x.Name ?? "").ToList(), ct)).Others.Count > 0;
+        var mails = shared ? [] : await db.SentMails.AsNoTracking().Where(m => m.To.ToLower() == t.Email).OrderBy(m => m.At).ToListAsync(ct);
+        var links = shared ? [] : await db.AccountLinks.AsNoTracking().Where(l => l.Email.ToLower() == t.Email).ToListAsync(ct);
+        var history = await db.AuditEntries.AsNoTracking().Where(a => ids.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
         return new
         {
             exportedAt = clock.GetUtcNow(),
             controller = club.Value.Name,
             person = new { t.Name, t.Email },
             auditorTerms = terms.Select(Describe),
-            auditReports = reports.Select(r => new { r.Year, r.Date, r.Auditors }),
+            auditReports = await Privacy.PersonalData.AuditReportsAsync(db, [name], ct),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt }),
             sentMails = mails.Select(m => new { m.At, m.To, m.Subject, m.Kind }),
             history = history.Select(a => new { a.At, a.Actor, a.Entity, a.Action, changes = JsonSerializer.Deserialize<JsonElement>(a.Changes) }),

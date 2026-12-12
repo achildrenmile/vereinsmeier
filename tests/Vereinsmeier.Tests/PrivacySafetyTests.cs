@@ -138,4 +138,57 @@ public class PrivacySafetyTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         }
         await app.InScopeAsync(async (_, db) => Assert.Single(await db.PrivacyInformation.ToListAsync()));
     }
+
+    [Fact]
+    public async Task The_member_export_leaves_out_mails_and_addresses_of_other_people()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (_, anna, _) = await app.AdmitAsync();
+        var photo = new Declaration { MemberId = anna.Id, Kind = DeclarationKind.Photo, Text = "Fotos", TextVersion = "1", GivenAt = app.Clock.Now };
+        var claim = new FeeClaim { MemberId = anna.Id, Year = 2026, Category = "single", Amount = 30m, PaidAmount = 30m, Status = ClaimStatus.Paid, DueDate = new(2026, 12, 20), Reference = "MV-2026-0002" };
+        await app.InScopeAsync(async (_, db) =>
+        {
+            // A child with the same address.
+            db.Members.Add(OnboardingApp.Member(9, "Otto", "Musterfrau", "anna@example.org"));
+            db.Declarations.Add(photo);
+            db.FeeClaims.Add(claim);
+            db.FeePayments.Add(new FeePayment { ClaimId = claim.Id, PaymentDate = new(2026, 12, 11), Amount = 30m, Note = "bar beim Treffen", RecordedAt = app.Clock.Now });
+            db.SentMails.Add(new SentMail { To = "anna@example.org", Subject = "Beitrag von Otto Musterfrau", Kind = "test", At = app.Clock.Now });
+            db.SentMails.Add(new SentMail { To = "anna@example.org", Subject = "Dein Beitrag", Kind = "test", At = app.Clock.Now, RelatedId = claim.Id });
+            db.SentMails.Add(new SentMail { To = "kassier-privat@example.org", Subject = "Nachweis läuft ab", Kind = "test", At = app.Clock.Now, RelatedId = anna.Id });
+            db.AuditReports.Add(new AuditReport { Year = 2025, Date = new(2026, 3, 1), Auditors = "Anna Musterfrau, Max Prüfer", Result = "Ordnungsgemäß." });
+            await db.SaveChangesAsync();
+        });
+        var text = await ExportAsync(app, await RequestAsync(app, "Access", anna.Id));
+        Assert.DoesNotContain("Otto", text);
+        Assert.DoesNotContain("kassier-privat", text);
+        Assert.DoesNotContain("Max Prüfer", text);
+        // What concerns the person is there.
+        Assert.Contains("Dein Beitrag", text);
+        Assert.Contains("Nachweis läuft ab", text);
+        Assert.Contains("bar beim Treffen", text);
+        Assert.Contains("\"auditReports\": [\n", text.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task The_member_export_covers_an_application_under_the_address_named_in_the_request()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (_, anna, _) = await app.AdmitAsync();
+        await app.InScopeAsync((_, db) =>
+        {
+            db.MembershipApplications.Add(Rejected("Anna", "Musterfrau", "anna.alt@example.org"));
+            return db.SaveChangesAsync();
+        });
+        var export = JsonDocument.Parse(await ExportAsync(app, await RequestAsync(app, "Access", anna.Id, email: "anna.alt@example.org"))).RootElement;
+        Assert.Equal("anna.alt@example.org", S(Assert.Single(export.GetProperty("otherAddress").GetProperty("applications").EnumerateArray()), "email"));
+    }
+
+    [Fact]
+    public async Task An_export_without_an_approved_record_says_what_is_missing()
+    {
+        await using var app = new OnboardingApp(pg);
+        var text = await ExportAsync(app, await RequestAsync(app, "Access", name: "Nina Niemand", email: "nina@example.org"));
+        Assert.Contains("noch nicht freigegeben", S(JsonDocument.Parse(text).RootElement.GetProperty("information"), "processingNote"));
+    }
 }

@@ -41,6 +41,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         var info = new
         {
             controller = club.Value.Name, settings.ControllerDetails, settings.ContactName, settings.ContactEmail,
+            processingNote = entries.Count > 0 ? null
+                : "Das Verarbeitungsverzeichnis ist noch nicht freigegeben. Zwecke, Rechtsgrundlagen, Empfänger und Speicherdauer teilt dir der Verein in seiner Antwort mit.",
             processing = entries.Select(e => new
             {
                 e.Title, e.Purpose, e.LegalBasis, e.DataCategories, e.Recipients, externalServices = e.Processors.Select(p => p.Name), e.ThirdCountries, e.ErasurePeriods,
@@ -50,7 +52,11 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             rights = Rights,
         };
         if (member is not null)
-            return new { exportedAt = clock.GetUtcNow(), information = info, data = await self.ExportAsync(member, ct) };
+        {
+            // The request may name an earlier address; the member export only knows the current one.
+            var other = string.Equals(r.Email, member.Email, StringComparison.OrdinalIgnoreCase) ? null : await PersonalData.FindAsync(db, [r.Email], [r.Name, member.FullName], ct);
+            return new { exportedAt = clock.GetUtcNow(), information = info, data = await self.ExportAsync(member, ct), otherAddress = other is null ? null : PersonalData.Export(other) };
+        }
 
         var found = await FindAsync(r, member, ct);
         var email = r.Email?.ToLowerInvariant() ?? "";
@@ -68,6 +74,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt }),
                 receiptsSent = email == "" ? [] : await PersonalData.ReceiptsAsync(db, email, ct),
                 mailsAndReceipts = email == "" ? "Nicht enthalten, weil keine E-Mail-Adresse angegeben ist oder auch andere Personen sie verwenden." : null,
+                auditReports = found.AuditorTerms.Count == 0 ? [] : await PersonalData.AuditReportsAsync(db, [r.Name], ct),
                 sentMails = email == "" ? [] : await db.SentMails.AsNoTracking().Where(m => m.To.ToLower() == email).OrderBy(m => m.At)
                     .Select(m => new { m.At, m.To, m.Subject, m.Kind }).ToListAsync(ct),
                 dataSubjectRequests = new[] { PersonalData.ExportRequest(r) },
