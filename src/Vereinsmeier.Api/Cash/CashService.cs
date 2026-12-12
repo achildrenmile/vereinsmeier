@@ -214,12 +214,13 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
     }
 
     /// <summary>One CSV cell: quoted if needed, spreadsheet formulas defused.</summary>
-    internal static string Csv(string? s)
+    public static string Csv(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
-        s = s.Replace("\r", " ").Replace("\n", " ");
-        // Defuse spreadsheet formulas.
-        if (s[0] is '=' or '+' or '-' or '@') s = "'" + s;
+        // Defuse spreadsheet formulas. Programs skip leading blanks, and some also a tab or line break.
+        var formula = s[0] is '\t' or '\r' or '\n' || s.AsSpan().TrimStart() is ['=' or '+' or '-' or '@', ..];
+        s = s.Replace("\r", " ").Replace("\n", " ").Replace("\t", " ");
+        if (formula) s = "'" + s;
         return s.Contains(';') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
     }
 }
