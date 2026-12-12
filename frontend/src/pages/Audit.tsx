@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, date, eur, openFile, today } from '../api'
+import { api, date, download, eur, openFile, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 const pre = { whiteSpace: 'pre-wrap' } as const
@@ -43,7 +43,7 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
         {findings && <p className="muted">{findings.length} Befund(e), davon {open} offen. Abgeschlossene Jahre bleiben für Buchungen gesperrt; Befunde und Bericht sind weiterhin möglich.</p>}
         <div className="row">
           <button className="secondary" onClick={() => openFile(`/api/cash/years/${year}/statement.pdf`).catch(e => setFileError(String(e.message ?? e)))}>Einnahmen-Ausgaben-Rechnung (PDF)</button>
-          <button className="secondary" onClick={() => openFile(`/api/cash/years/${year}/export.csv`).catch(e => setFileError(String(e.message ?? e)))}>Kassabuch (CSV)</button>
+          <button className="secondary" onClick={() => download(`/api/cash/years/${year}/export.csv`, `kassabuch-${year}.csv`).catch(e => setFileError(String(e.message ?? e)))}>Kassabuch (CSV)</button>
           {report && <button className="secondary" onClick={() => openFile(`/api/audit/years/${year}/report.pdf`).catch(e => setFileError(String(e.message ?? e)))}>Prüfbericht (PDF)</button>}
         </div>
         <ErrorBox error={fileError ?? error} />
@@ -72,7 +72,7 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
       {(receipts ?? []).length > 0 && <Card title="Belege des Jahres">
         <table><tbody>{receipts!.map(r => <tr key={r.id}>
           <td>{date(r.date)}</td><td>{eur(r.amount)}</td><td>{r.supplier}<br /><span className="muted">{r.category}</span></td>
-          <td><button className="link" onClick={() => openFile(`/api/audit/receipts/${r.id}/file`).catch(e => setFileError(String(e.message ?? e)))}>{r.filedName?.split('/').pop() ?? r.originalFileName}</button></td>
+          <td className="wrap"><button className="link" onClick={() => openFile(`/api/audit/receipts/${r.id}/file`).catch(e => setFileError(String(e.message ?? e)))}>{r.filedName?.split('/').pop() ?? r.originalFileName}</button></td>
         </tr>)}</tbody></table>
       </Card>}
       </>}
