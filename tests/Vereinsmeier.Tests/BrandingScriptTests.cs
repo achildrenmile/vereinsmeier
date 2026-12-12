@@ -1,0 +1,197 @@
+using System.Diagnostics;
+using Xunit;
+
+namespace Vereinsmeier.Tests;
+
+/// <summary>deploy/branding/login-theme.py: login theme files from the branding directory, repeatable, with --check.</summary>
+public class BrandingScriptTests
+{
+    private static readonly string Script = Path.Combine(RepoRoot(), "deploy", "branding", "login-theme.py");
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Vereinsmeier.slnx"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
+    }
+
+    private static (int Code, string Out, string Err) Run(params string[] args)
+    {
+        var psi = new ProcessStartInfo("python3") { RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add("-I");
+        psi.ArgumentList.Add(Script);
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        p.WaitForExit();
+        return (p.ExitCode, stdout.Result, stderr.Result);
+    }
+
+    private static string Work() => System.IO.Directory.CreateTempSubdirectory("vm-login").FullName;
+
+    private static (string Branding, string Out, string Env, string[] Args) Setup(string? config = null, string[]? extra = null)
+    {
+        var branding = ClubBrandingTests.Directory(config);
+        File.WriteAllText(Path.Combine(branding, "fonts.css"), "@font-face { font-family: Seewinkel; src: url(\"Seewinkel.woff2\"); }");
+        File.WriteAllText(Path.Combine(branding, "Seewinkel.woff2"), "font");
+        var work = Work();
+        var (o, env) = (Path.Combine(work, "club"), Path.Combine(work, "vm-theme.env"));
+        return (branding, o, env, [branding, "--out", o, "--env-file", env, "--app-url", "https://app.seewinkel.example", .. extra ?? []]);
+    }
+
+    private const string Config = """
+        {
+          "clubName": "Segelclub Seewinkel",
+          "branding": { "logo": "/club/logo.png", "stylesheet": "/club/fonts.css", "fontFamily": "Seewinkel, \"Segoe UI\", sans-serif",
+                        "colors": { "brand": "#0b7285", "brandDark": "#095c6b", "accent": "#e8590c" } },
+          "imprintUrl": "https://seewinkel.example/impressum?lang=de&x=1",
+          "privacyUrl": "https://seewinkel.example/datenschutz"
+        }
+        """;
+
+    [Fact]
+    public void Creates_css_js_env_and_copies_the_files()
+    {
+        var s = Setup(Config);
+        var r = Run(s.Args);
+        Assert.Equal(0, r.Code);
+        var css = File.ReadAllText(Path.Combine(s.Out, "club.css"));
+        Assert.Contains("--club-brand: #0b7285;", css);
+        Assert.Contains("--club-brand-dark: #095c6b;", css);
+        Assert.Contains("--club-accent: #e8590c;", css);
+        Assert.Contains("--club-font: Seewinkel, \"Segoe UI\", sans-serif;", css);
+        Assert.Contains("--club-logo: url(\"../club/logo.png\");", css);
+        Assert.Contains("@import url(\"../club/fonts.css\");", css);
+        Assert.Contains("\"imprintUrl\": \"https://seewinkel.example/impressum?lang=de\\u0026x=1\"", File.ReadAllText(Path.Combine(s.Out, "club.js")));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(s.Branding, "logo.png")), File.ReadAllBytes(Path.Combine(s.Out, "logo.png")));
+        Assert.True(File.Exists(Path.Combine(s.Out, "Seewinkel.woff2")));
+        Assert.False(File.Exists(Path.Combine(s.Out, "config.json")));
+        var env = File.ReadAllLines(s.Env);
+        Assert.Contains("VM_THEME_CLUB_NAME=Segelclub Seewinkel", env);
+        Assert.Contains("VM_THEME_BRAND=#0b7285", env);
+        Assert.Contains("VM_THEME_LOGO_URL=https://app.seewinkel.example/club/logo.png", env);
+        Assert.Contains("VM_THEME_PRIVACY_URL=https://seewinkel.example/datenschutz", env);
+    }
+
+    [Fact]
+    public void Is_repeatable_and_check_passes_afterwards()
+    {
+        var s = Setup(Config);
+        Assert.Equal(0, Run(s.Args).Code);
+        var stamp = File.GetLastWriteTimeUtc(Path.Combine(s.Out, "club.css"));
+        var again = Run(s.Args);
+        Assert.Equal(0, again.Code);
+        Assert.Contains("0 written", again.Out);
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(Path.Combine(s.Out, "club.css")));
+        var check = Run([.. s.Args, "--check"]);
+        Assert.Equal(0, check.Code);
+        Assert.Contains("up to date", check.Out);
+    }
+
+    [Fact]
+    public void Check_changes_nothing_lists_the_differences_and_fails()
+    {
+        var s = Setup(Config);
+        var first = Run([.. s.Args, "--check"]);
+        Assert.Equal(1, first.Code);
+        Assert.Contains("missing:", first.Out);
+        Assert.False(System.IO.Directory.Exists(s.Out));
+        Assert.False(File.Exists(s.Env));
+
+        Assert.Equal(0, Run(s.Args).Code);
+        File.AppendAllText(Path.Combine(s.Out, "club.css"), "/* hand edited */\n");
+        File.Delete(Path.Combine(s.Out, "logo.png"));
+        File.WriteAllText(Path.Combine(s.Out, "old.txt"), "x");
+        var before = File.ReadAllText(Path.Combine(s.Out, "club.css"));
+        var check = Run([.. s.Args, "--check"]);
+        Assert.Equal(1, check.Code);
+        Assert.Contains("differs:", check.Out);
+        Assert.Contains("club.css", check.Out);
+        Assert.Contains("missing:", check.Out);
+        Assert.Contains("logo.png", check.Out);
+        Assert.Contains("stale:", check.Out);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(s.Out, "club.css")));
+        Assert.False(File.Exists(Path.Combine(s.Out, "logo.png")));
+        Assert.True(File.Exists(Path.Combine(s.Out, "old.txt")));
+
+        // Running it again repairs the login; --prune also removes the stale file.
+        Assert.Equal(0, Run([.. s.Args, "--prune"]).Code);
+        Assert.Equal(0, Run([.. s.Args, "--check"]).Code);
+    }
+
+    [Fact]
+    public void A_changed_colour_is_noticed_by_check()
+    {
+        var s = Setup(Config);
+        Assert.Equal(0, Run(s.Args).Code);
+        File.WriteAllText(Path.Combine(s.Branding, "config.json"), Config.Replace("#0b7285", "#1c7ed6"));
+        var check = Run([.. s.Args, "--check"]);
+        Assert.Equal(1, check.Code);
+        Assert.Contains("#1c7ed6", check.Out);
+        Assert.Contains("VM_THEME_BRAND", check.Out);
+    }
+
+    [Fact]
+    public void Hostile_values_are_escaped_or_left_out()
+    {
+        var hostile = """
+            {
+              "clubName": "Seewinkel\nVM_THEME_BRAND=evil",
+              "branding": { "logo": "/club/../../etc/passwd", "stylesheet": "https://evil.example/x.css",
+                            "fontFamily": "x; } body { display:none",
+                            "colors": { "brand": "red; } body { display:none", "accent": "#e8590c" } },
+              "imprintUrl": "javascript:alert(1)",
+              "privacyUrl": "https://seewinkel.example/</script><script>alert(1)"
+            }
+            """;
+        var s = Setup(hostile);
+        var r = Run(s.Args);
+        // The club name with a line break cannot be written into an environment file.
+        Assert.Equal(2, r.Code);
+        Assert.Contains("control character", r.Err);
+
+        var clean = hostile.Replace("Seewinkel\\nVM_THEME_BRAND=evil", "Seewinkel <b>\\\"Segler\\\"</b> $HOME");
+        File.WriteAllText(Path.Combine(s.Branding, "config.json"), clean);
+        r = Run(s.Args);
+        Assert.Equal(0, r.Code);
+        var css = File.ReadAllText(Path.Combine(s.Out, "club.css"));
+        Assert.DoesNotContain("display:none", css);
+        Assert.DoesNotContain("evil.example", css);
+        Assert.DoesNotContain("passwd", css);
+        Assert.Contains("--club-accent: #e8590c;", css);
+        Assert.DoesNotContain("--club-brand:", css);
+        var js = File.ReadAllText(Path.Combine(s.Out, "club.js"));
+        Assert.Contains("\"imprintUrl\": null", js);
+        Assert.DoesNotContain("<script", js);
+        Assert.DoesNotContain("javascript:", js);
+        Assert.Contains("\"privacyUrl\": null", js);
+        Assert.Contains("VM_THEME_CLUB_NAME=Seewinkel <b>\"Segler\"</b> $HOME", File.ReadAllLines(s.Env));
+        Assert.Contains("VM_THEME_CLUB_NAME='Seewinkel <b>\"Segler\"</b> $HOME'", File.ReadAllLines(Env(Run([.. s.Args[..^0], "--env-format", "shell"]), s)));
+    }
+
+    private static string Env((int Code, string Out, string Err) r, (string Branding, string Out, string Env, string[] Args) s)
+    {
+        Assert.Equal(0, r.Code);
+        return s.Env;
+    }
+
+    [Fact]
+    public void A_logo_outside_the_directory_is_not_used_or_copied()
+    {
+        var s = Setup(Config.Replace("/club/logo.png", "../secret.png"));
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(s.Branding)!, "secret.png"), ClubBrandingTests.Png(8));
+        Assert.Equal(0, Run(s.Args).Code);
+        Assert.DoesNotContain("--club-logo:", File.ReadAllText(Path.Combine(s.Out, "club.css")));
+        Assert.DoesNotContain("VM_THEME_LOGO_URL", File.ReadAllText(s.Env));
+    }
+
+    [Fact]
+    public void A_broken_config_stops_with_exit_code_2_and_writes_nothing()
+    {
+        var s = Setup("{ not json");
+        var r = Run(s.Args);
+        Assert.Equal(2, r.Code);
+        Assert.False(System.IO.Directory.Exists(s.Out));
+    }
+}
