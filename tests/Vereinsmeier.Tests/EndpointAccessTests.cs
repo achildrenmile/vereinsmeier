@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -8,9 +9,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
+using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Receipts;
@@ -281,5 +285,85 @@ public partial class EndpointAccessTests(PostgresFixture pg) : IClassFixture<Pos
             Assert.Contains(own, text);
             Assert.DoesNotContain(other, text);
         }
+    }
+
+    /// <summary>Several roles in one account add up. Only the audit itself stays closed to auditors who also run the finances (UC-K-05).</summary>
+    [Theory]
+    [InlineData("praesident", "kassier")]
+    [InlineData("vizepraesident", "kassier")]
+    [InlineData("rechnungspruefer", "kassier")]
+    [InlineData("rechnungspruefer", "praesident")]
+    public async Task Combined_roles_get_the_sum_of_their_rights(string first, string second)
+    {
+        await using var app = new OnboardingApp(pg);
+        await using var f = App(app);
+        var http = f.CreateClient();
+        var records = await SeedAsync(f);
+        var roles = $"{first},{second}";
+        var problems = new List<string?>();
+        foreach (var rule in EndpointAccessTable.Rules)
+        {
+            var allowed = rule.Access != Access.AuditorsOnly && (rule.Access.Roles.Contains(first) || rule.Access.Roles.Contains(second));
+            problems.Add(Check(rule, roles, allowed, HttpStatusCode.Forbidden, await CallAsync(http, rule.Method, Url(rule.Route, records), roles, Linked(first))));
+        }
+        Assert.Equal(EndpointAccessTable.Rules.Count, problems.Count);
+        AssertNone(problems);
+    }
+
+    private sealed partial class WriteLog : DbCommandInterceptor
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Writes { get; } = new();
+
+        [GeneratedRegex(@"\b(INSERT\s+INTO|UPDATE\s+\w+\s+(AS\s+\w+\s+)?SET|DELETE\s+FROM)\b", RegexOptions.IgnoreCase)]
+        private static partial Regex Write();
+
+        private void Note(DbCommand command)
+        {
+            if (Write().IsMatch(command.CommandText)) Writes.Enqueue(command.CommandText);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Note(command);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Note(command);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    /// <summary>A GET request may be repeated, prefetched or opened from a link, so it only reads.</summary>
+    [Fact]
+    public async Task Reading_changes_nothing()
+    {
+        var log = new WriteLog();
+        await using var app = new OnboardingApp(pg);
+        await using var f = App(app).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.ConfigureDbContext<VereinsDb>(o => o.AddInterceptors(log))));
+        var http = f.CreateClient();
+        var records = await SeedAsync(f);
+        await using (var scope = f.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VereinsDb>();
+            var member = await db.Members.FirstAsync();
+            db.CircularResolutions.Add(new CircularResolution
+            {
+                Title = "Frist vorbei", Text = "Text", StartedAt = app.Clock.Now.AddDays(-5), Deadline = app.Clock.Now.AddDays(-1), StartedBy = "x",
+                StartedByMemberId = member.Id, PraesidiumMemberIds = [member.Id], Status = CircularStatus.Open,
+            });
+            await db.SaveChangesAsync();
+        }
+        Assert.NotEmpty(log.Writes); // the log sees the records saved above
+        log.Writes.Clear();
+        var problems = new List<string?>();
+        foreach (var rule in EndpointAccessTable.Rules.Where(r => r.Method == "GET"))
+        {
+            var role = rule.Access.Roles[0];
+            problems.Add(Check(rule, role, true, default, await CallAsync(http, rule.Method, Url(rule.Route, records), role, Linked(role))));
+            while (log.Writes.TryDequeue(out var sql)) problems.Add($"GET {rule.Route} writes: {sql[..Math.Min(sql.Length, 120)]}");
+        }
+        AssertNone(problems);
     }
 }
