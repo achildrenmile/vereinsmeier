@@ -43,7 +43,7 @@ function SecondFactorNotice() {
     <div className="warning signin-again" role="alert">
       <p><strong>Bitte melde dich mit der Authenticator-App neu an.</strong></p>
       {levelTried()
-        ? <p>Bei der letzten Anmeldung wurde kein Code aus der App abgefragt. Wenn du die App gerade erst eingerichtet hast, melde dich noch einmal an. Kommt diese Meldung danach wieder, wende dich an die Person, die eure Anmeldung betreut.</p>
+        ? <p>Deine letzte Anmeldung gilt noch nicht als Anmeldung mit der App. Wenn du die App gerade erst eingerichtet hast, melde dich noch einmal an. Kommt diese Meldung danach wieder, wende dich an die Person, die eure Anmeldung betreut.</p>
         : <p>Mit deiner Funktion brauchst du hier einen Code aus der App. Deine jetzige Anmeldung ist noch ohne diesen Code. Nicht gespeicherte Eingaben gehen beim Anmelden verloren.</p>}
       <button onClick={() => signInWithSecondFactor()}>Neu anmelden</button>
     </div>
