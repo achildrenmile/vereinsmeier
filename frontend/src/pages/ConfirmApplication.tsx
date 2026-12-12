@@ -67,7 +67,7 @@ function Confirmation({ token }: { token: string }) {
       <div role="alert">
         <h1>Link abgelaufen oder ungültig</h1>
         <p>{error.message}</p>
-        <p>Ein Antrag, der nicht rechtzeitig bestätigt wird, wird automatisch gelöscht. Du kannst jederzeit <a href="/antrag">einen neuen stellen</a>.</p>
+        <p>Ein Antrag, der nicht rechtzeitig bestätigt wird, wird automatisch gelöscht. Du kannst jederzeit <a className="tap" href="/antrag">einen neuen stellen</a>.</p>
       </div>
     )
   if (!info)

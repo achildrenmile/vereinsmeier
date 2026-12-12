@@ -96,7 +96,8 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
 
         var own = (await db.AuditorTerms.AsNoTracking().ToListAsync(ct)).Where(t => t.PersonKey == term.PersonKey).ToList();
         var assemblies = await directory.AssembliesAsync(ct);
-        if (own.Any(t => t.StartsOn <= term.PlannedEnd && AuditorRules.LastDay(t, assemblies) > term.StartsOn))
+        // Two terms may meet on the day of the election, in whatever order they are entered.
+        if (own.Any(t => t.StartsOn < AuditorRules.LastDay(term, assemblies) && AuditorRules.LastDay(t, assemblies) > term.StartsOn))
             errors.Add("Für diese Person gibt es in diesem Zeitraum bereits eine Funktionsperiode.");
         if (ChangeHint(AuditorRules.ConsecutiveTerms(term, [.. own, term], assemblies), club.Value.Auditors.ChangeHintAfterTerms) is { } hint) warnings.Add(hint);
 
@@ -111,6 +112,10 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
                 var name = term.Name!.ToLower();
                 if (await db.Members.AnyAsync(m => m.Status == MemberStatus.Active && ((m.FirstName + " " + m.LastName).ToLower() == name || m.Email.ToLower() == term.Email), ct))
                     warnings.Add("Name oder E-Mail-Adresse gehört auch zu einem Mitglied. Ist es dieselbe Person, bitte das Mitglied wählen: nur dann prüft die App Funktionen im Präsidium.");
+                // A former member can only be recorded as external, but may have had a function in a year to be audited.
+                foreach (var former in await db.Members.Where(m => m.Status == MemberStatus.Left && m.AnonymisedAt == null
+                    && ((m.FirstName + " " + m.LastName).ToLower() == name || m.Email.ToLower() == term.Email)).ToListAsync(ct))
+                    warnings.AddRange(await independence.TracesAsync(former, term.FirstFiscalYear, term.LastFiscalYear, ct));
             }
         }
         return (term, new(errors, warnings, rolesChecked));
@@ -286,7 +291,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
     {
         if (t.MemberId is { } id)
             return await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct) is { } m ? AuditorIndependence.FunctionConflict(m) : null;
-        return t.Email is { } email && await db.Members.AnyAsync(m => m.Status == MemberStatus.Active && m.PraesidiumFunction != null && m.PraesidiumFunction != "" && m.Email.ToLower() == email, ct)
+        return t.Email is { } email && await AuditorIndependence.PraesidiumAddressAsync(db, email, ct)
             ? "Die E-Mail-Adresse gehört zu einem Präsidiumsmitglied." : null;
     }
 

@@ -32,7 +32,11 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
     public async Task<MemberTypeChange> ChangeTypeAsync(Guid memberId, MemberType to, Guid resolutionId, bool confirmWarnings = false, CancellationToken ct = default)
     {
         if (!Enum.IsDefined(to)) throw new DomainException("Unbekannte Mitgliedsart.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Two people may change the same member at once: the second one waits here and sees the new type.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM members WHERE id = {memberId} FOR UPDATE", ct);
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
+        await db.Entry(member).ReloadAsync(ct);
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur bei aktiven Mitgliedern kann die Art geändert werden.");
         if (member.Type == to) throw new DomainException("Das Mitglied hat diese Art bereits.");
         var resolution = await db.Resolutions.FindAsync([resolutionId], ct);
@@ -48,6 +52,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         member.Type = to;
         db.MemberTypeChanges.Add(change);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return change;
     }
 
@@ -135,7 +140,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
             MemberLifecycleRules.HasTerminationLetter(m),
             changes.Select(x => new TypeChangeDto(x.c.Id, x.c.From.ToString(), x.c.To.ToString(), x.c.Date, x.c.ResolutionId, x.r?.Label, x.r?.Title)).ToList(),
             targets, open,
-            household.Count < 2 ? [] : household.Select(x => new HouseholdPersonDto(x.Id, x.FullName, x.Type.ToString(), x.Id == headId,
+            household.Count < 2 && m.HouseholdHeadId is null ? [] : household.Select(x => new HouseholdPersonDto(x.Id, x.FullName, x.Type.ToString(), x.Id == headId,
                 x.Id != headId && x.Status == MemberStatus.Active && Club.PaysFee(x.Type))).ToList(),
             HouseholdFees.Unpaid(household, Club).Select(u => u.Text).FirstOrDefault());
     }

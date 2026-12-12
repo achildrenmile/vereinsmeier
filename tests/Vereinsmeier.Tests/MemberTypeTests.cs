@@ -230,4 +230,62 @@ public class MemberTypeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         var export = JsonSerializer.Serialize(await app.InScopeAsync((sp, _) => sp.GetRequiredService<SelfService>().ExportAsync(m)));
         Assert.Contains("Ehrenmitglied", export);
     }
+
+    [Fact]
+    public async Task A_new_payer_is_not_charged_for_a_year_the_household_was_already_charged_for()
+    {
+        await using var app = new OnboardingApp(pg);
+        var head = await AddAsync(app, 2, "Anna", MemberType.Ordinary);
+        var other = await AddAsync(app, 3, "Bert", MemberType.Supporting, m => m.HouseholdHeadId = head.Id);
+        async Task<int> RunAsync(int year) =>
+            (await app.JsonAsync(HttpMethod.Post, $"/api/fees/runs/{year}", "kassier", new { dueDate = $"{year}-12-31" })).GetProperty("created").GetInt32();
+
+        Assert.Equal(1, await RunAsync(2026));
+        Assert.Equal(HttpStatusCode.OK, (await app.SendAsync(HttpMethod.Post, $"/api/members/{other.Id}/household-payer", "praesident")).StatusCode);
+        Assert.Equal(0, await RunAsync(2026)); // a second run for members who joined later
+        Assert.Equal(1, await RunAsync(2027));
+        Assert.Equal([(head.Id, 2026), (other.Id, 2027)], await app.InScopeAsync(async (_, db) =>
+            (await db.FeeClaims.OrderBy(c => c.Year).ToListAsync()).Select(c => (c.MemberId, c.Year)).ToList()));
+    }
+
+    [Fact]
+    public async Task Household_of_a_payer_who_left_is_reported_and_can_get_a_new_payer()
+    {
+        await using var app = new OnboardingApp(pg);
+        var head = await AddAsync(app, 2, "Anna", MemberType.Ordinary, m => (m.Status, m.ExitDate) = (MemberStatus.Left, new(2026, 12, 1)));
+        var other = await AddAsync(app, 3, "Bert", MemberType.Supporting, m => m.HouseholdHeadId = head.Id);
+        foreach (var anonymised in new[] { false, true })
+        {
+            if (anonymised)
+                await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == head.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.AnonymisedAt, app.Clock.Now)));
+            var run = await app.JsonAsync(HttpMethod.Post, "/api/fees/runs/2027", "kassier", new { dueDate = "2027-02-15" });
+            Assert.Equal(0, run.GetProperty("created").GetInt32());
+            Assert.Contains("Bert Musterfrau", Assert.Single(run.GetProperty("warnings").EnumerateArray()).GetString());
+            var life = await app.JsonAsync(HttpMethod.Get, $"/api/members/{other.Id}/lifecycle", "praesident");
+            Assert.Contains("Bert Musterfrau", life.GetProperty("householdWarning").GetString());
+            Assert.True(life.GetProperty("household").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == other.Id).GetProperty("canPay").GetBoolean());
+        }
+        Assert.Equal(HttpStatusCode.OK, (await app.SendAsync(HttpMethod.Post, $"/api/members/{other.Id}/household-payer", "praesident")).StatusCode);
+        Assert.Equal(1, (await app.JsonAsync(HttpMethod.Post, "/api/fees/runs/2027", "kassier", new { dueDate = "2027-02-15" })).GetProperty("created").GetInt32());
+    }
+
+    [Fact]
+    public async Task Two_simultaneous_type_changes_do_not_both_count()
+    {
+        await using var app = new OnboardingApp(pg);
+        var m = await AddAsync(app, 2, "Anna", MemberType.Supporting);
+        var resolution = await ResolutionAsync(app, ResolutionBody.Praesidium);
+        Task<HttpResponseMessage>[] both = [];
+        await app.InScopeAsync(async (_, db) =>
+        {
+            // Holds back every audited save, so both requests have done their checks before one of them can write.
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7300802)");
+            both = [ChangeAsync(app, m.Id, "Ordinary", resolution), ChangeAsync(app, m.Id, "Ordinary", resolution)];
+            await Task.Delay(2000);
+            await tx.CommitAsync();
+        });
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.UnprocessableEntity], (await Task.WhenAll(both)).Select(r => r.StatusCode).Order());
+        Assert.Equal(1, await app.InScopeAsync((_, db) => db.MemberTypeChanges.CountAsync()));
+    }
 }

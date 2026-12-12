@@ -26,6 +26,9 @@ export default function Payment({ a, onDone }: { a: Detail; onDone: () => void }
         {a.status === 'Completed' && a.membershipFeePaidOn && <><dt>Mitgliedsbeitrag {a.feeYear}</dt><dd>bestätigt am {date(a.membershipFeePaidOn)}</dd></>}
         <dt>Gesamt offen</dt><dd><strong>{eur(open.membership + open.course)}</strong></dd>
       </dl>
+      {/* Above the bank lines: they load later and would move the button and its form. */}
+      {!nothingOpen && <button className="link" aria-pressed={chosen === 'manual'} onClick={() => setChosen('manual')}>Ohne Bankeingang bestätigen (bar oder Überweisung)</button>}
+      {chosen === 'manual' && <ConfirmPayment a={a} open={open} transaction={null} onDone={onDone} onCancel={() => setChosen(null)} />}
       <h3>Passende Bankeingänge</h3>
       <ErrorBox error={error} />
       {suggestions?.length === 0 && <p className="muted">Noch kein passender Eingang. Neue Zahlungen erscheinen nach dem nächsten Kontoauszug-Import.</p>}
@@ -42,9 +45,7 @@ export default function Payment({ a, onDone }: { a: Detail; onDone: () => void }
           <button className="secondary" aria-pressed={chosen === s} onClick={() => setChosen(s)}>Auswählen</button>
         </div>
       ))}
-      {!nothingOpen && <button className="link" aria-pressed={chosen === 'manual'} onClick={() => setChosen('manual')}>Ohne Bankeingang bestätigen (bar oder Überweisung)</button>}
-      {chosen && <ConfirmPayment key={chosen === 'manual' ? 'manual' : chosen.transactionId} a={a} open={open}
-        transaction={chosen === 'manual' ? null : chosen} onDone={onDone} onCancel={() => setChosen(null)} />}
+      {chosen && chosen !== 'manual' && <ConfirmPayment key={chosen.transactionId} a={a} open={open} transaction={chosen} onDone={onDone} onCancel={() => setChosen(null)} />}
     </Card>
   )
 }

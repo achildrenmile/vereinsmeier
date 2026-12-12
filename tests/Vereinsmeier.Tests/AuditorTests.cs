@@ -473,4 +473,50 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal(HttpStatusCode.NoContent, (await app.SendAsync(HttpMethod.Delete, $"/api/auditors/{t.Id}", "praesident")).StatusCode);
         Assert.Empty((await OverviewAsync(app)).GetProperty("terms").EnumerateArray());
     }
+
+    [Fact]
+    public async Task External_auditor_whose_address_belongs_to_a_function_loses_the_access()
+    {
+        await using var app = new OnboardingApp(pg);
+        const string url = "/api/cash/years/2026/report";
+        await StoreAsync(app);
+        var erika = await MemberAsync(app, 2, "Erika"); // the same address as the external term
+        Assert.Equal(HttpStatusCode.OK, (await AsAuditorAsync(app, HttpMethod.Get, url)).StatusCode);
+        await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == erika.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.PraesidiumFunction, "Kassierin")));
+
+        var term = (await OverviewAsync(app)).GetProperty("terms")[0];
+        Assert.Contains("keinen Zugriff", Text(term.GetProperty("hints")));
+        Assert.Contains("unabhängig", await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Get, url)));
+        await RefusalAsync(await AsAuditorAsync(app, HttpMethod.Post, "/api/audit/years/2026/findings", body: new { text = "Beleg fehlt." }));
+    }
+
+    [Fact]
+    public async Task Traces_of_a_former_member_are_shown_for_an_external_auditor()
+    {
+        await using var app = new OnboardingApp(pg);
+        var resolution = await ResolutionAsync(app, ResolutionBody.GeneralAssembly);
+        var paula = await MemberAsync(app, 2, "Paula", "Kassierin");
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var m = await db.Members.SingleAsync(x => x.Id == paula.Id);
+            (m.PraesidiumFunction, m.Status, m.ExitDate) = (null, MemberStatus.Left, new(2026, 12, 1));
+            await db.SaveChangesAsync();
+        });
+        foreach (var input in new[] { Input(resolution, name: "Paula Musterfrau", email: "neu@example.org"), Input(resolution, name: "P. M.", email: "paula@example.org") })
+        {
+            var check = await app.JsonAsync(HttpMethod.Post, "/api/auditors/check", "praesident", input);
+            Assert.Empty(check.GetProperty("errors").EnumerateArray());
+            Assert.Contains("Kassierin", Text(check.GetProperty("warnings")));
+        }
+    }
+
+    [Fact]
+    public async Task Terms_of_one_person_may_meet_on_the_election_day_in_any_order_of_entry()
+    {
+        await using var app = new OnboardingApp(pg);
+        await StoreAsync(app); // from 10 January 2026
+        var before = Input(null) with { RecordedLater = true, AppointedOn = new(2021, 1, 10), StartsOn = new(2021, 1, 10), PlannedEnd = new(2026, 1, 10), FirstFiscalYear = 2020, LastFiscalYear = 2024 };
+        Assert.Contains("bereits eine Funktionsperiode", await OnboardingApp.ErrorAsync(await PostAsync(app, before with { PlannedEnd = new(2026, 1, 11), ConfirmWarnings = true })));
+        await CreateAsync(app, before);
+    }
 }

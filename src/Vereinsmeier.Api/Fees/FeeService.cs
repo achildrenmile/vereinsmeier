@@ -22,6 +22,8 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         var existing = await db.FeeClaims.Where(c => c.Year == year).Select(c => c.MemberId).ToListAsync(ct);
         // The first fee of an online application is for its fee year; earlier years are never charged (UC-M-02).
         existing.AddRange(await db.MembershipApplications.Where(a => a.MemberId != null && a.FeeYear > year).Select(a => a.MemberId!.Value).ToListAsync(ct));
+        // One fee per household and year (UC-M-08): after a change of the payer the claim is still with the previous one.
+        existing.AddRange(await db.Members.Where(m => m.HouseholdHeadId != null && existing.Contains(m.Id)).Select(m => m.HouseholdHeadId!.Value).ToListAsync(ct));
         var members = await db.Members.Where(m => m.Status == MemberStatus.Active).OrderBy(m => m.Number).ToListAsync(ct);
         return members
             .Where(m => FeeRules.IsBillable(m) && Club.PaysFee(m.Type))
