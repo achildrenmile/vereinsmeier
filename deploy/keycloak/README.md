@@ -64,3 +64,5 @@ from the API configuration, not from `config.json`:
 - `Club__PrimaryColor`: hex colour such as `#1d4ed8` for the club name, the header rule and titles.
 
 Missing, unreadable or invalid values never break a PDF; the header then shows the club name in dark grey.
+
+The login is always light: `js/light.js` removes the PatternFly dark mode that keycloak.v2 turns on for browsers set to dark (Keycloak 26.0 has no switch for it; newer versions also read `darkMode=false` from `theme.properties`). A club that mounts its own copy of the theme must take `js/light.js` along.
