@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
 import { getConfig } from './config'
 
@@ -39,8 +40,41 @@ export function safeReturnPath(raw: string | null): string {
 
 /** Starts the login and remembers the opened page, e.g. the decision link from a mail. */
 export function signIn() {
+  sessionStorage.removeItem(TRIED_KEY)
+  return redirect()
+}
+
+function redirect(args?: { acr_values: string; prompt?: string }) {
   sessionStorage.setItem(RETURN_KEY, location.pathname + location.search)
-  return userManager().signinRedirect()
+  return userManager().signinRedirect(args)
+}
+
+/** Name of the level that the login gives after a code from the authenticator app (deploy/keycloak/configure-level.sh). */
+const LEVEL = 'mfa'
+const TRIED_KEY = 'secondFactorTried'
+let levelMissing = false
+const levelListeners = new Set<() => void>()
+
+/** Called when the API refuses a request because the login was without the second factor. */
+export function reportLevelMissing() {
+  levelMissing = true
+  levelListeners.forEach(l => l())
+}
+
+export const useLevelMissing = () =>
+  useSyncExternalStore(l => { levelListeners.add(l); return () => levelListeners.delete(l) }, () => levelMissing)
+
+/** True if the person already signed in again in this tab and the level is still missing. */
+export const levelTried = () => sessionStorage.getItem(TRIED_KEY) !== null
+
+/**
+ * Signs in again with the second factor. Only ever started by a click, so it cannot loop. The first time the login
+ * provider asks only for what is missing (nothing, if another tab already did it); after that for everything.
+ */
+export function signInWithSecondFactor() {
+  const prompt = levelTried() ? 'login' : undefined
+  sessionStorage.setItem(TRIED_KEY, '1')
+  return redirect({ acr_values: LEVEL, prompt })
 }
 
 let callback: Promise<{ user: User | null; returnTo: string }> | null = null
@@ -51,21 +85,24 @@ export function finishSignIn() {
     const returnTo = safeReturnPath(sessionStorage.getItem(RETURN_KEY))
     sessionStorage.removeItem(RETURN_KEY)
     const user = await userManager().signinRedirectCallback().catch(() => null)
+    if (claims(user)?.acr === LEVEL) sessionStorage.removeItem(TRIED_KEY)
     return { user, returnTo }
   })()
   return callback
 }
 
-export function roles(user: User | null): string[] {
-  if (!user) return []
+/** What the access token says; only for the display, the API checks the token itself. */
+function claims(user: User | null): { acr?: string; realm_access?: { roles?: string[] } } | null {
+  if (!user) return null
   const token = user.access_token.split('.')[1]
   try {
-    const payload = JSON.parse(atob(token.replace(/-/g, '+').replace(/_/g, '/')))
-    return payload?.realm_access?.roles ?? []
+    return JSON.parse(atob(token.replace(/-/g, '+').replace(/_/g, '/')))
   } catch {
-    return []
+    return null
   }
 }
+
+export const roles = (user: User | null): string[] => claims(user)?.realm_access?.roles ?? []
 
 export const isPraesidium = (r: string[]) => r.includes('praesident') || r.includes('vizepraesident')
 export const isFinance = (r: string[]) => isPraesidium(r) || r.includes('kassier')

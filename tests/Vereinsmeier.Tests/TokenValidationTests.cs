@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -12,43 +11,34 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using static Vereinsmeier.Tests.TestIdentityProvider;
 
 namespace Vereinsmeier.Tests;
 
 /// <summary>
 /// ADR 0002: the real validation of access tokens, with keys made for the test. Only the identity provider is replaced:
-/// its metadata and public key come from <see cref="FakeProvider"/>. No database is needed.
+/// its metadata and public key come from <see cref="TestIdentityProvider"/>. No database is needed.
 /// </summary>
 public sealed class TokenValidationTests : IDisposable
 {
-    private const string Issuer = "https://login.example.org/realms/musterverein";
-    private const string Audience = "vereinsmeier-api";
     /// <summary>For Präsident and Vizepräsident only; answers without a database.</summary>
     private const string PraesidiumUrl = "/api/member-types";
     private const string WithoutRuleUrl = "/api/test-without-rule";
 
-    private readonly RSA rsa = RSA.Create(2048);
-    private readonly RsaSecurityKey key;
+    private readonly TestIdentityProvider provider = new();
     private readonly WebApplicationFactory<Program> app;
     private readonly HttpClient http;
 
+    private RSA rsa => provider.Rsa;
+    private RsaSecurityKey key => provider.Key;
+
     public TokenValidationTests()
     {
-        key = new RsaSecurityKey(rsa) { KeyId = "key-1" };
         app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("VM_ROLE", "api");
-            b.UseSetting("Db:MigrateOnStart", "false");
-            b.UseSetting("ConnectionStrings:Db", "Host=database.invalid");
-            b.UseSetting("Auth:Authority", Issuer);
-            b.UseSetting("Auth:Audience", Audience);
-            b.ConfigureTestServices(s =>
-            {
-                s.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => o.BackchannelHttpHandler = new FakeProvider(rsa.ExportParameters(false), key.KeyId));
-                s.AddSingleton<IStartupFilter, EndpointWithoutRule>();
-            });
+            provider.Configure(b);
+            b.ConfigureTestServices(s => s.AddSingleton<IStartupFilter, EndpointWithoutRule>());
         });
         http = app.CreateClient();
     }
@@ -57,25 +47,7 @@ public sealed class TokenValidationTests : IDisposable
     {
         http.Dispose();
         app.Dispose();
-        rsa.Dispose();
-    }
-
-    private sealed class FakeProvider(RSAParameters publicKey, string keyId) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            object? body = request.RequestUri!.AbsoluteUri switch
-            {
-                Issuer + "/.well-known/openid-configuration" => new { issuer = Issuer, jwks_uri = Issuer + "/certs" },
-                Issuer + "/certs" => new
-                {
-                    keys = new[] { new { kty = "RSA", use = "sig", alg = "RS256", kid = keyId, n = Base64UrlEncoder.Encode(publicKey.Modulus), e = Base64UrlEncoder.Encode(publicKey.Exponent) } },
-                },
-                _ => null,
-            };
-            return Task.FromResult(body is null ? new HttpResponseMessage(HttpStatusCode.NotFound)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") });
-        }
+        provider.Dispose();
     }
 
     /// <summary>An endpoint somebody added without RequireAuthorization or AllowAnonymous.</summary>
@@ -92,25 +64,6 @@ public sealed class TokenValidationTests : IDisposable
             next(builder);
         };
     }
-
-    /// <summary>The claims Keycloak puts into an access token of the web app for a Präsident.</summary>
-    private static Dictionary<string, object> Claims() => new()
-    {
-        ["iss"] = Issuer,
-        ["aud"] = new[] { Audience, "account" },
-        ["azp"] = "vereinsmeier-web",
-        ["typ"] = "Bearer",
-        ["sub"] = "00000000-0000-0000-0000-000000000001",
-        ["preferred_username"] = "paula",
-        ["iat"] = At(-1),
-        ["exp"] = At(5),
-        ["realm_access"] = new { roles = new[] { "praesident", "offline_access" } },
-    };
-
-    private static long At(int minutes) => DateTimeOffset.UtcNow.AddMinutes(minutes).ToUnixTimeSeconds();
-
-    private static string Sign(Dictionary<string, object> claims, SecurityKey with, string algorithm = SecurityAlgorithms.RsaSha256) =>
-        new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(JsonSerializer.Serialize(claims), new SigningCredentials(with, algorithm));
 
     private string Token(Action<Dictionary<string, object>>? change = null)
     {
