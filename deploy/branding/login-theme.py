@@ -6,13 +6,19 @@ This script turns it into what the Keycloak theme needs:
 
   OUT/club.css, OUT/club.js      colours, font, logo, emblem and imprint/privacy links of the login pages
   OUT/<logo, fonts, ...>         copies of the files of the branding directory (not config.json)
-  ENV_FILE                       VM_THEME_* values for the HTML mails of Keycloak (optional)
+  ENV_FILE                       VM_THEME_* values for the HTML mails of Keycloak and VM_THEME_VERSION (optional)
 
 Mount OUT over /opt/keycloak/themes/vereinsmeier/login/resources/club and pass ENV_FILE to the Keycloak container.
 
 Usage:
   login-theme.py BRANDING_DIR --out OUT [--env-file ENV_FILE] [--app-url https://app.example.org]
-                 [--env-format dotenv|shell] [--prune] [--check]
+                 [--env-format dotenv|shell] [--theme-dir THEME] [--prune] [--check]
+
+Cache: Keycloak serves theme files for 30 days under an address that changes only with its own version. So every address of
+a theme file carries a short hash of the content as query string (?v=...): the files referenced from club.css (logo, emblem,
+fonts, fonts.css) get the hash of their file, and VM_THEME_VERSION (a hash of everything the login pages load: the generated
+and copied files and the theme's own css and js) goes into the "styles" and "scripts" of the theme's theme.properties. A change
+of colour, logo, font or theme file therefore shows at once, without clearing a browser cache. ENV_FILE is needed for this.
 
 Repeatable: files are written only when their content changes. With --check nothing is changed; the differences
 are listed and the exit code is 1, so a deployment can notice that the login has fallen behind. Exit code 2: the
@@ -20,6 +26,7 @@ input cannot be used. Needs only Python 3 (standard library).
 """
 import argparse
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -103,11 +110,63 @@ def http_url(value, what):
     return value
 
 
-def css_url(rel):
-    return 'url("../club/' + quote(rel, safe="/") + '")'
+def short_hash(data):
+    return hashlib.sha256(data).hexdigest()[:10]
 
 
-def make_css(config, rel_logo, rel_emblem, rel_sheet):
+def css_url(rel, versions=None):
+    """url("../club/<file>?v=<hash of the file>"): the address changes when the file changes."""
+    v = versions.get(rel) if versions else None
+    return 'url("../club/' + quote(rel, safe="/") + (f"?v={v}" if v else "") + '")'
+
+
+CSS_URL = re.compile(r"""url\(\s*(["']?)([^)"']+)\1\s*\)""")
+
+
+def version_css(files, rel):
+    """The copied stylesheet with every relative url(...) to a copied file followed by ?v=<hash of that file>."""
+    base = os.path.dirname(rel)
+
+    def swap(m):
+        target = m.group(2).strip()
+        if re.match(r"^(data:|https?:|//|/|#)", target) or "?" in target:
+            return m.group(0)
+        key = os.path.normpath(os.path.join(base, target)).replace(os.sep, "/")
+        if key in files and key != rel:
+            return f'url("{target}?v={short_hash(files[key])}")'
+        return m.group(0)
+
+    return CSS_URL.sub(swap, files[rel].decode("utf-8", "replace")).encode()
+
+
+def theme_files(theme_dir):
+    """What the theme itself delivers to the login pages: its own css, js and theme.properties."""
+    found = {}
+    if not theme_dir or not os.path.isdir(os.path.join(theme_dir, "login")):
+        return found
+    root = os.path.join(theme_dir, "login")
+    for sub in ("resources/css", "resources/js"):
+        for here, _, names in os.walk(os.path.join(root, sub)):
+            for name in sorted(names):
+                full = os.path.join(here, name)
+                with open(full, "rb") as f:
+                    found[os.path.relpath(full, root).replace(os.sep, "/")] = f.read()
+    props = os.path.join(root, "theme.properties")
+    if os.path.isfile(props):
+        with open(props, "rb") as f:
+            found["theme.properties"] = f.read()
+    return found
+
+
+def version_of(club_files, theme):
+    h = hashlib.sha256()
+    for prefix, group in (("club/", club_files), ("theme/", theme)):
+        for rel in sorted(group):
+            h.update(prefix.encode() + rel.encode() + b"\0" + group[rel] + b"\0")
+    return h.hexdigest()[:10]
+
+
+def make_css(config, rel_logo, rel_emblem, rel_sheet, versions=None):
     branding = obj(config.get("branding"))
     values = dict(DEFAULTS)
     for key, var in COLORS.items():
@@ -125,12 +184,12 @@ def make_css(config, rel_logo, rel_emblem, rel_sheet):
         else:
             warn(f"fontFamily '{font}' contains characters that are not allowed and is left out")
     if rel_logo:
-        values["--club-logo"], values["--club-logo-display"] = css_url(rel_logo), "block"
+        values["--club-logo"], values["--club-logo-display"] = css_url(rel_logo, versions), "block"
     if rel_emblem:
-        values["--club-emblem"], values["--club-emblem-display"] = css_url(rel_emblem), "block"
+        values["--club-emblem"], values["--club-emblem-display"] = css_url(rel_emblem, versions), "block"
     lines = ["/* Generated by deploy/branding/login-theme.py from config.json. Do not edit; run the script again. */"]
     if rel_sheet:
-        lines.append("@import " + css_url(rel_sheet) + ";")
+        lines.append("@import " + css_url(rel_sheet, versions) + ";")
     lines.append(":root {")
     lines.extend(f"  {var}: {value};" for var, value in values.items())
     lines.append("}")
@@ -145,7 +204,7 @@ def make_js(config):
             f"window.vereinsmeierClub = {body};\n")
 
 
-def make_env(config, app_url, rel_logo_web, rel_emblem_web, fmt):
+def make_env(config, app_url, rel_logo_web, rel_emblem_web, fmt, version=None):
     branding = obj(config.get("branding"))
     colors = obj(branding.get("colors"))
     brand = text(colors.get("brand"))
@@ -157,6 +216,7 @@ def make_env(config, app_url, rel_logo_web, rel_emblem_web, fmt):
         "VM_THEME_IMPRINT_URL": http_url(config.get("imprintUrl"), "imprintUrl"),
         "VM_THEME_PRIVACY_URL": http_url(config.get("privacyUrl"), "privacyUrl"),
         "VM_THEME_APP_URL": app_url,
+        "VM_THEME_VERSION": version,
         "VM_THEME_LOGO_URL": (app_url.rstrip("/") + "/club/" + quote(rel_logo_web, safe="/")) if app_url and rel_logo_web else None,
         "VM_THEME_EMBLEM_URL": (app_url.rstrip("/") + "/club/" + quote(rel_emblem_web, safe="/")) if app_url and rel_emblem_web else None,
     }
@@ -229,6 +289,8 @@ def main(argv=None):
     ap.add_argument("--env-file", help="where to write the VM_THEME_* values for the Keycloak mail theme")
     ap.add_argument("--app-url", help="public address of the app, e.g. https://app.example.org (logo and link in mails)")
     ap.add_argument("--env-format", choices=("dotenv", "shell"), default="dotenv")
+    ap.add_argument("--theme-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "keycloak", "themes", "vereinsmeier"),
+                    help="the theme (default: the one of this repository); its css and js go into VM_THEME_VERSION")
     ap.add_argument("--prune", action="store_true", help="delete files in OUT that the branding directory no longer has")
     ap.add_argument("--check", action="store_true", help="change nothing, list differences, exit 1 if there are any")
     args = ap.parse_args(argv)
@@ -254,9 +316,16 @@ def main(argv=None):
         rel_emblem, _ = local(branding.get("emblem"), "branding.emblem")
         rel_sheet, _ = local(branding.get("stylesheet"), "branding.stylesheet")
 
-        wanted = {"club.css": make_css(config, rel_logo, rel_emblem, rel_sheet).encode(), "club.js": make_js(config).encode()}
-        wanted.update(collect_files(args.branding_dir))
-        env = make_env(config, app_url, rel_logo, rel_emblem, args.env_format).encode() if args.env_file else None
+        copied = collect_files(args.branding_dir)
+        for rel in [r for r in copied if r.lower().endswith(".css")]:
+            copied[rel] = version_css(copied, rel)  # fonts and images referenced by a copied stylesheet get ?v=
+        versions = {rel: short_hash(data) for rel, data in copied.items()}
+        wanted = {"club.css": make_css(config, rel_logo, rel_emblem, rel_sheet, versions).encode(), "club.js": make_js(config).encode()}
+        wanted.update(copied)
+        theme = theme_files(args.theme_dir)
+        if not theme and args.env_file:
+            warn(f"theme not found at {args.theme_dir}: VM_THEME_VERSION covers the club files only (use --theme-dir)")
+        env = make_env(config, app_url, rel_logo, rel_emblem, args.env_format, version_of(wanted, theme)).encode() if args.env_file else None
     except Problem as e:
         print(f"login-theme: {e}", file=sys.stderr)
         return 2
