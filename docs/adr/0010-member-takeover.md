@@ -37,6 +37,7 @@ Same email, phone or call sign is a strong match, a similar name a weak one. A s
 - Tokens work as in ADR 0008: random, only the hash is stored, sent in the URL fragment, with expiry and rate limits. Unknown, expired, replaced and revoked links give the same answer.
 - The link shows only the person's own valid values. A contradictory value is left out, because it may belong to somebody else. After submitting, the link shows nothing.
 - The link stops working when the Präsidium changes the address, merges the person or sends a newer link.
+- The form sends back the version of the privacy information it showed. It is refused if a newer one was published since, and the number is stored with the member's privacy declaration (ADR 0011).
 - The answers are one more source. The takeover is blocked until the Präsidium has reviewed them. For minors they become a source only after the guardian has confirmed through a mail of their own.
 
 ### Takeover
@@ -52,6 +53,7 @@ Same email, phone or call sign is a strong match, a similar name a weak one. A s
 ### Deletion
 
 - Finished persons lose all values at once. Only hashed row keys stay until the end of the period, so that importing the same file again does not bring them back. People decided as "not a member" are finished with the next takeover.
+- An erasure on request (UC-P-03) empties the chosen person in the same way. Anonymising a member empties the records linked to it and removes the link.
 - When nobody is left, or 90 days (`Club:Takeover:RetentionDays`) after the last import, all tables and the related mails are emptied. Answers through the personal link do not prolong the period.
 - The audit log records every change, but the values are redacted.
 
