@@ -17,7 +17,7 @@ export default function MailOutbox() {
 
   return (
     <Card title="Postausgang" actions={<>
-      <select value={status} onChange={e => setStatus(e.target.value)}>
+      <select aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}>
         <option value="">Offen und fehlgeschlagen</option>
         <option value="Queued">Wartend</option>
         <option value="Failed">Fehlgeschlagen</option>

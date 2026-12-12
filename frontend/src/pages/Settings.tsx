@@ -157,7 +157,7 @@ export default function Settings() {
       </Card>
 
       <Card title="Online-Antrag">
-        <Field label="Grundsatzbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">
+        <Field label="Rahmenbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">
           <input value={s.application.frameworkResolution ?? ''} onChange={e => setApp({ frameworkResolution: e.target.value || null })} />
         </Field>
         <p className="muted">Das Aktenzeichen wird bei jeder Entscheidung mitgespeichert. Ob der Beschluss vorliegt, prüft die App nicht.</p>
@@ -189,7 +189,7 @@ export default function Settings() {
         {s.course
           ? <div className="grid3">
             <Field label="Kursname"><input value={s.course.name} onChange={e => set({ course: { ...s.course!, name: e.target.value } })} /></Field>
-            <Field label="Kursbeitrag (€)"><input type="number" min="0" step="0.01" value={s.course.fee} onChange={e => set({ course: { ...s.course!, fee: +e.target.value } })} /></Field>
+            <Field label="Kursgebühr (€)"><input type="number" min="0" step="0.01" value={s.course.fee} onChange={e => set({ course: { ...s.course!, fee: +e.target.value } })} /></Field>
             <Field label="Beginn (optional)"><input type="date" value={s.course.startsOn ?? ''} onChange={e => set({ course: { ...s.course!, startsOn: e.target.value || null } })} /></Field>
           </div>
           : <p className="muted">Im Mitgliedsantrag erscheint keine Kursanmeldung.</p>}

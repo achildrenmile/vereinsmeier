@@ -87,7 +87,7 @@ export type Detail = {
 export const statusText: Record<ApplicationStatus, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = {
   Unconfirmed: ['unbestätigt', 'neutral'],
   Applied: ['zu entscheiden', 'warn'],
-  Accepted: ['angenommen, Zahlung offen', 'warn'],
+  Accepted: ['Zahlung offen', 'warn'],
   Completed: ['Mitglied', 'ok'],
   Rejected: ['abgelehnt', 'bad'],
   Lapsed: ['verfallen', 'neutral'],

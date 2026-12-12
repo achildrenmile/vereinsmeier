@@ -26,7 +26,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
         <Card title="Offene Anträge">
           <p className="big">{applications?.filter(a => a.status === 'Applied').length ?? '–'}</p>
           {unpaid > 0 && <p className="muted">{unpaid} angenommen, Zahlung offen</p>}
-          {legacy > 0 && <p className="muted">{legacy} alte Anträge unter <Link to="/mitglieder">Mitglieder</Link></p>}
+          {legacy > 0 && <p className="muted">Ältere Anträge unter <Link to="/mitglieder">Mitglieder</Link>: {legacy}</p>}
           <Link className="tap" to="/antraege">Zu den Anträgen</Link>
         </Card>
       </>}

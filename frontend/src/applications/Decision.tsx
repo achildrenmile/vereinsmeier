@@ -66,12 +66,12 @@ export function AcceptForm({ a, standardFee, onDone }: { a: Detail; standardFee:
             <Field label="Mitgliedsart"><select value={memberType} onChange={e => setMemberType(e.target.value as MemberType)}>
               <option value="Supporting">Fördermitglied</option><option value="Ordinary">ordentliches Mitglied</option></select></Field>
             {a.requiresProof && <Field label="Nachweis gültig bis *"><input type="date" required value={proofUntil} onChange={e => setProofUntil(e.target.value)} /></Field>}
-            {course && <Field label={`Kursbeitrag ${a.courseName} (€)`}>
+            {course && <Field label={`Kursgebühr ${a.courseName} (€)`}>
               <input required inputMode="decimal" value={fee} aria-invalid={feeInvalid} onChange={e => setFee(e.target.value)} />
             </Field>}
           </div>
-          {feeInvalid && <p className="error" role="alert">Bitte gib den Kursbeitrag als Betrag ein, z. B. 50,00.</p>}
-          {feeChanged && <Field label={`Grund für den geänderten Kursbeitrag (vorgesehen: ${eur(standardFee)}) *`}>
+          {feeInvalid && <p className="error" role="alert">Bitte gib die Kursgebühr als Betrag ein, z. B. 50,00.</p>}
+          {feeChanged && <Field label={`Grund für die geänderte Kursgebühr (vorgesehen: ${eur(standardFee)}) *`}>
             <input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
           </Field>}
         </fieldset>
@@ -81,7 +81,7 @@ export function AcceptForm({ a, standardFee, onDone }: { a: Detail; standardFee:
       {preview && <form onSubmit={accept}>
         <dl className="facts">
           <dt>Mitgliedsbeitrag {preview.feeYear}</dt><dd>{eur(preview.membershipFee)}</dd>
-          {course && <><dt>Kursbeitrag</dt><dd>{eur(preview.courseFee)}</dd></>}
+          {course && <><dt>Kursgebühr</dt><dd>{eur(preview.courseFee)}</dd></>}
           <dt>Gesamt</dt><dd><strong>{eur(preview.total)}</strong></dd>
           {preview.total > 0 && <><dt>Zahlbar bis</dt><dd>{date(preview.dueOn)}</dd>{preview.reference && <><dt>Verwendungszweck</dt><dd>{preview.reference}</dd></>}</>}
         </dl>

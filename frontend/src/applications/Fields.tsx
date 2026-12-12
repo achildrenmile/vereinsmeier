@@ -83,14 +83,14 @@ export default function ApplicationFields({ form, draft: d, onChange, paper = fa
         <label className="check">
           <input type="checkbox" checked={d.course} onChange={e => onChange({ course: e.target.checked })} />
           <span>{paper ? 'Anmeldung zum Kurs' : 'Ich melde mich auch zum Kurs an:'} <strong>{form.course.name}</strong> (freiwillig)
-            <br /><span className="muted">Kursbeitrag {eur(form.course.fee)}{form.course.startsOn && `, Beginn am ${date(form.course.startsOn)}`}</span></span>
+            <br /><span className="muted">Kursgebühr {eur(form.course.fee)}{form.course.startsOn && `, Beginn am ${date(form.course.startsOn)}`}</span></span>
         </label>
       </>}
 
       <h2>Erklärungen</h2>
       {paper && <p className="muted">Übernimm nur, was auf dem unterschriebenen Antrag angekreuzt ist.</p>}
       {form.declarations.map(x => (
-        <Declaration key={x.kind} declaration={x} checked={d.accepted[x.kind]} onChange={v => onChange({ accepted: { ...d.accepted, [x.kind]: v } })} />
+        <Declaration key={x.kind} declaration={x} paper={paper} checked={d.accepted[x.kind]} onChange={v => onChange({ accepted: { ...d.accepted, [x.kind]: v } })} />
       ))}
     </>
   )
@@ -98,7 +98,7 @@ export default function ApplicationFields({ form, draft: d, onChange, paper = fa
 
 const linkText = { Statutes: 'Statuten ansehen', Privacy: 'Datenschutzinformation ansehen', Photo: 'Mehr dazu' }
 
-function Declaration({ declaration: x, checked, onChange }: { declaration: FormDeclaration; checked: boolean; onChange: (v: boolean) => void }) {
+function Declaration({ declaration: x, paper, checked, onChange }: { declaration: FormDeclaration; paper: boolean; checked: boolean; onChange: (v: boolean) => void }) {
   const url = x.url || (x.kind === 'Privacy' ? getConfig().privacyUrl : null)
   return (
     <div className="declaration">
@@ -107,7 +107,7 @@ function Declaration({ declaration: x, checked, onChange }: { declaration: FormD
         <span>{!x.required && <strong>Freiwillig: </strong>}{x.text}{x.required && ' *'}</span>
       </label>
       {url && /^(https?:\/\/|\/(?!\/))/i.test(url) && <a href={url} target="_blank" rel="noopener">{linkText[x.kind]}</a>}
-      {!x.required && <p className="muted">Deine Aufnahme hängt nicht davon ab.</p>}
+      {!x.required && !paper && <p className="muted">Deine Aufnahme hängt nicht davon ab.</p>}
     </div>
   )
 }

@@ -14,13 +14,16 @@ export default function Payment({ a, onDone }: { a: Detail; onDone: () => void }
   const open = openFees(a)
   const [suggestions, error] = useLoad(() => api.get<Suggestion[]>(`/api/membership-applications/${a.id}/payment-suggestions`), [a.id])
   const [chosen, setChosen] = useState<Suggestion | 'manual' | null>(null)
+  const nothingOpen = open.membership + open.course === 0
+  if (nothingOpen && !suggestions?.length) return <ErrorBox error={error} />
 
   return (
     <Card title="Zahlung">
       <dl className="facts">
         {a.reference && <><dt>Verwendungszweck</dt><dd>{a.reference}</dd></>}
         {open.membership > 0 && <><dt>Mitgliedsbeitrag {a.feeYear}</dt><dd>{eur(open.membership)} offen</dd></>}
-        {open.course > 0 && <><dt>Kursbeitrag {a.courseName}</dt><dd>{eur(open.course)} offen</dd></>}
+        {open.course > 0 && <><dt>Kursgebühr {a.courseName}</dt><dd>{eur(open.course)} offen</dd></>}
+        {a.status === 'Completed' && a.membershipFeePaidOn && <><dt>Mitgliedsbeitrag {a.feeYear}</dt><dd>bestätigt am {date(a.membershipFeePaidOn)}</dd></>}
         <dt>Gesamt offen</dt><dd><strong>{eur(open.membership + open.course)}</strong></dd>
       </dl>
       <h3>Passende Bankeingänge</h3>
@@ -39,7 +42,7 @@ export default function Payment({ a, onDone }: { a: Detail; onDone: () => void }
           <button className="secondary" aria-pressed={chosen === s} onClick={() => setChosen(s)}>Auswählen</button>
         </div>
       ))}
-      <button className="link" aria-pressed={chosen === 'manual'} onClick={() => setChosen('manual')}>Ohne Bankeingang bestätigen (bar oder Überweisung)</button>
+      {!nothingOpen && <button className="link" aria-pressed={chosen === 'manual'} onClick={() => setChosen('manual')}>Ohne Bankeingang bestätigen (bar oder Überweisung)</button>}
       {chosen && <ConfirmPayment key={chosen === 'manual' ? 'manual' : chosen.transactionId} a={a} open={open}
         transaction={chosen === 'manual' ? null : chosen} onDone={onDone} onCancel={() => setChosen(null)} />}
     </Card>
@@ -49,9 +52,17 @@ export default function Payment({ a, onDone }: { a: Detail; onDone: () => void }
 type ConfirmProps = { a: Detail; open: { membership: number; course: number }; transaction: Suggestion | null; onDone: () => void; onCancel: () => void }
 
 function ConfirmPayment({ a, open, transaction: t, onDone, onCancel }: ConfirmProps) {
-  // Proposed split: the membership first, because it makes the admission effective.
   const received = t?.amount ?? open.membership + open.course
-  const membershipPart = open.course === 0 && open.membership > 0 ? received : Math.min(received, open.membership)
+  // The server expects more than what is open when a transfer was confirmed before its bank line was imported.
+  // Such a payment is only linked to the bank line now, with the amounts confirmed earlier.
+  const confirmedBefore = t && a.status === 'Completed' ? t.amount - t.difference - open.course : 0
+  const linking = toCents(confirmedBefore) > 0
+  const onlyCourse = a.courseFeePaidOn != null && toCents(confirmedBefore) === toCents(a.courseFee)
+  const showMembership = open.membership > 0 || linking
+  const showCourse = open.course > 0 || (linking && a.courseName != null)
+  // Proposed split: the membership first, because it makes the admission effective.
+  const membershipPart = !showMembership || (linking && onlyCourse) ? 0
+    : showCourse ? Math.min(received, a.membershipFee) : received
   const [kind, setKind] = useState<'Bank' | 'Cash'>(t ? 'Bank' : 'Cash')
   const [paidOn, setPaidOn] = useState(t?.bookingDate ?? today())
   const [membership, setMembership] = useState(formatAmount(membershipPart))
@@ -62,12 +73,14 @@ function ConfirmPayment({ a, open, transaction: t, onDone, onCancel }: ConfirmPr
   const [run, error, busy] = useAction(onDone)
 
   const boxes = (accounts ?? []).filter(x => x.kind === 'Cash')
-  const membershipFee = open.membership > 0 ? parseAmount(membership) : 0
-  const courseFee = open.course > 0 ? parseAmount(course) : 0
+  const membershipFee = showMembership ? parseAmount(membership) : 0
+  const courseFee = showCourse ? parseAmount(course) : 0
   const sum = membershipFee + courseFee
-  const valid = sum > 0
+  const splitWrong = t != null && toCents(sum) !== toCents(t.amount)
+  const membershipMissing = a.status === 'Accepted' && membershipFee === 0
+  const valid = sum > 0 && !splitWrong && !membershipMissing
   const partDeviates = (paid: number, due: number) => paid > 0 && toCents(paid) !== toCents(due)
-  const deviates = valid && (partDeviates(membershipFee, open.membership) || partDeviates(courseFee, open.course) || (t != null && toCents(sum) !== toCents(t.amount)))
+  const deviates = valid && (partDeviates(membershipFee, a.membershipFee) || partDeviates(courseFee, a.courseFee))
   const cash = kind === 'Cash'
 
   const submit = (e: FormEvent) => {
@@ -87,22 +100,23 @@ function ConfirmPayment({ a, open, transaction: t, onDone, onCancel }: ConfirmPr
             <option value="Cash">Barzahlung (Kassa)</option><option value="Bank">Überweisung ohne Kontoauszug</option></select></Field>
           <Field label="Bezahlt am"><input type="date" required max={today()} value={paidOn} onChange={e => setPaidOn(e.target.value)} /></Field>
         </>}
-        {open.membership > 0 && <Field label={`Davon Mitgliedsbeitrag (€, offen ${formatAmount(open.membership)})`}>
+        {showMembership && <Field label={`Davon Mitgliedsbeitrag (€, vorgeschrieben ${formatAmount(a.membershipFee)})`}>
           <input inputMode="decimal" value={membership} aria-invalid={Number.isNaN(membershipFee)} onChange={e => setMembership(e.target.value)} /></Field>}
-        {open.course > 0 && <Field label={`Davon Kursbeitrag (€, offen ${formatAmount(open.course)})`}>
+        {showCourse && <Field label={`Davon Kursgebühr (€, vorgeschrieben ${formatAmount(a.courseFee)})`}>
           <input inputMode="decimal" value={course} aria-invalid={Number.isNaN(courseFee)} onChange={e => setCourse(e.target.value)} /></Field>}
         {!t && cash && boxes.length > 1 && <Field label="Kassa *"><select required value={accountId} onChange={e => setAccountId(e.target.value)}>
           <option value="">Kassa wählen …</option>{boxes.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
       </div>
       {!t && cash && accounts && boxes.length === 0 && <p className="error" role="alert">Es gibt keine Kassa. Bitte zuerst im Kassabuch eine Handkassa anlegen.</p>}
       {Number.isNaN(sum) && <p className="error" role="alert">Bitte gib die Beträge so ein: 30,00.</p>}
-      {deviates && <p role="status">Der Betrag weicht ab{t && toCents(sum) !== toCents(t.amount) ? `: ${eur(sum)} aufgeteilt, ${eur(t.amount)} eingegangen` : ''}. Bitte halte in der Notiz fest, warum du die Zahlung trotzdem bestätigst.</p>}
+      {splitWrong && !Number.isNaN(sum) && <p className="error" role="alert">Die Aufteilung muss genau den eingegangenen Betrag ergeben: {eur(sum)} aufgeteilt, {eur(t.amount)} eingegangen.</p>}
+      {membershipMissing && <p className="error" role="alert">Zuerst muss der Mitgliedsbeitrag bestätigt werden, die Kursgebühr kann danach folgen.</p>}
+      {linking && <p>Diese Zahlung ist schon bestätigt. Hier verknüpfst du sie nur mit dem Bankeingang.</p>}
+      {deviates && <p role="status">Der Betrag weicht ab. Bitte halte in der Notiz fest, warum du die Zahlung trotzdem bestätigst.</p>}
       <Field label={deviates ? 'Notiz *' : 'Notiz (optional)'}>
         <input required={deviates} maxLength={500} value={note} onChange={e => setNote(e.target.value)} />
       </Field>
-      {a.status === 'Accepted' && valid && <p>{membershipFee > 0
-        ? 'Mit dem Bestätigen wird die Person ab heute Mitglied und bekommt die Willkommensmail.'
-        : 'Damit ist nur der Kursbeitrag bezahlt. Mitglied wird die Person erst mit dem Mitgliedsbeitrag.'}</p>}
+      {a.status === 'Accepted' && valid && <p>Mit dem Bestätigen wird die Person ab heute Mitglied und bekommt die Willkommensmail.</p>}
       <ErrorBox error={error} />
       <div className="row">
         <button type="submit" disabled={busy || !valid || (!t && cash && boxes.length === 0)}>Zahlung bestätigen</button>

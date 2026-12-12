@@ -83,7 +83,7 @@ function View({ id }: { id: string }) {
         {action === 'annehmen' && (form || formError) && <><h3>Antrag annehmen</h3><AcceptForm a={a} standardFee={standardFee} onDone={() => finished('Antrag angenommen, die E-Mail ist unterwegs.')} /></>}
         {action === 'ablehnen' && <><h3>Antrag ablehnen</h3><RejectForm a={a} onDone={() => finished('Antrag abgelehnt, die E-Mail ist unterwegs.')} /></>}
       </Card>}
-      {open.membership + open.course > 0 && <Payment key={`${open.membership}|${open.course}`} a={a} onDone={() => finished('Zahlung bestätigt.')} />}
+      {(a.status === 'Accepted' || a.status === 'Completed') && <Payment key={`${open.membership}|${open.course}`} a={a} onDone={() => finished('Zahlung bestätigt.')} />}
       {a.status === 'Completed' && <p><Link className="tap" to="/onboarding">Zur Onboarding-Checkliste</Link></p>}
     </>
   )

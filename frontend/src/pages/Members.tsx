@@ -22,10 +22,10 @@ export default function Members() {
   return (
     <>
       <Card title="Mitglieder" actions={
-        <select value={filter} onChange={e => setFilter(e.target.value)}>
+        <select aria-label="Status" value={filter} onChange={e => setFilter(e.target.value)}>
           <option value="Active">aktiv</option><option value="Applied">Anträge (vor dem Online-Antrag)</option><option value="Left">ausgetreten</option><option value="">alle</option>
         </select>}>
-        <input placeholder="Suchen …" value={q} onChange={e => setQ(e.target.value)} />
+        <input type="search" aria-label="Mitglieder suchen" placeholder="Suchen …" value={q} onChange={e => setQ(e.target.value)} />
         <ErrorBox error={error} />
         <table>
           <thead><tr><th>Nr.</th><th>Name</th><th className="hide-sm">E-Mail</th><th>Art</th><th>Status</th></tr></thead>

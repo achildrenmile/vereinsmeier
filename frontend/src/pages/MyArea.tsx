@@ -93,7 +93,7 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
         : <>
           <p className="muted">Die E-Mail-Adresse verwenden wir für Vorschreibungen und Einladungen. Eine Änderung bestätigt das Präsidium. Deine Anmelde-Adresse änderst du zusätzlich in deinem Konto.</p>
           <div className="row">
-            <input type="email" autoComplete="email" placeholder="neue E-Mail-Adresse" value={email} onChange={e => setEmail(e.target.value)} />
+            <input type="email" autoComplete="email" aria-label="Neue E-Mail-Adresse" placeholder="neue E-Mail-Adresse" value={email} onChange={e => setEmail(e.target.value)} />
             <button className="secondary" disabled={busy || !email.includes('@')} onClick={() => run(async () => {
               await api.post('/api/me/email-change', { email }); setEmail(''); setMsg('Änderung angefragt.')
             })}>Anfragen</button>
