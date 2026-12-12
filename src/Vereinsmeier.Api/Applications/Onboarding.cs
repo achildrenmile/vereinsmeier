@@ -89,7 +89,8 @@ public sealed class OnboardingFollowUp(VereinsDb db, PraesidiumMail mail, TimePr
         }
         db.OnboardingItems.AddRange(items);
 
-        var recipients = string.IsNullOrWhiteSpace(application.DecidedByEmail) ? await mail.DecidersAsync(ct) : [application.DecidedByEmail];
+        var recipients = mail.Valid([application.DecidedByEmail]);
+        if (recipients.Count == 0) recipients = await mail.DecidersAsync(ct);
         var body = $"Hallo,\n\n{members[0].FullName} ist jetzt Mitglied. Bitte erledige noch:\n\n"
             + OnboardingText.List(members, items, application)
             + $"\nAbhaken kannst du die Punkte hier:\n{mail.Link("/onboarding")}\n\nvereinsmeier";
@@ -156,8 +157,7 @@ public sealed class OnboardingReminderJob(VereinsDb db, PraesidiumMail mail, IOp
                 due = !await db.SentMails.AnyAsync(s => s.RelatedId == a.Id && s.Kind == CourseReminderKind, ct);
             if (!due) continue;
 
-            var recipients = (await mail.DecidersAsync(ct)).Prepend(a.DecidedByEmail).OfType<string>().Where(x => x.Trim() != "")
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var recipients = mail.Valid((await mail.DecidersAsync(ct)).Prepend(a.DecidedByEmail));
             if (recipients.Count == 0)
             {
                 log.LogWarning("Onboarding reminder: no address of the Präsident or the deciding person");
