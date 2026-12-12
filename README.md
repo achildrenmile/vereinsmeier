@@ -40,6 +40,14 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxMaxAttempts` | 8 | Attempts before a mail is marked failed |
 | `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
+| `Mail:ReceiptFailedFolder` | `Fehlerhaft` | Mailbox folder for receipt mails that could not be processed; somebody should look at it now and then |
+| `Mail:ReceiptMaxMessageMegabytes`, `Mail:ReceiptMaxAttachments` | 50, 20 | Larger receipt mails are not loaded; more attachments are not read |
+| `Mail:ReceiptAuthServId` | – | Name of the own mail server in its `Authentication-Results` header, e.g. `mx.example.org`. Recommended: without it the sender of a receipt mail is not verified (ADR 0004) |
+| `Receipts:Ocr:MaxPixels` | 50000000 | Larger pictures are stored without text recognition |
+| `RateLimit:TrustedProxies` | – | Addresses or networks (CIDR, comma-separated or as list) of the reverse proxy that connects to the API. Recommended: only from there the header `CF-Connecting-IP` is accepted as client address; without it from everybody, with a warning at start |
+| `RateLimit:PerMinute` | 300 | Requests per user, or per client address without login |
+| `RateLimit:ApplicationsPerHour`, `RateLimit:ApplicationsPerDay` | 5, four times the hourly value | Submissions of the public form per client and hour, and per network and day |
+| `RateLimit:ConfirmationsPerHour` | 60 | Requests with the links from mails per client |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
