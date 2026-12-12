@@ -17,6 +17,8 @@ public static class TakeoverMatching
     {
         public required Guid Id { get; init; }
         public required TakeoverTarget Target { get; init; }
+        /// <summary>Staged person: the member it was linked to.</summary>
+        public Guid? LinkedTo { get; init; }
         public HashSet<string> Emails { get; } = [];
         public HashSet<string> Phones { get; } = [];
         public HashSet<string> CallSigns { get; } = [];
@@ -44,7 +46,7 @@ public static class TakeoverMatching
         var profiles = new List<Profile>();
         foreach (var root in state.Roots)
         {
-            var p = new Profile { Id = root.Id, Target = TakeoverTarget.Row };
+            var p = new Profile { Id = root.Id, Target = TakeoverTarget.Row, LinkedTo = root.MemberId };
             foreach (var row in state.RowsOf(root))
             {
                 var d = state.Data(row);
@@ -94,7 +96,8 @@ public static class TakeoverMatching
         {
             var p = profiles[i];
             foreach (var key in p.Emails.Select(x => "e:" + x).Concat(p.Phones.Select(x => "p:" + x)).Concat(p.CallSigns.Select(x => "c:" + x))
-                .Concat(p.Names.SelectMany(n => n).Where(w => w.Length > 1).Select(w => "n:" + w)).Distinct())
+                .Concat(p.Names.SelectMany(n => n).Where(w => w.Length > 1).Select(w => "n:" + w))
+                .Concat(p.LinkedTo is { } member ? ["m:" + member] : []).Distinct())
                 (index.TryGetValue(key, out var list) ? list : index[key] = []).Add(i);
         }
         var pairs = new HashSet<(int, int)>();

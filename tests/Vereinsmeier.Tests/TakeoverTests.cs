@@ -809,4 +809,24 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Contains("Wien", (await app.FieldAsync(a, TakeoverField.Address)).GetProperty("value").GetString());
         Assert.Contains("Graz", (await app.FieldAsync(b, TakeoverField.Address)).GetProperty("value").GetString());
     }
+
+    [Fact]
+    public async Task Two_people_linked_to_one_member_are_never_taken_over_together()
+    {
+        await using var app = new App(pg);
+        var member = await app.MemberAsync("Paula", "Test", "paula@example.org");
+        await app.ListAsync("Vorname;Nachname\nAnna;Muster\nBert;Berger\n");
+        foreach (var name in new[] { "Anna Muster", "Bert Berger" })
+        {
+            var id = await app.IdAsync(name);
+            await app.PostAsync("/takeover/duplicates/confirm", new { personId = id, target = "Member", targetId = member.Id });
+            await app.ChooseAsync(id, TakeoverField.FirstName, name.Split(' ')[0]);
+            await app.ChooseAsync(id, TakeoverField.LastName, name.Split(' ')[1]);
+            await app.ChooseAsync(id, TakeoverField.Email, name.Split(' ')[0].ToLowerInvariant() + "@example.org");
+            await app.DecideAsync(id, TakeoverStatus.Member);
+        }
+        var items = (await app.PostAsync("/takeover/preview", new { })).GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(2, items.Count);
+        Assert.All(items, i => Assert.Contains("Dublette", i.GetProperty("problems").GetRawText()));
+    }
 }
