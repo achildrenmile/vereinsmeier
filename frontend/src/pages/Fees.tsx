@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { api, date, eur } from '../api'
+import { api, date, eur, openFile } from '../api'
 import ClaimList, { useFeePeople, type Claim } from '../fees/ClaimList'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
 
-type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string }
+type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string; categoryLabel: string; withoutEmail: boolean }
 type Notices = { exempt: string[]; warnings: string[] }
 type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
 type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
@@ -22,6 +22,8 @@ export default function Fees() {
   const [people, peopleError, reloadPeople] = useFeePeople(year)
   const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices() })
   const open = (claims ?? []).filter(c => c.status === 'Open')
+  const toPrint = (people ?? []).filter(p => p.withoutEmail && open.some(c => c.memberId === p.memberId))
+  const toMail = open.filter(c => !c.notifiedOn && !toPrint.some(p => p.memberId === c.memberId))
 
   return (
     <>
@@ -33,13 +35,18 @@ export default function Fees() {
         {notices?.warnings.map(w => <p key={w} className="warning">{w} Das Präsidium legt sie beim Mitglied unter „Haushalt“ fest.</p>)}
         {notices != null && notices.exempt.length > 0 && <p className="muted">Laut Mitgliedsart beitragsfrei: {notices.exempt.join(', ')}.</p>}
         {preview && <>
+          <PreviewTable lines={preview} />
           <p>{preview.length} Mitglieder, davon {preview.filter(p => p.amount > 0).length} mit Beitrag, Summe {eur(preview.reduce((s, p) => s + p.amount, 0))}.</p>
           <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Forderungen angelegt.`); setPreview(null) })}>Forderungen anlegen</button>
         </>}
-        {open.some(c => !c.notifiedOn) && <button disabled={busy} onClick={() => run(async () => {
+        {toMail.length > 0 && <button disabled={busy} onClick={() => run(async () => {
           const r = await api.post<{ sent: number; failed: number; withoutEmail: number }>(`/api/fees/runs/${year}/notify`)
           setMsg(`${r.sent} Vorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
-        })}>Vorschreibungen per E-Mail senden ({open.filter(c => !c.notifiedOn).length})</button>}
+        })}>Vorschreibungen per E-Mail senden ({toMail.length})</button>}
+        {toPrint.length > 0 && <>
+          <p>Ohne E-Mail-Adresse, bitte ausdrucken und verschicken: {toPrint.map(p => p.name).join(', ')}.</p>
+          <button className="secondary" disabled={busy} onClick={() => run(() => openFile(`/api/fees/runs/${year}/letters.pdf`))}>Briefe als PDF ({toPrint.length})</button>
+        </>}
         {msg && <p className="ok">{msg}</p>}
         <ErrorBox error={actionError ?? error} />
       </Card>
@@ -74,6 +81,20 @@ export default function Fees() {
       <ClaimList year={year} claims={claims ?? []} people={people ?? []} onChanged={() => { reload(); reloadPeople(); reloadUnlinked(); reloadSuggestions() }} />
     </>
   )
+}
+
+/** Number and sum per category, and who needs a letter (UC-F-01). */
+function PreviewTable({ lines }: { lines: PreviewLine[] }) {
+  const groups = new Map<string, PreviewLine[]>()
+  for (const l of lines) groups.set(l.categoryLabel, [...(groups.get(l.categoryLabel) ?? []), l])
+  const letters = lines.filter(l => l.withoutEmail && l.amount > 0)
+  return <>
+    <table>
+      <thead><tr><th>Kategorie</th><th>Mitglieder</th><th>Summe</th></tr></thead>
+      <tbody>{[...groups].map(([label, g]) => <tr key={label}><td className="wrap">{label}</td><td>{g.length}</td><td>{eur(g.reduce((s, l) => s + l.amount, 0))}</td></tr>)}</tbody>
+    </table>
+    {letters.length > 0 && <p className="warning">Ohne E-Mail-Adresse, bekommen einen Brief: {letters.map(l => `${l.name} (Nr. ${l.memberNumber})`).join(', ')}. Das PDF zum Ausdrucken gibt es nach dem Anlegen der Forderungen.</p>}
+  </>
 }
 
 function TxRow({ t, claims, payments, refOf, onDone }: { t: Tx; claims: Claim[]; payments: ManualPayment[]; refOf: (claimId: string) => string; onDone: () => void }) {

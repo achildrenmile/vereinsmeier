@@ -6,7 +6,8 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
 
-public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference);
+/// <param name="WithoutEmail">The notice has to be printed.</param>
+public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference, string CategoryLabel, bool WithoutEmail);
 
 /// <param name="Exempt">Members without a fee because of their type.</param>
 public sealed record FeeRunNotices(List<string> Exempt, List<string> Warnings);
@@ -31,7 +32,8 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
             .Select(m =>
             {
                 var cat = FeeRules.EffectiveCategory(m, dueDate, Club);
-                return new FeeRunPreviewLine(m.Id, m.Number!.Value, m.FullName, cat.Key, cat.Amount, FeeRules.Reference(Club, year, m.Number.Value));
+                return new FeeRunPreviewLine(m.Id, m.Number!.Value, m.FullName, cat.Key, cat.Amount, FeeRules.Reference(Club, year, m.Number.Value),
+                    cat.Label, string.IsNullOrWhiteSpace(m.Email));
             })
             .ToList();
     }

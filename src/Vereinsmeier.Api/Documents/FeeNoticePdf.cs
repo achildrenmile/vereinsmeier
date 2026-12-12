@@ -16,7 +16,21 @@ public static class FeeNoticePdf
     {
         var (doc, section) = DocumentBranding.NewDocument(club,
             level is null ? $"Beitragsvorschreibung {claim.Year}" : $"{level.Label} {claim.Year}");
+        AddLetter(section, club, member, claim, date, level);
+        return DocumentBranding.Render(doc);
+    }
 
+    /// <summary>The notices of several members in one file for printing; each starts on a new page.</summary>
+    public static byte[] RenderAll(ClubOptions club, IReadOnlyList<(Member Member, FeeClaim Claim)> letters, int year, DateOnly date)
+    {
+        var (doc, first) = DocumentBranding.NewDocument(club, $"Beitragsvorschreibungen {year}");
+        for (var i = 0; i < letters.Count; i++)
+            AddLetter(i == 0 ? first : DocumentBranding.AddSection(doc, club), club, letters[i].Member, letters[i].Claim, date, null);
+        return DocumentBranding.Render(doc);
+    }
+
+    private static void AddLetter(Section section, ClubOptions club, Member member, FeeClaim claim, DateOnly date, DunningLevelOption? level)
+    {
         var address = section.AddParagraph();
         address.AddText(member.FullName);
         if (!string.IsNullOrWhiteSpace(member.Street)) { address.AddLineBreak(); address.AddText(member.Street); }
@@ -76,8 +90,6 @@ public static class FeeNoticePdf
 
         var bye = section.AddParagraph($"Vielen Dank!\nDas Präsidium von {club.Name}");
         bye.Format.SpaceBefore = Unit.FromCentimeter(1);
-
-        return DocumentBranding.Render(doc);
     }
 
     public static string FormatIban(string iban)

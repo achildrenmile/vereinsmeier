@@ -26,7 +26,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 **UC-M-07 GDPR deletion and retention** – after exit, personal data is deleted or anonymised after the retention period (configurable; financial records 7 years, BAO § 132). MVP.
 
 ### Fees and dunning
-**UC-F-01 Fee run** – Actor: Kassier. Flow: choose year and due date → preview per category → create claims → mail with PDF notice and EPC-QR code (IBAN, amount, reference `<prefix>-<year>-<member no>`). Errors: member without email (letter PDF instead). AC: Given 40 active members, When the run is confirmed, Then 40 claims exist and Mailpit/SMTP received one mail each with a QR code that decodes to the right IBAN, amount and reference. MVP.
+**UC-F-01 Fee run** – Actor: Kassier. Flow: choose year and due date → preview per category → create claims → mail with PDF notice and EPC-QR code (IBAN, amount, reference `<prefix>-<year>-<member no>`). The preview shows number and sum per category and names the members without email address. Errors: member without email (letter PDF instead): they are listed by name before and after the run, and one PDF holds all their open letters for printing. AC: Given 40 active members, When the run is confirmed, Then 40 claims exist and Mailpit/SMTP received one mail each with a QR code that decodes to the right IBAN, amount and reference. MVP.
 
 **UC-F-02 Bank import and matching** – Kassier uploads CAMT.053 (or bank CSV) → lines matched by reference, then amount and name → unmatched lines to a manual queue; duplicates ignored by bank transaction ID. MVP.
 

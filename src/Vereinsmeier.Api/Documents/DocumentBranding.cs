@@ -50,12 +50,18 @@ public static class DocumentBranding
         style.Font.Name = EmbeddedFonts.Family;
         style.Font.Size = 10.5;
 
+        return (doc, AddSection(doc, club));
+    }
+
+    /// <summary>A further part of the document that starts on a new page with the branded header.</summary>
+    public static Section AddSection(Document doc, ClubOptions club)
+    {
         var section = doc.AddSection();
         section.PageSetup.PageFormat = PageFormat.A4;
         section.PageSetup.LeftMargin = Unit.FromCentimeter(2.5);
         section.PageSetup.RightMargin = Unit.FromCentimeter(2);
         AddHeader(section, club);
-        return (doc, section);
+        return section;
     }
 
     /// <summary>
