@@ -84,12 +84,8 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return string.Join('\n', lines);
     }
 
-    /// <summary>End of the day (Vienna time) that lies the configured number of days before the meeting.</summary>
-    public DateTimeOffset MotionDeadline(Meeting m)
-    {
-        var endLocal = Local(m.StartsAt).Date.AddDays(1 - Club.MotionDeadlineDays).AddTicks(-1);
-        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(endLocal, DateTimeKind.Unspecified), Vienna));
-    }
+    /// <summary>End of the day (club time) that lies the configured number of days before the meeting.</summary>
+    public DateTimeOffset MotionDeadline(Meeting m) => ClubTime.StartOfDay(ClubTime.Date(m.StartsAt).AddDays(1 - Club.MotionDeadlineDays)).AddTicks(-1);
 
     /// <summary>Motions to the GA are accepted until the end of the deadline day.</summary>
     public async Task<Motion> SubmitMotionAsync(Guid meetingId, Guid? memberId, string title, string text, CancellationToken ct = default)
@@ -195,10 +191,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         db.SentMails.Add(entry);
     }
 
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
 
-    private static DateTime Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Vienna).DateTime;
-
-    private static string D(DateTimeOffset t, string format) => Local(t).ToString(format, De);
+    private static string D(DateTimeOffset t, string format) => ClubTime.Local(t).ToString(format, De);
 }

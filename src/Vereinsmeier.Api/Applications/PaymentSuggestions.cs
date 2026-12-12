@@ -21,7 +21,7 @@ public sealed record PaymentState(decimal OpenMembership, decimal OpenCourse, Fe
 }
 
 /// <summary>Suggests imported credits for applications (UC-M-02). It only reads: a person confirms every payment.</summary>
-public sealed class PaymentSuggestions(VereinsDb db, TimeProvider clock)
+public sealed class PaymentSuggestions(VereinsDb db)
 {
     public async Task<List<PaymentSuggestion>> ForAsync(MembershipApplication a, CancellationToken ct = default)
     {
@@ -85,7 +85,7 @@ public sealed class PaymentSuggestions(VereinsDb db, TimeProvider clock)
         if (state.Expected == 0) return [];
         var reference = FeeRules.Normalize(a.Reference);
         var lastName = FeeRules.Normalize(a.LastName);
-        var submitted = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.SubmittedAt, clock.LocalTimeZone).DateTime);
+        var submitted = ClubTime.Date(a.SubmittedAt);
         decimal[] amounts = [state.Expected, state.ExpectedMembership, state.ExpectedCourse];
         var result = new List<PaymentSuggestion>();
         foreach (var t in credits)

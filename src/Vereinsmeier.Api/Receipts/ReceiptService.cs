@@ -28,7 +28,7 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
         if (existing is not null) return new(existing, true, null);
 
         var now = clock.GetUtcNow();
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var today = ClubTime.Today(clock);
         var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
         var key = $"inbox/{now:yyyy-MM}/{hash}{(ext.Length is > 0 and <= 6 ? ext : ".bin")}";
         await store.SaveAsync(key, new MemoryStream(file.Content), ct);

@@ -43,7 +43,7 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
         if (decimal.Round(input.Amount, 2) != input.Amount) throw new DomainException("Betrag hat mehr als zwei Nachkommastellen.");
         if (input.Amount > claim.Outstanding)
             throw new DomainException($"Betrag übersteigt den offenen Betrag von {claim.Outstanding:0.00} €.");
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var today = ClubTime.Today(clock);
         if (input.Date > today) throw new DomainException("Das Zahlungsdatum darf nicht in der Zukunft liegen.");
         var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
         if (note?.Length > 500) throw new DomainException("Notiz ist zu lang (max. 500 Zeichen).");

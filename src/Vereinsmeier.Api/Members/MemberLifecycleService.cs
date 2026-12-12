@@ -23,7 +23,7 @@ public sealed record MemberLifecycleDto(
 public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club)
 {
     private ClubOptions Club => club.Value;
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>
     /// The type changes only by an adopted resolution of the body the settings name (UC-M-04, UC-M-11). The history

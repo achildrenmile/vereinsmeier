@@ -127,9 +127,8 @@ public static class GovernanceEndpoints
     private static DomainException NotLinked() =>
         new("Dein Login ist keinem aktiven Präsidiumsmitglied zugeordnet (E-Mail-Adresse im Mitgliederdatensatz prüfen).");
 
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
-    private static DateTime Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Vienna).DateTime;
-    private static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private static DateTime Local(DateTimeOffset t) => ClubTime.Local(t).DateTime;
+    private static DateOnly Today(TimeProvider clock) => ClubTime.Today(clock);
 
     /// <summary>Member types at the start of the meeting, so a later change does not alter old minutes.</summary>
     private static async Task<Dictionary<Guid, MemberType>> TypesAtAsync(VereinsDb db, Meeting m, IReadOnlyCollection<Member> present, CancellationToken ct)

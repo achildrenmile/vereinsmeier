@@ -60,8 +60,8 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
     {
         var from = new DateOnly(firstYear, 1, 1);
         var to = new DateOnly(lastYear, 12, 31);
-        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var start = ClubTime.StartOfDay(from);
+        var end = ClubTime.StartOfDay(to.AddDays(1));
         var result = new List<string>();
         var id = member.Id;
 

@@ -10,7 +10,6 @@ namespace Vereinsmeier.Api.Documents;
 public static class MinutesPdf
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
     public static byte[] Render(ClubOptions club, Meeting m, IReadOnlyList<Member> present, IReadOnlyList<Motion> motions,
         IReadOnlyList<Resolution> resolutions, DateOnly printedOn,
@@ -20,7 +19,7 @@ public static class MinutesPdf
         var ga = m.Body == ResolutionBody.GeneralAssembly;
         var kind = ga ? "Generalversammlung" : "Präsidiumssitzung";
         var (doc, section) = ResolutionPdf.NewDocument(club, $"Protokoll {kind}");
-        var starts = TimeZoneInfo.ConvertTime(m.StartsAt, Vienna);
+        var starts = ClubTime.Local(m.StartsAt);
         ResolutionPdf.Heading(section, $"Protokoll der {kind} am {starts.ToString("dd.MM.yyyy", De)}");
 
         var facts = section.AddParagraph();
@@ -30,7 +29,7 @@ public static class MinutesPdf
         if (m.InvitationSentAt is { } inv)
         {
             facts.AddLineBreak();
-            facts.AddText($"Einladung versandt am {TimeZoneInfo.ConvertTime(inv, Vienna).ToString("dd.MM.yyyy", De)} an {m.InvitedCount} Personen");
+            facts.AddText($"Einladung versandt am {ClubTime.Local(inv).ToString("dd.MM.yyyy", De)} an {m.InvitedCount} Personen");
         }
         facts.Format.SpaceAfter = Unit.FromPoint(8);
 
@@ -60,7 +59,7 @@ public static class MinutesPdf
             Sub(section, "Eingelangte Anträge");
             foreach (var mo in motions)
             {
-                section.AddParagraph($"{mo.Title} (eingelangt {TimeZoneInfo.ConvertTime(mo.SubmittedAt, Vienna).ToString("dd.MM.yyyy", De)})").Format.Font.Bold = true;
+                section.AddParagraph($"{mo.Title} (eingelangt {ClubTime.Local(mo.SubmittedAt).ToString("dd.MM.yyyy", De)})").Format.Font.Bold = true;
                 if (!string.IsNullOrWhiteSpace(mo.Text)) section.AddParagraph(mo.Text);
             }
         }
@@ -83,7 +82,7 @@ public static class MinutesPdf
         sign.Format.SpaceBefore = Unit.FromCentimeter(1);
         sign.Format.Font.Size = 9;
         var foot = section.AddParagraph(m.ClosedAt is { } closed
-            ? $"Sitzung abgeschlossen am {TimeZoneInfo.ConvertTime(closed, Vienna).ToString("dd.MM.yyyy", De)}. Ausdruck vom {printedOn.ToString("dd.MM.yyyy", De)}."
+            ? $"Sitzung abgeschlossen am {ClubTime.Local(closed).ToString("dd.MM.yyyy", De)}. Ausdruck vom {printedOn.ToString("dd.MM.yyyy", De)}."
             : $"Entwurf – Sitzung noch nicht abgeschlossen. Ausdruck vom {printedOn.ToString("dd.MM.yyyy", De)}.");
         foot.Format.SpaceBefore = Unit.FromCentimeter(0.6);
         foot.Format.Font.Size = 8;

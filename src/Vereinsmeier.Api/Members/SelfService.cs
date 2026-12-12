@@ -53,7 +53,7 @@ public sealed record MyLoanDto(Guid Id, string Item, string Label, DateOnly Lent
 /// <summary>UC-M-06: what a linked member may see and change about themselves. Every query is scoped to that member.</summary>
 public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club)
 {
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    private DateOnly Today => ClubTime.Today(clock);
 
     /// <summary>Phone and postal address are corrected directly (audited); email goes through <see cref="AccountLinkService.RequestEmailChangeAsync"/>.</summary>
     public async Task<Member> UpdateContactAsync(Member member, ContactInput input, CancellationToken ct = default)

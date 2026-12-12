@@ -19,7 +19,6 @@ public sealed record ResolutionContext(
 public static class ResolutionPdf
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
-    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
     static ResolutionPdf()
     {
@@ -126,7 +125,7 @@ public static class ResolutionPdf
                 var row = vt.AddRow();
                 row.Cells[0].AddParagraph(member);
                 row.Cells[1].AddParagraph(ChoiceText(choice));
-                row.Cells[2].AddParagraph(TimeZoneInfo.ConvertTime(at, Vienna).ToString("dd.MM.yyyy HH:mm", De) + " Uhr");
+                row.Cells[2].AddParagraph(ClubTime.Local(at).ToString("dd.MM.yyyy HH:mm", De) + " Uhr");
             }
         }
 
