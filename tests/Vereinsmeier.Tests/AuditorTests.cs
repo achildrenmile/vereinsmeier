@@ -273,6 +273,33 @@ public class AuditorApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Contains("Neues Konto", await (await app.SendAsync(HttpMethod.Get, "/api/cash/accounts", "kassier")).Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task Audit_log_check_is_open_to_finance_and_auditors_with_a_term_and_names_the_changed_entry()
+    {
+        await using var app = new OnboardingApp(pg);
+        const string url = "/api/audit/verify";
+        Assert.Equal(HttpStatusCode.Forbidden, (await AsAuditorAsync(app, HttpMethod.Get, url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(HttpMethod.Get, url, "mitglied")).StatusCode);
+        await StoreAsync(app);
+        async Task AssertResultAsync(long? expected)
+        {
+            foreach (var res in new[] { await AsAuditorAsync(app, HttpMethod.Get, url), await app.SendAsync(HttpMethod.Get, url, "praesident"), await app.SendAsync(HttpMethod.Get, url, "kassier") })
+            {
+                Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+                var broken = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement.GetProperty("firstBroken");
+                Assert.Equal(expected, broken.ValueKind == JsonValueKind.Null ? null : broken.GetInt64());
+            }
+        }
+        await AssertResultAsync(null);
+        var id = await app.InScopeAsync(async (_, db) =>
+        {
+            var first = await db.AuditEntries.MinAsync(a => a.Id);
+            await db.Database.ExecuteSqlAsync($"UPDATE audit_entries SET actor = 'mallory' WHERE id = {first}");
+            return first;
+        });
+        await AssertResultAsync(id);
+    }
+
     /// <summary>Goes through the registered endpoints, so a new one cannot be forgotten.</summary>
     [Fact]
     public async Task Every_finance_endpoint_refuses_an_auditor_without_a_term_or_for_a_later_year()
