@@ -57,7 +57,7 @@ public static class RetentionPeriods
             ],
             ProcessingTemplates.Inventory =>
             [
-                $"Ausleihen: Der Bezug zur Person entfällt mit der Anonymisierung des Mitglieds ({Months(club.PersonalDataRetentionMonths)} nach dem Austritt).",
+                $"Ausleihen und Verantwortung für Gegenstände: Der Bezug zur Person entfällt mit der Anonymisierung des Mitglieds ({Months(club.PersonalDataRetentionMonths)} nach dem Austritt).",
             ],
             ProcessingTemplates.Mail =>
             [

@@ -1555,6 +1555,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("category");
 
+                    b.Property<DateOnly?>("CheckReminderFor")
+                        .HasColumnType("date")
+                        .HasColumnName("check_reminder_for");
+
                     b.Property<string>("Condition")
                         .IsRequired()
                         .HasColumnType("text")

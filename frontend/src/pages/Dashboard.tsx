@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { api, date, eur } from '../api'
 import { isFinance, isPraesidium } from '../auth'
 import type { ListItem } from '../applications/model'
+import InventoryAttention from '../inventory/InventoryAttention'
 import { memberTypes, typeShort } from '../memberTypes'
 import { base, type Overview } from '../takeover/model'
 import { Card, useLoad } from '../ui'
@@ -30,6 +31,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
     {auditors != null && auditors.warnings.length > 0 && <Card title="Rechnungsprüfung" actions={<Link className="tap" to="/rechnungspruefer">Zu den Rechnungsprüfer/innen</Link>}>
       {auditors.warnings.map(w => <p key={w} className="warning">{w}</p>)}
     </Card>}
+    {isPraesidium(roles) && <InventoryAttention />}
     <div className="tiles">
       {isPraesidium(roles) && <>
         <Card title="Mitglieder"><p className="big">{active.length}</p><p className="muted">{memberTypes.map(t => `${active.filter(m => m.type === t).length} ${typeShort(t)}`).join(', ')}</p></Card>

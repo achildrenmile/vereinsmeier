@@ -60,11 +60,11 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 **UC-B-04 GA** – invitation to all members incl. supporting members at least 2 weeks before by email with agenda (tool blocks shorter notice), motions until 3 days before, online or on site, attendance list, votes (only ordinary members), minutes. MVP.
 
 ### Inventory
-**UC-I-01 Item** – name, category, serial number, location, value, purchase date, condition, responsible person, photo, QR label. MVP.
+**UC-I-01 Item** – name, category, serial number, location, value, purchase date, condition, responsible person, photo, QR label. The Präsidium can change all values later; an item is set to "ausgemustert" instead of being deleted, but not while it is on loan. The responsible person is an active member; the link is removed with the personal data (UC-M-07). MVP.
 
-**UC-I-02 Loan** – lend to a member with return date, reminder mail when overdue, history. MVP.
+**UC-I-02 Loan** – lend to a member with return date, reminder mail when overdue, history. Overdue loans appear on the dashboard with item, name and return date. MVP.
 
-**UC-I-03 Maintenance** – maintenance and check log per item. MVP.
+**UC-I-03 Maintenance** – maintenance and check log per item. Checks that are due or will be within 30 days appear on the dashboard; on the due day the responsible person gets one reminder mail per due date. MVP.
 
 ### Branding and presentation
 **UC-D-01 Club branding** – Actor: admin (deployment). Colours (primary, secondary, accent, background, text), logo, favicon, font and club name come from the per-club configuration (`config.json`, mounted per deployment), never from code; one image serves every club. The fee notice PDF uses the same logo and primary colour. The logo is supplied once as SVG or as a square raster image of at least 1024 × 1024 px; header, favicon, login page and PDF use scaled versions of that one source, never a separate low-resolution copy. AC: Given a club configuration with colours and logo, When the app loads, Then header, navigation, buttons and the public application form show them; Given no branding configuration, Then a neutral default theme is used. MVP.

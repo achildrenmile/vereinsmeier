@@ -279,6 +279,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(c);
             db.MemberFeeChanges.Remove(c);
         }
+        foreach (var i in await db.InventoryItems.Where(i => i.ResponsibleMemberId == m.Id).ToListAsync(ct)) i.ResponsibleMemberId = null;
         foreach (var w in await db.ClaimWriteOffs.Where(w => db.FeeClaims.Any(c => c.Id == w.ClaimId && c.MemberId == m.Id)).ToListAsync(ct))
         {
             AuditRedaction.Mark(w);

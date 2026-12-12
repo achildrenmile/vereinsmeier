@@ -40,7 +40,7 @@ builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>().AddFeePeople();
 builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>();
 builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
-builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<InventoryService>().AddInventoryEditing();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
@@ -305,6 +305,7 @@ inventory.MapGet("/{id:guid}/label.png", async (Guid id, VereinsDb db, IConfigur
         ? Results.File(InventoryService.LabelQr(cfg["PublicUrl"] ?? "http://localhost:5173", item), "image/png")
         : Results.NotFound());
 inventory.MapInventoryPhotos();
+api.MapInventoryEditing();
 inventory.MapGet("/overdue", async (InventoryService s, CancellationToken ct) => await s.OverdueAsync(ct));
 inventory.MapGet("/checks-due", async (InventoryService s, int? days, CancellationToken ct) => await s.ChecksDueAsync(days ?? 30, ct));
 
