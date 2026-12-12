@@ -12,6 +12,7 @@
 # Safe to run again, also after an abort: the flow is bound to the realm only after it was checked completely.
 # An incomplete flow that is not in use is deleted and built again. An incomplete flow that is in use is never
 # touched: the script stops with exit code 1 before it changes anything. A correct realm stays unchanged.
+# If the realm uses "browser-mfa-level" (a checked copy, see configure-level.sh), that flow stays bound.
 set -eu
 : "${KC_URL:?}" "${KC_REALM:?}" "${KC_TOKEN:?}"
 ROLES="${MFA_ROLES:-praesident vizepraesident kassier rechnungspruefer admin}"
@@ -157,7 +158,12 @@ fi
 # 4. Bind only a flow that really enforces TOTP
 PROBLEMS=$(flow_problems)
 [ -z "$PROBLEMS" ] || fail "the flow '$FLOW' is incomplete and was NOT bound to the realm: $PROBLEMS. Run the script again."
-if ! echo "$USED" | grep -qx "realm setting browserFlow"; then
+REALM=$(api GET "")
+BOUND=$(printf %s "$REALM" | python3 -c "import sys,json; print(json.load(sys.stdin).get('browserFlow') or '')" | tr -d '\r')
+if [ "$BOUND" = "$FLOW-level" ]; then
+  # Binding browser-mfa would take the level out of the tokens, and Auth__SecondFactor=Enforce would refuse everybody.
+  echo "The flow '$FLOW-level' stays bound. Run configure-level.sh to check it."
+elif [ "$BOUND" != "$FLOW" ]; then
   api PUT "" -d "{\"browserFlow\":\"$FLOW\"}"
 fi
 echo "MFA flow active in realm $KC_REALM for roles: $ROLES"
