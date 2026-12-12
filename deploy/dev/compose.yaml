@@ -24,7 +24,7 @@ services:
     ports: ["8025:8025", "1025:1025"]
   greenmail:
     # IMAP test server for the receipt mailbox (users created on first login)
-    image: greenmail/standalone:2.1.0@sha256:308685b99ad840f05bd2dee43f47f7956f876adbf396523f68166f078300cd29
+    image: greenmail/standalone:2.1.17@sha256:5ea864820ea8f3ab478c816690ca5c7aded46f57d063100daf28a74ec785f103
     environment:
       GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled"
     ports: ["3143:3143", "3025:3025"]
