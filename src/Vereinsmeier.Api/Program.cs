@@ -230,8 +230,6 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
     await s.AssignAsync(id, input.ClaimId, ct);
     return Results.NoContent();
 });
-fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
-    await s.TerminationSuggestionsAsync(ClubTime.Today(clock), ct));
 api.MapPaymentEndpoints().MapFeePeople();
 
 // Receipts

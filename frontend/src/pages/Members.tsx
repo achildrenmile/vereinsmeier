@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api, date, download, today } from '../api'
+import { api, date, download } from '../api'
 import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import ExitForm from '../members/ExitForm'
 import FeeCategory, { ExpiringProofs } from '../members/FeeCategory'
 import type { PhotoConsent } from '../privacy/model'
 import MemberLifecycle from './MemberLifecycle'
@@ -15,7 +16,7 @@ const statusText: Record<string, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = 
 }
 
 export default function Members() {
-  // Other pages link to a member with ?mitglied=<id>; that person may have any status.
+  // Other pages link to a member with ?mitglied=<id>, the termination list also with &austritt=Arrears.
   const [params, setParams] = useSearchParams()
   const linked = params.get('mitglied')
   const [filter, setFilter] = useState('Active')
@@ -74,7 +75,7 @@ export default function Members() {
         <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a> und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
       </Card>
       <ExpiringProofs version={version} onOpen={id => setParams({ mitglied: id })} />
-      {current && <MemberDetail key={current.id} m={members?.find(x => x.id === current.id) ?? current} scroll={!!linked} onChanged={changed} resolutions={resolutions ?? []} onDone={() => { setSelected(null); changed() }} />}
+      {current && <MemberDetail key={current.id} m={members?.find(x => x.id === current.id) ?? current} scroll={!!linked} arrears={!!linked && params.get('austritt') === 'Arrears'} onChanged={changed} resolutions={resolutions ?? []} onDone={() => { setSelected(null); changed() }} />}
     </>
   )
 }
@@ -104,13 +105,11 @@ function EntryDate({ m, onChanged }: { m: Member; onChanged: () => void }) {
   )
 }
 
-function MemberDetail({ m, scroll, resolutions, onDone, onChanged }: { m: Member; scroll: boolean; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
+function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { m: Member; scroll: boolean; arrears: boolean; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
   const adopted = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium')
   const [resolutionId, setResolutionId] = useState(adopted[0]?.id ?? '')
   const [type, setType] = useState('Supporting')
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
-  const [exitReason, setExitReason] = useState('Voluntary')
-  const [exitDate, setExitDate] = useState(today())
   const [run, error, busy] = useAction(onDone)
   const top = useRef<HTMLDivElement>(null)
   useEffect(() => { if (scroll) top.current?.scrollIntoView() }, [scroll])
@@ -141,20 +140,7 @@ function MemberDetail({ m, scroll, resolutions, onDone, onChanged }: { m: Member
           </div>
         </>}
       </>}
-      {m.status === 'Active' && <>
-        <h3>Austritt / Beendigung</h3>
-        <div className="grid2">
-          <Field label="Grund"><select value={exitReason} onChange={e => setExitReason(e.target.value)}>
-            <option value="Voluntary">Austritt</option><option value="Arrears">Beitragsrückstand (Beschluss)</option>
-            <option value="Expelled">Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
-          <Field label="Datum"><input type="date" value={exitDate} onChange={e => setExitDate(e.target.value)} /></Field>
-        </div>
-        {(exitReason === 'Arrears' || exitReason === 'Expelled') && <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
-          {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
-        <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${m.id}/exit`, {
-          reason: exitReason, date: exitDate, resolutionId: exitReason === 'Arrears' || exitReason === 'Expelled' ? resolutionId : null,
-        }))}>Beenden</button>
-      </>}
+      {m.status === 'Active' && <ExitForm memberId={m.id} resolutions={resolutions} suggested={arrears} onDone={onDone} />}
       {(m.status === 'Active' || m.status === 'Left') && <>
         <FeeCategory key={`${m.id}-${m.feeCategory}`} memberId={m.id} onChanged={onChanged} />
         <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />

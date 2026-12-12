@@ -9,8 +9,11 @@ namespace Vereinsmeier.Api.Fees;
 /// <param name="Pause">Dunning pause in force today.</param>
 public sealed record FeePersonDto(Guid MemberId, int? Number, string Name, bool WithoutEmail, PauseDto? Pause);
 
+/// <summary>A suggestion only: a person opens the member, picks a resolution and ends the membership (UC-M-05).</summary>
+public sealed record TerminationSuggestionDto(Guid ClaimId, Guid MemberId, int? Number, string Name, string Reference, decimal Outstanding, DateOnly DueDate);
+
 /// <summary>What the Kassier needs to know about the people behind the claims, without access to the member list.</summary>
-public sealed class FeePeopleService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club)
+public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider clock, IOptions<ClubOptions> club)
 {
     private DateOnly Today => ClubTime.Today(clock);
 
@@ -22,6 +25,16 @@ public sealed class FeePeopleService(VereinsDb db, TimeProvider clock, IOptions<
         return (await db.Members.AsNoTracking().Where(m => ids.Contains(m.Id)).OrderBy(m => m.Number).ToListAsync(ct))
             .Select(m => new FeePersonDto(m.Id, m.Number, m.FullName, string.IsNullOrWhiteSpace(m.Email),
                 pauses.TryGetValue(m.Id, out var p) ? PauseDto.From(p) : null)).ToList();
+    }
+
+    public async Task<List<TerminationSuggestionDto>> TerminationSuggestionsAsync(CancellationToken ct = default)
+    {
+        var claims = await fees.TerminationSuggestionsAsync(Today, ct);
+        var ids = claims.Select(c => c.MemberId).ToList();
+        var members = await db.Members.AsNoTracking().Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
+        return claims.OrderBy(c => c.DueDate).ThenBy(c => c.Reference)
+            .Select(c => new TerminationSuggestionDto(c.Id, c.MemberId, members.GetValueOrDefault(c.MemberId)?.Number, members.GetValueOrDefault(c.MemberId)?.FullName ?? "",
+                c.Reference, c.Outstanding, c.DueDate)).ToList();
     }
 
     /// <summary>The letters of everybody with an open claim and no e-mail address, as one PDF to print (UC-F-01).</summary>
@@ -47,6 +60,7 @@ public static class FeePeopleEndpoints
     {
         var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
         fees.MapGet("/people", (int year, FeePeopleService s, CancellationToken ct) => s.ForYearAsync(year, ct));
+        fees.MapGet("/termination-suggestions", (FeePeopleService s, CancellationToken ct) => s.TerminationSuggestionsAsync(ct));
         fees.MapGet("/runs/{year:int}/letters.pdf", async (int year, FeePeopleService s, CancellationToken ct) =>
             Results.File(await s.LettersAsync(year, ct), "application/pdf", $"Vorschreibungen-{year}-Briefe.pdf"));
         fees.MapPost("/members/{id:guid}/pause", (Guid id, PauseInput input, DunningPauseService s, CancellationToken ct) => s.StartAsync(id, input, ct));

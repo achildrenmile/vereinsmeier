@@ -1,22 +1,24 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, date, eur, openFile } from '../api'
 import ClaimList, { useFeePeople, type Claim } from '../fees/ClaimList'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
 
 type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string; categoryLabel: string; withoutEmail: boolean }
+type Suggestion = { claimId: string; memberId: string; number: number | null; name: string; reference: string; outstanding: number; dueDate: string }
 type Notices = { exempt: string[]; warnings: string[] }
 type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
 type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
 
-export default function Fees() {
+export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [year, setYear] = useState(new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear())
   const [due, setDue] = useState('')
   const [preview, setPreview] = useState<PreviewLine[] | null>(null)
   const [claims, error, reload] = useLoad(() => api.get<Claim[]>(`/api/fees/claims?year=${year}`), [year])
   const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
   const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
-  const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Claim[]>('/api/fees/termination-suggestions'))
+  const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Suggestion[]>('/api/fees/termination-suggestions'))
   const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
   const [msg, setMsg] = useState<string | null>(null)
   const [people, peopleError, reloadPeople] = useFeePeople(year)
@@ -74,7 +76,10 @@ export default function Fees() {
 
       {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand (§ 9)">
         <p className="muted">Nur ein Vorschlag. Beendet wird erst mit Präsidiumsbeschluss unter „Mitglieder“.</p>
-        <ul>{suggestions!.map(c => <li key={c.id}>{c.reference}: {eur(c.amount - c.paidAmount)} offen seit {date(c.dueDate)}</li>)}</ul>
+        <ul className="plain">{suggestions!.map(s => <li key={s.claimId} className="choice">
+          <div>{s.name}{s.number != null && ` (Nr. ${s.number})`}: {eur(s.outstanding)} offen seit {date(s.dueDate)} <span className="muted">{s.reference}</span></div>
+          {praesidium && <Link className="tap" to={`/mitglieder?mitglied=${s.memberId}&austritt=Arrears`}>Zum Austritt</Link>}
+        </li>)}</ul>
       </Card>}
 
       <ErrorBox error={peopleError} />

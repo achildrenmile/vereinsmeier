@@ -13,7 +13,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 
 **UC-M-04 Change of status** – supporting to ordinary and back only by resolution; history kept. MVP.
 
-**UC-M-05 Exit and termination** – voluntary exit (date), termination for arrears (§ 9.4, after 2 months) or by Präsidium (§ 9.5): the tool *suggests*, a resolution decides, a letter is generated. AC: Given 2 months of arrears, Then the member appears on the termination list, and nothing ends automatically. MVP.
+**UC-M-05 Exit and termination** – voluntary exit (date), termination for arrears (§ 9.4, after 2 months) or by Präsidium (§ 9.5): the tool *suggests*, a resolution decides, a letter is generated. AC: Given 2 months of arrears, Then the member appears on the termination list, and nothing ends automatically. The list shows name, member number and open amount; for the Präsidium each entry opens the exit form of the member with the reason filled in. The resolution is never preselected. MVP.
 
 **UC-M-06 Self-service** – member sees and corrects contact data, sees fee status and loans, downloads GDPR export. Members do not register themselves: after admission the app sends an invitation, which creates the login account linked to the member record. Member data (name, address, call sign, birth date, email, phone) is kept only in vereinsmeier; the identity provider holds login and second factor only. AC: Given a person without admission, Then no login account can be created for them. MVP.
 
