@@ -46,11 +46,11 @@ or the system is down.
 
 1. Find the cause and close it before restoring (otherwise it happens again).
 2. Restore into a clean environment from the last backup made before the incident
-   (database, files and Keycloak together; steps and test dates in the operator's restore notes). With two database accounts:
+   (database, files and Keycloak together; [backup-restore.md](backup-restore.md), and the test dates in the operator's restore notes). Hold the mail outbox before the worker gets its SMTP settings. With two database accounts:
    create both, restore as the owner, run the migrate command, then start the application (hardening.md, section 2).
 3. Rotate all secrets, create new administrator accounts with a second factor, remove the old ones.
 4. Run `deploy/keycloak/check-realm.sh` and `GET /api/audit/verify`; log in with each role once.
-5. Data entered after the backup is re-entered from mails, bank statements and paper; do not backdate anything.
+5. Data entered after the backup is re-entered from mails, bank statements and paper; do not backdate anything. Repeat erasures (Art. 17 GDPR) made after the backup.
 6. Switch the web app back on; tell the members what they need to do (e.g. choose a new password).
 
 ## After

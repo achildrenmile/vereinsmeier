@@ -92,6 +92,8 @@ migrate command the owner account in `ConnectionStrings__Db`.
 
 ### Backup and restore
 
+The whole procedure (what to back up, order, test script, restore steps, mails, erasures) is in [backup-restore.md](backup-restore.md). Short version for the two accounts:
+
 - [ ] Back up with the owner account or with a separate read-only account (member of `pg_read_all_data`). `vm_app` cannot
       read the migration history, so `pg_dump` refuses to run with it.
 - [ ] Accounts are not part of a dump. Restore: create the owner account and `vm_app` (step 2), create an empty
