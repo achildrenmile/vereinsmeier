@@ -20,10 +20,9 @@ public class PaymentTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     {
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero));
         var actor = new SwitchableActor("kassier");
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "p" + Guid.NewGuid().ToString("N") };
-        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        var connection = pg.NewDatabase("p");
+        var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(actor, clock)).Options);
-        await db.Database.EnsureCreatedAsync();
         var bank = new CashAccount { Name = "Girokonto", Kind = AccountKind.Bank, OpeningDate = new DateOnly(2026, 1, 1), IsMainBank = true };
         var box = new CashAccount { Name = "Handkassa", Kind = AccountKind.Cash, OpeningDate = new DateOnly(2026, 1, 1) };
         db.CashAccounts.Add(bank);

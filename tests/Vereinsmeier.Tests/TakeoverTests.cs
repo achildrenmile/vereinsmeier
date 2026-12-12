@@ -32,12 +32,12 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
         public App(PostgresFixture pg, params (string Key, string Value)[] settings)
         {
-            var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "t" + Guid.NewGuid().ToString("N") };
+            var connection = pg.NewDatabase("t");
             Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
             {
-                b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+                b.UseSetting("ConnectionStrings:Db", connection);
                 b.UseSetting("VM_ROLE", "api");
-                b.UseSetting("Db:MigrateOnStart", "true");
+                b.UseSetting("Db:MigrateOnStart", "false");
                 b.UseSetting("PublicUrl", "https://app.example.org");
                 b.UseSetting("Club:Iban", "AT611904300234573201");
                 foreach (var (key, value) in settings) b.UseSetting(key, value);

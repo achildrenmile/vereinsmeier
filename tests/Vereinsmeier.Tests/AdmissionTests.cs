@@ -153,9 +153,8 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             Course = new CourseOptions { Name = "Grundkurs", Fee = 100m },
             Application = new ApplicationOptions { FrameworkResolution = "P-2026-001" },
         };
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "ad" + Guid.NewGuid().ToString("N") };
-        var c = Build(csb.ConnectionString, clock, club);
-        await c.Db.Database.EnsureCreatedAsync();
+        var connection = pg.NewDatabase("ad");
+        var c = Build(connection, clock, club);
         c.Db.Members.AddRange(
             new Member { Number = 1, FirstName = "Petra", LastName = "Vorsitz", Email = "praesidentin@example.org", Status = MemberStatus.Active, PraesidiumFunction = "Präsidentin", HouseholdHeadId = Guid.NewGuid() },
             new Member { Number = 2, FirstName = "Karl", LastName = "Geld", Email = "kassier@example.org", Status = MemberStatus.Active, PraesidiumFunction = "Kassier", HouseholdHeadId = Guid.NewGuid() });
@@ -922,12 +921,12 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
     private WebApplicationFactory<Program> Factory()
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "aa" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("aa");
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+            b.UseSetting("ConnectionStrings:Db", connection);
             b.UseSetting("VM_ROLE", "api");
-            b.UseSetting("Db:MigrateOnStart", "true");
+            b.UseSetting("Db:MigrateOnStart", "false");
             b.UseSetting("Club:Iban", "AT611904300234573201");
             b.UseSetting("Mail:FromAddress", "verein@example.org");
             b.ConfigureServices(s => s.AddAuthentication(o =>

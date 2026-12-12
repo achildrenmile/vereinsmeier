@@ -107,12 +107,12 @@ public class AuditApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
     private WebApplicationFactory<Program> Factory()
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "p" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("p");
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+            b.UseSetting("ConnectionStrings:Db", connection);
             b.UseSetting("VM_ROLE", "api");
-            b.UseSetting("Db:MigrateOnStart", "true");
+            b.UseSetting("Db:MigrateOnStart", "false");
             b.UseSetting("Auth:RequireMfa", "true");
             b.ConfigureServices(s => s.AddAuthentication(o =>
             {

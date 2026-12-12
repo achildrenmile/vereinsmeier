@@ -250,6 +250,9 @@ public class ClubBrandingTests
         Assert.True(logoAt > 0 && logoAt < nameAt && nameAt < emblemAt, "order logo, name, emblem");
         Assert.Equal(2, html.Split("alt=\"\"").Length - 1); // both decorative
         Assert.Equal(2, message.BodyParts.Count(p => p.ContentType.MediaType == "image"));
+        // The name takes the free width, the emblem sits at the right edge (attributes and style, for mail clients).
+        Assert.Matches("""<td width="100%" align="center"[^>]*width:100%""", html);
+        Assert.Matches("""<td width="1" align="right"[^>]*text-align:right[^>]*><img src="cid:emblem@""", html);
 
         var single = MailOutbox.Build(new OutboxMail { To = "anna@example.org", Subject = "Hallo", Body = "Text", MessageId = "x@seewinkel.example" },
             new MailOptions { FromAddress = "verwaltung@seewinkel.example" }, withoutEmblem);

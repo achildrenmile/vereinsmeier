@@ -64,18 +64,16 @@ public class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private static readonly ClubOptions Club = new() { Name = "Musterverein", PersonalDataRetentionMonths = 12, FinancialRetentionYears = 7 };
 
-    private async Task<(VereinsDb Db, FixedClock Clock)> NewDbAsync()
+    private Task<(VereinsDb Db, FixedClock Clock)> NewDbAsync()
     {
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero));
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "r" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("r");
         var options = new DbContextOptionsBuilder<VereinsDb>()
-            .UseNpgsql(csb.ConnectionString)
+            .UseNpgsql(connection)
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(new AuditInterceptor(new SystemActor(), clock))
             .Options;
-        var db = new VereinsDb(options);
-        await db.Database.EnsureCreatedAsync();
-        return (db, clock);
+        return Task.FromResult((new VereinsDb(options), clock));
     }
 
     private static Member Person(int n, string last, MemberStatus status, DateOnly? exit) => new()

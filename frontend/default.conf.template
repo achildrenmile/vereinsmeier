@@ -27,6 +27,8 @@ server {
   # so a new release or a changed config.json takes effect at once. Hashed files below /assets/ stay cacheable.
   location = /config.json { expires -1; }
   location = /index.html { expires -1; }
+  # The club's own config.json (the app reads it first) is revalidated like /config.json; a missing one answers 404.
+  location = /club/config.json { expires -1; try_files $uri =404; }
   location /assets/ { expires 1y; }
   # A missing club file answers 404 instead of falling back to index.html.
   location /club/ { try_files $uri =404; }

@@ -91,25 +91,22 @@ public class MailOutboxTests(PostgresFixture pg, GreenMailFixture gm) : IClassFi
 {
     private readonly FixedClock clock = new(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
 
-    private async Task<ServiceProvider> ServicesAsync(MailOptions mail, IMailTransport? transport = null)
+    private Task<ServiceProvider> ServicesAsync(MailOptions mail, IMailTransport? transport = null)
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "o" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("o");
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<ICurrentActor, SystemActor>();
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(mail));
         services.AddScoped<AuditInterceptor>();
-        services.AddDbContext<VereinsDb>((sp, o) => o.UseNpgsql(csb.ConnectionString).UseSnakeCaseNamingConvention()
+        services.AddDbContext<VereinsDb>((sp, o) => o.UseNpgsql(connection).UseSnakeCaseNamingConvention()
             .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
         services.AddScoped<IMailSender, OutboxMailSender>();
         if (transport is null) services.AddSingleton<IMailTransport, SmtpMailTransport>();
         else services.AddSingleton(transport);
         services.AddScoped<MailOutbox>();
-        var sp = services.BuildServiceProvider();
-        await using var scope = sp.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<VereinsDb>().Database.MigrateAsync();
-        return sp;
+        return Task.FromResult(services.BuildServiceProvider());
     }
 
     private static MailOptions Options(int maxAttempts = 3) =>
@@ -320,12 +317,12 @@ public class SettingsApiTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
 
     private WebApplicationFactory<Program> Factory()
     {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = "s" + Guid.NewGuid().ToString("N") };
+        var connection = pg.NewDatabase("s");
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Db", csb.ConnectionString);
+            b.UseSetting("ConnectionStrings:Db", connection);
             b.UseSetting("VM_ROLE", "api");
-            b.UseSetting("Db:MigrateOnStart", "true");
+            b.UseSetting("Db:MigrateOnStart", "false");
             b.UseSetting("Club:Iban", "AT611904300234573201");
             b.ConfigureServices(s => s.AddAuthentication(o =>
             {

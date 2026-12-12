@@ -40,6 +40,9 @@ Every endpoint has one line in `tests/Vereinsmeier.Tests/EndpointAccessTable.cs`
 
 `dotnet test --filter "FullyQualifiedName~EndpointAccess"` runs these tests.
 
+### Tests with a database
+`PostgresFixture.NewDatabase("x")` returns a migrated database, connected with the limited account of the app. Use it for every test of the app, so that missing rights are found before operation. `pg.Owner(...)` is for migrations and for what the app must not be able to do.
+
 ### Configuration
 Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fees, dunning levels and mail texts in the app ("Einstellungen"). Mail delivery goes through an outbox sent by the worker (ADR 0007). Mail settings (environment variables use `__`, e.g. `Mail__SmtpHost`):
 
@@ -52,6 +55,7 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxMaxAttempts` | 8 | Attempts before a mail is marked failed |
 | `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
+| `ConnectionStrings:Migrations`, `Db:AppRole`, `Db:RequireLimitedAccount` | – | Separate database accounts for migration and operation, see [hardening.md](docs/operations/hardening.md#2-database-one-account-to-migrate-one-to-run) |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
