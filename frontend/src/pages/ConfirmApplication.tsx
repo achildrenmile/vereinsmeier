@@ -63,7 +63,7 @@ function Confirmation({ token }: { token: string }) {
       <div role="alert">
         <h1>Link abgelaufen oder ungültig</h1>
         <p>{error.message}</p>
-        <p>Ein Antrag muss innerhalb von 7 Tagen bestätigt werden, sonst wird er gelöscht. Du kannst jederzeit <a href="/antrag">einen neuen stellen</a>.</p>
+        <p>Ein Antrag, der nicht rechtzeitig bestätigt wird, wird automatisch gelöscht. Du kannst jederzeit <a href="/antrag">einen neuen stellen</a>.</p>
       </div>
     )
   if (!info)
@@ -87,7 +87,7 @@ function Confirmation({ token }: { token: string }) {
         <h2>Abgegebene Erklärungen</h2>
         <ul>{info.declarations.map(d => <li key={d.kind}>{d.text}</li>)}</ul>
       </>}
-      <p className="muted">Du kennst diesen Antrag nicht? Dann schließ die Seite einfach. Ohne Bestätigung wird er nach 7 Tagen gelöscht.</p>
+      <p className="muted">Du kennst diesen Antrag nicht? Dann schließ die Seite einfach. Ohne Bestätigung wird er automatisch gelöscht.</p>
       <ErrorBox error={error?.message ?? null} />
       <button disabled={busy} onClick={confirm}>{busy ? 'Wird bestätigt …' : 'Jetzt bestätigen'}</button>
     </>

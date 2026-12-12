@@ -16,7 +16,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Tests;
 
 [Trait("Category", "Integration")]
-public class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
 

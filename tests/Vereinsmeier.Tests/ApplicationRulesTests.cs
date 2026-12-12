@@ -213,18 +213,4 @@ public class ApplicationRulesTests
             Assert.Contains(part, text);
         Assert.DoesNotContain("Unterschrift", text);
     }
-
-    [Fact]
-    public void Suggested_bank_lines_need_the_reference_or_amount_and_name()
-    {
-        var a = new MembershipApplication { Status = ApplicationStatus.Accepted, LastName = "Probemann", Reference = "MV-A-2026-0007", MembershipFee = 30m };
-        bool Suggested(decimal amount, string? name, string? text) =>
-            ApplicationQueries.IsSuggested(a, new BankTransaction { Amount = amount, CounterpartyName = name, RemittanceInfo = text });
-        Assert.True(Suggested(25m, null, "Beitrag MV-A-2026-0007"));
-        Assert.True(Suggested(30m, "Mia Probemann", null));
-        Assert.False(Suggested(25m, "Mia Probemann", null));
-        Assert.False(Suggested(30m, "Jemand", null));
-        a.Status = ApplicationStatus.Applied;
-        Assert.False(Suggested(30m, "Mia Probemann", "MV-A-2026-0007"));
-    }
 }

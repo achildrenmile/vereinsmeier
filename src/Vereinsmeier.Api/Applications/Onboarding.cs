@@ -92,7 +92,7 @@ public sealed class OnboardingFollowUp(VereinsDb db, PraesidiumMail mail, TimePr
         var recipients = string.IsNullOrWhiteSpace(application.DecidedByEmail) ? await mail.DecidersAsync(ct) : [application.DecidedByEmail];
         var body = $"Hallo,\n\n{members[0].FullName} ist jetzt Mitglied. Bitte erledige noch:\n\n"
             + OnboardingText.List(members, items, application)
-            + $"\nAbhaken kannst du die Punkte hier:\n{mail.Link("/mitglieder")}\n\nvereinsmeier";
+            + $"\nAbhaken kannst du die Punkte hier:\n{mail.Link("/onboarding")}\n\nvereinsmeier";
         foreach (var to in recipients)
             await mail.QueueAsync(to, $"Checkliste für {members[0].FullName}", body, ListKind, application.Id, ct: ct);
     }
@@ -167,7 +167,7 @@ public sealed class OnboardingReminderJob(VereinsDb db, PraesidiumMail mail, IOp
             var body = $"Hallo,\n\ndie Checkliste für {a.FullName} ist noch nicht erledigt (Mitglied seit "
                 + $"{members.FirstOrDefault(m => m.Id == a.MemberId)?.EntryDate?.ToString("dd.MM.yyyy", De) ?? "kurzem"}). Offen:\n\n"
                 + OnboardingText.List(members, items, a)
-                + $"\nAbhaken kannst du die Punkte hier:\n{mail.Link("/mitglieder")}\n\nvereinsmeier";
+                + $"\nAbhaken kannst du die Punkte hier:\n{mail.Link("/onboarding")}\n\nvereinsmeier";
             foreach (var to in recipients)
                 await mail.QueueAsync(to, $"Erinnerung: Checkliste für {a.FullName}", body, course.Count > 0 ? CourseReminderKind : ReminderKind, a.Id, ct: ct);
             a.OnboardingReminderSentAt = clock.GetUtcNow();

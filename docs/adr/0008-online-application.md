@@ -31,7 +31,7 @@ Sent mails stay in `outbox_mails`, so a raw token is readable in the mail body t
 Enums are JSON strings, dates `yyyy-MM-dd`, errors `422 {error}`. Property names are camelCase.
 
 ### Public (anonymous)
-- `GET /api/applications/form` → `{ feeCategories: [{key,label,amount,maxAge,requiresProof}], declarations: [{kind,text,required,url}], textVersion, course: {name,fee,startsOn}|null }`
+- `GET /api/applications/form` → `{ feeCategories: [{key,label,amount,maxAge,requiresProof}], declarations: [{kind,text,required,url}], textVersion, course: {name,fee,startsOn}|null, confirmationDays }`
 - `GET /api/applications/challenge` → `{ challenge, difficulty }`
 - `POST /api/applications` (rate limited) → `201 {}`. Body: `{ firstName, lastName, email, phone, callSign, birthDate, street, postalCode, city, feeCategory, proof: {fileName, contentBase64}|null, household: [{firstName,lastName,birthDate,email,phone,callSign}], course: bool, guardianName, guardianEmail, statutesAccepted, privacyAccepted, photoConsent, textVersion, challenge, nonce, website }`
 - `POST /api/applications/confirmation` `{token}` → `{ role: "Applicant"|"Guardian", applicantName, confirmed, declarations: [{kind,text}] }` (reads only)

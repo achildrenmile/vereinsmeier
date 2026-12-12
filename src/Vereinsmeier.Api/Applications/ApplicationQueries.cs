@@ -9,7 +9,8 @@ namespace Vereinsmeier.Api.Applications;
 public sealed record FormCategoryDto(string Key, string Label, decimal Amount, int? MaxAge, bool RequiresProof);
 public sealed record FormDeclarationDto(DeclarationKind Kind, string Text, bool Required, string? Url);
 public sealed record FormCourseDto(string Name, decimal Fee, DateOnly? StartsOn);
-public sealed record FormDto(List<FormCategoryDto> FeeCategories, List<FormDeclarationDto> Declarations, string TextVersion, FormCourseDto? Course)
+public sealed record FormDto(List<FormCategoryDto> FeeCategories, List<FormDeclarationDto> Declarations, string TextVersion, FormCourseDto? Course,
+    int ConfirmationDays)
 {
     public static FormDto From(ClubOptions club)
     {
@@ -22,7 +23,8 @@ public sealed record FormDto(List<FormCategoryDto> FeeCategories, List<FormDecla
                 new(DeclarationKind.Photo, o.PhotoText, false, null),
             ],
             o.TextVersion,
-            club.Course is { } c ? new(c.Name, c.Fee, c.StartsOn) : null);
+            club.Course is { } c ? new(c.Name, c.Fee, c.StartsOn) : null,
+            o.ConfirmationDays);
     }
 }
 
@@ -44,18 +46,15 @@ public sealed record ApplicationDetailDto(
     List<ApplicationPersonDto> Household, List<ApplicationDeclarationDto> Declarations);
 
 /// <summary>Read side for the Präsidium: list, detail, PDF and proof.</summary>
-public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club, IFileStore files, TimeProvider clock)
+public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club, IFileStore files, TimeProvider clock, PaymentSuggestions suggestions)
 {
     public async Task<List<ApplicationListItem>> ListAsync(ApplicationStatus? status, CancellationToken ct = default)
     {
         var apps = await db.MembershipApplications.AsNoTracking().Where(a => status == null || a.Status == status)
             .OrderByDescending(a => a.SubmittedAt).ToListAsync(ct);
-        var open = apps.Any(a => AmountDue(a) > 0)
-            ? await db.BankTransactions.AsNoTracking()
-                .Where(t => t.Amount > 0 && t.MatchedClaimId == null && t.MatchedApplicationId == null && !t.Ignored).ToListAsync(ct)
-            : [];
+        var suggested = await suggestions.CountSuggestionsAsync(ct);
         return apps.Select(a => new ApplicationListItem(a.Id, a.Status, a.FullName, a.CallSign, a.FeeCategory, a.CourseName,
-            a.SubmittedAt, a.DecidedAt, a.Total, open.Count(t => IsSuggested(a, t)))).ToList();
+            a.SubmittedAt, a.DecidedAt, a.Total, suggested.GetValueOrDefault(a.Id))).ToList();
     }
 
     public async Task<ApplicationDetailDto?> GetAsync(Guid id, CancellationToken ct = default)
@@ -94,23 +93,5 @@ public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club,
         var declarations = await db.Declarations.AsNoTracking()
             .Where(d => d.ApplicationId == id || (app.MemberId != null && d.MemberId == app.MemberId)).OrderBy(d => d.GivenAt).ToListAsync(ct);
         return (app, declarations.OrderBy(d => d.Kind).ToList());
-    }
-
-    private static decimal AmountDue(MembershipApplication a) => a.Status switch
-    {
-        ApplicationStatus.Accepted => a.Total,
-        ApplicationStatus.Completed when a.CourseName is not null && !a.CoursePaid => a.CourseFee,
-        _ => 0,
-    };
-
-    /// <summary>Same rule as <see cref="PaymentMatcher"/>: the payment reference, or the exact amount together with the last name.</summary>
-    public static bool IsSuggested(MembershipApplication a, BankTransaction t)
-    {
-        var due = AmountDue(a);
-        if (due <= 0) return false;
-        var text = FeeRules.Normalize(t.RemittanceInfo);
-        if (a.Reference is not null && text.Contains(FeeRules.Normalize(a.Reference))) return true;
-        var name = FeeRules.Normalize(a.LastName);
-        return t.Amount == due && name.Length > 1 && (FeeRules.Normalize(t.CounterpartyName) + " " + text).Contains(name);
     }
 }

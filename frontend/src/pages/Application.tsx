@@ -17,7 +17,7 @@ export default function Application({ club }: { club: string }) {
   const running = useRef<AbortController | null>(null)
   useEffect(() => () => running.current?.abort(), [])
 
-  if (done) return <Sent draft={draft} />
+  if (done) return <Sent draft={draft} days={form?.confirmationDays ?? 7} />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -69,7 +69,9 @@ export default function Application({ club }: { club: string }) {
   )
 }
 
-function Sent({ draft }: { draft: Draft }) {
+const dayText = (n: number) => (n === 1 ? 'einen Tag' : `${n} Tage`)
+
+function Sent({ draft, days }: { draft: Draft; days: number }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { window.scrollTo(0, 0); heading.current?.focus() }, [])
   return (
@@ -79,12 +81,12 @@ function Sent({ draft }: { draft: Draft }) {
         <h1 ref={heading} tabIndex={-1}>Fast fertig: Bitte bestätige deinen Antrag</h1>
         <p>Danke, {draft.firstName}! Wir haben dir eine E-Mail an <strong>{draft.email}</strong> geschickt.</p>
         <ol>
-          <li>Öffne die E-Mail und klick auf den Link. Er gilt <strong>7 Tage</strong>.</li>
+          <li>Öffne die E-Mail und klick auf den Link. Er gilt <strong>{dayText(days)}</strong>.</li>
           <li>Bestätige auf der Seite, die sich öffnet, deinen Antrag.</li>
           {isMinor(draft.birthDate) && <li>Danach bekommt {draft.guardianName} eine eigene E-Mail und muss ebenfalls bestätigen.</li>}
           <li>Danach entscheidet das Präsidium, und du bekommst Bescheid per E-Mail.</li>
         </ol>
-        <p>Keine E-Mail da? Schau bitte auch im <strong>Spam-Ordner</strong> nach. Ohne Bestätigung wird der Antrag nach 7 Tagen gelöscht, du kannst dann einfach einen neuen stellen.</p>
+        <p>Keine E-Mail da? Schau bitte auch im <strong>Spam-Ordner</strong> nach. Ohne Bestätigung wird der Antrag nicht bearbeitet und automatisch gelöscht, du kannst dann einfach einen neuen stellen.</p>
         <p className="muted">Bitte überweise noch nichts. Den Beitrag zahlst du erst, wenn dein Antrag angenommen ist.</p>
       </section>
       <LegalLinks />

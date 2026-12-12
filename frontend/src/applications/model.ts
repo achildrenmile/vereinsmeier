@@ -6,6 +6,7 @@ export type ApplicationForm = {
   declarations: FormDeclaration[]
   textVersion: string
   course: { name: string; fee: number; startsOn: string | null } | null
+  confirmationDays: number
 }
 
 export type Person = { firstName: string; lastName: string; birthDate: string; email: string; phone: string; callSign: string }
