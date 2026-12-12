@@ -5,7 +5,7 @@ import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 export type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null }
 type Pause = { id: string; startsOn: string; until: string | null; reason: string; startedBy: string }
-export type FeePerson = { memberId: string; number: number | null; name: string; withoutEmail: boolean; pause: Pause | null }
+export type FeePerson = { memberId: string; number: number | null; name: string; withoutEmail: boolean; pause: Pause | null; left: boolean; leftOn: string | null }
 
 /** Claims of the year with the person behind them, payments and the dunning pause (UC-F-03, UC-F-04). */
 export default function ClaimList({ year, claims, people, onChanged }: { year: number; claims: Claim[]; people: FeePerson[]; onChanged: () => void }) {
@@ -23,13 +23,14 @@ export default function ClaimList({ year, claims, people, onChanged }: { year: n
           return (
             <Fragment key={c.id}>
               <tr>
-                <td className="wrap">{person?.name}<br /><span className="muted">{c.reference}</span></td>
+                <td className="wrap">{person?.name}<br /><span className="muted">{c.reference}</span>
+                  {person?.left && <><br /><Badge>ausgetreten{person.leftOn && ` am ${date(person.leftOn)}`}</Badge></>}</td>
                 <td>{eur(c.amount)}{c.status === 'Open' && c.paidAmount > 0 && <><br /><span className="muted">offen {eur(c.amount - c.paidAmount)}</span></>}</td>
                 <td><ClaimStatus c={c} />{c.status === 'Open' && pause && <> <Badge>Mahnpause{pause.until && ` bis ${date(pause.until)}`}</Badge></>}</td>
                 <td className="wrap"><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
                   {c.status === 'Open' && <>
                     <button className="link" onClick={() => toggle(c.id, 'pay')}>Zahlung erfassen</button>
-                    <button className="link" onClick={() => toggle(c.id, 'pause')}>{pause ? 'Mahnpause beenden' : 'Mahnpause'}</button>
+                    {!person?.left && <button className="link" onClick={() => toggle(c.id, 'pause')}>{pause ? 'Mahnpause beenden' : 'Mahnpause'}</button>}
                   </>}</td>
               </tr>
               {open?.id === c.id && <tr><td colSpan={4} className="wrap">

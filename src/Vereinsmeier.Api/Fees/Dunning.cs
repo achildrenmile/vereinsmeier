@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
@@ -22,9 +23,13 @@ public static class Dunning
         return result;
     }
 
-    /// <summary>Members who get neither reminders nor a termination suggestion today: those with a dunning pause.</summary>
+    /// <summary>
+    /// People who get neither reminders nor a termination suggestion today: those with a dunning pause and those who
+    /// are no longer members. Their claims stay open; the Kassier decides what happens to them.
+    /// </summary>
     public static async Task<HashSet<Guid>> SkipAsync(VereinsDb db, DateOnly today, CancellationToken ct = default) =>
-        (await DunningPauseService.InForce(db, today).Select(p => p.MemberId).ToListAsync(ct)).ToHashSet();
+        (await DunningPauseService.InForce(db, today).Select(p => p.MemberId)
+            .Union(db.Members.Where(m => m.Status != MemberStatus.Active).Select(m => m.Id)).ToListAsync(ct)).ToHashSet();
 
     public static void MarkSent(DunningAction a, DateOnly today)
     {

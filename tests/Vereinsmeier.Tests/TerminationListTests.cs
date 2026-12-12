@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Members;
 
@@ -43,5 +44,16 @@ public class TerminationListTests(PostgresFixture pg) : IClassFixture<PostgresFi
         Assert.Empty((await app.JsonAsync(HttpMethod.Get, Url, "kassier")).EnumerateArray());
         app.Clock.Now = app.Clock.Now.AddDays(1);
         Assert.Single((await app.JsonAsync(HttpMethod.Get, Url, "kassier")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Somebody_who_has_left_gets_no_reminder_and_no_suggestion_but_the_claim_stays_visible()
+    {
+        await using var app = new OnboardingApp(pg);
+        await SeedAsync(app, new(2025, 11, 1), MemberStatus.Left);
+        Assert.Empty((await app.JsonAsync(HttpMethod.Get, Url, "kassier")).EnumerateArray());
+        Assert.Equal(0, await app.InScopeAsync(async (sp, _) => (await sp.GetRequiredService<FeeNotifier>().DailyAsync()).Sent));
+        Assert.Equal("Open", Assert.Single((await app.JsonAsync(HttpMethod.Get, "/api/fees/claims?year=2026", "kassier")).EnumerateArray()).GetProperty("status").GetString());
+        Assert.True(Assert.Single((await app.JsonAsync(HttpMethod.Get, "/api/fees/people?year=2026", "kassier")).EnumerateArray()).GetProperty("left").GetBoolean());
     }
 }

@@ -6,8 +6,9 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
 
+/// <param name="LeftOn">The person has left; no reminders are sent any more.</param>
 /// <param name="Pause">Dunning pause in force today.</param>
-public sealed record FeePersonDto(Guid MemberId, int? Number, string Name, bool WithoutEmail, PauseDto? Pause);
+public sealed record FeePersonDto(Guid MemberId, int? Number, string Name, bool WithoutEmail, PauseDto? Pause, bool Left, DateOnly? LeftOn);
 
 /// <summary>A suggestion only: a person opens the member, picks a resolution and ends the membership (UC-M-05).</summary>
 public sealed record TerminationSuggestionDto(Guid ClaimId, Guid MemberId, int? Number, string Name, string Reference, decimal Outstanding, DateOnly DueDate);
@@ -24,7 +25,7 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
         var pauses = (await DunningPauseService.InForce(db, Today).AsNoTracking().Where(p => ids.Contains(p.MemberId)).ToListAsync(ct)).ToDictionary(p => p.MemberId);
         return (await db.Members.AsNoTracking().Where(m => ids.Contains(m.Id)).OrderBy(m => m.Number).ToListAsync(ct))
             .Select(m => new FeePersonDto(m.Id, m.Number, m.FullName, string.IsNullOrWhiteSpace(m.Email),
-                pauses.TryGetValue(m.Id, out var p) ? PauseDto.From(p) : null)).ToList();
+                pauses.TryGetValue(m.Id, out var p) ? PauseDto.From(p) : null, m.Status == MemberStatus.Left, m.ExitDate)).ToList();
     }
 
     public async Task<List<TerminationSuggestionDto>> TerminationSuggestionsAsync(CancellationToken ct = default)
