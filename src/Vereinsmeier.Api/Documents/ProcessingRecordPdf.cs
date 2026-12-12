@@ -15,7 +15,7 @@ public static class ProcessingRecordPdf
     private static Document Build(ClubOptions club, RecordVersion v, RecordSnapshot s)
     {
         // The name of the time of the approval; logo and colour are those of today.
-        var branding = new ClubOptions { Name = s.Controller, LogoPath = club.LogoPath, PrimaryColor = club.PrimaryColor };
+        var branding = new ClubOptions { Name = s.Controller, LogoPath = club.LogoPath, EmblemPath = club.EmblemPath, PrimaryColor = club.PrimaryColor };
         var (doc, section) = Create("Verzeichnis von Verarbeitungstätigkeiten", branding,
             $"Art. 30 Abs. 1 DSGVO · Version {v.Number} · freigegeben am {ClubTime.Text(v.ApprovedOn)}");
 

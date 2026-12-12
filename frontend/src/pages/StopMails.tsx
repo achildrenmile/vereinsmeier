@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, publicRequest } from '../api'
-import { ErrorBox, LegalLinks, Logo } from '../ui'
+import { ErrorBox, LegalLinks, BrandGroup } from '../ui'
 
 type StopLink = { kind: 'Information' | 'Advertising'; stopped: boolean }
 
@@ -39,7 +39,7 @@ export default function StopMails({ club }: { club: string }) {
   return (
     <>
       <section className="narrow card application">
-        <Logo className="logo-big" />
+        <BrandGroup big />
         {!token || error?.status === 422
           ? <><h1>Link unvollständig oder ungültig</h1><p>Bitte öffne den Link direkt aus der E-Mail. Du kannst die Einstellung auch nach der Anmeldung unter <a href="/mein-bereich">Mein Bereich</a> ändern oder dem Verein schreiben.</p></>
           : !link ? error ? <ErrorBox error={error.message} /> : <p role="status">Wird geladen …</p>

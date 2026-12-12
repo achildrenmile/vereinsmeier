@@ -359,7 +359,7 @@ public sealed class CircularMailService(VereinsDb db, MailPreferenceLinks links,
         var queued = await db.OutboxMails.CountAsync(m => m.CircularMailId != null && m.Status == OutboxStatus.Queued, ct) + await MailOutbox.CircularAttemptsAsync(db, clock.GetUtcNow(), ct);
         var count = audience.Mails.Count;
         return (new(count, audience.Persons, audience.LeftOut, audience.Mails.Select(m => new PreviewMailDto(m.Address, m.Members.Select(p => p.FullName).ToList())).ToList(),
-            audience.Unreachable.Select(u => new PreviewUnreachableDto(u.Member.FullName, u.Reason)).ToList(), subject, text, MailHtml.Render(subject, text, Club, "logo"),
+            audience.Unreachable.Select(u => new PreviewUnreachableDto(u.Member.FullName, u.Reason)).ToList(), subject, text, MailHtml.Render(subject, text, Club, "logo", string.IsNullOrWhiteSpace(Club.EmblemPath) ? null : "emblem"),
             MailOutbox.Sender(mail.Value, Club).ToString(), reply, perHour, count == 0 ? 0 : (queued + count - 1) / perHour, problems, hash), audience);
     }
 

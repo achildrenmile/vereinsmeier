@@ -336,14 +336,17 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
         msg.To.Add(MailboxAddress.Parse(mail.To));
         if (mail.InReplyTo is not null) msg.InReplyTo = mail.InReplyTo;
         var bb = new BodyBuilder { TextBody = mail.Body };
-        string? logoCid = null;
-        if (DocumentBranding.LoadLogoBytes(club.LogoPath) is { } logo)
+        string? Inline(string? path, string name)
         {
-            var png = DocumentBranding.IsPng(logo);
-            var part = bb.LinkedResources.Add(png ? "logo.png" : "logo.jpg", logo, new ContentType("image", png ? "png" : "jpeg"));
-            part.ContentId = logoCid = $"logo@{o.EffectiveHeloDomain}";
+            // Large images are left out: the mail stays small and readable (the club name is text).
+            if (DocumentBranding.LoadLogoBytes(path) is not { Length: <= ClubBranding.MaxMailImageBytes } image) return null;
+            var png = DocumentBranding.IsPng(image);
+            var part = bb.LinkedResources.Add($"{name}.{(png ? "png" : "jpg")}", image, new ContentType("image", png ? "png" : "jpeg"));
+            return part.ContentId = $"{name}@{o.EffectiveHeloDomain}";
         }
-        bb.HtmlBody = MailHtml.Render(mail.Subject, mail.Body, club, logoCid);
+        var logoCid = Inline(club.LogoPath, "logo");
+        var emblemCid = Inline(club.EmblemPath, "emblem");
+        bb.HtmlBody = MailHtml.Render(mail.Subject, mail.Body, club, logoCid, emblemCid);
         foreach (var a in attachments ?? mail.Attachments.OrderBy(a => a.Id))
             bb.Attachments.Add(a.Name, a.Content, ContentType.Parse(a.ContentType));
         msg.Body = bb.ToMessageBody();

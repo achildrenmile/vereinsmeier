@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { ApiError, publicRequest } from '../api'
-import { ErrorBox, Field, LegalLinks, Logo } from '../ui'
+import { ErrorBox, Field, LegalLinks, BrandGroup } from '../ui'
 
 type Data = {
   firstName: string | null; lastName: string | null; email: string | null; phone: string | null; callSign: string | null; birthDate: string | null
@@ -27,7 +27,7 @@ export default function CompleteData() {
   return (
     <>
       <section className="narrow card application">
-        <Logo className="logo-big" />
+        <BrandGroup big />
         {token ? <Content key={token} token={token} /> : <>
           <h1>Link unvollständig</h1>
           <p>Bitte öffne den Link direkt aus der E-Mail. Wenn du diese Seite neu geladen hast, klick noch einmal auf den Link in der E-Mail.</p>

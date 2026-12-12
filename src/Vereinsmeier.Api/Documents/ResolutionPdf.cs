@@ -139,6 +139,7 @@ public static class ResolutionPdf
     {
         var doc = new Document();
         doc.Info.Title = title;
+        doc.Info.Author = club.Name;
         var style = doc.Styles[StyleNames.Normal]!;
         style.Font.Name = EmbeddedFonts.Family;
         style.Font.Size = 10;

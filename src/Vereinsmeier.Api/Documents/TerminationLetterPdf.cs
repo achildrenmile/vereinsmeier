@@ -31,6 +31,7 @@ public static class TerminationLetterPdf
 
         var doc = new Document();
         doc.Info.Title = "Beendigung der Mitgliedschaft";
+        doc.Info.Author = club.Name;
         var style = doc.Styles[StyleNames.Normal]!;
         style.Font.Name = EmbeddedFonts.Family;
         style.Font.Size = 10.5;

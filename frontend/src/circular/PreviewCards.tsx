@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from '../api'
-import { logoUrl } from '../config'
+import { emblemUrl, logoUrl } from '../config'
 import { Card, ErrorBox, useAction } from '../ui'
 import { kindText, mails, persons, url, type CircularMail, type Kind, type Preview } from './model'
 
@@ -12,7 +12,8 @@ export default function PreviewCards({ id, kind, p, ownAddress, onSent }: { id: 
   const [run, error, busy] = useAction()
   const [send, sendError, sending] = useAction()
   // The logo is an attachment of the real mail; the frame runs no scripts and opens no links.
-  const html = p.html.replaceAll('cid:logo', new URL(logoUrl() ?? '/', location.origin).href)
+  const image = (path: string | null) => new URL(path ?? '/', location.origin).href
+  const html = p.html.replaceAll('cid:logo', image(logoUrl())).replaceAll('cid:emblem', image(emblemUrl()))
   return (
     <>
       <Card title="Vorschau">
