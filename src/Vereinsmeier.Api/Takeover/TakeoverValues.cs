@@ -224,8 +224,9 @@ public static partial class TakeoverValues
         _ => value.Trim(),
     };
 
-    private static string AddressKey(string part) =>
-        new(StreetWord().Replace(part.ToLowerInvariant(), "str").Where(char.IsLetterOrDigit).ToArray());
+    /// <summary>Only letters and digits, but "1/2" stays different from "12" and "1-2".</summary>
+    private static string AddressKey(string part) => Separators().Replace(
+        BetweenDigits().Replace(StreetWord().Replace(part.ToLowerInvariant(), "str"), m => m.Value.Contains('-') ? "-" : "/"), "");
 
     /// <summary>A partial address that fits a fuller one is no contradiction to it.</summary>
     public static bool IsPartOf(TakeoverField field, string key, string other)
@@ -255,5 +256,7 @@ public static partial class TakeoverValues
     [GeneratedRegex(@"[\p{L}\p{N}/]+")] private static partial Regex Words();
     [GeneratedRegex(@"^\d{5}(\.\d+)?$")] private static partial Regex DayNumber();
     [GeneratedRegex(@"[T ]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?( ?(Z|[+-]\d{2}:?\d{2}))?$")] private static partial Regex TimePart();
+    [GeneratedRegex(@"(?<=\d)[^\p{L}\p{N}]+(?=\d)")] private static partial Regex BetweenDigits();
+    [GeneratedRegex(@"[^\p{L}\p{N}/-]|(?<!\d)[/-]|[/-](?!\d)")] private static partial Regex Separators();
     [GeneratedRegex(@"stra(ß|ss)e\b|str\.")] private static partial Regex StreetWord();
 }

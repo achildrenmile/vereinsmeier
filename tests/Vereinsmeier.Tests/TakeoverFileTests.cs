@@ -296,4 +296,13 @@ public class TakeoverFileTests
         file = Workbooks.WithEntry(file, sheet, old => old!.Replace("</x:row>", nested + "</x:row>"));
         Assert.Throws<DomainException>(() => TabularFile.Read(file, new()));
     }
+
+    [Theory]
+    [InlineData("Testweg 1/2", "Testweg 12", false)]
+    [InlineData("Testweg 1 Top 2", "Testweg 1/2", false)]
+    [InlineData("Teststraße 1/2", "Teststr. 1 / 2", true)]
+    [InlineData("Testweg 1-3", "Testweg 13", false)]
+    [InlineData("Test-Weg 5 a", "Testweg 5a", true)]
+    public void Different_house_numbers_are_different_addresses(string a, string b, bool same) => Assert.Equal(same,
+        TakeoverValues.Key(TakeoverField.Address, a + "\n9500\nVillach") == TakeoverValues.Key(TakeoverField.Address, b + "\n9500\nVillach"));
 }
