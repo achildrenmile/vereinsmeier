@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Platform;
@@ -41,6 +42,23 @@ public static class AuditorAuthorization
 
     /// <summary>Last fiscal year the caller may see; null without a limit (Präsidium, Kassier).</summary>
     public static int? MaxYear(HttpContext http) => Kept(http)?.MaxYear;
+
+    internal const string NotIndependent = "Rechnungsprüfer/innen müssen unabhängig sein: Mit einer Präsidiums- oder Kassier-Rolle kannst du keine Befunde und keinen Prüfbericht erfassen.";
+
+    internal static string OutsideTerm(int year) =>
+        $"Das Rechnungsjahr {year} gehört nicht zu deiner Funktionsperiode. Du kannst es ansehen, aber keine Befunde und keinen Prüfbericht dazu erfassen.";
+
+    internal static bool HasFinanceRole(ClaimsPrincipal user) =>
+        user.IsInRole(Roles.Praesident) || user.IsInRole(Roles.Vizepraesident) || user.IsInRole(Roles.Kassier);
+
+    /// <summary>
+    /// Why an account with the role Rechnungsprüfer cannot write findings and the report of a year it may read; null if it can, or
+    /// without the role. Only for the display, the policy <see cref="Policies.Audit"/> decides.
+    /// </summary>
+    public static string? WriteRefusal(HttpContext http, int year) =>
+        !http.User.IsInRole(Roles.Rechnungspruefer) ? null
+            : HasFinanceRole(http.User) ? NotIndependent
+            : Kept(http)?.CanAudit(year) == true ? null : OutsideTerm(year);
 }
 
 public sealed class AuditorTermHandler : AuthorizationHandler<AuditorTermRequirement>
@@ -50,10 +68,10 @@ public sealed class AuditorTermHandler : AuthorizationHandler<AuditorTermRequire
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, AuditorTermRequirement requirement)
     {
         var user = context.User;
-        if (user.IsInRole(Roles.Praesident) || user.IsInRole(Roles.Vizepraesident) || user.IsInRole(Roles.Kassier))
+        if (AuditorAuthorization.HasFinanceRole(user))
         {
             if (requirement.Write && user.IsInRole(Roles.Rechnungspruefer))
-                Refuse("Rechnungsprüfer/innen müssen unabhängig sein: Mit einer Präsidiums- oder Kassier-Rolle kannst du keine Befunde und keinen Prüfbericht erfassen.");
+                Refuse(AuditorAuthorization.NotIndependent);
             else context.Succeed(requirement);
             return;
         }
@@ -84,7 +102,7 @@ public sealed class AuditorTermHandler : AuthorizationHandler<AuditorTermRequire
         if (!access.CanRead(year))
             Refuse($"Deine Funktionsperiode als Rechnungsprüfer/in umfasst die Rechnungsjahre bis {access.MaxYear}. Für {year} hast du keinen Zugriff.");
         else if (requirement.Write && !access.CanAudit(year))
-            Refuse($"Das Rechnungsjahr {year} gehört nicht zu deiner Funktionsperiode. Du kannst es ansehen, aber keine Befunde und keinen Prüfbericht dazu erfassen.");
+            Refuse(AuditorAuthorization.OutsideTerm(year));
         else context.Succeed(requirement);
 
         void Refuse(string message) => context.Fail(new AuthorizationFailureReason(this, message));
