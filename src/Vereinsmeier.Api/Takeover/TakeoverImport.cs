@@ -299,7 +299,9 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
     {
         var now = clock.GetUtcNow();
         var plan = Plan(rows, await RowsAsync(source.Id, ct));
-        if (await db.TakeoverRows.CountAsync(ct) + plan.Counts.New > MaxStagedRows)
+        // Counted now: the rows are changed below, and would then look unchanged.
+        var counts = plan.Counts;
+        if (await db.TakeoverRows.CountAsync(ct) + counts.New > MaxStagedRows)
             throw new DomainException($"Im Arbeitsbereich sind höchstens {MaxStagedRows} Zeilen möglich. Bitte prüfe, ob die Quelle die richtige ist.");
         foreach (var (row, known) in plan.Pairs)
         {
@@ -322,6 +324,6 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
         foreach (var row in plan.Missing) row.MissingSince ??= now;
         source.LastImportAt = now;
         source.LastImportBy = actor.Name;
-        return plan.Counts;
+        return counts;
     }
 }

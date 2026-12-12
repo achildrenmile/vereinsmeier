@@ -437,8 +437,8 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await app.TakeOverAsync(null, anna);
         var m = await app.DbAsync(db => db.Members.AsNoTracking().SingleAsync());
         Assert.Equal(("Neuer Weg 5", "OE8XYZ", Start), (m.Street, m.CallSign, m.PrivacyConsentAt!.Value));
-        var declarations = await app.DbAsync(db => db.Declarations.AsNoTracking().Where(d => d.MemberId == m.Id).OrderBy(d => d.Kind).ToListAsync());
-        Assert.Equal([(DeclarationKind.Statutes, "T1"), (DeclarationKind.Privacy, version!.Split('/')[1])], declarations.Select(d => (d.Kind, d.TextVersion)));
+        var declarations = await app.DbAsync(db => db.Declarations.AsNoTracking().Where(d => d.MemberId == m.Id).ToListAsync());
+        Assert.Equal([(DeclarationKind.Statutes, "T1"), (DeclarationKind.Privacy, version!.Split('/')[1])], declarations.OrderBy(d => d.Kind).Select(d => (d.Kind, d.TextVersion)));
     }
 
     [Fact]
