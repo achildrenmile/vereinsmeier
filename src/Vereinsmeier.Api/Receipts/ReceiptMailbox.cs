@@ -247,7 +247,7 @@ public sealed class ReceiptMailboxWorker(ReceiptMailbox mailbox, IOptions<MailOp
             return;
         }
         if (string.IsNullOrWhiteSpace(options.Value.ReceiptAuthServId))
-            log.LogWarning("Mail:ReceiptAuthServId is not set: receipt mails are accepted by their From address alone, which can be forged (ADR 0004).");
+            log.LogWarning("Mail:ReceiptAuthServId is not set. Set the name of the own mail server, so that only confirmed senders count (ADR 0004).");
         while (!stoppingToken.IsCancellationRequested)
         {
             try

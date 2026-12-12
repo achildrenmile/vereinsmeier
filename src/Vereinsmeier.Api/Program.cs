@@ -111,8 +111,8 @@ var app = builder.Build();
 ClubTime.UseZone(app.Configuration["Club:TimeZone"]);
 
 if (role is "api" or "all" && !app.Services.GetRequiredService<TrustedProxies>().IsConfigured)
-    app.Logger.LogWarning("RateLimit:TrustedProxies is not set: the header CF-Connecting-IP is accepted from every peer, so a client that "
-        + "reaches the app directly can choose its address for the rate limits. Set the addresses or networks of the reverse proxy.");
+    app.Logger.LogWarning("RateLimit:TrustedProxies is not set. Set the addresses or networks of the reverse proxy, so that only "
+        + "the proxy names the client address for the rate limits (README).");
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {

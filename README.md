@@ -42,9 +42,9 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
 | `Mail:ReceiptFailedFolder` | `Fehlerhaft` | Mailbox folder for receipt mails that could not be processed; somebody should look at it now and then |
 | `Mail:ReceiptMaxMessageMegabytes`, `Mail:ReceiptMaxAttachments` | 50, 20 | Larger receipt mails are not loaded; more attachments are not read |
-| `Mail:ReceiptAuthServId` | – | Name of the own mail server in its `Authentication-Results` header, e.g. `mx.example.org`. Recommended: without it the sender of a receipt mail is not verified (ADR 0004) |
+| `Mail:ReceiptAuthServId` | – | Name of the own mail server in its `Authentication-Results` header, e.g. `mx.example.org`. Recommended: then only senders confirmed by that server count (ADR 0004) |
 | `Receipts:Ocr:MaxPixels` | 50000000 | Larger pictures are stored without text recognition |
-| `RateLimit:TrustedProxies` | – | Addresses or networks (CIDR, comma-separated or as list) of the reverse proxy that connects to the API. Recommended: only from there the header `CF-Connecting-IP` is accepted as client address; without it from everybody, with a warning at start |
+| `RateLimit:TrustedProxies` | – | Addresses or networks (CIDR, comma-separated or as list) of the reverse proxy that connects to the API. Recommended: only from there the header `CF-Connecting-IP` is accepted as client address; the app reminds of a missing value at start |
 | `RateLimit:PerMinute` | 300 | Requests per user, or per client address without login |
 | `RateLimit:ApplicationsPerHour`, `RateLimit:ApplicationsPerDay` | 5, four times the hourly value | Submissions of the public form per client and hour, and per network and day |
 | `RateLimit:ConfirmationsPerHour` | 60 | Requests with the links from mails per client |

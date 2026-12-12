@@ -120,8 +120,7 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     public void Formula_injection_in_csv_is_defused()
     {
         // Covered indirectly: values starting with '=' get a leading apostrophe.
-        var m = typeof(CashService).GetMethod("Csv", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        Assert.Equal("'=HYPERLINK(1)", m.Invoke(null, ["=HYPERLINK(1)"]));
-        Assert.Equal("\"a;b\"", m.Invoke(null, ["a;b"]));
+        Assert.Equal("'=HYPERLINK(1)", CashService.Csv("=HYPERLINK(1)"));
+        Assert.Equal("\"a;b\"", CashService.Csv("a;b"));
     }
 }
