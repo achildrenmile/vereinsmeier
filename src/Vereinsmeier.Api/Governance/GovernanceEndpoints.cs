@@ -12,7 +12,7 @@ public sealed record NamedRef(Guid Id, string Label);
 
 public sealed record ResolutionDetailDto(Guid Id, string Label, string Body, DateOnly Date, string Title, string Text, int Yes, int No, int Abstain,
     string Outcome, bool CastingVoteUsed, bool RequiresAllPraesidium, Guid? MeetingId, Guid? CircularId,
-    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries);
+    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries, string? WithoutMeetingReason);
 
 public sealed record LinksInput(List<Guid>? MemberIds, List<Guid>? CashEntryIds);
 
@@ -65,6 +65,7 @@ public static class GovernanceEndpoints
             }
             else if (r.MeetingId is { } mid && await db.Meetings.FindAsync([mid], ct) is { } m)
                 origin = $"{(m.Body == ResolutionBody.Praesidium ? "Präsidiumssitzung" : "Generalversammlung")} am {Local(m.StartsAt):dd.MM.yyyy}";
+            else if (r.WithoutMeetingReason is { } reason) origin = $"{DirectResolutionService.Mark}: {reason}";
             var pdf = ResolutionPdf.RenderSingle(club.Value, r, new ResolutionContext(names, entries, votes, origin), Today(clock));
             return Results.File(pdf, "application/pdf", $"Beschluss-{r.Label}.pdf");
         });
@@ -160,7 +161,7 @@ public static class GovernanceEndpoints
         var (members, entries) = await NamesAsync(db, rs, ct);
         return rs.Select(r => new ResolutionDetailDto(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Text, r.Yes, r.No, r.Abstain,
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
-            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries))).ToList();
+            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries), r.WithoutMeetingReason)).ToList();
     }
 
     private static async Task<List<CircularDto>> CircularsAsync(VereinsDb db, IReadOnlyCollection<CircularResolution> cs, CancellationToken ct)

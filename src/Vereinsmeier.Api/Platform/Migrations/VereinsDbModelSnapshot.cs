@@ -1478,6 +1478,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("title");
 
+                    b.Property<string>("WithoutMeetingReason")
+                        .HasColumnType("text")
+                        .HasColumnName("without_meeting_reason");
+
                     b.Property<int>("Yes")
                         .HasColumnType("integer")
                         .HasColumnName("yes");

@@ -44,7 +44,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 **UC-K-04 Audit** – auditors read everything for the year, record findings and the audit report. MVP.
 
 ### Receipts
-**UC-R-01 Receipt by mail** – Actor: Präsidium member. Flow: photo on the phone → mail to the receipt mailbox (e.g. `belege@<club domain>`) → worker polls IMAP → only whitelisted senders accepted → each attachment (JPG, PNG, HEIC, PDF) stored, SHA256 duplicate check → OCR and optional AI extraction suggest date, amount, supplier, category and a matching bank line → reply mail "received, waiting for confirmation". Errors: unknown sender (ignored, logged); no attachment (reply with hint); duplicate (reply "already filed"). AC: Given a photo from a whitelisted sender, Then within 5 minutes a receipt with suggestion exists; Given the same file again, Then no second receipt. MVP.
+**UC-R-01 Receipt by mail** – Actor: Präsidium member. Flow: photo on the phone → mail to the receipt mailbox (e.g. `belege@<club domain>`) → worker polls IMAP → only whitelisted senders accepted → each attachment (JPG, PNG, HEIC, PDF) stored, SHA256 duplicate check → OCR and optional AI extraction suggest date, amount, supplier, category and a matching bank line → reply mail "received, waiting for confirmation". Errors: unknown sender (ignored, logged); no attachment (reply with hint); duplicate (reply names the file as already filed). AC: Given a photo from a whitelisted sender, Then within 5 minutes a receipt with suggestion exists; Given the same file again, Then no second receipt. MVP.
 
 **UC-R-02 Web upload** – camera upload in the web app, same processing. MVP.
 
@@ -53,11 +53,11 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 ### Resolutions and GA
 **UC-B-01 Präsidium meeting** – invitation to all Präsidium members, attendance, quorum check (all invited, configurable quorum, e.g. 3 of 4 present), agenda items, minutes. MVP.
 
-**UC-B-02 Resolution** – motion, votes (yes/no/abstain, members with conflict excluded), simple majority, casting vote of the Präsident; § 15.3 business needs all Präsidium members; circular resolution in writing possible. Date is always the real date, nothing backdated. AC: Given 2 yes and 2 no, Then the Präsident's vote decides. MVP.
+**UC-B-02 Resolution** – motion, votes (yes/no/abstain, members with conflict excluded), simple majority, casting vote of the Präsident; § 15.3 business needs all Präsidium members; circular resolution in writing possible. As an exception the Präsidium can enter one of its own resolutions without a meeting: a reason is mandatory and the register, the page and the PDF show it as "ohne Sitzung erfasst". Resolutions of the general assembly exist only in a meeting. Date is always the real date, nothing backdated. AC: Given 2 yes and 2 no, Then the Präsident's vote decides. MVP.
 
 **UC-B-03 Resolution register** – numbered list, searchable, PDF export, links to members and bookings. MVP.
 
-**UC-B-04 GA** – invitation to all members incl. supporting members at least 2 weeks before by email with agenda (tool blocks shorter notice), motions until 3 days before, online or on site, attendance list, votes (only ordinary members), minutes. MVP.
+**UC-B-04 GA** – invitation to all members incl. supporting members at least 2 weeks before by email with agenda (tool blocks shorter notice), motions until 3 days before (the Präsidium enters them with the member who submitted them; after the deadline the app refuses), online or on site, attendance list, votes (only ordinary members), minutes. MVP.
 
 ### Inventory
 **UC-I-01 Item** – name, category, serial number, location, value, purchase date, condition, responsible person, photo, QR label. The Präsidium can change all values later; an item is set to "ausgemustert" instead of being deleted, but not while it is on loan. The responsible person is an active member; the link is removed with the personal data (UC-M-07). MVP.

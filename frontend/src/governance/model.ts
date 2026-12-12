@@ -4,7 +4,7 @@ export type PraesidiumMember = { id: string; name: string; function: string | nu
 export type ResolutionDetail = {
   id: string; label: string; body: string; date: string; title: string; text: string; yes: number; no: number; abstain: number
   outcome: string; castingVoteUsed: boolean; requiresAllPraesidium: boolean; meetingId: string | null; circularId: string | null
-  conflicted: NamedRef[]; members: NamedRef[]; cashEntries: NamedRef[]
+  conflicted: NamedRef[]; members: NamedRef[]; cashEntries: NamedRef[]; withoutMeetingReason: string | null
 }
 export type CashEntry = { id: string; date: string; amount: number; text: string; counterparty: string | null }
 

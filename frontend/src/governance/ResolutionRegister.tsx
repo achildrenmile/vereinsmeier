@@ -56,7 +56,7 @@ function RegisterRow({ r, open, onToggle, onChanged }: { r: ResolutionDetail; op
   return <>
     <tr className="clickable" onClick={onToggle}>
       <td>{r.label}</td><td className="hide-sm">{date(r.date)}</td>
-      <td>{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}</td>
+      <td>{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.withoutMeetingReason && <> <Badge tone="warn">ohne Sitzung erfasst</Badge></>}</td>
       <td className="hide-sm">{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</td>
       <td><Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge></td>
     </tr>
@@ -73,6 +73,7 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
       <dl className="facts">
         <dt>Organ</dt><dd>{bodyLabel(r.body)}, {date(r.date)}</dd>
         <dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – Dirimierung durch den Präsidenten'}</dd>
+        {r.withoutMeetingReason && <><dt>Ohne Sitzung erfasst</dt><dd>{r.withoutMeetingReason}</dd></>}
         {r.requiresAllPraesidium && <><dt>Erfordernis</dt><dd>§ 15.3 – Zustimmung aller nicht befangenen Präsidiumsmitglieder</dd></>}
         {r.conflicted.length > 0 && <><dt>Befangen</dt><dd>{r.conflicted.map(x => x.label).join(', ')}</dd></>}
         {r.members.length > 0 && <><dt>Mitglieder</dt><dd>{r.members.map(x => x.label).join(', ')}</dd></>}

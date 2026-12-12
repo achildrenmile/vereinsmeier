@@ -23,6 +23,8 @@ public sealed class Resolution : IAudited
     public Guid? MeetingId { get; set; }
     /// <summary>Set when the resolution came from a circular resolution in writing (Umlaufbeschluss).</summary>
     public Guid? CircularId { get; set; }
+    /// <summary>Set when the Präsidium entered it without a meeting. Entries from before this rule are not marked.</summary>
+    public string? WithoutMeetingReason { get; set; }
     /// <summary>Business under § 15.3 statutes: needs the consent of all Präsidium members (without conflict).</summary>
     public bool RequiresAllPraesidium { get; set; }
     /// <summary>Members excluded from the vote because of a conflict of interest.</summary>

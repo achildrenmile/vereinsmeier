@@ -56,7 +56,7 @@ public static class ResolutionPdf
             row.BottomPadding = Unit.FromPoint(2);
             row.Cells[0].AddParagraph(r.Label);
             row.Cells[1].AddParagraph(r.Date.ToString("dd.MM.yyyy", De));
-            row.Cells[2].AddParagraph(BodyText(r.Body) + (r.CircularId is null ? "" : " (Umlauf)"));
+            row.Cells[2].AddParagraph(BodyText(r.Body) + (r.CircularId is not null ? " (Umlauf)" : r.WithoutMeetingReason is not null ? $" ({DirectResolutionService.Mark})" : ""));
             var subject = row.Cells[3].AddParagraph(r.Title);
             subject.Format.Font.Bold = true;
             if (!string.IsNullOrWhiteSpace(r.Text))

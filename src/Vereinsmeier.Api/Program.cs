@@ -35,7 +35,7 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
     .UseSnakeCaseNamingConvention()
     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 builder.Services.AddScoped<MemberService>();
-builder.Services.AddScoped<ResolutionService>();
+builder.Services.AddScoped<ResolutionService>().AddScoped<DirectResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<FeeService>().AddFeePeople();
 builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>();
@@ -167,7 +167,7 @@ members.MapPost("/{id:guid}/exit", async (Guid id, ExitInput input, MemberServic
 var resolutions = api.MapGroup("/resolutions").RequireAuthorization(Policies.Praesidium);
 resolutions.MapGet("/", async (VereinsDb db, CancellationToken ct) =>
     (await db.Resolutions.OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
-resolutions.MapPost("/", async (ResolutionInput input, ResolutionService s, CancellationToken ct) =>
+resolutions.MapPost("/", async (DirectResolutionInput input, DirectResolutionService s, CancellationToken ct) =>
     ResolutionDto.From(await s.RecordAsync(input, ct)));
 
 // Meetings
