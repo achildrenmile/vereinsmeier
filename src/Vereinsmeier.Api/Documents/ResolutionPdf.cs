@@ -59,6 +59,7 @@ public static class ResolutionPdf
             row.Cells[2].AddParagraph(BodyText(r.Body) + (r.CircularId is not null ? " (Umlauf)" : r.WithoutMeetingReason is not null ? $" ({DirectResolutionService.Mark})" : ""));
             var subject = row.Cells[3].AddParagraph(r.Title);
             subject.Format.Font.Bold = true;
+            if (Majorities.Text(r) is { } kind) row.Cells[3].AddParagraph(kind).Format.Font.Size = 8.5;
             if (!string.IsNullOrWhiteSpace(r.Text))
             {
                 var text = row.Cells[3].AddParagraph(Shorten(r.Text, 400));
@@ -92,6 +93,7 @@ public static class ResolutionPdf
         Row("Organ", BodyText(r.Body));
         Row("Datum der Beschlussfassung", r.Date.ToString("dd.MM.yyyy", De));
         if (ctx.Origin is not null) Row("Zustandekommen", ctx.Origin);
+        if (Majorities.Text(r) is { } kind) Row("Art des Beschlusses", kind);
         Row("Stimmen", $"Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}");
         Row("Ergebnis", OutcomeText(r.Outcome) + (r.CastingVoteUsed ? " (Dirimierung durch den Präsidenten)" : ""), true);
         if (r.RequiresAllPraesidium) Row("Erfordernis", "Zustimmung aller Präsidiumsmitglieder ohne Befangenheit (§ 15.3 Statuten)");

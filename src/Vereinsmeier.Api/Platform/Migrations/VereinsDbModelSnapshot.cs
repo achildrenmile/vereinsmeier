@@ -1494,6 +1494,13 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("date")
                         .HasColumnName("date");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Ordinary")
+                        .HasColumnName("kind");
+
                     b.Property<Guid?>("MeetingId")
                         .HasColumnType("uuid")
                         .HasColumnName("meeting_id");
@@ -1515,6 +1522,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("outcome");
+
+                    b.Property<string>("RequiredMajority")
+                        .HasColumnType("text")
+                        .HasColumnName("required_majority");
 
                     b.Property<bool>("RequiresAllPraesidium")
                         .HasColumnType("boolean")

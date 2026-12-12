@@ -20,6 +20,9 @@ public sealed class Resolution : IAudited
     public int Abstain { get; set; }
     public bool CastingVoteUsed { get; set; }
     public ResolutionOutcome Outcome { get; set; }
+    public ResolutionKind Kind { get; set; }
+    /// <summary>The majority that applied, e.g. "2/3"; null: simple majority.</summary>
+    public string? RequiredMajority { get; set; }
     public Guid? MeetingId { get; set; }
     /// <summary>Set when the resolution came from a circular resolution in writing (Umlaufbeschluss).</summary>
     public Guid? CircularId { get; set; }

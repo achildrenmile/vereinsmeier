@@ -6,7 +6,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Governance;
 
 public sealed record ResolutionInput(ResolutionBody Body, string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes,
-    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null);
+    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, ResolutionKind Kind = ResolutionKind.Ordinary);
 
 public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions>? club = null)
 {
@@ -57,6 +57,7 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
             Yes = input.Yes, No = input.No, Abstain = input.Abstain, Outcome = outcome, CastingVoteUsed = casting,
             RequiresAllPraesidium = requiresAll, ConflictedMemberIds = conflicted,
         };
+        Majorities.Apply(r, input.Kind, club?.Value ?? new ClubOptions());
         await SetLinksAsync(r, input.MemberIds, input.CashEntryIds, ct);
         return await AddAsync(r, ct);
     }

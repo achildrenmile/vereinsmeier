@@ -3,7 +3,7 @@ import { api, openFile } from '../api'
 import { typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { ConflictPicker } from './shared'
-import { outcomeText, type ResolutionDetail } from './model'
+import { outcomeText, type Majorities, type ResolutionDetail } from './model'
 
 type MeetingDetail = {
   meeting: { id: string; body: string; minutes: string | null; closedAt: string | null }
@@ -13,17 +13,23 @@ type MeetingDetail = {
 
 /** Resolution in a meeting with conflicts of interest and the Präsident's casting vote on a tie. */
 export function MeetingResolutionForm({ meetingId, body, votingTypes, onSaved }: { meetingId: string; body: string; votingTypes: string[] | null; onSaved: () => void }) {
-  const empty = { title: '', text: '', yes: 0, no: 0, abstain: 0, all: false, chair: '', conflicted: [] as string[] }
+  const empty = { kind: 'Ordinary', title: '', text: '', yes: 0, no: 0, abstain: 0, all: false, chair: '', conflicted: [] as string[] }
   const [r, setR] = useState(empty)
   const [run, error, busy] = useAction(() => { setR(empty); onSaved() })
-  const tie = r.yes === r.no && r.yes > 0
+  const tie = r.yes === r.no && r.yes > 0 && r.kind === 'Ordinary'
   const praesidium = body === 'Praesidium'
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
+  const [majorities] = useLoad(() => api.get<Majorities>('/api/majorities'))
   // Fixed for the meeting since its first resolution, otherwise from the settings.
   const voting = (votingTypes ?? (types ?? []).filter(t => t.canVote).map(t => t.type)).map(typePlural).join(', ')
   return (
     <>
       <h3>Beschluss</h3>
+      {!praesidium && <Field label="Art des Beschlusses"><select value={r.kind} onChange={e => setR({ ...r, kind: e.target.value, chair: '' })}>
+        <option value="Ordinary">gewöhnlich (einfache Mehrheit)</option>
+        <option value="StatuteChange">Statutenänderung ({majorities?.qualified} der gültigen Stimmen)</option>
+        <option value="Dissolution">Auflösung des Vereins ({majorities?.qualified} der gültigen Stimmen)</option></select></Field>}
+      {r.kind !== 'Ordinary' && <p className="muted">Enthaltungen zählen nicht als gültige Stimmen. Es gibt keine Dirimierung.</p>}
       <Field label="Titel"><input value={r.title} onChange={e => setR({ ...r, title: e.target.value })} /></Field>
       <Field label="Wortlaut"><textarea rows={3} value={r.text} onChange={e => setR({ ...r, text: e.target.value })} /></Field>
       <div className="grid3">
@@ -42,7 +48,7 @@ export function MeetingResolutionForm({ meetingId, body, votingTypes, onSaved }:
       {!praesidium && <p className="muted">Stimmberechtigt sind nur Anwesende, deren Mitgliedsart zu Beginn der Sitzung ein Stimmrecht hatte{voting && ` (${voting})`}.</p>}
       <ErrorBox error={error} />
       <button disabled={busy || !r.title} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/resolutions`, {
-        title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
+        kind: r.kind, title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
         chairVotedYes: tie && r.chair ? r.chair === 'yes' : null, requiresAllPraesidium: r.all, conflictedMemberIds: r.conflicted,
       }))}>Beschluss speichern</button>
     </>
@@ -67,7 +73,7 @@ export function MeetingRecord({ meetingId, version, onClosed }: { meetingId: str
       <h3>Beschlüsse dieser Sitzung</h3>
       {d.resolutions.length === 0 ? <p className="muted">Noch keine.</p> :
         <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
-          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}</span></li>)}</ul>}
+          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}{r.requirement && ` – ${r.requirement}`}</span></li>)}</ul>}
       <h3>Protokoll</h3>
       {closed ? <p className="pre">{d.meeting.minutes}</p> :
         <textarea rows={8} value={text} onChange={e => setMinutes(e.target.value)} />}

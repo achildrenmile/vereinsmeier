@@ -52,7 +52,11 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
         if (reason is ExitReason.Arrears or ExitReason.Expelled && resolutionId is null)
             throw new DomainException("Ein Ausschluss oder eine Beendigung wegen Rückstand braucht einen Beschluss.");
         if (resolutionId is not null)
-            MemberLifecycleRules.RequireAdoptedPraesidiumResolution(await db.Resolutions.FindAsync([resolutionId.Value], ct), "Die Beendigung");
+        {
+            var resolution = await db.Resolutions.FindAsync([resolutionId.Value], ct);
+            MemberLifecycleRules.RequireAdoptedPraesidiumResolution(resolution, "Die Beendigung");
+            if (reason == ExitReason.Expelled) await Majorities.RequireForExpulsionAsync(db, club?.Value ?? new ClubOptions(), resolution!, ct);
+        }
         member.Status = MemberStatus.Left;
         member.ExitReason = reason;
         member.ExitDate = date;

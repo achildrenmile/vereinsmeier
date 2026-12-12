@@ -102,6 +102,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasIndex(r => new { r.Body, r.Date, r.Number }).IsUnique();
             e.Property(r => r.Body).HasConversion<string>();
             e.Property(r => r.Outcome).HasConversion<string>();
+            e.Property(r => r.Kind).HasConversion<string>().HasDefaultValue(ResolutionKind.Ordinary);
             e.Ignore(r => r.Label);
         });
         b.Entity<FeeClaim>(e =>

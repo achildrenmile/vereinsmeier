@@ -34,7 +34,7 @@ export function OpenApprovals({ list, onDone }: { list: Approval[]; onDone: () =
   if (list.length === 0) return null
   return (
     <Card title={`Offene Freigaben (${list.length})`}>
-      <p className="muted">Ausgaben über der Freigabegrenze brauchen den Präsidenten und einen Vizepräsidenten. Wer die Ausgabe erfasst hat, zählt mit, gibt sie aber nicht selbst frei. Abbuchungen aus dem Kontoauszug sind schon gebucht und werden nachträglich geprüft.</p>
+      <p className="muted">Ausgaben über der Freigabegrenze gibt das Präsidium frei; bei jeder steht, wessen Freigabe noch fehlt. Wer die Ausgabe erfasst hat, zählt mit, gibt sie aber nicht selbst frei. Abbuchungen aus dem Kontoauszug sind schon gebucht und werden nachträglich geprüft.</p>
       <ul className="plain">{list.map(a => <li key={a.entryId} className="choice">
         <div><b>{eur(a.amount)}</b> {date(a.date)} <span className="muted">{a.counterparty} {a.text}</span></div>
         <ApprovalInfo a={a} onDone={onDone} />

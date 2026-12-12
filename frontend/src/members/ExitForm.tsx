@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { api, today } from '../api'
-import { ErrorBox, Field, useAction } from '../ui'
+import type { Majorities } from '../governance/model'
+import { ErrorBox, Field, useAction, useLoad } from '../ui'
 
-type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
+type Resolution = { id: string; label: string; title: string; outcome: string; body: string; yes: number; no: number; abstain: number }
 
 const needsResolution = (reason: string) => reason === 'Arrears' || reason === 'Expelled'
 
@@ -14,6 +15,7 @@ export default function ExitForm({ memberId, resolutions, suggested, onDone }: {
   const [run, error, busy] = useAction(onDone)
   const adopted = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium')
   const formal = needsResolution(reason)
+  const [majorities] = useLoad(() => api.get<Majorities>('/api/majorities'))
 
   return (
     <>
@@ -25,9 +27,10 @@ export default function ExitForm({ memberId, resolutions, suggested, onDone }: {
           <option value="Expelled">Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
         <Field label="Datum"><input type="date" value={on} onChange={e => setOn(e.target.value)} /></Field>
       </div>
+      {reason === 'Expelled' && majorities?.unanimousExpulsion && <p className="muted">Ein Ausschluss braucht einen einstimmigen Beschluss des beschlussfähigen Präsidiums: nur Ja-Stimmen, keine Enthaltung.</p>}
       {formal && adopted.length > 0 && <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
         <option value="">bitte wählen</option>
-        {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
+        {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}{reason === 'Expelled' && ` (Ja ${r.yes}, Nein ${r.no}, Enthaltung ${r.abstain})`}</option>)}</select></Field>}
       {formal && adopted.length === 0 && <p className="muted">Dafür gibt es noch keinen angenommenen Beschluss. Bitte zuerst unter „Sitzungen“ oder „Beschlüsse“ erfassen.</p>}
       <button className="secondary" disabled={busy || !on || (formal && !resolutionId)} onClick={() => run(() => api.post(`/api/members/${memberId}/exit`, {
         reason, date: on, resolutionId: formal ? resolutionId : null,
