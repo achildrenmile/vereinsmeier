@@ -88,7 +88,7 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
         var accepted = a.Status != ApplicationStatus.Rejected;
         var verdict = accepted ? "angenommen" : "abgelehnt";
         var body = $"Hallo,\n\n{a.DecidedBy} hat den Mitgliedsantrag von {a.FullName} {verdict}.\n\n"
-            + (accepted ? $"Beitragskategorie: {CategoryLabel(a)}\nMitgliedsart: {TypeLabel(a.MemberType)}\n"
+            + (accepted ? $"Beitragskategorie: {CategoryLabel(a)}\nMitgliedsart: {MemberTypes.Label(a.MemberType)}\n"
                 + (a.Total > 0 ? Lines(a.FeeYear!.Value, a.MembershipFee, a.CourseName, a.CourseFee) + $"\nZahlungsreferenz: {a.Reference}\n" : "")
                 + (a.Status == ApplicationStatus.Completed ? "Die Mitgliedschaft ist beitragsfrei und damit sofort wirksam.\n" : "Die Mitgliedschaft wird mit dem ersten Mitgliedsbeitrag wirksam.\n")
                 + "\n" : "")
@@ -102,7 +102,7 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
     {
         var m = members[0];
         var body = $"Liebe/r {m.FirstName},\n\nherzlich willkommen bei {Club.Name}! "
-            + $"Du bist ab {Date(m.EntryDate!.Value)} {TypeLabel(m.Type)} mit der Mitgliedsnummer {m.Number}.\n\n"
+            + $"Du bist ab {Date(m.EntryDate!.Value)} {MemberTypes.Label(m.Type)} mit der Mitgliedsnummer {m.Number}.\n\n"
             + (a.MembershipFee > 0 ? $"Dein Mitgliedsbeitrag für {a.FeeYear} ist eingelangt, danke!\n\n" : "Deine Mitgliedschaft ist derzeit beitragsfrei.\n\n")
             + (members.Count > 1
                 ? "Aus deinem Haushalt sind ebenfalls Mitglied:\n" + string.Join('\n', members.Skip(1).Select(h => $"{h.FullName}, Mitgliedsnummer {h.Number}")) + "\n\n"
@@ -161,8 +161,6 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
     private string Link(MembershipApplication a) => mail.Link($"/antraege/{a.Id}");
 
     private string CategoryLabel(MembershipApplication a) => Club.FeeCategories.FirstOrDefault(c => c.Key == a.FeeCategory)?.Label ?? a.FeeCategory;
-
-    private static string TypeLabel(MemberType t) => t == MemberType.Ordinary ? "ordentliches Mitglied" : "Fördermitglied";
 
     private Dictionary<string, string> Values(MembershipApplication a) => new()
     {

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
 
@@ -40,10 +41,11 @@ public static class RetentionRules
     public static bool IsDue(DateOnly? dueOn, DateOnly today) => dueOn is { } d && today >= d;
 }
 
+/// <param name="MemberId">For <see cref="RetentionService.ActionAuditor"/> the id of the latest term.</param>
 public sealed record RetentionCandidate(Guid MemberId, int? Number, string Name, string Status, DateOnly? ReferenceDate,
     DateOnly DueOn, string Action, bool Due, int Records, string? BlockedBy);
 
-public sealed record RetentionRunResult(int MembersAnonymised, int FinancialRecordsAnonymised, int Blocked);
+public sealed record RetentionRunResult(int MembersAnonymised, int FinancialRecordsAnonymised, int Blocked, int AuditorsAnonymised = 0);
 
 /// <summary>
 /// Anonymises former members after the retention period. Personal data (name, contact, address, birth date, call sign)
@@ -59,6 +61,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     public const string AnonymisedCourseText = "Kursgebühr (anonymisiert)";
     public const string ActionPersonal = "personal";
     public const string ActionFinancial = "financial";
+    /// <summary>External auditor: name and address are removed some time after the last term (UC-K-05).</summary>
+    public const string ActionAuditor = "auditor";
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
@@ -80,6 +84,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             result.Add(new(m.Id, m.Number, m.FullName, m.Status.ToString(), m.ExitDate, due, ActionFinancial, RetentionRules.IsDue(due, today),
                 group.Count(r => r.DueOn <= horizon), null));
         }
+        foreach (var (terms, ended, due) in await ExternalAuditorsAsync(horizon, ct))
+            result.Add(new(terms[0].Id, null, terms[0].Name ?? "", "External", ended, due, ActionAuditor, RetentionRules.IsDue(due, today), terms.Count, null));
         return result.OrderBy(r => r.DueOn).ThenBy(r => r.Number).ToList();
     }
 
@@ -118,7 +124,57 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             records++;
         }
         await db.SaveChangesAsync(ct);
-        return new(members, records, blocked);
+
+        var auditors = 0;
+        foreach (var (terms, _, _) in await ExternalAuditorsAsync(today, ct))
+        {
+            await AnonymiseAuditorAsync(terms, ct);
+            auditors++;
+        }
+        return new(members, records, blocked, auditors);
+    }
+
+    /// <summary>External auditors by person, latest term first; due the retention months after the last day of the last term.</summary>
+    private async Task<List<(List<AuditorTerm> Terms, DateOnly Ended, DateOnly DueOn)>> ExternalAuditorsAsync(DateOnly horizon, CancellationToken ct)
+    {
+        var terms = await db.AuditorTerms.Where(t => t.MemberId == null && t.AnonymisedAt == null).OrderByDescending(t => t.StartsOn).ToListAsync(ct);
+        if (terms.Count == 0) return [];
+        var assemblies = await new AuditorDirectory(db, clock).AssembliesAsync(ct);
+        var result = new List<(List<AuditorTerm>, DateOnly, DateOnly)>();
+        foreach (var person in terms.GroupBy(t => t.PersonKey))
+        {
+            var ended = person.Max(t => AuditorRules.LastDay(t, assemblies));
+            var due = ended.AddMonths(Math.Max(0, club.Value.PersonalDataRetentionMonths));
+            // The last day itself still belongs to the term.
+            if (ended < Today && due <= horizon) result.Add((person.ToList(), ended, due));
+        }
+        return result;
+    }
+
+    /// <summary>Dates, fiscal years and the resolution stay. Names in stored audit reports stay as well: they are part of the report.</summary>
+    private async Task AnonymiseAuditorAsync(List<AuditorTerm> terms, CancellationToken ct)
+    {
+        var address = terms[0].Email ?? "";
+        var ids = terms.Select(t => t.Id).ToList();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        foreach (var t in terms)
+        {
+            AuditRedaction.Mark(t);
+            t.Name = null;
+            t.Email = null;
+            t.EndNote = null;
+            t.AnonymisedAt = clock.GetUtcNow();
+        }
+        await db.OutboxMails.Where(o => o.RelatedId != null && ids.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
+        // An account that asked for a link but never became a member's account has no other purpose.
+        if (address != "" && !await db.Members.AnyAsync(m => m.AnonymisedAt == null && m.Email.ToLower() == address, ct))
+            foreach (var link in await db.AccountLinks.Where(l => l.MemberId == null && l.Email.ToLower() == address).ToListAsync(ct))
+            {
+                AuditRedaction.Mark(link);
+                db.AccountLinks.Remove(link);
+            }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
@@ -167,6 +223,11 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(i);
             db.OnboardingItems.Remove(i);
         }
+        foreach (var t in await db.AuditorTerms.Where(t => t.MemberId == m.Id && t.EndNote != null).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(t);
+            t.EndNote = null;
+        }
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -184,7 +245,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             .Concat(db.Loans.Where(l => l.MemberId == memberId).Select(l => l.Id)).ToListAsync(ct);
         var related = new List<Guid>(records) { memberId };
         related.AddRange(await db.Declarations.Where(d => d.MemberId == memberId).Select(d => d.Id)
-            .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id)).ToListAsync(ct));
+            .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id))
+            .Concat(db.AuditorTerms.Where(t => t.MemberId == memberId).Select(t => t.Id)).ToListAsync(ct));
         await db.OutboxMails.Where(o => o.RelatedId != null && related.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
         // The mails about a family application name every person of the household.
         await db.OutboxMails.Where(o => o.Status != OutboxStatus.Queued
@@ -243,6 +305,12 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             return "Offene Beitragsforderung";
         if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct))
             return "Nicht zurückgegebener Gegenstand";
+        var terms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == m.Id).ToListAsync(ct);
+        if (terms.Count > 0)
+        {
+            var assemblies = await new AuditorDirectory(db, clock).AssembliesAsync(ct);
+            if (terms.Any(t => AuditorRules.LastDay(t, assemblies) >= Today)) return "Laufende Funktionsperiode als Rechnungsprüfer/in";
+        }
         return null;
     }
 
@@ -308,8 +376,8 @@ public sealed class RetentionWorker(IServiceScopeFactory scopes, TimeProvider cl
                 {
                     await using var scope = scopes.CreateAsyncScope();
                     var r = await scope.ServiceProvider.GetRequiredService<RetentionService>().RunAsync(stoppingToken);
-                    log.LogInformation("Retention job: {Members} members and {Records} financial records anonymised, {Blocked} blocked",
-                        r.MembersAnonymised, r.FinancialRecordsAnonymised, r.Blocked);
+                    log.LogInformation("Retention job: {Members} members and {Records} financial records anonymised, {Auditors} external auditors anonymised, {Blocked} blocked",
+                        r.MembersAnonymised, r.FinancialRecordsAnonymised, r.AuditorsAnonymised, r.Blocked);
                     lastRun = today;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

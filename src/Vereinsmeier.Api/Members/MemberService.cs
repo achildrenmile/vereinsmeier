@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Platform;
 
@@ -7,11 +8,12 @@ namespace Vereinsmeier.Api.Members;
 public sealed class DomainException(string message) : Exception(message);
 
 /// <param name="notifier">Sends the welcome mail; optional so the rules can run without mail.</param>
-public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null)
+public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null, IOptions<ClubOptions>? club = null)
 {
     /// <summary>Admission needs an adopted Präsidium resolution (statutes § 6). Assigns the next member number.</summary>
     public async Task<Member> AdmitAsync(Guid memberId, Guid resolutionId, MemberType type, CancellationToken ct = default)
     {
+        MemberTypes.RequireAdmissible(club?.Value ?? new ClubOptions(), type);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var number = await MemberNumbers.NextAsync(db, ct);
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");

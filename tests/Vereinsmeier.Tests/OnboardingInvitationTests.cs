@@ -71,6 +71,7 @@ internal sealed class FakeKeycloak : HttpMessageHandler
         if (found is null) return new(HttpStatusCode.NotFound);
         object role = new { id = "role-1", name = "mitglied" };
         if (path.EndsWith("/role-mappings/realm/available")) return Json(found.Roles.Contains("mitglied") ? [] : new[] { role, new { id = "role-2", name = "praesident" } });
+        if (path.EndsWith("/role-mappings/realm/composite")) return Json(found.Roles.Select(r => new { id = "x", name = r }));
         if (path.EndsWith("/role-mappings/realm") && request.Method == HttpMethod.Get) return Json(found.Roles.Select(r => new { id = "x", name = r }));
         if (path.EndsWith("/role-mappings/realm"))
         {

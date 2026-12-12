@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
@@ -65,7 +66,7 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<MailOutboxWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
-builder.Services.AddScoped<PraesidiumMail>();
+builder.Services.AddScoped<PraesidiumMail>().AddAuditors();
 builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -90,6 +91,7 @@ builder.Services.AddTransient<IClaimsTransformation, KeycloakRoleClaims>();
 builder.Services.AddAuthorization(Policies.Add);
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, MfaHandler>();
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, LinkedMemberHandler>();
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, AuditorTermHandler>();
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, MfaResultHandler>();
 RateLimits.Add(builder.Services, builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
@@ -181,7 +183,8 @@ meetings.MapPost("/{id:guid}/close", async (Guid id, CloseMeetingInput input, Go
 var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
 fees.MapGet("/runs/{year:int}/preview", (int year, DateOnly dueDate, FeeService s, CancellationToken ct) => s.PreviewAsync(year, dueDate, ct));
 fees.MapPost("/runs/{year:int}", async (int year, FeeRunInput input, FeeService s, CancellationToken ct) =>
-    new { created = (await s.CreateRunAsync(year, input.DueDate, ct)).Count });
+    new { created = (await s.CreateRunAsync(year, input.DueDate, ct)).Count, warnings = (await s.NoticesAsync(ct)).Warnings });
+fees.MapGet("/runs/notices", (FeeService s, CancellationToken ct) => s.NoticesAsync(ct));
 fees.MapPost("/runs/{year:int}/notify", async (int year, FeeNotifier n, CancellationToken ct) => await n.SendNoticesAsync(year, ct));
 fees.MapGet("/claims/{id:guid}/notice.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
 {
@@ -245,7 +248,11 @@ receipts.MapPost("/{id:guid}/reject", async (Guid id, ReceiptService s, Cancella
 // Cash book
 var cash = api.MapGroup("/cash").RequireAuthorization(Policies.Finance);
 var cashRead = api.MapGroup("/cash").RequireAuthorization(Policies.FinanceRead);
-cashRead.MapGet("/accounts", async (VereinsDb db, CancellationToken ct) => await db.CashAccounts.OrderBy(a => a.Name).ToListAsync(ct));
+cashRead.MapGet("/accounts", async (HttpContext http, VereinsDb db, CancellationToken ct) =>
+{
+    var max = AuditorAuthorization.MaxYear(http);
+    return await db.CashAccounts.Where(a => max == null || a.OpeningDate.Year <= max).OrderBy(a => a.Name).ToListAsync(ct);
+}).FiscalYear(FiscalYearFrom.AnyTerm);
 cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationToken ct) =>
 {
     var a = new CashAccount { Name = input.Name, Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
@@ -255,7 +262,7 @@ cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationTo
     return a;
 });
 cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
-    await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct));
+    await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct)).FiscalYear(FiscalYearFrom.Query);
 cash.MapPost("/entries", async (EntryInput input, CashService s, CancellationToken ct) => await s.AddAsync(input, ct));
 cash.MapPost("/entries/{id:guid}/approve", async (Guid id, CashService s, CancellationToken ct) => await s.ApproveAsync(id, ct));
 cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, CashService s, CancellationToken ct) =>
@@ -265,7 +272,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
-api.MapCashAudit();
+api.MapCashAudit().MapAuditors();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
@@ -298,7 +305,7 @@ api.MapSettings();
 
 // Audit
 api.MapGet("/audit/verify", async (VereinsDb db, CancellationToken ct) =>
-    new { firstBroken = await AuditChain.FirstBrokenAsync(db, ct) }).RequireAuthorization(Policies.FinanceRead);
+    new { firstBroken = await AuditChain.FirstBrokenAsync(db, ct) }).RequireAuthorization(Policies.FinanceRead).FiscalYear(FiscalYearFrom.AnyTerm);
 
 // VM_ROLE=migrate applies database migrations and exits (Kubernetes init container / job).
 if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))

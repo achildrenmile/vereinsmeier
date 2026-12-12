@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Platform;
 
@@ -123,6 +124,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var bookings = await db.CashEntries.AsNoTracking()
             .Where(e => (e.FeeClaimId != null && claimIds.Contains(e.FeeClaimId.Value))
                 || (applicationId != null && e.ApplicationId == applicationId)).OrderBy(e => e.Date).ToListAsync(ct);
+        var auditorTerms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == member.Id).OrderBy(t => t.StartsOn).ToListAsync(ct);
+        var typeChanges = await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Date).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
         var email = member.Email;
@@ -131,8 +134,10 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .Where(m => (email != "" && m.To == email) || (m.RelatedId != null && related.Contains(m.RelatedId.Value))
                 || (applicationId != null && m.RelatedId == applicationId && m.To == applicationEmail))
             .OrderBy(m => m.At).ToListAsync(ct);
+        // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
+        var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
-            .Where(a => entityIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
+            .Where(a => historyIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
         var motions = await db.Motions.AsNoTracking().Where(m => m.MemberId == member.Id).OrderBy(m => m.SubmittedAt).ToListAsync(ct);
         var memberId = member.Id;
         var meetings = await db.Meetings.AsNoTracking().Where(m => m.PresentMemberIds.Contains(memberId)).OrderBy(m => m.StartsAt)
@@ -145,10 +150,12 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             member = new
             {
                 member.Id, member.Number, member.FirstName, member.LastName, member.Email, member.Phone, member.CallSign, member.BirthDate,
-                member.Street, member.PostalCode, member.City, Type = member.Type.ToString(), Status = member.Status.ToString(), member.FeeCategory,
+                member.Street, member.PostalCode, member.City, Type = member.Type.ToString(), TypeLabel = MemberTypes.Label(member.Type), Status = member.Status.ToString(), member.FeeCategory,
                 member.PraesidiumFunction, member.HouseholdHeadId, member.ExemptionProofUntil, member.AppliedOn, member.EntryDate,
                 member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
             },
+            typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
+            auditorTerms = auditorTerms.Select(AuditorService.Describe),
             consents = new { privacyPolicy = member.PrivacyConsentAt },
             declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.GivenAt, d.RevokedAt }),
             application = application is null ? null : new

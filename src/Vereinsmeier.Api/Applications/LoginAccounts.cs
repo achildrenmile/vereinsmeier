@@ -42,6 +42,12 @@ public interface ILoginAccounts
 
     /// <summary>Lets the identity provider send the mail for setting the password.</summary>
     Task SendInvitationAsync(string subject, bool emailVerified, CancellationToken ct = default);
+
+    /// <summary>
+    /// Realm roles of an account, by subject or else by address; reads only. Empty: no account with this address.
+    /// Null: the roles are not known.
+    /// </summary>
+    Task<IReadOnlyCollection<string>?> RolesAsync(string? subject, string email, CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<string>?>(null);
 }
 
 /// <summary>Keycloak admin REST API with a confidential service client (client credentials).</summary>
@@ -73,6 +79,23 @@ public sealed class KeycloakAccounts(HttpClient http, IOptions<LoginAccountOptio
         string[] actions = emailVerified ? ["UPDATE_PASSWORD"] : ["VERIFY_EMAIL", "UPDATE_PASSWORD"];
         using var _ = await CallAsync("send invitation", HttpMethod.Put,
             $"/users/{Uri.EscapeDataString(subject)}/execute-actions-email?lifespan={(int)InvitationLifespan.TotalSeconds}", actions, ct);
+    }
+
+    public async Task<IReadOnlyCollection<string>?> RolesAsync(string? subject, string email, CancellationToken ct = default)
+    {
+        if (subject is null)
+        {
+            if (string.IsNullOrWhiteSpace(email)) return null;
+            using var found = await CallAsync("find account", HttpMethod.Get, $"/users?email={Uri.EscapeDataString(email)}&exact=true&briefRepresentation=true", null, ct);
+            using var doc = JsonDocument.Parse(await found.Content.ReadAsStringAsync(ct));
+            var users = doc.RootElement.EnumerateArray().ToList();
+            if (users.Count == 0) return [];
+            if (users.Count > 1) return null;
+            subject = users[0].GetProperty("id").GetString()!;
+        }
+        // "composite" also contains roles that come through another role or a group.
+        using var res = await CallAsync("read roles", HttpMethod.Get, $"/users/{Uri.EscapeDataString(subject)}/role-mappings/realm/composite", null, ct);
+        return (await res.Content.ReadFromJsonAsync<List<RoleRef>>(ct))?.Select(r => r.Name).ToList();
     }
 
     /// <summary>The id of the account created earlier for this member; null if the address is free.</summary>
