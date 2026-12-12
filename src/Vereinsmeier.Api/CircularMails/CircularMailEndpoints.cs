@@ -10,6 +10,10 @@ namespace Vereinsmeier.Api.CircularMails;
 /// <summary>UC-N-01. Präsidium only, except the own mail settings of a member and the link in the mails.</summary>
 public static class CircularMailEndpoints
 {
+    /// <summary>A link token has at most 4000 characters.</summary>
+    public const int MaxLinkRequestBytes = 8 * 1024;
+    public const int MaxUploadRequestBytes = 30 * 1024 * 1024;
+
     public static IServiceCollection AddCircularMails(this IServiceCollection services) => services
         .AddSingleton<MailPreferenceLinks>()
         .AddScoped<CircularMailService>()
@@ -37,7 +41,7 @@ public static class CircularMailEndpoints
             using var ms = new MemoryStream();
             await file.CopyToAsync(ms, ct);
             return await s.AddAttachmentAsync(id, file.FileName, ms.ToArray(), ct);
-        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(30 * 1024 * 1024));
+        }).DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(MaxUploadRequestBytes));
         g.MapDelete("/{id:guid}/attachments/{attachment:guid}", (Guid id, Guid attachment, CircularMailService s, CancellationToken ct) => s.RemoveAttachmentAsync(id, attachment, ct));
         g.MapGet("/{id:guid}/attachments/{attachment:guid}", async (Guid id, Guid attachment, CircularMailService s, CancellationToken ct) =>
             await s.AttachmentAsync(id, attachment, ct) is { } a ? Results.File(a.Content, a.ContentType, a.Name) : Results.NotFound());
@@ -56,7 +60,8 @@ public static class CircularMailEndpoints
             p.SetAdvertisingAsync(LinkedMemberHandler.Member(http), input, ct));
 
         // Without login. Opening the link changes nothing, because mail scanners open links; the page asks for a click.
-        var link = api.MapGroup("/mail-preferences").AllowAnonymous().RequireRateLimiting(RateLimits.Confirmations);
+        var link = api.MapGroup("/mail-preferences").AllowAnonymous().RequireRateLimiting(RateLimits.MailPreferences)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxLinkRequestBytes));
         link.MapPost("/link", (TokenInput input, MailPreferences p, CancellationToken ct) => p.DescribeAsync(input.Token, ct));
         link.MapPost("/stop", (TokenInput input, MailPreferences p, CancellationToken ct) => p.StopAsync(input.Token, ct));
         return api;
