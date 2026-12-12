@@ -43,6 +43,9 @@ public static class PrivacyEndpoints
         // Public: the privacy information has to be readable without login (UC-D-02).
         api.MapGet("/privacy-information", async (PrivacyInformationService s, CancellationToken ct) =>
             await s.GetAsync(null, ct) is { } i ? Results.Ok(i) : Results.NotFound(new { error = "Es ist noch keine Datenschutzinformation veröffentlicht." })).AllowAnonymous();
+        // For the footer of every page: where the published information is, without its text.
+        api.MapGet("/privacy-information/link", async (VereinsDb db, CancellationToken ct) =>
+            new { url = await PrivacyInformationService.CurrentNumberAsync(db, ct) is null ? null : PrivacyInformationService.Path }).AllowAnonymous();
         api.MapGet("/privacy-information/{number:int}", async (int number, PrivacyInformationService s, CancellationToken ct) =>
             await s.GetAsync(number, ct) is { } i ? Results.Ok(i) : Results.NotFound(new { error = "Diese Version gibt es nicht." })).AllowAnonymous();
 

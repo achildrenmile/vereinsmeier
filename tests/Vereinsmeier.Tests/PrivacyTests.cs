@@ -441,6 +441,21 @@ public class PrivacyTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task The_public_link_leads_to_the_privacy_information_once_one_is_published()
+    {
+        await using var app = new OnboardingApp(pg);
+        async Task<JsonElement> LinkAsync()
+        {
+            var res = await app.SendAsync(Get, "/api/privacy-information/link", null); // without login
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            return JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
+        }
+        Assert.Equal(JsonValueKind.Null, (await LinkAsync()).GetProperty("url").ValueKind);
+        await app.JsonAsync(Post, "/api/privacy/information", P, new { text = "Erste Fassung" });
+        Assert.Equal("/datenschutzinformation", S(await LinkAsync(), "url"));
+    }
+
+    [Fact]
     public async Task The_breach_register_counts_72_hours_and_needs_a_reason_without_a_report()
     {
         await using var app = new OnboardingApp(pg);

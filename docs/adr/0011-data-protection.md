@@ -20,7 +20,7 @@ New processing in the app needs a template in `ProcessingTemplates.All` and its 
 
 **Breaches (UC-P-04).** The deadline is 72 real hours after the time entered, also when the clocks change. Entries cannot be deleted. "No report" needs a reason and is refused when the risk is high; raising the risk removes an earlier decision. Corrections are in the audit log with old and new value, so the form asks not to enter names. The app prepares a text to copy and reports nothing itself.
 
-**Privacy information and consents (UC-P-05).** Published versions are immutable and public at `/datenschutzinformation`. The application form sends back the version it showed, and the privacy declaration stores it. A new version never changes earlier declarations. The declaration texts are recorded per version label, and a label cannot be reused for other texts. The latest photo declaration of a member decides what the member list shows.
+**Privacy information and consents (UC-P-05).** Published versions are immutable and public at `/datenschutzinformation`; earlier ones stay public. The footer links there as soon as a version is published, before that to the configured URL. The application form sends back the version it showed, and the privacy declaration stores it. A new version never changes earlier declarations. The declaration texts are recorded per version label, and a label cannot be reused for other texts. The latest photo declaration of a member decides what the member list shows.
 
 ## To be confirmed by the Präsidium
 1. Answered requests are deleted after **36 months**. This is a setting (Datenschutz → Kontakt). The law names no period; 36 months follow the general limitation period for damages (§ 1489 ABGB).
