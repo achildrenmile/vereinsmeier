@@ -353,23 +353,21 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         return result;
     }
 
-    /// <summary>Open debts and unreturned items must be settled before the person can be anonymised.</summary>
+    /// <summary>Open debts and unreturned items must be settled before the person can be anonymised. Names every reason, so none hides behind another.</summary>
     private async Task<string?> BlockerAsync(Member m, CancellationToken ct)
     {
-        if (await db.FeeClaims.AnyAsync(c => c.MemberId == m.Id && c.Status == ClaimStatus.Open && c.Amount > c.PaidAmount, ct))
-            return "Offene Beitragsforderung";
-        if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct))
-            return "Nicht zurückgegebener Gegenstand";
-        if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct))
-            return "Offene Anfrage zum Datenschutz";
-        if (await Offices.OfficePersonalData.BlockerAsync(db, m.Id, Today, ct) is { } office) return office;
+        var reasons = new List<string>();
+        if (await db.FeeClaims.AnyAsync(c => c.MemberId == m.Id && c.Status == ClaimStatus.Open && c.Amount > c.PaidAmount, ct)) reasons.Add("Offene Beitragsforderung");
+        if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct)) reasons.Add("Nicht zurückgegebener Gegenstand");
+        if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct)) reasons.Add("Offene Anfrage zum Datenschutz");
+        reasons.AddRange(await Offices.OfficePersonalData.BlockersAsync(db, m.Id, Today, ct));
         var terms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == m.Id).ToListAsync(ct);
         if (terms.Count > 0)
         {
             var assemblies = await new AuditorDirectory(db, clock).AssembliesAsync(ct);
-            if (terms.Any(t => AuditorRules.LastDay(t, assemblies) >= Today)) return "Laufende Funktionsperiode als Rechnungsprüfer/in";
+            if (terms.Any(t => AuditorRules.LastDay(t, assemblies) >= Today)) reasons.Add("Laufende Funktionsperiode als Rechnungsprüfer/in");
         }
-        return null;
+        return reasons.Count == 0 ? null : string.Join("; ", reasons);
     }
 
     private sealed record FinancialRecord(Member Member, object Entity, DateOnly DueOn);

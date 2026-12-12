@@ -142,6 +142,9 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
             .Where(a => historyIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
+        // Who else worked on the record is data about that other person, not about the member.
+        var ownLogins = links.Select(l => l.Username).Append("system").ToHashSet(StringComparer.Ordinal);
+        string? Who(string? login) => string.IsNullOrEmpty(login) || ownLogins.Contains(login) ? login : "Verein";
         var motions = await db.Motions.AsNoTracking().Where(m => m.MemberId == member.Id).OrderBy(m => m.SubmittedAt).ToListAsync(ct);
         var memberId = member.Id;
         var meetings = await db.Meetings.AsNoTracking().Where(m => m.PresentMemberIds.Contains(memberId)).OrderBy(m => m.StartsAt)
@@ -157,7 +160,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 member.Street, member.PostalCode, member.City, Type = member.Type.ToString(), TypeLabel = MemberTypes.Label(member.Type), Status = member.Status.ToString(), member.FeeCategory,
                 member.PraesidiumFunction, member.HouseholdHeadId, member.ExemptionProofUntil, member.AppliedOn, member.EntryDate,
                 entryDateUnknown = member.EntryDate is null && member.Status is MemberStatus.Active or MemberStatus.Left,
-                member.TakenOverAt, member.TakenOverBy, member.TakeoverResolutionId,
+                member.TakenOverAt, TakenOverBy = Who(member.TakenOverBy), member.TakeoverResolutionId,
                 member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
             },
             typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
@@ -172,7 +175,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 application.CallSign, application.BirthDate, application.Street, application.PostalCode, application.City, application.FeeCategory,
                 hasProof = application.ProofStorageKey is not null, application.ExemptionProofUntil, application.Paper, application.SubmittedAt,
                 application.ConfirmedAt, application.GuardianName, application.GuardianEmail, application.GuardianConfirmedAt,
-                application.DecidedAt, application.DecidedBy, application.ClosedAt, application.FrameworkResolution, MemberType = application.MemberType.ToString(),
+                application.DecidedAt, DecidedBy = Who(application.DecidedBy), application.ClosedAt, application.FrameworkResolution, MemberType = application.MemberType.ToString(),
                 application.Reference, application.FeeYear, application.MembershipFee, application.MembershipFeePaidOn,
                 application.PaymentMailSentAt, application.PaymentReminderSentAt,
                 application.CourseName, application.CourseFee, application.CourseFeeReason, application.CourseFeePaidOn,
@@ -183,7 +186,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 householdEntry.FirstName, householdEntry.LastName, householdEntry.BirthDate, householdEntry.Email, householdEntry.Phone, householdEntry.CallSign,
             },
             further = await Privacy.PersonalData.ForMemberAsync(db, member, ct),
-            onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, i.DoneBy }),
+            onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, DoneBy = Who(i.DoneBy) }),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
             feeClaims = claims.Select(c => new
             {
@@ -200,7 +203,19 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             meetingsAttended = meetings.Select(m => new { m.Id, Body = m.Body.ToString(), m.StartsAt, m.Location }),
             // Notices about the member to the Präsidium: the address of the recipient is not the member's data.
             sentMails = mails.Select(m => new { m.At, To = ownAddresses.Contains(m.To) ? m.To : "andere Adresse", m.Subject, m.Kind, failed = m.Error != null }),
-            history = history.Select(a => new { a.At, a.Actor, a.Entity, a.Action, changes = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(a.Changes) }),
+            history = history.Select(a => new { a.At, Actor = Who(a.Actor), a.Entity, a.Action, changes = WithoutLogins(a.Changes, Who) }),
         };
+    }
+
+    /// <summary>The recorded changes; logins in fields such as RecordedBy are treated like the actor.</summary>
+    private static System.Text.Json.Nodes.JsonNode? WithoutLogins(string changes, Func<string?, string?> who)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(changes);
+        if (node is not System.Text.Json.Nodes.JsonObject fields) return node;
+        foreach (var (name, value) in fields.Where(f => f.Key.EndsWith("By", StringComparison.Ordinal)).ToList())
+            if (value is System.Text.Json.Nodes.JsonArray pair)
+                for (var i = 0; i < pair.Count; i++)
+                    if (pair[i] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var login)) pair[i] = who(login);
+        return node;
     }
 }

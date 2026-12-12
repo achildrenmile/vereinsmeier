@@ -14,12 +14,14 @@ public static class OfficePersonalData
         return [.. terms, .. await db.AuthorityReports.Where(r => r.OfficeTermId != null && terms.Contains(r.OfficeTermId.Value)).Select(r => r.Id).ToListAsync(ct)];
     }
 
-    /// <summary>Why the member cannot be anonymised yet; null: nothing stands in the way.</summary>
-    public static async Task<string?> BlockerAsync(VereinsDb db, Guid memberId, DateOnly today, CancellationToken ct = default)
+    /// <summary>Why the member cannot be anonymised yet; empty: nothing stands in the way.</summary>
+    public static async Task<List<string>> BlockersAsync(VereinsDb db, Guid memberId, DateOnly today, CancellationToken ct = default)
     {
-        if (await db.OfficeTerms.AnyAsync(t => t.MemberId == memberId && (t.EndedOn == null || t.EndedOn > today), ct)) return "Laufende Funktionsperiode im Präsidium";
-        return await db.AuthorityReports.AnyAsync(r => r.Status == AuthorityReportStatus.Open && db.OfficeTerms.Any(t => t.Id == r.OfficeTermId && t.MemberId == memberId), ct)
-            ? "Offene Meldung an die Vereinsbehörde" : null;
+        var reasons = new List<string>();
+        if (await db.OfficeTerms.AnyAsync(t => t.MemberId == memberId && (t.EndedOn == null || t.EndedOn > today), ct)) reasons.Add("Laufende Funktionsperiode im Präsidium");
+        if (await db.AuthorityReports.AnyAsync(r => r.Status == AuthorityReportStatus.Open && db.OfficeTerms.Any(t => t.Id == r.OfficeTermId && t.MemberId == memberId), ct))
+            reasons.Add("Offene Meldung an die Vereinsbehörde");
+        return reasons;
     }
 
     /// <summary>Function, dates and resolution stay as club history without the name. The caller saves.</summary>
@@ -40,6 +42,7 @@ public static class OfficePersonalData
         }
     }
 
+    /// <summary>Without the logins of others and without the free notes, which may be about third parties; only whether there is one.</summary>
     public static async Task<(object Terms, object Reports)> ExportAsync(VereinsDb db, Guid memberId, CancellationToken ct = default)
     {
         var terms = await db.OfficeTerms.AsNoTracking().Where(t => t.MemberId == memberId).OrderBy(t => t.StartsOn).ToListAsync(ct);
@@ -48,12 +51,12 @@ public static class OfficePersonalData
         return (terms.Select(t => new
         {
             t.Id, t.Function, Appointment = t.Appointment.ToString(), t.AppointedOn, t.ResolutionId, t.RecordedLater, t.StartsOn, t.PlannedEnd,
-            t.ConfirmedOn, t.ConfirmationResolutionId, t.ResignationReceivedOn, t.EndedOn, EndReason = t.EndReason?.ToString(), t.EndResolutionId, t.EndNote,
-            t.RecordedAt, t.RecordedBy, t.ReminderSentAt, t.ConfirmationReminderSentAt, t.RoleGrantedAt, t.RoleGrantedBy, t.RoleWithdrawnAt, t.RoleWithdrawnBy,
+            t.ConfirmedOn, t.ConfirmationResolutionId, t.ResignationReceivedOn, t.EndedOn, EndReason = t.EndReason?.ToString(), t.EndResolutionId, noteOnRequest = t.EndNote != null,
+            t.RecordedAt, t.LastChange, t.ChangedAt, t.ReminderSentAt, t.ConfirmationReminderSentAt, t.RoleGrantedAt, t.RoleWithdrawnAt,
         }).ToList(), reports.Select(r => new
         {
             r.Id, Kind = r.Kind.ToString(), Status = r.Status.ToString(), r.Function, r.PersonName, r.EventOn, r.EffectiveOn, r.DueOn, r.BirthPlace, r.BirthDate, r.Address,
-            r.ReportedOn, Channel = r.Channel?.ToString(), r.Confirmation, r.NoReportReason, r.CreatedAt, r.CreatedBy, r.ClosedAt, r.ClosedBy,
+            r.ReportedOn, Channel = r.Channel?.ToString(), noteOnRequest = r.Confirmation != null || r.NoReportReason != null, r.CreatedAt, r.ClosedAt,
         }).ToList());
     }
 
