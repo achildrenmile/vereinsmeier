@@ -223,7 +223,7 @@ public sealed record ClubSettingsDto(
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
-    IReadOnlyDictionary<string, string[]>? Placeholders = null);
+    IReadOnlyDictionary<string, string[]>? Placeholders = null, BrandingStatus? Branding = null);
 
 /// <param name="Application">Omitted: the stored values stay.</param>
 /// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
@@ -247,7 +247,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders);
+            o.Application, o.Course, o.MemberTypes, o.Auditors, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o));
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
