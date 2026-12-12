@@ -15,14 +15,15 @@ type MeetingDetail = {
 }
 
 /** Resolution in a meeting with conflicts of interest and the Präsident's casting vote on a tie. */
-export function MeetingResolutionForm({ meetingId, body, onSaved }: { meetingId: string; body: string; onSaved: () => void }) {
+export function MeetingResolutionForm({ meetingId, body, votingTypes, onSaved }: { meetingId: string; body: string; votingTypes: string[] | null; onSaved: () => void }) {
   const empty = { title: '', text: '', yes: 0, no: 0, abstain: 0, all: false, chair: '', conflicted: [] as string[] }
   const [r, setR] = useState(empty)
   const [run, error, busy] = useAction(() => { setR(empty); onSaved() })
   const tie = r.yes === r.no && r.yes > 0
   const praesidium = body === 'Praesidium'
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
-  const voting = (types ?? []).filter(t => t.canVote).map(t => typePlural(t.type)).join(', ')
+  // Fixed for the meeting since its first resolution, otherwise from the settings.
+  const voting = (votingTypes ?? (types ?? []).filter(t => t.canVote).map(t => t.type)).map(typePlural).join(', ')
   return (
     <>
       <h3>Beschluss</h3>
@@ -41,7 +42,7 @@ export function MeetingResolutionForm({ meetingId, body, onSaved }: { meetingId:
           Geschäft mit einem Präsidiumsmitglied (§ 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
         <ConflictPicker value={r.conflicted} onChange={ids => setR({ ...r, conflicted: ids })} />
       </>}
-      {!praesidium && <p className="muted">Stimmberechtigt sind nur Anwesende, deren Mitgliedsart laut Einstellungen ein Stimmrecht hat{voting && ` (${voting})`}.</p>}
+      {!praesidium && <p className="muted">Stimmberechtigt sind nur Anwesende, deren Mitgliedsart zu Beginn der Sitzung ein Stimmrecht hatte{voting && ` (${voting})`}.</p>}
       <ErrorBox error={error} />
       <button disabled={busy || !r.title} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/resolutions`, {
         title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
