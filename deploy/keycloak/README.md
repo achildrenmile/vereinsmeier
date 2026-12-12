@@ -9,6 +9,7 @@ version, see [Upgrading from 26.0](#upgrading-from-260).
    `vereinsmeier-api` (see `deploy/dev/realm-musterverein.json` for a minimal example).
 2. Run `configure-mfa.sh` against the realm. It enforces TOTP for every user holding a privileged
    role (setup is forced at the first login) and leaves plain members with password login.
+3. Run `check-realm.sh` (see [Realm baseline](#realm-baseline-and-check-realmsh)) and fix every `FAIL`.
 
 The script can be run again at any time, also after an abort (network error, expired token):
 
@@ -27,6 +28,54 @@ signs in with the password only.
 
 The API can additionally require `amr` to contain `otp` (`Auth:RequireMfa=true`), but Keycloak 26
 does not emit an `otp` value for its OTP form, so this stays off.
+
+## Realm baseline and `check-realm.sh`
+
+`check-realm.sh` reads a realm and prints one `PASS` or `FAIL` line per check. It changes nothing, prints no secrets and
+exits with 1 if any check failed (2 if the realm cannot be read), so it fits into a scheduled job or a deployment step:
+
+```sh
+KC_URL=https://login.example.org KC_REALM=myrealm KC_TOKEN=<admin access token> deploy/keycloak/check-realm.sh
+```
+
+The token only needs read access (`view-realm`, `view-clients`, `view-users`, `view-events` of `realm-management`).
+It uses the same REST calls as `configure-mfa.sh` (the `kcadm` commands are wrappers of the same admin API) and needs
+`curl` and `python3`.
+
+| Check | Baseline |
+|---|---|
+| Direct access grants | off on every public client (also `admin-cli`: the password grant bypasses the browser flow and with it the second factor) |
+| Implicit flow | off on every client |
+| Redirect URIs | no `*` or wildcard in scheme or host, no plain `http` except localhost, no wildcard web origin; a trailing `/*` is reported as `INFO` only. Checked for the app's clients, not for Keycloak's own |
+| PKCE | `S256` on public clients with the standard flow |
+| Brute force | on, temporary lockout (no permanent lockout), at most 10 failures, maximum wait of at least 300 s |
+| Password policy | `length(12)` or more and `notUsername` (`MIN_PASSWORD_LENGTH`) |
+| Refresh tokens | rotation on (`revokeRefreshToken`), reuse 0 |
+| Lifetimes | access token at most 900 s, SSO idle at most 3600 s, SSO max at most 43200 s (`MAX_ACCESS_TOKEN_SECONDS`, `MAX_SSO_IDLE_SECONDS`, `MAX_SSO_MAX_SECONDS`) |
+| Events | login events and admin events on |
+| `sslRequired` | `external` or `all` |
+| MFA | realm browser flow is `browser-mfa` with the same structure that `configure-mfa.sh` builds, every privileged role covered by `mfa-pflicht`, **no client overrides the browser flow** |
+| Service accounts | confidential, no direct grants, no standard flow, only `realm-management` / `manage-users` and no realm role besides the default roles |
+| Registration | self-registration off, duplicate emails off |
+
+Realm settings behind the baseline (admin console, *Realm settings*): *Security defenses*, *Brute force detection*
+(*Temporary lockout*); *Authentication → Policies → Password policy*; *Tokens* (*Revoke refresh token* on); *Sessions*;
+*Events* (*Save events*, *Admin events*). Keep *Include representation* for admin events off: it would write
+secrets of changed objects to the log.
+
+The dev realm (`deploy/dev/realm-musterverein.json`) follows the baseline except for the password length: the dev users
+have the password `dev-only` (8 characters) and Keycloak validates passwords of imported users against the policy, so
+the dev realm uses `length(8)`. Run the check against a dev Keycloak with `MIN_PASSWORD_LENGTH=8`, after
+`configure-mfa.sh` (the MFA flow is not part of the import). The dev realm no longer allows the password grant for
+`vereinsmeier-web` or `admin-cli`. Scripts that fetched tokens of dev users with the password grant must use the
+authorization code flow with PKCE, or a confidential dev client of their own.
+
+Checked 2026-12-12 against a fresh Keycloak 26.8.2 (dev realm plus `configure-mfa.sh`): all checks `PASS`. Each of 17
+deliberate misconfigurations produced a `FAIL` for the matching check and only for it: direct grants on the public client,
+implicit flow, wildcard host in a redirect URI, PKCE method `plain`, brute force off, permanent lockout, empty password
+policy, refresh rotation off, 24 h access token, events off, `sslRequired` none, registration on, flow `browser` bound,
+client flow override, OTP form of the MFA subflow disabled, `realm-admin` on the invitation account, `kassier` not
+covered by `mfa-pflicht`.
 
 ## Login invitations (service client)
 
