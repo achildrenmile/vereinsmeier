@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
@@ -12,19 +13,21 @@ public sealed record StaysDto(string What, string Reason, DateOnly? Until);
 /// <param name="Blocker">Why it cannot be erased now; null: it can.</param>
 public sealed record ErasableDto(Guid Id, string Name, string Text, string? Blocker);
 
+/// <param name="Auditor">Terms of an external auditor (UC-K-05).</param>
 /// <param name="Removed">What the erasure removes.</param>
 /// <param name="Manual">What a person has to do outside this function.</param>
 /// <param name="Others">Records with the same address but another name; they are not part of the request.</param>
 /// <param name="AnswerText">Suggested answer with the reasons for what stays.</param>
-public sealed record ErasurePreviewDto(ErasableDto? Member, List<ErasableDto> Applications, List<string> Removed, List<StaysDto> Stays, List<string> Manual, List<string> Others,
+public sealed record ErasurePreviewDto(ErasableDto? Member, ErasableDto? Auditor, List<ErasableDto> Applications, List<string> Removed, List<StaysDto> Stays, List<string> Manual, List<string> Others,
     string AnswerText);
 
 /// <param name="Member">Anonymise the member record of the request.</param>
 /// <param name="ApplicationIds">Applications to delete, from the preview.</param>
-public sealed record EraseInput(bool Member, List<Guid>? ApplicationIds);
+/// <param name="Auditor">Anonymise the terms as external auditor.</param>
+public sealed record EraseInput(bool Member, List<Guid>? ApplicationIds, bool Auditor = false);
 
 /// <summary>Access export and erasure for a data subject request. Both need a checked identity; nothing is erased without a person choosing it.</summary>
-public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionService retention, ApplicationDeletionJob applications, ProcessingRecord record,
+public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionService retention, ApplicationDeletionJob applications, IFileStore files, ProcessingRecord record,
     IOptionsSnapshot<ClubOptions> club, ICurrentActor actor, TimeProvider clock)
 {
     private const string Rights = "Du hast das Recht auf Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. "
@@ -89,26 +92,39 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         return await PreviewAsync(r, member, null, ct);
     }
 
-    /// <summary>Erases what the person chose in the preview and keeps the suggested answer with the request.</summary>
+    /// <summary>
+    /// Erases what the person chose in the preview and keeps the suggested answer with the request. Everything happens in one
+    /// transaction. The files go last before the commit: if one cannot be deleted, nothing has changed and the erasure can be repeated.
+    /// </summary>
     public async Task<string> EraseAsync(Guid id, EraseInput input, CancellationToken ct = default)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // A second erasure waits here and then sees that the first one is done; nobody can confirm an application meanwhile.
+        await ApplicationIntake.LockAsync(db, ct);
         var (r, member) = await LoadAsync(id, ct);
         RequireErasure(r);
         var chosen = (input.ApplicationIds ?? []).Distinct().ToList();
-        if (!input.Member && chosen.Count == 0) throw new DomainException("Bitte wähle aus, was gelöscht werden soll.");
+        if (!input.Member && !input.Auditor && chosen.Count == 0) throw new DomainException("Bitte wähle aus, was gelöscht werden soll.");
         var preview = await PreviewAsync(r, member, input, ct);
         if (input.Member && preview.Member is null) throw new DomainException("Die Anfrage ist keinem Mitglied zugeordnet.");
+        if (input.Auditor && preview.Auditor is null) throw new DomainException("Zu dieser Anfrage gibt es keine Funktionsperiode als Rechnungsprüfer/in.");
         var targets = chosen.Select(a => preview.Applications.SingleOrDefault(x => x.Id == a) ?? throw new DomainException("Der Antrag gehört nicht zu dieser Anfrage.")).ToList();
         if (input.Member) targets.Add(preview.Member!);
+        if (input.Auditor) targets.Add(preview.Auditor!);
         if (targets.FirstOrDefault(t => t.Blocker is not null) is { } blocked) throw new DomainException($"{blocked.Text}: {blocked.Blocker}");
 
-        foreach (var application in chosen) await applications.DeleteAsync(application, ct);
+        var terms = input.Auditor ? (await FindAsync(r, member, ct)).AuditorTerms.Select(t => t.Id).ToList() : [];
+        var keys = new List<string>();
+        foreach (var application in chosen)
+            if (await applications.RemoveAsync(application, ct) is { ProofStorageKey: { } key }) keys.Add(key);
         r.ErasedAt = clock.GetUtcNow();
         r.ErasedBy = actor.Name;
         r.Answer = preview.AnswerText;
-        // Saves the request in the same transaction.
-        if (input.Member) await retention.AnonymiseNowAsync(member!.Id, ct);
-        else await db.SaveChangesAsync(ct);
+        if (input.Auditor) await retention.AnonymiseAuditorNowAsync(terms, ct);
+        if (input.Member) keys.AddRange(await retention.AnonymiseNowAsync(member!.Id, ct));
+        await db.SaveChangesAsync(ct);
+        foreach (var key in keys) await files.DeleteAsync(key, CancellationToken.None);
+        await tx.CommitAsync(CancellationToken.None);
         return preview.AnswerText;
     }
 
@@ -130,6 +146,19 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         }
         if (apps.Count(a => Erases(a, choice?.ApplicationIds?.Contains(a.Id) == true)) > 0) removed.Add("Anträge mit Erklärungen, Nachweis und E-Mails");
 
+        ErasableDto? auditor = null;
+        var erasesAuditor = false;
+        if (found.AuditorTerms.Count > 0)
+        {
+            auditor = new(found.AuditorTerms[0].Id, found.AuditorTerms[0].Name ?? "", "Daten als Rechnungsprüfer/in", await retention.AuditorBlockedAsync(found.AuditorTerms, ct));
+            erasesAuditor = Erases(auditor, choice?.Auditor == true);
+            if (erasesAuditor)
+            {
+                removed.Add("Name, E-Mail und Notiz bei den Funktionsperioden als Rechnungsprüfer/in");
+                stays.Add(new("Zeitraum, Rechnungsjahre und Beschluss der Funktionsperioden", "Im Eintrag steht danach kein Name mehr.", null));
+            }
+        }
+
         ErasableDto? erasable = null;
         var applicationIds = found.Applications.Select(a => a.Id).ToList();
         var claimIds = new List<Guid>();
@@ -141,7 +170,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             {
                 removed.Add("Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen und Haushalt im Mitgliedseintrag");
                 removed.Add("Mitgliedsantrag, Erklärungen, Einwilligungen, Verknüpfung mit dem Login und E-Mails");
-                stays.Add(new("Mitgliedsnummer, Daten der Mitgliedschaft und Ausleihen ohne Namen", "Sie lassen sich nach der Anonymisierung keiner Person mehr zuordnen.", null));
+                stays.Add(new("Mitgliedsnummer, Mitgliedsart, Daten der Mitgliedschaft, Funktionsperioden als Rechnungsprüfer/in und Ausleihen",
+                    "Im Mitgliedseintrag steht danach kein Name mehr. Ein Bezug zu dir ist nur noch über die hier genannten Aufzeichnungen möglich.", null));
             }
             claimIds = await db.FeeClaims.Where(c => c.MemberId == member.Id).Select(c => c.Id).ToListAsync(ct);
             applicationIds.AddRange(await db.MembershipApplications.Where(a => a.MemberId == member.Id).Select(a => a.Id).ToListAsync(ct));
@@ -165,12 +195,22 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             stays.Add(new("Angaben als erziehungsberechtigte Person", "Sie gehören zum Antrag der minderjährigen Person und werden mit diesem gelöscht.", null));
         if (found.HouseholdEntries.Count > 0)
             stays.Add(new("Angaben als Person im Haushalt", "Sie gehören zum Antrag der Familie und werden mit diesem gelöscht.", null));
-        var sender = r.Email?.ToLowerInvariant();
-        if (sender is not null && await db.Receipts.AnyAsync(x => x.Sender != null && x.Sender.ToLower() == sender, ct))
+        if ((await PersonalData.AuditReportsAsync(db, member is null ? [r.Name] : [r.Name, member.FullName], ct)).Count > 0)
+            stays.Add(new("Name in Prüfberichten der Rechnungsprüfung", "Der Name der prüfenden Person ist Teil des Berichts (§ 21 VerG).", null));
+        var senders = new[] { r.Email, member?.Email }.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!.ToLowerInvariant()).ToList();
+        // Not deleted by this function and only known by the address: the person deciding gives the reason or removes it by hand.
+        if (member is null && senders.Count > 0 && found.Others.Count == 0 && !await db.Members.AnyAsync(m => senders.Contains(m.Email.ToLower()), ct))
+        {
+            if (!erasesAuditor && await db.AccountLinks.AnyAsync(l => l.MemberId == null && senders.Contains(l.Email.ToLower()), ct))
+                stays.Add(new("Anfrage zur Verknüpfung eines Login-Kontos", $"{ProcessingTemplates.Todo}: Grund]", null));
+            if (await db.SentMails.AnyAsync(m => senders.Contains(m.To.ToLower()) && (m.RelatedId == null || !applicationIds.Contains(m.RelatedId.Value)), ct))
+                stays.Add(new("Zeitpunkt, Adresse und Betreff weiterer E-Mails an dich", $"{ProcessingTemplates.Todo}: Grund]", null));
+        }
+        if (await db.Receipts.AnyAsync(x => x.Sender != null && senders.Contains(x.Sender.ToLower()), ct))
             stays.Add(new("Eingesandte Belege", "Belege sind mindestens sieben Jahre aufzubewahren (§ 132 BAO).", null));
         stays.Add(new("Diese Anfrage samt Antwort", "Nachweis, dass die Anfrage beantwortet wurde (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO). "
             + $"Löschung {settings.RequestRetentionMonths} Monate nach der Antwort.", null));
-        return new(erasable, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays));
+        return new(erasable, auditor, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays));
     }
 
     private string AnswerText(DataSubjectRequest r, List<string> removed, List<StaysDto> stays) =>
@@ -178,7 +218,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         + (removed.Count == 0 ? "Wir haben keine Daten gefunden, die wir löschen können.\n\n" : "Gelöscht oder anonymisiert:\n" + string.Concat(removed.Select(x => $"- {x}\n")) + "\n")
         + "Folgende Daten müssen oder dürfen wir weiter aufbewahren:\n"
         + string.Concat(stays.Select(s => $"- {s.What}{(s.Until is { } u ? $" (bis {ViennaTime.Text(u)})" : "")}: {s.Reason}\n"))
-        + $"\nBist du damit nicht einverstanden, kannst du dich bei der Österreichischen Datenschutzbehörde beschweren (dsb.gv.at).\n\n{club.Value.Name}";
+        + $"\nBist du damit nicht einverstanden, kannst du dich bei der Österreichischen Datenschutzbehörde beschweren (dsb.gv.at) oder einen gerichtlichen Rechtsbehelf einlegen.\n\n{club.Value.Name}";
 
     private static Task<PersonalData.Found> FindAsync(VereinsDb db, DataSubjectRequest r, Member? m, CancellationToken ct) =>
         PersonalData.FindAsync(db, [r.Email, m?.Email], m is null ? [r.Name] : [r.Name, m.FullName], ct);

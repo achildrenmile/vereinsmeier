@@ -147,15 +147,17 @@ function Extension({ r, url, onDone }: { r: DataRequest; url: string; onDone: ()
 function Erasure({ url, onDone }: { url: string; onDone: () => void }) {
   const [p, error] = useLoad(() => api.get<ErasurePreview>(`${url}/erasure`), [url])
   const [member, setMember] = useState(false)
+  const [auditor, setAuditor] = useState(false)
   const [ids, setIds] = useState<string[]>([])
   const [run, actionError, busy] = useAction(onDone)
   if (!p) return <ErrorBox error={error} />
-  const none = !p.member && p.applications.length === 0
+  const none = !p.member && !p.auditor && p.applications.length === 0
   return (
     <>
       <h3>Was soll gelöscht werden?</h3>
-      {none && <p>Zu dieser Person gibt es weder einen Mitgliedseintrag noch einen Antrag.</p>}
+      {none && <p>Zu dieser Person gibt es weder einen Mitgliedseintrag noch einen Antrag oder eine Funktionsperiode als Rechnungsprüfer/in.</p>}
       {p.member && <Choice e={p.member} checked={member} onChange={setMember} />}
+      {p.auditor && <Choice e={p.auditor} checked={auditor} onChange={setAuditor} />}
       {p.applications.map(a => <Choice key={a.id} e={a} checked={ids.includes(a.id)} onChange={on => setIds(on ? [...ids, a.id] : ids.filter(x => x !== a.id))} />)}
       {p.removed.length > 0 && <><h3>Das wird entfernt</h3><ul>{p.removed.map(x => <li key={x}>{x}</li>)}</ul></>}
       <h3>Das bleibt</h3>
@@ -163,9 +165,9 @@ function Erasure({ url, onDone }: { url: string; onDone: () => void }) {
       <h3>Von Hand zu erledigen</h3>
       <ul>{p.manual.map(x => <li key={x}>{x}</li>)}</ul>
       {p.others.length > 0 && <div className="notice"><p>Dieselbe E-Mail-Adresse, aber ein anderer Name. Diese Daten gehören nicht zur Anfrage: {p.others.join(', ')}</p></div>}
-      {!none && <Confirm label="Ausgewählte Daten löschen" yes="Ja, endgültig löschen" disabled={busy || (!member && ids.length === 0)}
-        question="Das lässt sich nicht rückgängig machen. Wirklich löschen?" onYes={() => run(() => api.post(`${url}/erasure`, { member, applicationIds: ids }))} />}
-      {![p.member, ...p.applications].some(e => e && !e.blocker) && <CopyText label="Vorschlag für die Antwort" text={p.answerText} />}
+      {!none && <Confirm label="Ausgewählte Daten löschen" yes="Ja, endgültig löschen" disabled={busy || (!member && !auditor && ids.length === 0)}
+        question="Das lässt sich nicht rückgängig machen. Wirklich löschen?" onYes={() => run(() => api.post(`${url}/erasure`, { member, auditor, applicationIds: ids }))} />}
+      {![p.member, p.auditor, ...p.applications].some(e => e && !e.blocker) && <CopyText label="Vorschlag für die Antwort" text={p.answerText} />}
       <ErrorBox error={actionError} />
     </>
   )
@@ -188,7 +190,7 @@ function Answer({ r, url, onDone }: { r: DataRequest; url: string; onDone: () =>
           {Object.entries(outcomeText).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>
       </div>
       <Area rows={8} label={f.outcome === 'Fulfilled' ? 'Antwort' : 'Antwort mit Begründung'} value={f.answer} onChange={answer => setF({ ...f, answer })} />
-      {f.outcome !== 'Fulfilled' && <p className="muted">Nenn auch den Grund und weise auf die Beschwerde bei der Österreichischen Datenschutzbehörde hin.</p>}
+      {f.outcome !== 'Fulfilled' && <p className="muted">Nenn auch den Grund und weise auf die Beschwerde bei der Österreichischen Datenschutzbehörde und den gerichtlichen Rechtsbehelf hin.</p>}
       <ErrorBox error={error} />
       <button disabled={busy || !f.answer.trim()}>Antwort eintragen und abschließen</button>
     </form>

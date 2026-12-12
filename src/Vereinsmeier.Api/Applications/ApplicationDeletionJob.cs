@@ -38,18 +38,26 @@ public sealed class ApplicationDeletionJob(VereinsDb db, IFileStore files, IOpti
         return deleted;
     }
 
-    /// <summary>Deletes one application at once; also used for a confirmed erasure request. False if it no longer exists.</summary>
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
+    private async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await ApplicationIntake.LockAsync(db, ct);
-        var app = await db.MembershipApplications.Include(a => a.Household).Include(a => a.Declarations).SingleOrDefaultAsync(a => a.Id == id, ct);
-        if (app is null) return false; // replaced by a new application in the meantime
+        if (await RemoveAsync(id, ct) is not { } app) return false; // replaced by a new application in the meantime
         // File first: if the database fails afterwards, the row is still there and the next run repeats both.
         if (app.ProofStorageKey is not null) await files.DeleteAsync(app.ProofStorageKey, ct);
-        await ApplicationIntake.RemoveAsync(db, app, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;
+    }
+
+    /// <summary>
+    /// Marks one application for deletion and deletes its mails; also used for a confirmed erasure request. The caller holds
+    /// the transaction and the intake lock, saves and deletes the proof file. Null if it no longer exists.
+    /// </summary>
+    public async Task<MembershipApplication?> RemoveAsync(Guid id, CancellationToken ct)
+    {
+        var app = await db.MembershipApplications.Include(a => a.Household).Include(a => a.Declarations).SingleOrDefaultAsync(a => a.Id == id, ct);
+        if (app is not null) await ApplicationIntake.RemoveAsync(db, app, ct);
+        return app;
     }
 }

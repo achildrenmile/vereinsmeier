@@ -29,7 +29,7 @@ export type DataRequest = {
 }
 export type Erasable = { id: string; name: string; text: string; blocker: string | null }
 export type ErasurePreview = {
-  member: Erasable | null; applications: Erasable[]; removed: string[]; stays: { what: string; reason: string; until: string | null }[]
+  member: Erasable | null; auditor: Erasable | null; applications: Erasable[]; removed: string[]; stays: { what: string; reason: string; until: string | null }[]
   manual: string[]; others: string[]; answerText: string
 }
 

@@ -185,6 +185,115 @@ public class PrivacySafetyTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     }
 
     [Fact]
+    public async Task An_external_auditor_gets_the_terms_and_can_be_erased_after_the_last_one()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (old, running) = (Term("Erika Extern", "erika@example.org", new(2026, 12, 1)), Term("Rosa Extern", "rosa@example.org", new(2028, 12, 1)));
+        await app.InScopeAsync((_, db) =>
+        {
+            db.AuditorTerms.AddRange(old, running, Term("Emil Extern", "erika@example.org", new(2026, 12, 1)));
+            db.AuditReports.Add(new AuditReport { Year = 2025, Date = new(2026, 3, 1), Auditors = "Erika Extern, Max Prüfer", Result = "Ordnungsgemäß." });
+            db.AccountLinks.Add(new AccountLink { Subject = "s1", Username = "erika", Email = "rosa@example.org", RequestedAt = app.Clock.Now });
+            return db.SaveChangesAsync();
+        });
+        var text = await ExportAsync(app, await RequestAsync(app, "Access", name: "Erika Extern", email: "erika@example.org"));
+        Assert.Contains("Umzug", text);
+        Assert.Contains("\"year\": 2025", text);
+        Assert.DoesNotContain("Emil", text);
+        Assert.DoesNotContain("Max Prüfer", text);
+        var own = JsonSerializer.Serialize(await app.JsonAsync(Get, $"/api/auditors/{old.Id}/export", P));
+        Assert.DoesNotContain("Max Pr", own);
+
+        // A term in force blocks the erasure.
+        var url = $"/api/privacy/requests/{await RequestAsync(app, "Erasure", name: "Rosa Extern", email: "rosa@example.org")}/erasure";
+        var preview = await app.JsonAsync(Get, url, P);
+        Assert.Contains("Laufende Funktionsperiode", S(preview.GetProperty("auditor"), "blocker"));
+        // Also what the app does not erase on its own is named, and the person deciding has to give the reason.
+        Assert.Contains(ProcessingTemplates.Todo, S(preview, "answerText"));
+        Assert.Contains("Login", S(preview, "answerText"));
+        Assert.Contains("Laufende Funktionsperiode", await OnboardingApp.ErrorAsync(await app.SendAsync(Post, url, P, new { member = false, auditor = true })));
+
+        url = $"/api/privacy/requests/{await RequestAsync(app, "Erasure", name: "Erika Extern", email: "erika@example.org")}/erasure";
+        preview = await app.JsonAsync(Get, url, P);
+        Assert.Contains("Emil Extern", string.Join(" ", preview.GetProperty("others").EnumerateArray().Select(x => x.GetString())));
+        await app.InScopeAsync(async (_, db) => Assert.Null((await db.AuditorTerms.SingleAsync(t => t.Id == old.Id)).AnonymisedAt));
+        Assert.Contains("Prüfbericht", S(await app.JsonAsync(Post, url, P, new { member = false, auditor = true }), "answerText"));
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var t = await db.AuditorTerms.SingleAsync(x => x.Id == old.Id);
+            Assert.Equal((null, null, null, 2021), (t.Name, t.Email, t.EndNote, t.FirstFiscalYear));
+            Assert.Equal(["Emil Extern", "Rosa Extern"], await db.AuditorTerms.Where(x => x.Name != null).Select(x => x.Name!).Order().ToListAsync());
+            Assert.DoesNotContain("Erika", string.Concat(await db.AuditEntries.Select(a => a.Changes).ToListAsync()));
+            Assert.Null(await AuditChain.FirstBrokenAsync(db));
+        });
+    }
+
+    private sealed class BrokenFileStore(string failing) : IFileStore
+    {
+        public bool Broken = true;
+        public Task SaveAsync(string key, Stream content, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<Stream?> OpenAsync(string key, CancellationToken ct = default) => Task.FromResult<Stream?>(null);
+        public Task MoveAsync(string fromKey, string toKey, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DeleteAsync(string key, CancellationToken ct = default) => Broken && key == failing ? throw new IOException("disk") : Task.CompletedTask;
+    }
+
+    [Theory]
+    [InlineData("application")]
+    [InlineData("member")]
+    public async Task An_erasure_that_fails_changes_nothing_and_can_be_repeated(string failing)
+    {
+        await using var app = new OnboardingApp(pg);
+        var (own, anna, _) = await app.AdmitAsync();
+        var (one, two) = (Rejected("Anna", "Musterfrau", "anna@example.org", "one"), Rejected("Anna", "Musterfrau", "anna@example.org", "application"));
+        await app.InScopeAsync(async (_, db) =>
+        {
+            db.MembershipApplications.AddRange(one, two);
+            (await db.MembershipApplications.SingleAsync(a => a.Id == own.Id)).ProofStorageKey = "member";
+            var m = await db.Members.SingleAsync(x => x.Id == anna.Id);
+            (m.Status, m.ExitDate) = (MemberStatus.Left, new DateOnly(2026, 12, 12));
+            await db.SaveChangesAsync();
+        });
+        var request = await RequestAsync(app, "Erasure", anna.Id);
+        var files = new BrokenFileStore(failing);
+        Task<string> EraseAsync() => app.InScopeAsync((sp, _) => ActivatorUtilities.CreateInstance<RequestFulfilment>(sp,
+                ActivatorUtilities.CreateInstance<RetentionService>(sp, files), ActivatorUtilities.CreateInstance<ApplicationDeletionJob>(sp, files), files)
+            .EraseAsync(request, new EraseInput(true, [one.Id, two.Id])));
+
+        await Assert.ThrowsAsync<IOException>(EraseAsync);
+        await app.InScopeAsync(async (_, db) =>
+        {
+            Assert.Equal(3, await db.MembershipApplications.CountAsync());
+            Assert.Null((await db.Members.SingleAsync(m => m.Id == anna.Id)).AnonymisedAt);
+            Assert.Null((await db.DataSubjectRequests.SingleAsync()).ErasedAt);
+        });
+
+        files.Broken = false;
+        Assert.Contains("Anträge mit Erklärungen", await EraseAsync());
+        await app.InScopeAsync(async (_, db) =>
+        {
+            Assert.Equal(0, await db.MembershipApplications.CountAsync());
+            Assert.NotNull((await db.Members.SingleAsync(m => m.Id == anna.Id)).AnonymisedAt);
+            Assert.NotNull((await db.DataSubjectRequests.SingleAsync()).ErasedAt);
+            Assert.Null(await AuditChain.FirstBrokenAsync(db));
+        });
+    }
+
+    [Fact]
+    public async Task The_answer_names_the_remedies_and_does_not_claim_that_nothing_is_attributable()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (_, anna, _) = await app.AdmitAsync();
+        await app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == anna.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Status, MemberStatus.Left).SetProperty(m => m.ExitDate, new DateOnly(2026, 12, 12))));
+        var answer = S(await app.JsonAsync(Get, $"/api/privacy/requests/{await RequestAsync(app, "Erasure", anna.Id)}/erasure", P), "answerText")!;
+        // Art. 12(4) GDPR: complaint and judicial remedy.
+        Assert.Contains("Datenschutzbehörde beschweren", answer);
+        Assert.Contains("gerichtlich", answer);
+        // Bookings and the audit log still lead to the person.
+        Assert.DoesNotContain("keiner Person mehr zuordnen", answer);
+    }
+
+    [Fact]
     public async Task An_export_without_an_approved_record_says_what_is_missing()
     {
         await using var app = new OnboardingApp(pg);
