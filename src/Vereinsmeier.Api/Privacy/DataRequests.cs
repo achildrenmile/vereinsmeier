@@ -14,7 +14,7 @@ public sealed record ExtensionInput(int Months, string? Reason, DateOnly? Notice
 
 public sealed record AnswerInput(DateOnly AnsweredOn, RequestOutcome Outcome, string? Answer);
 
-/// <param name="FirstDueOn">One month after receipt; an extension has to be recorded until then.</param>
+/// <param name="FirstDueOn">One month after receipt; the person has to know about an extension by then.</param>
 /// <param name="DueOnNonWorkingDay">For information only, the deadline does not move.</param>
 public sealed record RequestDto(Guid Id, RequestKind Kind, DateOnly ReceivedOn, Guid? MemberId, string Name, string? Email, string? Note,
     DateOnly FirstDueOn, DateOnly DueOn, string? DueOnNonWorkingDay, int DaysLeft, bool Overdue, bool CanExtend,
@@ -62,6 +62,10 @@ public sealed class DataRequestService(VereinsDb db, MemberDeclarations declarat
         return Task.CompletedTask;
     }, ct);
 
+    /// <summary>
+    /// What counts is that the person was told within the first month (Art. 12(3) GDPR). The entry may follow later;
+    /// <see cref="DataSubjectRequest.ExtendedOn"/> stays the day it was made.
+    /// </summary>
     public Task<RequestDto> ExtendAsync(Guid id, ExtensionInput input, CancellationToken ct = default) => ChangeAsync(id, r =>
     {
         var first = PrivacyDeadlines.RequestDue(r.ReceivedOn);
@@ -70,7 +74,7 @@ public sealed class DataRequestService(VereinsDb db, MemberDeclarations declarat
         var reason = Input.Required(input.Reason, "Die Begründung der Verlängerung", 2000);
         if (input.NoticeOn is not { } notice) throw new DomainException("Bitte gib an, wann du die Person über die Verlängerung informiert hast.");
         if (notice > Today || notice < r.ReceivedOn) throw new DomainException("Das Datum der Information muss zwischen dem Eingang und heute liegen.");
-        if (notice > first || Today > first) throw new DomainException($"Eine Verlängerung ist nur innerhalb des ersten Monats möglich (bis {ClubTime.Text(first)}).");
+        if (notice > first) throw new DomainException($"Eine Verlängerung gilt nur, wenn du die Person innerhalb des ersten Monats informiert hast (bis {ClubTime.Text(first)}).");
         (r.ExtensionMonths, r.ExtensionReason, r.ExtensionNoticeOn, r.ExtendedOn) = (input.Months, reason, notice, Today);
         return Task.CompletedTask;
     }, ct);
@@ -121,7 +125,7 @@ public sealed class DataRequestService(VereinsDb db, MemberDeclarations declarat
     {
         var (first, due, today) = (PrivacyDeadlines.RequestDue(r.ReceivedOn), PrivacyDeadlines.RequestDue(r.ReceivedOn, r.ExtensionMonths), Today);
         return new(r.Id, r.Kind, r.ReceivedOn, r.MemberId, r.Name, r.Email, r.Note, first, due, PrivacyDeadlines.NonWorkingDay(due),
-            due.DayNumber - today.DayNumber, (r.AnsweredOn ?? today) > due, r.AnsweredOn is null && r.ExtensionMonths == 0 && today <= first,
+            due.DayNumber - today.DayNumber, (r.AnsweredOn ?? today) > due, r.AnsweredOn is null && r.ExtensionMonths == 0,
             r.IdentityCheckedOn, r.IdentityCheckedBy, r.IdentityMethod, r.ExtensionMonths, r.ExtendedOn, r.ExtensionReason, r.ExtensionNoticeOn,
             r.ErasedAt, r.ErasedBy, r.AnsweredOn, r.AnsweredBy, r.Outcome, r.Answer, r.AnsweredOn?.AddMonths(retentionMonths));
     }

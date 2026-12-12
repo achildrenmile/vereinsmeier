@@ -87,7 +87,7 @@ export function RequestDetail() {
             <dt>Frist</dt><dd>{date(r.dueOn)}{r.dueOnNonWorkingDay && <span className="muted"> ({r.dueOnNonWorkingDay}; antworte am besten vorher)</span>}</dd>
             <dt>Person</dt><dd>{r.name}{r.email && `, ${r.email}`}{r.memberId ? ' (Mitglied)' : r.erasedAt ? '' : ' (kein Mitglied)'}</dd>
             {r.note && <><dt>Inhalt</dt><dd>{r.note}</dd></>}
-            {r.extensionMonths > 0 && <><dt>Verlängerung</dt><dd>{r.extensionMonths === 1 ? '1 Monat' : `${r.extensionMonths} Monate`}, Person informiert am {date(r.extensionNoticeOn)}. {r.extensionReason}</dd></>}
+            {r.extensionMonths > 0 && <><dt>Verlängerung</dt><dd>{r.extensionMonths === 1 ? '1 Monat' : `${r.extensionMonths} Monate`}, Person informiert am {date(r.extensionNoticeOn)}, eingetragen am {date(r.extendedOn)}. {r.extensionReason}</dd></>}
             {r.erasedAt && <><dt>Gelöscht</dt><dd>{date(r.erasedAt)}, {r.erasedBy}</dd></>}
           </dl>
           {open && !r.erasedAt && <button className="secondary" onClick={() => setEditing(true)}>Bearbeiten</button>}
@@ -125,16 +125,17 @@ export function RequestDetail() {
 }
 
 function Extension({ r, url, onDone }: { r: DataRequest; url: string; onDone: () => void }) {
-  const [f, setF] = useState({ months: 2, reason: '', noticeOn: today() })
+  const lastNotice = today() < r.firstDueOn ? today() : r.firstDueOn
+  const [f, setF] = useState({ months: 2, reason: '', noticeOn: today() <= r.firstDueOn ? today() : '' })
   const [run, error, busy] = useAction(onDone)
   return (
     <details className="entry">
       <summary>Frist verlängern</summary>
-      <p>Nur bei komplexen oder vielen Anfragen. Informier zuerst die Person und nenn ihr den Grund, spätestens am {date(r.firstDueOn)}.</p>
+      <p>Nur bei komplexen oder vielen Anfragen. Informier zuerst die Person und nenn ihr den Grund, spätestens am {date(r.firstDueOn)}. Eintragen kannst du die Verlängerung auch später.</p>
       <form onSubmit={e => { e.preventDefault(); run(() => api.post(`${url}/extension`, f)) }}>
         <div className="grid2">
           <Field label="Verlängerung"><select value={f.months} onChange={e => setF({ ...f, months: +e.target.value })}><option value={1}>1 Monat</option><option value={2}>2 Monate</option></select></Field>
-          <Field label="Person informiert am"><input type="date" required min={r.receivedOn} max={today()} value={f.noticeOn} onChange={e => setF({ ...f, noticeOn: e.target.value })} /></Field>
+          <Field label="Person informiert am"><input type="date" required min={r.receivedOn} max={lastNotice} value={f.noticeOn} onChange={e => setF({ ...f, noticeOn: e.target.value })} /></Field>
         </div>
         <Area label="Grund" value={f.reason} onChange={reason => setF({ ...f, reason })} />
         <ErrorBox error={error} />

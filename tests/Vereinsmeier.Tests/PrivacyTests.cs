@@ -259,13 +259,34 @@ public class PrivacyTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
-    public async Task An_extension_is_only_possible_within_the_first_month()
+    public async Task An_extension_can_be_recorded_later_if_the_person_was_informed_within_the_first_month()
     {
         await using var app = new OnboardingApp(pg);
-        app.Clock.Now = new(2027, 2, 11, 9, 0, 0, TimeSpan.Zero);
+        app.Clock.Now = new(2027, 2, 15, 9, 0, 0, TimeSpan.Zero);
         var r = await RequestAsync(app, "Objection", "2027-01-10", name: "Nina Niemand");
         Assert.True(r.GetProperty("overdue").GetBoolean());
-        await RefusedAsync(app, Post, $"/api/privacy/requests/{Id(r)}/extension", new { months = 1, reason = "viel", noticeOn = "2027-02-05" }, "bis 10.02.2027");
+        Assert.True(r.GetProperty("canExtend").GetBoolean());
+        var url = $"/api/privacy/requests/{Id(r)}/extension";
+        await RefusedAsync(app, Post, url, new { months = 1, reason = "viel" }, "wann du die Person");
+        await RefusedAsync(app, Post, url, new { months = 1, reason = " ", noticeOn = "2027-02-10" }, "Begründung");
+        await RefusedAsync(app, Post, url, new { months = 1, reason = "viel", noticeOn = "2027-01-09" }, "zwischen dem Eingang und heute");
+        await RefusedAsync(app, Post, url, new { months = 1, reason = "viel", noticeOn = "2027-02-16" }, "zwischen dem Eingang und heute");
+        await RefusedAsync(app, Post, url, new { months = 1, reason = "viel", noticeOn = "2027-02-11" }, "bis 10.02.2027");
+
+        r = await app.JsonAsync(Post, url, P, new { months = 1, reason = "Viele Unterlagen", noticeOn = "2027-02-10" });
+        Assert.Equal("2027-03-10", S(r, "dueOn"));
+        Assert.False(r.GetProperty("overdue").GetBoolean());
+        Assert.False(r.GetProperty("canExtend").GetBoolean());
+        // The day of the entry is not backdated to the day of the notice, and both are audited.
+        Assert.Equal(("2027-02-15", "2027-02-10"), (S(r, "extendedOn"), S(r, "extensionNoticeOn")));
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var entry = await db.AuditEntries.Where(a => a.EntityId == Id(r)).OrderByDescending(a => a.Id).FirstAsync();
+            Assert.Equal(app.Clock.Now, entry.At);
+            Assert.Contains("2027-02-15", entry.Changes);
+            Assert.Contains("2027-02-10", entry.Changes);
+            Assert.DoesNotContain("Viele Unterlagen", entry.Changes);
+        });
     }
 
     private static MembershipApplication Application(string first, string last, string email, ApplicationStatus status, string? note = null) => new()

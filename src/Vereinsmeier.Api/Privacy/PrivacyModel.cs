@@ -126,6 +126,7 @@ public sealed class DataSubjectRequest : IAudited
     [AuditRedacted] public string? IdentityMethod { get; set; }
     /// <summary>0 to 2 further months (Art. 12(3) GDPR).</summary>
     public int ExtensionMonths { get; set; }
+    /// <summary>The day the extension was recorded, possibly after the first deadline.</summary>
     public DateOnly? ExtendedOn { get; set; }
     [AuditRedacted] public string? ExtensionReason { get; set; }
     /// <summary>When the person was told about the extension and its reason.</summary>
