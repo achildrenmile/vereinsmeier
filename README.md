@@ -59,6 +59,7 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Club:Takeover:StatutesText`, `StatutesTextVersion` | see `TakeoverModel.cs` | Declaration on that link; change the version with the text |
 | `Club:Offices:Functions` | Präsident, Vizepräsident, Schriftführer, Kassier | Functions of the Präsidium with `Name`, `Seats` and the suggested login `Role`; editable in the app (ADR 0012) |
 | `Club:Offices:TermYears`, `AssemblyYears`, `ReminderDays` | 5, 5, 120 | Length of a term, years between general assemblies (at most 5), days a reminder comes before |
+| `Club:Offices:ReportDetailMonths` | 6 | Months after which place of birth and address of a report that is still open are deleted (1 to 24) |
 | `Club:Offices:ResignationNeedsSuccessor` | `true` | A resignation takes effect only with a successor |
 | `Club:Offices:RegisterNumber` | – | Number in the register of associations (ZVR-Zahl) for reports |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
