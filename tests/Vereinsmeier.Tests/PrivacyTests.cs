@@ -163,11 +163,12 @@ public class PrivacyTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var activity = Id(await app.JsonAsync(Post, "/api/privacy/record/entries", P, Activity()));
         var processor = Id(await app.JsonAsync(Post, "/api/privacy/processors", P, Service([activity], url: null)));
         var url = $"/api/privacy/processors/{processor}";
+        async Task<object> SeenAsync() => new { updatedAt = S(Assert.Single((await app.JsonAsync(Get, "/api/privacy/processors", P)).EnumerateArray()), "updatedAt") };
         await RefusedAsync(app, Post, "/api/privacy/processors", Service([activity]), "schon einen Eintrag");
         await RefusedAsync(app, Put, url, Service([Guid.NewGuid()]), "nicht gefunden");
 
         // Acceptance criterion: incomplete entry, the app refuses and names what is missing.
-        await RefusedAsync(app, Post, $"{url}/release", null, "Auftragsverarbeitungsvertrag (Datei oder Link)");
+        await RefusedAsync(app, Post, $"{url}/release", await SeenAsync(), "Auftragsverarbeitungsvertrag (Datei oder Link)");
         var refused = await app.InScopeAsync((sp, _) => Assert.ThrowsAsync<DomainException>(() => sp.GetRequiredService<ExternalServiceGate>().RequireAsync(ExternalServices.AiRecognition)));
         Assert.Contains("Auftragsverarbeitungsvertrag (Datei oder Link)", refused.Message);
 
@@ -187,13 +188,13 @@ public class PrivacyTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         // Complete is not enough, a person has to release it.
         Assert.Equal(["Freigabe durch ein Präsidiumsmitglied"], (await GateAsync(app)).Missing);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(Post, $"{url}/release", "kassier")).StatusCode);
-        Assert.Equal("tester", S(await app.JsonAsync(Post, $"{url}/release", P), "releasedBy"));
+        Assert.Equal("tester", S(await app.JsonAsync(Post, $"{url}/release", P, await SeenAsync()), "releasedBy"));
         Assert.True((await GateAsync(app)).Allowed);
 
         // Any change withdraws the release, and so does losing the link to the record.
         await app.JsonAsync(Put, url, P, Service([activity], purpose: "Etwas anderes"));
         Assert.False((await GateAsync(app)).Allowed);
-        await app.JsonAsync(Post, $"{url}/release", P);
+        await app.JsonAsync(Post, $"{url}/release", P, await SeenAsync());
         await RefusedAsync(app, Delete, url, null, "Freigabe zurück");
         await app.SendAsync(Delete, $"/api/privacy/record/entries/{activity}", P);
         Assert.Contains(ProcessorRules.ActivityLabel, (await GateAsync(app)).Missing);

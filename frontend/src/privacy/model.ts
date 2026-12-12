@@ -13,7 +13,7 @@ export type ProcessingRecord = {
 export type Processor = {
   id: string; name: string; kind: 'Processor' | 'Recipient'; serviceKey: string | null; purpose: string; dataCategories: string; place: string
   thirdCountry: boolean | null; safeguards: string; agreementDate: string | null; agreementUrl: string | null; hasAgreementFile: boolean
-  activityIds: string[]; endedOn: string | null; releasedAt: string | null; releasedBy: string | null; missing: string[]
+  activityIds: string[]; endedOn: string | null; releasedAt: string | null; releasedBy: string | null; missing: string[]; updatedAt: string
 }
 export type ServiceState = { key: string; name: string; allowed: boolean; missing: string[] }
 

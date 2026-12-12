@@ -86,9 +86,11 @@ public static class ProcessorRules
 public sealed record ProcessorInput(string? Name, ProcessorKind Kind, string? ServiceKey, string? Purpose, string? DataCategories, string? Place, bool? ThirdCountry,
     string? Safeguards, DateOnly? AgreementDate, string? AgreementUrl, List<Guid>? ActivityIds, DateOnly? EndedOn);
 
+public sealed record ReleaseInput(DateTimeOffset? UpdatedAt);
+
 public sealed record ProcessorDto(Guid Id, string Name, ProcessorKind Kind, string? ServiceKey, string Purpose, string DataCategories, string Place, bool? ThirdCountry,
     string Safeguards, DateOnly? AgreementDate, string? AgreementUrl, bool HasAgreementFile, List<Guid> ActivityIds, DateOnly? EndedOn,
-    DateTimeOffset? ReleasedAt, string? ReleasedBy, List<string> Missing);
+    DateTimeOffset? ReleasedAt, string? ReleasedBy, List<string> Missing, DateTimeOffset UpdatedAt);
 
 public sealed record ServiceStateDto(string Key, string Name, bool Allowed, IReadOnlyList<string> Missing);
 
@@ -146,9 +148,11 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         return await DtoAsync(p, ct);
     }
 
-    public async Task<ProcessorDto> ReleaseAsync(Guid id, CancellationToken ct = default)
+    /// <param name="seen"><see cref="Processor.UpdatedAt"/> of the entry that was shown, so that nobody releases a change they have not seen.</param>
+    public async Task<ProcessorDto> ReleaseAsync(Guid id, DateTimeOffset? seen, CancellationToken ct = default)
     {
         var p = await FindAsync(id, ct);
+        if (seen != p.UpdatedAt) throw new DomainException("Der Eintrag wurde inzwischen geändert. Bitte lade die Seite neu und prüfe ihn noch einmal.");
         if (p.ServiceKey is null) throw new DomainException("Eine Freigabe gibt es nur für externe Dienste, die die App selbst verwendet.");
         var missing = await gate.MissingAsync(p, ct);
         if (missing.Count > 0) throw new DomainException("Der Dienst kann nicht freigegeben werden. Es fehlt: " + string.Join(", ", missing) + ".");
@@ -207,11 +211,16 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         return (stream, p.AgreementContentType ?? "application/octet-stream", "Vertrag" + Path.GetExtension(key));
     }
 
-    private void Changed(Processor p)
+    private void Changed(Processor p) => Changed(p, clock, actor);
+
+    /// <summary>Every change of an entry withdraws its release.</summary>
+    internal static void Changed(Processor p, TimeProvider clock, ICurrentActor actor)
     {
         p.ReleasedAt = null;
         p.ReleasedBy = null;
-        p.UpdatedAt = clock.GetUtcNow();
+        // Postgres stores microseconds; the value is compared after a round trip.
+        var now = clock.GetUtcNow();
+        p.UpdatedAt = now.AddTicks(-(now.Ticks % 10));
         p.UpdatedBy = actor.Name;
     }
 
@@ -231,7 +240,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
     private async Task<ProcessorDto> DtoAsync(Processor p, CancellationToken ct) =>
         new(p.Id, p.Name, p.Kind, p.ServiceKey, p.Purpose, p.DataCategories, p.Place, p.ThirdCountry, p.Safeguards, p.AgreementDate, p.AgreementUrl,
             p.AgreementFileKey is not null, p.ActivityIds, p.EndedOn, p.ReleasedAt, p.ReleasedBy,
-            p.ServiceKey is null ? ProcessorRules.Missing(p, ViennaTime.Today(clock)) : await gate.MissingAsync(p, ct));
+            p.ServiceKey is null ? ProcessorRules.Missing(p, ViennaTime.Today(clock)) : await gate.MissingAsync(p, ct), p.UpdatedAt);
 
     private async Task<Processor> FindAsync(Guid id, CancellationToken ct) =>
         await db.Processors.FindAsync([id], ct) ?? throw new DomainException("Eintrag nicht gefunden.");

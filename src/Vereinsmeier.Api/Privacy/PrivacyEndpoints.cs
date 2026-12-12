@@ -86,7 +86,7 @@ public static class PrivacyEndpoints
             await s.DeleteAsync(id, ct);
             return Results.NoContent();
         });
-        processors.MapPost("/{id:guid}/release", (Guid id, ProcessorService s, CancellationToken ct) => s.ReleaseAsync(id, ct));
+        processors.MapPost("/{id:guid}/release", (Guid id, ReleaseInput input, ProcessorService s, CancellationToken ct) => s.ReleaseAsync(id, input.UpdatedAt, ct));
         processors.MapPost("/{id:guid}/withdraw-release", (Guid id, ProcessorService s, CancellationToken ct) => s.WithdrawAsync(id, ct));
         processors.MapPost("/{id:guid}/agreement", async (Guid id, IFormFile file, ProcessorService s, CancellationToken ct) =>
         {

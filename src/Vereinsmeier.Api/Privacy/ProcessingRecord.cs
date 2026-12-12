@@ -115,7 +115,10 @@ public sealed class ProcessingRecord(VereinsDb db, IOptionsSnapshot<ClubOptions>
     {
         db.ProcessingActivities.Remove(await FindAsync(id, ct));
         foreach (var p in await db.Processors.Where(p => p.ActivityIds.Contains(id)).ToListAsync(ct))
+        {
             p.ActivityIds = p.ActivityIds.Where(x => x != id).ToList();
+            ProcessorService.Changed(p, clock, actor);
+        }
         await db.SaveChangesAsync(ct);
     }
 

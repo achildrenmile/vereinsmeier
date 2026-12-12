@@ -67,7 +67,7 @@ function Entry({ p, services, onSaved }: { p: Processor; services: ServiceState[
         </dl>
         {p.kind === 'Processor' && <Field label={p.hasAgreementFile ? 'Vertrag ersetzen (PDF, JPEG oder PNG, höchstens 10 MB)' : 'Vertrag hochladen (PDF, JPEG oder PNG, höchstens 10 MB)'}>
           <input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e => { upload(e.target.files?.[0]); e.target.value = '' }} /></Field>}
-        {p.serviceKey && !p.releasedAt && <button disabled={busy || p.missing.length > 0} onClick={() => run(() => api.post(`${url}/release`))}>Dienst freigeben</button>}
+        {p.serviceKey && !p.releasedAt && <button disabled={busy || p.missing.length > 0} onClick={() => run(() => api.post(`${url}/release`, { updatedAt: p.updatedAt }))}>Dienst freigeben</button>}
         {p.releasedAt && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`${url}/withdraw-release`))}>Freigabe zurückziehen</button>}
         <button className="secondary" onClick={() => setEditing(true)}>Bearbeiten</button>
         {!p.releasedAt && <Confirm label="Löschen" yes="Ja, löschen" disabled={busy} question="Diesen Eintrag samt Vertragsdatei löschen?" onYes={() => run(() => api.del(url))} />}

@@ -65,6 +65,34 @@ public class PrivacySafetyTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     };
 
     [Fact]
+    public async Task Losing_one_of_several_links_to_the_record_withdraws_the_release()
+    {
+        await using var app = new OnboardingApp(pg);
+        var a = Id(await app.JsonAsync(Post, "/api/privacy/record/entries", P, Activity("Eins")));
+        var b = Id(await app.JsonAsync(Post, "/api/privacy/record/entries", P, Activity("Zwei")));
+        var p = await app.JsonAsync(Post, "/api/privacy/processors", P, Service([a, b]));
+        await app.JsonAsync(Post, $"/api/privacy/processors/{Id(p)}/release", P, new { updatedAt = S(p, "updatedAt") });
+        Assert.True(await AllowedAsync(app));
+        Assert.Equal(HttpStatusCode.NoContent, (await app.SendAsync(Delete, $"/api/privacy/record/entries/{a}", P)).StatusCode);
+        Assert.False(await AllowedAsync(app));
+    }
+
+    [Fact]
+    public async Task Nobody_releases_a_service_entry_they_have_not_seen()
+    {
+        await using var app = new OnboardingApp(pg);
+        var a = Id(await app.JsonAsync(Post, "/api/privacy/record/entries", P, Activity("Eins")));
+        var seen = await app.JsonAsync(Post, "/api/privacy/processors", P, Service([a]));
+        var url = $"/api/privacy/processors/{Id(seen)}";
+        // Somebody else changes the entry while the page is open.
+        app.Clock.Now = app.Clock.Now.AddSeconds(5);
+        await app.JsonAsync(Put, url, "vizepraesident", Service([a], "Alle Mitgliederdaten"));
+        Assert.Contains("inzwischen geändert", await OnboardingApp.ErrorAsync(await app.SendAsync(Post, $"{url}/release", P, new { updatedAt = S(seen, "updatedAt") })));
+        Assert.Contains("inzwischen geändert", await OnboardingApp.ErrorAsync(await app.SendAsync(Post, $"{url}/release", P, new { })));
+        Assert.False(await AllowedAsync(app));
+    }
+
+    [Fact]
     public async Task A_raised_risk_asks_again_whether_the_persons_are_informed()
     {
         await using var app = new OnboardingApp(pg);
