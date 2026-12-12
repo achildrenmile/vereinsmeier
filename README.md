@@ -28,6 +28,17 @@ cd frontend && npm install && npm run dev
 
 Seed data is fake. Never commit real member data.
 
+### Adding an endpoint
+Every endpoint has one line in `tests/Vereinsmeier.Tests/EndpointAccessTable.cs` with its route, method and who may call it. The tests fail if an endpoint is missing there, no longer exists or has no authorization rule, and they call every endpoint with every role and without login.
+
+1. Give the endpoint or its group a rule: `RequireAuthorization(Policies...)`, or `AllowAnonymous()` if it is public.
+2. Add the line, e.g. `new("/api/things/{id:guid}", "GET", Praesidium),`. The route is written as in the code, without a slash at the end. Take the access from the use case, not from the code.
+3. Keep the table sorted by route, then method; a wrong place is reported. After a merge conflict keep the lines of both sides.
+4. If no kind of access fits, add one with its roles to `Access` in the same file.
+5. If access depends on the record (own data, fiscal year), add a test for that as well; the table covers roles only.
+
+`dotnet test --filter "FullyQualifiedName~EndpointAccess"` runs these tests.
+
 ### Configuration
 Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fees, dunning levels and mail texts in the app ("Einstellungen"). Mail delivery goes through an outbox sent by the worker (ADR 0007). Mail settings (environment variables use `__`, e.g. `Mail__SmtpHost`):
 
