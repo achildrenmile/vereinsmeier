@@ -129,6 +129,7 @@ h1:focus { outline: none; }
   nav a { padding: .55rem 1rem; }
   .tiles.small { grid-template-columns: repeat(2, 1fr); }
 }
+@media (min-width: 761px) { .only-sm { display: none; } }
 /* Phone: navigation as a drop-down, single column, tables scroll inside their card. */
 @media (max-width: 760px) {
   .shell { grid-template-columns: 1fr; }

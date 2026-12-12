@@ -10,6 +10,7 @@
 .privacy .badge { white-space: normal; }
 @media (max-width: 760px) {
   .privacy th, .privacy td { white-space: normal; overflow-wrap: anywhere; }
+  .privacy th:first-child, .privacy td:last-child { white-space: nowrap; overflow-wrap: normal; }
 }
 @media (pointer: coarse) {
   .tabs a, .entry summary { min-height: 44px; }

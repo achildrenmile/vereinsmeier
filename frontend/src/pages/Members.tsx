@@ -46,16 +46,17 @@ export default function Members() {
         </div>
         <ErrorBox error={error ?? downloadError} />
         <table>
-          <thead><tr>{head('number', 'Nr.')}{head('name', 'Name')}<th className="hide-sm">E-Mail</th>{head('type', 'Art')}<th>Status</th><th>Fotos</th></tr></thead>
+          <thead><tr>{head('number', 'Nr.')}{head('name', 'Name')}<th className="hide-sm">E-Mail</th>{head('type', 'Art')}<th>Status</th><th className="hide-sm">Fotos</th></tr></thead>
           <tbody>
             {shown.map(m => (
               <tr key={m.id} onClick={() => setSelected(m)} className="clickable">
                 <td>{m.number ?? '–'}</td>
-                <td>{m.firstName} {m.lastName}{m.callSign && <span className="muted"> {m.callSign}</span>}</td>
+                <td>{m.firstName} {m.lastName}{m.callSign && <span className="muted"> {m.callSign}</span>}
+                  {photos && <div className="only-sm muted">Fotos: <PhotoBadge consent={photo.get(m.id)} /></div>}</td>
                 <td className="hide-sm">{m.email}</td>
                 <td><Badge>{typeShort(m.type)}</Badge></td>
                 <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge></td>
-                <td>{photos && <PhotoBadge consent={photo.get(m.id)} />}</td>
+                <td className="hide-sm">{photos && <PhotoBadge consent={photo.get(m.id)} />}</td>
               </tr>
             ))}
           </tbody>
