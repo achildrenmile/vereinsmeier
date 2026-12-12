@@ -43,7 +43,9 @@ Same email, phone or call sign is a strong match, a similar name a weak one. A s
 
 - Preview and execution use the same code. The execution carries a hash of the preview and is refused if anything changed since.
 - New members get the next number, the type "supporting" unless chosen otherwise, and their real entry date. An unknown entry date stays empty and is shown as "unbekannt"; `Member.AppliedOn` is now optional for the same reason.
-- Any other member type needs a resolution, as in UC-M-11. A referenced resolution must be an adopted one of the Präsidium, not older than the first source. It keeps its own date; the takeover is recorded with the current time.
+- Any other member type follows the rules of UC-M-11: it needs an adopted resolution of the body that decides about a change from supporting member to that type (`MemberTypes.DecidedBy`). If two bodies are responsible, the people are taken over in two steps. Types that pay no fee stay free, and such a person cannot be the payer of a household with members who pay.
+- A resolution is optional for supporting members. A referenced one must be adopted and not older than the first source. It keeps its own date; the takeover is recorded with the current time. It cannot be used again to change the type of the same member.
+- The entry date of a member taken over, or an unknown one, can be entered or corrected later in the member record, or set back to unknown. It cannot be after the takeover or in the future. A date from an admission in the app stays fixed.
 - A person linked to an existing member updates it. Number, type, fee category, household and a known entry date of that member do not change.
 - No claims, mails, onboarding items or login invitations are created. The preview says what the next fee run will do, calculated with the rules of the fee run.
 
@@ -52,6 +54,17 @@ Same email, phone or call sign is a strong match, a similar name a weak one. A s
 - Finished persons lose all values at once. Only hashed row keys stay until the end of the period, so that importing the same file again does not bring them back. People decided as "not a member" are finished with the next takeover.
 - When nobody is left, or 90 days (`Club:Takeover:RetentionDays`) after the last import, all tables and the related mails are emptied. Answers through the personal link do not prolong the period.
 - The audit log records every change, but the values are redacted.
+
+## Working assumptions
+
+The use cases leave these points open. They can be changed without a new data model:
+
+- Member types other than supporting need a resolution at the takeover.
+- "Today's date" of the resolution means: the resolution has its real date, the takeover gets the current time.
+- Staging data is emptied completely when nobody is left; until then, finished people leave only hashed keys.
+- Open strong duplicates block the takeover, weak ones only give a hint.
+- Former members and people with an open application are blocked; they go through an application.
+- Rows missing from a newer file stay and are marked.
 
 ## Consequences
 

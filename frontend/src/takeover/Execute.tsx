@@ -6,6 +6,8 @@ import { base, type Overview, type Preview } from './model'
 
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string; date: string }
 
+const people = (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'}`
+
 /** UC-T-04: preview, then the takeover in one step. */
 export default function Execute({ overview, onChange }: { overview: Overview; onChange: () => void }) {
   const [resolutions] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
@@ -34,7 +36,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
       <Card title="Übernahme bestätigen">
         <ul>
           {create > 0 && <li>{create} {create === 1 ? 'neues Mitglied wird' : 'neue Mitglieder werden'} angelegt.</li>}
-          {final.items.length - create > 0 && <li>{final.items.length - create} bestehende Mitglieder werden ergänzt.</li>}
+          {final.items.length - create > 0 && <li>{final.items.length - create} {final.items.length - create === 1 ? 'bestehendes Mitglied wird' : 'bestehende Mitglieder werden'} ergänzt.</li>}
           <li>Es werden keine Beiträge vorgeschrieben und keine E-Mails verschickt.</li>
           {final.notMembers > 0 && <li>Die Daten von {final.notMembers} {final.notMembers === 1 ? 'Person' : 'Personen'} mit „kein Mitglied“ werden gelöscht.</li>}
           {final.deletesEverything && <li>Danach ist niemand mehr offen. Alle Quellen und Zwischendaten werden gelöscht.</li>}
@@ -44,8 +46,8 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
         <div className="row">
           <button disabled={busy || problems.length > 0} onClick={() => run(async () => {
             const r = await api.post<{ created: number; updated: number; deleted: number; deletedEverything: boolean }>(`${base}/execute`, { ...body, stamp: final.stamp })
-            setResult(`${r.created} Mitglieder angelegt, ${r.updated} ergänzt.${r.deletedEverything ? ' Alle Zwischendaten sind gelöscht.' : ''}`); onChange()
-          })}>{busy ? 'Wird übernommen …' : `${final.items.length} Personen übernehmen`}</button>
+            setResult(`Neu angelegt: ${r.created}, ergänzt: ${r.updated}.${r.deletedEverything ? ' Alle Zwischendaten sind gelöscht.' : ''}`); onChange()
+          })}>{busy ? 'Wird übernommen …' : `${people(final.items.length)} übernehmen`}</button>
           <button className="link" disabled={busy} onClick={() => { setFinal(null); reload() }}>Zurück</button>
         </div>
         <ErrorBox error={actionError} />
@@ -83,7 +85,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
             </div>
           </div>
         ))}
-        <button disabled={busy || chosen.length === 0} onClick={() => run(async () => setFinal(await api.post<Preview>(`${base}/preview`, body)))}>Weiter mit {chosen.length} Personen</button>
+        <button disabled={busy || chosen.length === 0} onClick={() => run(async () => setFinal(await api.post<Preview>(`${base}/preview`, body)))}>Weiter mit {people(chosen.length)}</button>
       </Card>}
     </>
   )
