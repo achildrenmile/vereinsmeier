@@ -137,6 +137,7 @@ Open for this section:
 - OPEN: whether the authority also wants a report when a representative leaves without a successor. § 14 (2) VerG names only the appointment; the app offers the report, marked as voluntary.
 - ASSUMPTION: a re-election counts as an appointment and is reported again; auditors are not representatives of the club and are not reported.
 - ASSUMPTION: club information to members is no direct marketing. The law has no rule for clubs; a mixed mail with advertising is treated as advertising.
+- ASSUMPTION (UC-G-03, ADR 0015): the day of ticking an item is the day it is entered, never a chosen date; a login without a link to a member cannot close a checklist; the departing person only reads their checklist; weekly reminders go to the Präsidium without names.
 - The deployment's sending limit of the mail provider has to be found out before the first circular mail to all members.
 
 ### Security

@@ -462,7 +462,8 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
         if (string.IsNullOrWhiteSpace(input.Title)) throw new DomainException("Text ist Pflicht.");
         if (input.Title.Trim().Length > 200 || input.Hint?.Trim().Length > 500) throw new DomainException("Der Text ist zu lang.");
         HandoverRules.RejectSecrets(input.Title, input.Hint);
-        c.Items.Add(new HandoverItem { ChecklistId = c.Id, Kind = HandoverItemKind.Manual, Title = input.Title.Trim(), Hint = string.IsNullOrWhiteSpace(input.Hint) ? null : input.Hint.Trim(), Sort = c.Items.Count == 0 ? 0 : c.Items.Max(i => i.Sort) + 1 });
+        // Added through the set: a new item with a ready key would otherwise be taken for an existing one.
+        db.HandoverItems.Add(new HandoverItem { ChecklistId = c.Id, Kind = HandoverItemKind.Manual, Title = input.Title.Trim(), Hint = string.IsNullOrWhiteSpace(input.Hint) ? null : input.Hint.Trim(), Sort = c.Items.Count == 0 ? 0 : c.Items.Max(i => i.Sort) + 1 });
         return await DescribeAsync(c, ct);
     }, ct);
 
@@ -491,7 +492,7 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
         {
             i.ChecklistId = c.Id;
             i.Sort = sort++;
-            c.Items.Add(i);
+            db.HandoverItems.Add(i);
         }
         return (await DescribeAsync(c, ct), fresh.Count);
     }, ct);
