@@ -123,6 +123,20 @@ public class AuditApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Only_a_bank_account_can_be_the_main_account()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+        Task<HttpResponseMessage> Create(string name, string kind, bool main) => http.SendAsync(As(HttpMethod.Post, "/api/cash/accounts", "kassier",
+            new { name, kind, openingBalance = 0m, openingDate = "2026-01-01", isMainBank = main }));
+
+        // Otherwise the bank import would book into the cash box, and no bank account could become the main one.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Create("Handkassa", "Cash", true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Create("Handkassa", "Cash", false)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Create("Girokonto", "Bank", true)).StatusCode);
+    }
+
+    [Fact]
     public async Task Auditors_write_findings_and_report_kassier_only_answers()
     {
         await using var f = Factory();
