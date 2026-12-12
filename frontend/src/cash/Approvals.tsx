@@ -7,6 +7,9 @@ export type Approval = {
   enteredBy: string; enteredAs: string | null; approvals: { function: string; by: string; at: string }[]; missing: string | null; canApprove: boolean; canState: boolean
 }
 
+/** With a notice the signed-in person cannot approve anything: it says what is missing. */
+export type Approvals = { notice: string | null; items: Approval[] }
+
 const when = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** Who approved an expense above the limit, whose approval is missing, and the button for those who may approve (UC-K-02). */
@@ -21,7 +24,7 @@ export function ApprovalInfo({ a, onDone }: { a: Approval; onDone: () => void })
       {a.missing && <div>Es fehlt noch: {a.missing}.</div>}
       {a.canApprove && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${a.entryId}/approve`))}>{review ? 'Geprüft' : 'Freigeben'}</button>}
       {a.canState && <>
-        <div className="muted">Du hast diese Ausgabe erfasst, bevor die App Funktionen gespeichert hat.</div>
+        <div className="muted">Du hast diese Ausgabe erfasst, und deine Funktion ist dazu nicht gespeichert.</div>
         <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${a.entryId}/state-function`))}>Meine Funktion nachtragen</button>
       </>}
       <ErrorBox error={error} />
@@ -30,11 +33,12 @@ export function ApprovalInfo({ a, onDone }: { a: Approval; onDone: () => void })
 }
 
 /** Everything that waits, over all years. */
-export function OpenApprovals({ list, onDone }: { list: Approval[]; onDone: () => void }) {
+export function OpenApprovals({ list, notice, onDone }: { list: Approval[]; notice: string | null; onDone: () => void }) {
   if (list.length === 0) return null
   return (
     <Card title={`Offene Freigaben (${list.length})`}>
       <p className="muted">Ausgaben über der Freigabegrenze gibt das Präsidium frei; bei jeder steht, wessen Freigabe noch fehlt. Wer die Ausgabe erfasst hat, zählt mit, gibt sie aber nicht selbst frei. Abbuchungen aus dem Kontoauszug sind schon gebucht und werden nachträglich geprüft.</p>
+      {notice && <p className="warning">{notice}</p>}
       <ul className="plain">{list.map(a => <li key={a.entryId} className="choice">
         <div><b>{eur(a.amount)}</b> {date(a.date)} <span className="muted">{a.counterparty} {a.text}</span></div>
         <ApprovalInfo a={a} onDone={onDone} />
@@ -44,8 +48,9 @@ export function OpenApprovals({ list, onDone }: { list: Approval[]; onDone: () =
 }
 
 /** Dashboard tile. */
-export function ApprovalTile() {
-  const [list, error] = useLoad(() => api.get<Approval[]>('/api/cash/approvals'))
+export function ApprovalTile({ praesidium }: { praesidium: boolean }) {
+  const [data, error] = useLoad(() => api.get<Approvals>('/api/cash/approvals'))
+  const list = data?.items
   const review = list?.filter(a => a.state === 'Review').length ?? 0
   const mine = list?.filter(a => a.canApprove).length ?? 0
   return (
@@ -53,6 +58,7 @@ export function ApprovalTile() {
       <p className="big">{list?.length ?? '–'}</p>
       {review > 0 && <p className="muted">davon {review} nachträglich zu prüfen</p>}
       {mine > 0 && <p>{mine} {mine === 1 ? 'wartet' : 'warten'} auf dich</p>}
+      {praesidium && data?.notice && list != null && list.length > 0 && <p className="warning">{data.notice}</p>}
       {list != null && list.length > 0 && <Link className="tap" to="/kassa">Zum Kassabuch</Link>}
       <ErrorBox error={error} />
     </Card>

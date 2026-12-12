@@ -4,7 +4,7 @@ import PaymentForm from '../components/PaymentForm'
 import { ResolutionSelect } from '../privacy/shared'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
-export type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null }
+export type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null; notifiedByLetter: boolean }
 type Form = 'pay' | 'pause' | 'writeOff'
 type Pause = { id: string; startsOn: string; until: string | null; reason: string; startedBy: string }
 export type FeePerson = { memberId: string; number: number | null; name: string; withoutEmail: boolean; pause: Pause | null; left: boolean; leftOn: string | null }
@@ -35,16 +35,18 @@ export default function ClaimList({ year, claims, people, writeOffs, praesidium,
                 <td>{eur(c.amount)}{c.status === 'Open' && c.paidAmount > 0 && <><br /><span className="muted">offen {eur(c.amount - c.paidAmount)}</span></>}
                   {c.status === 'Cancelled' && <><br /><span className="muted">bezahlt {eur(c.paidAmount)}</span></>}</td>
                 <td className="wrap"><ClaimStatus c={c} />{c.status === 'Open' && pause && <> <Badge>Mahnpause{pause.until && ` bis ${date(pause.until)}`}</Badge></>}
+                  {c.notifiedOn && <div className="muted">{c.notifiedByLetter ? 'Brief' : 'E-Mail'} am {date(c.notifiedOn)}</div>}
                   {off && <div className="muted">{eur(off.amount)} am {date(off.at)} von {off.by}: {off.reason}{off.resolution && ` (${off.resolution})`}</div>}</td>
                 <td className="wrap"><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
                   {c.status === 'Open' && <>
                     <button className="link" onClick={() => toggle(c.id, 'pay')}>Zahlung erfassen</button>
                     {!person?.left && <button className="link" onClick={() => toggle(c.id, 'pause')}>{pause ? 'Mahnpause beenden' : 'Mahnpause'}</button>}
                     {praesidium && <button className="link" onClick={() => toggle(c.id, 'writeOff')}>Abschreiben</button>}
-                  </>}</td>
+                  </>}
+                  {c.status === 'Cancelled' && c.paidAmount < c.amount && <button className="link" onClick={() => toggle(c.id, 'pay')}>Späte Zahlung erfassen</button>}</td>
               </tr>
               {open?.id === c.id && <tr><td colSpan={4} className="wrap">
-                {open.form === 'pay' && <PaymentForm claim={c} onCancel={() => setOpen(null)} onDone={done} />}
+                {open.form === 'pay' && <PaymentForm claim={c} writtenOff={c.status === 'Cancelled'} onCancel={() => setOpen(null)} onDone={done} />}
                 {open.form === 'pause' && <PauseForm memberId={c.memberId} name={person?.name ?? ''} pause={pause ?? null} onCancel={() => setOpen(null)} onDone={done} />}
                 {open.form === 'writeOff' && <WriteOffForm claim={c} name={person?.name ?? ''} onCancel={() => setOpen(null)} onDone={done} />}
               </td></tr>}

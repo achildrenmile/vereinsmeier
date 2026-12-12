@@ -18,7 +18,7 @@ public class ExpenseApprovalRuleTests
     public void Only_expenses_above_the_limit_need_approval(double amount, bool needed) => Assert.Equal(needed, ExpenseApprovalRules.AboveLimit((decimal)amount, 100m));
 
     [Fact]
-    public void The_higher_function_of_combined_roles_counts()
+    public void The_higher_function_of_several_terms_counts()
     {
         Assert.Equal(Roles.Praesident, ExpenseApprovalRules.FunctionOf(new[] { Roles.Kassier, Roles.Vizepraesident, Roles.Praesident }.Contains));
         Assert.Equal(Roles.Vizepraesident, ExpenseApprovalRules.FunctionOf(new[] { Roles.Kassier, Roles.Vizepraesident }.Contains));
@@ -41,6 +41,14 @@ public class ExpenseApprovalRuleTests
 public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private const string P = "praesident,kassier", V = "vizepraesident,kassier", K = "kassier";
+
+    /// <summary>Paula is Präsident, Vera and Viktor are Vizepräsident; Karl and Karla are Kassier.</summary>
+    private async Task<OnboardingApp> NewAppAsync()
+    {
+        var app = new OnboardingApp(pg);
+        await app.InScopeAsync((_, db) => Officers.AddAsync(db, ("paula", "Präsident"), ("vera", "Vizepräsident"), ("viktor", "Vizepräsident"), ("karl", "Kassier"), ("karla", "Kassier")));
+        return app;
+    }
 
     private static Task<Guid> AccountAsync(OnboardingApp app) => app.InScopeAsync(async (_, db) =>
     {
@@ -65,14 +73,14 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
     private static async Task<string> RefusedAsync(OnboardingApp app, Guid id, string roles, string who) => await OnboardingApp.ErrorAsync(await ApproveAsync(app, id, roles, who));
 
     private static async Task<JsonElement> InfoAsync(OnboardingApp app, Guid id, string roles, string who) =>
-        (await app.JsonAsync(HttpMethod.Get, "/api/cash/approvals?year=2026", roles, sub: who)).EnumerateArray().Single(a => a.GetProperty("entryId").GetGuid() == id);
+        (await app.JsonAsync(HttpMethod.Get, "/api/cash/approvals?year=2026", roles, sub: who)).GetProperty("items").EnumerateArray().Single(a => a.GetProperty("entryId").GetGuid() == id);
 
     private static Task<EntryStatus> StatusAsync(OnboardingApp app, Guid id) => app.InScopeAsync(async (_, db) => (await db.CashEntries.SingleAsync(e => e.Id == id)).Status);
 
     [Fact]
     public async Task Entered_by_a_Vizepraesident_only_the_Praesident_is_missing()
     {
-        await using var app = new OnboardingApp(pg);
+        await using var app = await NewAppAsync();
         var id = await EnterAsync(app, V, "vera");
         Assert.Contains("eigene Buchung", await RefusedAsync(app, id, V, "vera"));
         Assert.Contains("nicht nötig. Es fehlt noch: der Präsident", await RefusedAsync(app, id, V, "viktor"));
@@ -89,11 +97,16 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
     [Fact]
     public async Task Entered_by_the_Praesident_one_Vizepraesident_approves()
     {
-        await using var app = new OnboardingApp(pg);
+        await using var app = await NewAppAsync();
         var id = await EnterAsync(app, P, "paula");
         Assert.Contains("eigene Buchung", await RefusedAsync(app, id, P, "paula"));
-        // A later change of roles does not turn the same account into a second person.
-        Assert.Contains("eigene Buchung", await RefusedAsync(app, id, V, "paula"));
+        // A second account of the same member is not a second person.
+        await app.InScopeAsync(async (_, db) =>
+        {
+            (await db.AccountLinks.SingleAsync(l => l.Subject == "paula")).Subject = "paula2";
+            await db.SaveChangesAsync();
+        });
+        Assert.Contains("eigene Buchung", await RefusedAsync(app, id, P, "paula2"));
         (await ApproveAsync(app, id, V, "vera")).EnsureSuccessStatusCode();
         Assert.Equal(EntryStatus.Approved, await StatusAsync(app, id));
     }
@@ -101,7 +114,7 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
     [Fact]
     public async Task Entered_by_the_Kassier_alone_both_must_approve_and_the_data_of_that_moment_stay()
     {
-        await using var app = new OnboardingApp(pg);
+        await using var app = await NewAppAsync();
         var id = await EnterAsync(app, K, "karl");
         Assert.Equal("der Präsident und ein Vizepräsident", (await InfoAsync(app, id, K, "karl")).GetProperty("missing").GetString());
         Assert.False((await InfoAsync(app, id, K, "karl")).GetProperty("canApprove").GetBoolean());
@@ -112,7 +125,7 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
 
         (await ApproveAsync(app, id, V, "vera")).EnsureSuccessStatusCode();
         Assert.Contains("bereits freigegeben", await RefusedAsync(app, id, V, "vera"));
-        Assert.Contains("bereits freigegeben", await RefusedAsync(app, id, P, "vera")); // the same account with another role
+        Assert.Contains("bereits freigegeben", await RefusedAsync(app, id, P, "vera")); // another login role changes nothing
         Assert.Contains("nicht nötig", await RefusedAsync(app, id, V, "viktor"));
         Assert.Equal(EntryStatus.Draft, await StatusAsync(app, id));
         app.Clock.Now = app.Clock.Now.AddHours(1);
@@ -131,14 +144,14 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
     [Fact]
     public async Task Exactly_the_limit_needs_no_approval()
     {
-        await using var app = new OnboardingApp(pg);
+        await using var app = await NewAppAsync();
         Assert.Equal(EntryStatus.Approved, await StatusAsync(app, await EnterAsync(app, K, "karl", -100m)));
     }
 
     [Fact]
     public async Task Drafts_and_approvals_from_before_the_rule_keep_working()
     {
-        await using var app = new OnboardingApp(pg);
+        await using var app = await NewAppAsync();
         var account = await AccountAsync(app);
         var (draft, approved) = await app.InScopeAsync(async (_, db) =>
         {
@@ -152,7 +165,7 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
         Assert.Contains("bereits freigegeben", await RefusedAsync(app, approved, P, "paula"));
         Assert.Contains("eigene Buchung", await RefusedAsync(app, draft, P, "paula")); // compared by user name
         Task<HttpResponseMessage> State(string who) => app.SendAsync(HttpMethod.Post, $"/api/cash/entries/{draft}/state-function", P, new { }, who);
-        Assert.Contains("nur bei einem eigenen Entwurf", await OnboardingApp.ErrorAsync(await State("petra")));
+        Assert.Contains("nur bei einem eigenen Entwurf", await OnboardingApp.ErrorAsync(await State("vera")));
         Assert.True((await InfoAsync(app, draft, P, "paula")).GetProperty("canState").GetBoolean());
         (await State("paula")).EnsureSuccessStatusCode();
         Assert.Equal(EntryStatus.Draft, await StatusAsync(app, draft)); // adding the function approves nothing
@@ -163,7 +176,7 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
     [Fact]
     public async Task Imported_debits_above_the_limit_are_booked_and_checked_afterwards_by_both()
     {
-        await using var app = new OnboardingApp(pg);
+        await using var app = await NewAppAsync();
         var account = await AccountAsync(app);
         await app.InScopeAsync(async (sp, db) =>
         {
@@ -174,7 +187,7 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
             Assert.Equal(["above"], (await db.CashEntries.Where(e => e.ReviewPending).ToListAsync()).Select(e => e.Text));
             Assert.All(await db.CashEntries.ToListAsync(), e => Assert.Equal(EntryStatus.Approved, e.Status));
         });
-        var open = Assert.Single((await app.JsonAsync(HttpMethod.Get, "/api/cash/approvals", K)).EnumerateArray());
+        var open = Assert.Single((await app.JsonAsync(HttpMethod.Get, "/api/cash/approvals", K)).GetProperty("items").EnumerateArray());
         Assert.Equal(("Review", "der Präsident und ein Vizepräsident"), (open.GetProperty("state").GetString(), open.GetProperty("missing").GetString()));
         var id = open.GetProperty("entryId").GetGuid();
         Assert.Equal(1, (await app.JsonAsync(HttpMethod.Get, "/api/cash/years/2026/report", K)).GetProperty("toReview").GetInt32());
@@ -186,6 +199,53 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
         await app.InScopeAsync(async (_, db) => { db.FiscalYears.Add(new FiscalYear { Year = 2026, ClosedAt = app.Clock.Now, ClosedBy = "paula" }); await db.SaveChangesAsync(); });
         (await ApproveAsync(app, id, V, "vera")).EnsureSuccessStatusCode();
         Assert.False(await app.InScopeAsync((_, db) => db.CashEntries.AnyAsync(e => e.ReviewPending)));
-        Assert.Empty((await app.JsonAsync(HttpMethod.Get, "/api/cash/approvals", K)).EnumerateArray());
+        Assert.Empty((await app.JsonAsync(HttpMethod.Get, "/api/cash/approvals", K)).GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task The_login_role_alone_approves_nothing_and_the_page_says_what_is_missing()
+    {
+        await using var app = await NewAppAsync();
+        var id = await EnterAsync(app, K, "karl");
+        async Task<string?> NoticeAsync(string who) => (await app.JsonAsync(HttpMethod.Get, "/api/cash/approvals", P, sub: who)).GetProperty("notice").GetString();
+        async Task RefusesAsync(string who, string why)
+        {
+            Assert.Contains(why, await RefusedAsync(app, id, P, who));
+            Assert.Contains(why, await NoticeAsync(who));
+            Assert.False((await InfoAsync(app, id, P, who)).GetProperty("canApprove").GetBoolean());
+        }
+        await RefusesAsync("nina", "nicht mit einem aktiven Mitgliedseintrag verknüpft");
+        await RefusesAsync("karla", "nur der Präsident und die Vizepräsidenten");
+        Assert.Null(await NoticeAsync("paula"));
+
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var nina = (await Officers.AddAsync(db, ("nina", null)))[0];
+            nina.PraesidiumFunction = "Präsident"; // the free text from before there were terms
+            (await db.AccountLinks.SingleAsync(l => l.Subject == "nina")).Status = LinkStatus.Pending;
+            await db.SaveChangesAsync();
+        });
+        await RefusesAsync("nina", "noch nicht bestätigt");
+        Task TermAsync(string who, DateOnly? start, DateOnly? end) => app.InScopeAsync(async (_, db) =>
+        {
+            var link = await db.AccountLinks.SingleAsync(l => l.Subject == who);
+            link.Status = LinkStatus.Confirmed;
+            var term = await db.OfficeTerms.SingleOrDefaultAsync(t => t.MemberId == link.MemberId);
+            if (term is null && start is not null) db.OfficeTerms.Add(term = Officers.Term(link.MemberId!.Value, "Präsident"));
+            if (term is not null) (term.StartsOn, term.EndedOn) = (start!.Value, end);
+            await db.SaveChangesAsync();
+        });
+        await TermAsync("nina", null, null);
+        await RefusesAsync("nina", "keine laufende Funktionsperiode");
+        // The term of the day counts: Paula hands over to Nina on 13 December.
+        await TermAsync("paula", new(2024, 1, 10), new(2026, 12, 13));
+        await TermAsync("nina", new(2026, 12, 13), null);
+        await RefusesAsync("nina", "keine laufende Funktionsperiode");
+        Assert.Null(await NoticeAsync("paula"));
+        app.Clock.Now = app.Clock.Now.AddDays(1);
+        await RefusesAsync("paula", "keine laufende Funktionsperiode");
+        (await ApproveAsync(app, id, V, "nina")).EnsureSuccessStatusCode();
+        (await ApproveAsync(app, id, V, "vera")).EnsureSuccessStatusCode();
+        Assert.Equal(EntryStatus.Approved, await StatusAsync(app, id));
     }
 }

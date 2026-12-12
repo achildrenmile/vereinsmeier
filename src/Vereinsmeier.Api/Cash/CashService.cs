@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Cash;
@@ -34,12 +35,13 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         await EnsureOpenAsync(input.Date.Year, ct);
 
         var needsApproval = ExpenseApprovalRules.AboveLimit(input.Amount, club.Value.ApprovalThreshold);
+        var by = await OfficeHolder.FindAsync(db, club.Value.Offices, actor.Account, ClubTime.Today(clock), ct);
         var entry = new CashEntry
         {
             AccountId = input.AccountId, Date = input.Date, Amount = input.Amount, Category = input.Category.Trim(),
             Counterparty = input.Counterparty, Text = input.Text, ReceiptId = input.ReceiptId,
             Status = needsApproval ? EntryStatus.Draft : EntryStatus.Approved, CreatedBy = actor.Name,
-            CreatedByAccount = actor.Account, CreatedByFunction = actor.Function,
+            CreatedByAccount = actor.Account, CreatedByMemberId = by.MemberId, CreatedByFunction = ExpenseApprovalRules.FunctionOf(by.Functions.Contains),
             ApprovedBy = needsApproval ? null : actor.Name,
         };
         db.CashEntries.Add(entry);

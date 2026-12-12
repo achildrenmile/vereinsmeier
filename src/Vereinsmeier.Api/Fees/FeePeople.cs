@@ -13,6 +13,9 @@ public sealed record FeePersonDto(Guid MemberId, int? Number, string Name, bool 
 /// <summary>A suggestion only: a person opens the member, picks a resolution and ends the membership (UC-M-05).</summary>
 public sealed record TerminationSuggestionDto(Guid ClaimId, Guid MemberId, int? Number, string Name, string Reference, decimal Outstanding, DateOnly DueDate);
 
+/// <param name="Date">Day on which the letters were handed over or posted.</param>
+public sealed record LettersDeliveredInput(DateOnly Date, List<Guid>? ClaimIds);
+
 /// <summary>What the Kassier needs to know about the people behind the claims, without access to the member list.</summary>
 public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider clock, IOptions<ClubOptions> club)
 {
@@ -50,6 +53,29 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
         if (letters.Count == 0) throw new DomainException($"Für {year} gibt es keine offene Vorschreibung an ein Mitglied ohne E-Mail-Adresse.");
         return FeeNoticePdf.RenderAll(club.Value, letters, year, Today);
     }
+
+    /// <summary>
+    /// Notes that the printed letters went out, like a sent mail (UC-F-01). A claim that is already marked keeps its date.
+    /// Returns the number of claims marked.
+    /// </summary>
+    public async Task<int> MarkLettersAsync(int year, LettersDeliveredInput input, CancellationToken ct = default)
+    {
+        if (input.Date > Today) throw new DomainException("Das Datum der Zustellung darf nicht in der Zukunft liegen.");
+        if (input.Date < Today.AddYears(-1)) throw new DomainException("Das Datum der Zustellung liegt mehr als ein Jahr zurück. Bitte das Jahr prüfen.");
+        var ids = (input.ClaimIds ?? []).Distinct().ToList();
+        var claims = await (from c in db.FeeClaims join m in db.Members on c.MemberId equals m.Id
+            where ids.Contains(c.Id) && c.Year == year && c.Status == ClaimStatus.Open && m.Email.Trim() == "" select c).ToListAsync(ct);
+        if (ids.Count == 0 || claims.Count != ids.Count)
+            throw new DomainException("Als Brief vermerkt werden nur offene Forderungen von Mitgliedern ohne E-Mail-Adresse. Bitte die Seite neu laden.");
+        var marked = 0;
+        foreach (var c in claims.Where(c => c.NotifiedOn is null))
+        {
+            (c.NotifiedOn, c.NotifiedByLetter) = (input.Date, true);
+            marked++;
+        }
+        await db.SaveChangesAsync(ct);
+        return marked;
+    }
 }
 
 public static class FeePeopleEndpoints
@@ -64,6 +90,8 @@ public static class FeePeopleEndpoints
         fees.MapGet("/termination-suggestions", (FeePeopleService s, CancellationToken ct) => s.TerminationSuggestionsAsync(ct));
         fees.MapGet("/runs/{year:int}/letters.pdf", async (int year, FeePeopleService s, CancellationToken ct) =>
             Results.File(await s.LettersAsync(year, ct), "application/pdf", $"Vorschreibungen-{year}-Briefe.pdf"));
+        fees.MapPost("/runs/{year:int}/letters/delivered", async (int year, LettersDeliveredInput input, FeePeopleService s, CancellationToken ct) =>
+            new { marked = await s.MarkLettersAsync(year, input, ct) });
         fees.MapPost("/members/{id:guid}/pause", (Guid id, PauseInput input, DunningPauseService s, CancellationToken ct) => s.StartAsync(id, input, ct));
         fees.MapPost("/members/{id:guid}/pause/end", async (Guid id, EndPauseInput input, DunningPauseService s, CancellationToken ct) =>
         {

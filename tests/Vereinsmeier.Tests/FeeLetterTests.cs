@@ -90,6 +90,33 @@ public class FeeLetterTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Printed_letters_are_marked_as_delivered_like_a_sent_mail()
+    {
+        await using var app = new OnboardingApp(pg);
+        await SeedAsync(app);
+        var claims = await app.InScopeAsync((sp, _) => sp.GetRequiredService<FeeService>().CreateRunAsync(2027, new(2027, 2, 28)));
+        Guid[] letters = claims.Where(c => !c.Reference.EndsWith("0002")).Select(c => c.Id).ToArray();
+        Task<HttpResponseMessage> Mark(string date, Guid[] claimIds, string role = "kassier") =>
+            app.SendAsync(HttpMethod.Post, "/api/fees/runs/2027/letters/delivered", role, new { date, claimIds });
+
+        Assert.Contains("nicht in der Zukunft", await OnboardingApp.ErrorAsync(await Mark("2026-12-13", letters)));
+        Assert.Contains("mehr als ein Jahr", await OnboardingApp.ErrorAsync(await Mark("2025-12-11", letters)));
+        Assert.Contains("ohne E-Mail-Adresse", await OnboardingApp.ErrorAsync(await Mark("2026-12-11", claims.Select(c => c.Id).ToArray())));
+        Assert.Contains("ohne E-Mail-Adresse", await OnboardingApp.ErrorAsync(await Mark("2026-12-11", [])));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Mark("2026-12-11", letters, "rechnungspruefer")).StatusCode);
+
+        (await Mark("2026-12-11", letters[..1])).EnsureSuccessStatusCode();
+        // The first one keeps its date.
+        (await Mark("2026-12-12", letters)).EnsureSuccessStatusCode();
+        await app.InScopeAsync(async (_, db) =>
+        {
+            foreach (var (id, day) in new[] { (letters[0], 11), (letters[1], 12) })
+                Assert.Equal((new DateOnly(2026, 12, day), true), await db.FeeClaims.Where(c => c.Id == id).Select(c => new ValueTuple<DateOnly, bool>(c.NotifiedOn!.Value, c.NotifiedByLetter)).SingleAsync());
+            Assert.Equal(2, await db.AuditEntries.CountAsync(a => a.Entity == nameof(FeeClaim) && a.Changes.Contains("NotifiedByLetter") && a.Action != "Added"));
+        });
+    }
+
+    [Fact]
     public async Task The_QR_code_in_the_mail_has_iban_open_amount_and_reference()
     {
         await using var app = new OnboardingApp(pg);

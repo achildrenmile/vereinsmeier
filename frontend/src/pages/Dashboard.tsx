@@ -52,7 +52,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
       </>}
       {isFinance(roles) && <>
         <Card title={`Beiträge ${year} offen`}><p className="big">{open.length}</p><p className="muted">{eur(open.reduce((s, c) => s + c.amount - c.paidAmount, 0))}</p></Card>
-        <ApprovalTile />
+        <ApprovalTile praesidium={isPraesidium(roles)} />
         <Card title="Belege zu prüfen"><p className="big">{receipts?.length ?? '–'}</p></Card>
         <Card title="Zahlungen ohne Zuordnung"><p className="big">{unmatched?.length ?? '–'}</p></Card>
       </>}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, date, download, eur, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
-import { ApprovalInfo, OpenApprovals, type Approval } from '../cash/Approvals'
+import { ApprovalInfo, OpenApprovals, type Approval, type Approvals } from '../cash/Approvals'
 import { EntryReceipt, ReceiptSelect } from '../cash/ReceiptLink'
 import YearEnd from './YearEnd'
 
@@ -14,8 +14,8 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
   const [accounts, , reloadAcc] = useLoad(() => api.get<Account[]>('/api/cash/accounts'))
   const [entries, error, reload] = useLoad(() => api.get<Entry[]>(`/api/cash/entries?year=${year}`), [year])
   const [report, , reloadReport] = useLoad(() => api.get<Report>(`/api/cash/years/${year}/report`), [year])
-  const [approvals, , reloadApprovals] = useLoad(() => (canWrite ? api.get<Approval[]>(`/api/cash/approvals?year=${year}`) : Promise.resolve([])), [year])
-  const [waiting, , reloadWaiting] = useLoad(() => (canWrite ? api.get<Approval[]>('/api/cash/approvals') : Promise.resolve([])), [])
+  const [approvals, , reloadApprovals] = useLoad(() => (canWrite ? api.get<Approvals>(`/api/cash/approvals?year=${year}`) : Promise.resolve(null)), [year])
+  const [waiting, , reloadWaiting] = useLoad(() => (canWrite ? api.get<Approvals>('/api/cash/approvals') : Promise.resolve(null)), [])
   const [f, setF] = useState({ accountId: '', date: today(), amount: '', category: '', counterparty: '', text: '', receiptId: '' })
   const [acc, setAcc] = useState({ name: '', kind: 'Cash', openingBalance: '0', openingDate: `${new Date().getFullYear()}-01-01`, isMainBank: false })
   const refresh = () => { reload(); reloadReport(); reloadAcc(); reloadApprovals(); reloadWaiting() }
@@ -42,7 +42,7 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
         <ErrorBox error={actionError ?? error} />
       </Card>
 
-      <OpenApprovals list={waiting ?? []} onDone={refresh} />
+      <OpenApprovals list={waiting?.items ?? []} notice={canClose ? waiting?.notice ?? null : null} onDone={refresh} />
 
       {report && <YearEnd year={year} canWrite={canWrite} closed={report.closed} onChange={reloadReport} />}
 
@@ -64,7 +64,7 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
       </Card>}
 
       <Card title="Buchungen">
-        <table><tbody>{(entries ?? []).map(e => <EntryRow key={e.id} e={e} account={accName(e.accountId)} canWrite={canWrite} closed={report?.closed ?? true} approval={approvals?.find(a => a.entryId === e.id)} onDone={refresh} />)}</tbody></table>
+        <table><tbody>{(entries ?? []).map(e => <EntryRow key={e.id} e={e} account={accName(e.accountId)} canWrite={canWrite} closed={report?.closed ?? true} approval={approvals?.items.find(a => a.entryId === e.id)} onDone={refresh} />)}</tbody></table>
       </Card>
 
       {canWrite && <Card title="Konto anlegen">
@@ -88,16 +88,19 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
 function EntryRow({ e, account, canWrite, closed, approval, onDone }: { e: Entry; account: string; canWrite: boolean; closed: boolean; approval?: Approval; onDone: () => void }) {
   const [cat, setCat] = useState('')
   const [run, error, busy] = useAction(onDone)
+  const status = approval ? <ApprovalInfo a={approval} onDone={onDone} />
+    : e.status === 'Draft' ? <Badge tone="warn">Entwurf</Badge> : e.reviewPending ? <Badge tone="warn">nachträglich zu prüfen</Badge> : null
   return (
     <tr>
-      <td>{date(e.date)}</td><td>{account}</td><td className={e.amount < 0 ? 'neg' : ''}>{eur(e.amount)}</td>
+      <td className={e.amount < 0 ? 'only-sm neg' : 'only-sm'}>{eur(e.amount)}<br /><span className="muted">{date(e.date)}</span></td>
+      <td className="hide-sm">{date(e.date)}</td><td className="hide-sm">{account}</td><td className={e.amount < 0 ? 'hide-sm neg' : 'hide-sm'}>{eur(e.amount)}</td>
       <td className="wrap">{e.category === 'Nicht zugeordnet' && canWrite
         ? <><input className="short" value={cat} onChange={x => setCat(x.target.value)} placeholder="Kategorie" />
             <button className="secondary" disabled={!cat || busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/categorize`, { category: cat, receiptId: null }))}>OK</button></>
-        : e.category}<br /><span className="muted">{e.counterparty} {e.text}</span>
-        {canWrite ? <EntryReceipt entry={e} closed={closed} onDone={onDone} /> : e.receiptId && <div><Badge tone="ok">Beleg vorhanden</Badge></div>}</td>
-      <td className="wrap">{approval ? <ApprovalInfo a={approval} onDone={onDone} />
-        : e.status === 'Draft' ? <Badge tone="warn">Entwurf</Badge> : e.reviewPending ? <Badge tone="warn">nachträglich zu prüfen</Badge> : null}<ErrorBox error={error} /></td>
+        : e.category}<br /><span className="muted">{e.counterparty} {e.text}</span><div className="only-sm muted">{account}</div>
+        {canWrite ? <EntryReceipt entry={e} closed={closed} onDone={onDone} /> : e.receiptId && <div><Badge tone="ok">Beleg vorhanden</Badge></div>}
+        <div className="only-sm">{status}<ErrorBox error={error} /></div></td>
+      <td className="wrap hide-sm">{status}<ErrorBox error={error} /></td>
     </tr>
   )
 }

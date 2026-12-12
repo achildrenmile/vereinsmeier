@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, date, eur, openFile } from '../api'
+import { api, date, eur, openFile, today } from '../api'
 import ClaimList, { useFeePeople, type Claim, type WriteOff } from '../fees/ClaimList'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
@@ -21,11 +21,13 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Suggestion[]>('/api/fees/termination-suggestions'))
   const [writeOffs, writeOffError, reloadWriteOffs] = useLoad(() => api.get<WriteOff[]>('/api/fees/write-offs'))
   const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
+  const [delivered, setDelivered] = useState({ mark: true, on: today() })
   const [msg, setMsg] = useState<string | null>(null)
   const [people, peopleError, reloadPeople] = useFeePeople(year)
   const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices() })
   const open = (claims ?? []).filter(c => c.status === 'Open')
   const toPrint = (people ?? []).filter(p => p.withoutEmail && open.some(c => c.memberId === p.memberId))
+  const unmarked = open.filter(c => !c.notifiedOn && toPrint.some(p => p.memberId === c.memberId))
   const toMail = open.filter(c => !c.notifiedOn && !toPrint.some(p => p.memberId === c.memberId))
 
   return (
@@ -48,7 +50,17 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
         })}>Vorschreibungen per E-Mail senden ({toMail.length})</button>}
         {toPrint.length > 0 && <>
           <p>Ohne E-Mail-Adresse, bitte ausdrucken und verschicken: {toPrint.map(p => p.name).join(', ')}.</p>
-          <button className="secondary" disabled={busy} onClick={() => run(() => openFile(`/api/fees/runs/${year}/letters.pdf`))}>Briefe als PDF ({toPrint.length})</button>
+          {unmarked.length > 0 && <div className="row">
+            <label className="check"><input type="checkbox" checked={delivered.mark} onChange={e => setDelivered({ ...delivered, mark: e.target.checked })} />als zugestellt vermerken</label>
+            {delivered.mark && <Field label="Datum der Zustellung"><input type="date" max={today()} value={delivered.on} onChange={e => setDelivered({ ...delivered, on: e.target.value })} /></Field>}
+          </div>}
+          <button className="secondary" disabled={busy || (unmarked.length > 0 && delivered.mark && !delivered.on)} onClick={() => run(async () => {
+            await openFile(`/api/fees/runs/${year}/letters.pdf`)
+            if (delivered.mark && unmarked.length > 0) {
+              const r = await api.post<{ marked: number }>(`/api/fees/runs/${year}/letters/delivered`, { date: delivered.on, claimIds: unmarked.map(c => c.id) })
+              setMsg(`${r.marked} ${r.marked === 1 ? 'Brief' : 'Briefe'} als zugestellt vermerkt.`)
+            }
+          })}>Briefe als PDF ({toPrint.length})</button>
         </>}
         {msg && <p className="ok">{msg}</p>}
         <ErrorBox error={actionError ?? error} />
@@ -110,25 +122,29 @@ function TxRow({ t, claims, writeOffs, payments, refOf, onDone }: { t: Tx; claim
   const [claimId, setClaimId] = useState('')
   const late = writeOffs.find(w => plain(t.remittanceInfo ?? '').includes(plain(w.reference)))
   const [run, error, busy] = useAction(onDone)
-  return (
+  const actions = <>
+    <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
+      {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
+      {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
+        {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
+      </optgroup>}
+      {writeOffs.length > 0 && <optgroup label="Abgeschriebene Forderung">
+        {writeOffs.map(w => <option key={w.claimId} value={'w:' + w.claimId}>{w.reference} {w.name} (abgeschrieben {eur(w.amount)})</option>)}
+      </optgroup>}</select>
+    <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
+      ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
+      : claimId.startsWith('w:') ? api.post(`/api/fees/bank-transactions/${t.id}/assign-written-off`, { claimId: claimId.slice(2) })
+      : api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
+    <ErrorBox error={error} />
+  </>
+  // On a phone the choice gets a line of its own below the credit.
+  return <>
     <tr>
-      <td>{date(t.bookingDate)}</td><td>{eur(t.amount)}</td><td>{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span>
+      <td><span className="hide-sm">{date(t.bookingDate)}</span><span className="only-sm">{eur(t.amount)}<br /><span className="muted">{date(t.bookingDate)}</span></span></td>
+      <td className="hide-sm">{eur(t.amount)}</td><td className="wrap">{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span>
         {late && <p className="warning">Die Forderung {late.reference} ({late.name}) wurde am {date(late.at)} abgeschrieben. Bitte entscheiden, wohin die Zahlung gehört.</p>}</td>
-      <td>
-        <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
-          {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
-          {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
-            {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
-          </optgroup>}
-          {writeOffs.length > 0 && <optgroup label="Abgeschriebene Forderung">
-            {writeOffs.map(w => <option key={w.claimId} value={'w:' + w.claimId}>{w.reference} {w.name} (abgeschrieben {eur(w.amount)})</option>)}
-          </optgroup>}</select>
-        <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
-          ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
-          : claimId.startsWith('w:') ? api.post(`/api/fees/bank-transactions/${t.id}/assign-written-off`, { claimId: claimId.slice(2) })
-          : api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
-        <ErrorBox error={error} />
-      </td>
+      <td className="hide-sm">{actions}</td>
     </tr>
-  )
+    <tr className="only-sm"><td colSpan={2} className="wrap">{actions}</td></tr>
+  </>
 }

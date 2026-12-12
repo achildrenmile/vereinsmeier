@@ -11,8 +11,7 @@ namespace Vereinsmeier.Tests;
 public sealed class SwitchableActor(string name) : ICurrentActor
 {
     public string Name { get; set; } = name;
-    public string? Account { get; set; }
-    public string? Function { get; set; }
+    public string? Account => Name;
 }
 
 [Trait("Category", "Integration")]
@@ -44,12 +43,12 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var big = await cash.AddAsync(new(bank.Id, new DateOnly(2026, 3, 2), -250m, "Ausrüstung", "Funkhandel", "Antenne", null));
         Assert.Equal(EntryStatus.Draft, big.Status);
         var approvals = new ExpenseApprovalService(db, actor, TimeProvider.System, Options.Create(Club));
-        actor.Function = Roles.Vizepraesident;
+        await Officers.AddAsync(db, ("kassier", "Kassier"), ("vize", "Vizepräsident"), ("praesident", "Präsident"));
         await Assert.ThrowsAsync<DomainException>(() => approvals.ApproveAsync(big.Id)); // entered by the same user name
 
-        (actor.Name, actor.Function) = ("vize", Roles.Vizepraesident);
+        actor.Name = "vize";
         Assert.Equal(EntryStatus.Draft, (await approvals.ApproveAsync(big.Id)).Status);
-        (actor.Name, actor.Function) = ("praesident", Roles.Praesident);
+        actor.Name = "praesident";
         var approved = await approvals.ApproveAsync(big.Id);
         Assert.Equal(EntryStatus.Approved, approved.Status);
         Assert.Equal("praesident", approved.ApprovedBy);
@@ -73,9 +72,10 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
         await Assert.ThrowsAsync<DomainException>(() => cash.CloseAsync(2026));
         var approvals = new ExpenseApprovalService(db, actor, TimeProvider.System, Options.Create(Club));
-        foreach (var function in new[] { Roles.Vizepraesident, Roles.Praesident })
+        await Officers.AddAsync(db, ("vize", "Vizepräsident"), ("praesident", "Präsident"));
+        foreach (var name in new[] { "vize", "praesident" })
         {
-            (actor.Name, actor.Function) = (function, function);
+            actor.Name = name;
             await approvals.ApproveAsync(draft.Id);
         }
         await new YearEndService(db, actor, TimeProvider.System).RecordAsync(2026, bank.Id, new(320m, false));

@@ -124,6 +124,7 @@ public static class EndpointAccessTable
         new("/api/fees/runs/notices", "GET", Finance),
         new("/api/fees/runs/{year:int}", "POST", Finance),
         new("/api/fees/runs/{year:int}/letters.pdf", "GET", Finance),
+        new("/api/fees/runs/{year:int}/letters/delivered", "POST", Finance),
         new("/api/fees/runs/{year:int}/notify", "POST", Finance),
         new("/api/fees/runs/{year:int}/preview", "GET", Finance),
         new("/api/fees/termination-suggestions", "GET", Finance),

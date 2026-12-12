@@ -132,8 +132,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var pauses = await db.DunningPauses.AsNoTracking().Where(p => p.MemberId == member.Id).OrderBy(p => p.StartedAt).ToListAsync(ct);
         var accounts = links.Where(l => l.Status == LinkStatus.Confirmed).Select(l => l.Subject).ToList();
         var approvals = await (from a in db.ExpenseApprovals.AsNoTracking() join e in db.CashEntries.AsNoTracking() on a.EntryId equals e.Id
-            where accounts.Contains(a.Account) orderby a.At select new { a.Function, a.By, a.At, e.Date, e.Amount }).ToListAsync(ct);
-        var entered = await db.CashEntries.AsNoTracking().Where(e => e.CreatedByAccount != null && accounts.Contains(e.CreatedByAccount)).OrderBy(e => e.Date)
+            where a.MemberId == member.Id || accounts.Contains(a.Account) orderby a.At select new { a.Function, a.By, a.At, e.Date, e.Amount }).ToListAsync(ct);
+        var entered = await db.CashEntries.AsNoTracking().Where(e => e.CreatedByMemberId == member.Id || (e.CreatedByAccount != null && accounts.Contains(e.CreatedByAccount))).OrderBy(e => e.Date)
             .Select(e => new { e.Date, e.Amount, e.Text, e.CreatedBy, e.CreatedByFunction }).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
@@ -201,7 +201,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             feeClaims = claims.Select(c => new
             {
                 c.Id, c.Year, c.Category, c.Amount, c.PaidAmount, c.Outstanding, c.DueDate, c.Reference, Status = c.Status.ToString(),
-                c.NotifiedOn, c.DunningLevel, c.LastDunningOn,
+                c.NotifiedOn, c.NotifiedByLetter, c.DunningLevel, c.LastDunningOn,
             }),
             writeOffs = writeOffs.Select(w => new { w.ClaimId, w.Amount, w.Reason, w.At, w.ResolutionId }),
             dunningPauses = pauses.Select(p => new { p.StartsOn, p.Until, p.Reason, p.EndedAt, p.EndReason }),

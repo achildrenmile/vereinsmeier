@@ -35,9 +35,12 @@ public sealed class CashEntry : IAudited
     public Guid? ApplicationId { get; set; }
     public EntryStatus Status { get; set; }
     public string CreatedBy { get; set; } = "";
-    /// <summary>Account (sub) and Präsidium role of the person who entered it, at that time. Null for older entries and imports.</summary>
+    /// <summary>Account (sub) of the person who entered it. Null for older entries and imports.</summary>
     [AuditRedacted, JsonIgnore]
     public string? CreatedByAccount { get; set; }
+    /// <summary>The member this account was linked to, if any, and the function from the term of that day.</summary>
+    [JsonIgnore]
+    public Guid? CreatedByMemberId { get; set; }
     public string? CreatedByFunction { get; set; }
     /// <summary>The last person who approved; all of them are in <see cref="ExpenseApproval"/>.</summary>
     public string? ApprovedBy { get; set; }

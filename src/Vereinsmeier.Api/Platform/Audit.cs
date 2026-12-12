@@ -43,8 +43,6 @@ public interface ICurrentActor
     string Name { get; }
     /// <summary>Account id of the login (sub); null outside a request.</summary>
     string? Account => null;
-    /// <summary>Highest Präsidium role of the login; null for everybody else.</summary>
-    string? Function => null;
 }
 
 public sealed class SystemActor : ICurrentActor
@@ -60,8 +58,6 @@ public sealed class HttpActor(IHttpContextAccessor http) : ICurrentActor
         ?? "system";
 
     public string? Account => http.HttpContext?.User.FindFirst("sub")?.Value;
-
-    public string? Function => http.HttpContext?.User is { } user ? Cash.ExpenseApprovalRules.FunctionOf(user.IsInRole) : null;
 }
 
 /// <summary>Writes audit entries in the same SaveChanges as the change itself.</summary>

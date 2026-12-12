@@ -109,7 +109,7 @@ public class MinutesTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await using var app = new OnboardingApp(pg);
         var people = await PraesidiumAsync(app);
         await InvitedAsync(app);
-        await app.JsonAsync(Post, "/api/resolutions", P, new { body = "Praesidium", title = "Ankauf", text = "", yes = 3, no = 0, abstain = 0 });
+        await app.JsonAsync(Post, "/api/resolutions", P, new { body = "Praesidium", title = "Ankauf", text = "", yes = 3, no = 0, abstain = 0, reason = "keine Sitzung nötig" });
         await app.InScopeAsync(async (sp, db) =>
         {
             var (gov, res) = (sp.GetRequiredService<GovernanceService>(), sp.GetRequiredService<ResolutionService>());

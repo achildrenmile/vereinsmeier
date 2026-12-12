@@ -34,7 +34,7 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
             VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
             INSERT INTO fee_claims (id, member_id, year, category, amount, paid_amount, due_date, reference, status, dunning_level, dunning_paused)
-            VALUES ({claim}, {member}, 2026, 'single', 30, 30, '2026-03-01', 'MV-2026-0001', 'Paid', 0, false);
+            VALUES ({claim}, {member}, 2026, 'single', 30, 30, '2026-03-01', 'MV-2026-0001', 'Paid', 0, true);
             INSERT INTO bank_transactions (id, external_id, booking_date, amount, counterparty_name, remittance_info, matched_claim_id, ignored)
             VALUES ({tx}, 'T1', '2026-02-20', 30, 'Anna Musterfrau', 'MV-2026-0001', {claim}, false);
             INSERT INTO cash_accounts (id, name, kind, opening_balance, opening_date, is_main_bank)
@@ -48,6 +48,9 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
 
         Assert.Equal((member, "Musterfrau"), await db.Members.Select(m => new ValueTuple<Guid, string>(m.Id, m.LastName)).SingleAsync());
         Assert.Equal((ClaimStatus.Paid, 30m), await db.FeeClaims.Select(c => new ValueTuple<ClaimStatus, decimal>(c.Status, c.PaidAmount)).SingleAsync());
+        // The old pause flag of the claim is a pause of the member now, not a mark for a letter.
+        Assert.Equal(member, (await db.DunningPauses.SingleAsync()).MemberId);
+        Assert.False((await db.FeeClaims.SingleAsync()).NotifiedByLetter);
         var credit = await db.BankTransactions.SingleAsync();
         Assert.Equal((claim, null), (credit.MatchedClaimId!.Value, credit.MatchedApplicationId));
         var line = await db.CashEntries.SingleAsync();

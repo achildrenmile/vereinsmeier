@@ -144,4 +144,36 @@ public class ClaimWriteOffTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             Assert.Equal(1, await db.FeeClaims.CountAsync());
         });
     }
+
+    [Fact]
+    public async Task Late_cash_for_a_written_off_claim_needs_a_decision_and_is_booked()
+    {
+        await using var app = new OnboardingApp(pg);
+        var (_, claim) = await SeedAsync(app);
+        await app.InScopeAsync((_, db) => { db.CashAccounts.Add(new CashAccount { Name = "Handkassa", Kind = AccountKind.Cash, OpeningDate = new(2026, 1, 1) }); return db.SaveChangesAsync(); });
+        (await WriteOffAsync(app, claim.Id)).EnsureSuccessStatusCode();
+        Task<HttpResponseMessage> Pay(decimal amount, bool writtenOff, string role = "kassier") =>
+            app.SendAsync(HttpMethod.Post, $"/api/fees/claims/{claim.Id}/payments", role, new { kind = "Cash", date = "2026-12-12", amount, writtenOff });
+        Assert.Contains("wurde abgeschrieben", await OnboardingApp.ErrorAsync(await Pay(5m, false)));
+        Assert.Contains("20", await OnboardingApp.ErrorAsync(await Pay(20.01m, true)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pay(5m, true, "rechnungspruefer")).StatusCode);
+
+        async Task PaidAsync(decimal amount, ClaimStatus status, decimal total)
+        {
+            (await Pay(amount, true)).EnsureSuccessStatusCode();
+            await app.InScopeAsync(async (_, db) =>
+            {
+                var c = await db.FeeClaims.SingleAsync();
+                Assert.Equal((status, total, 0m), (c.Status, c.PaidAmount, c.Outstanding));
+            });
+        }
+        await PaidAsync(5m, ClaimStatus.Cancelled, 15m); // a part changes nothing about the write-off
+        await PaidAsync(15m, ClaimStatus.Paid, 30m);
+        Assert.Contains("nicht mehr offen", await OnboardingApp.ErrorAsync(await Pay(1m, true)));
+        await app.InScopeAsync(async (_, db) =>
+        {
+            Assert.Equal(20m, (await db.ClaimWriteOffs.SingleAsync()).Amount);
+            Assert.Equal(20m, await db.CashEntries.Where(e => e.FeeClaimId == claim.Id && e.Category == CashCategories.Fees).SumAsync(e => e.Amount));
+        });
+    }
 }

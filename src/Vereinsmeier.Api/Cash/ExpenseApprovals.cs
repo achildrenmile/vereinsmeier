@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Cash;
@@ -9,8 +10,8 @@ namespace Vereinsmeier.Api.Cash;
 public sealed class ExpenseApprovalOptions
 {
     /// <summary>
-    /// Login roles that the person who entered the expense and the persons who approve it must cover together, each by
-    /// its own account. Empty: the default, the Präsident and one Vizepräsident.
+    /// Functions that the person who entered the expense and the persons who approve it must cover together, each person
+    /// one. Written as the role of the function in the office settings. Empty: the Präsident and one Vizepräsident.
     /// </summary>
     public List<string> RequiredFunctions { get; set; } = [];
 
@@ -27,8 +28,10 @@ public sealed class ExpenseApproval : IAudited
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid EntryId { get; set; }
-    /// <summary>Login role at that time, e.g. "praesident".</summary>
+    /// <summary>From the term of that day, written as the role of the function, e.g. "praesident".</summary>
     public string Function { get; set; } = "";
+    /// <summary>The member the account was linked to.</summary>
+    public Guid MemberId { get; set; }
     /// <summary>Account id from the login (sub).</summary>
     [AuditRedacted]
     public string Account { get; set; } = "";
@@ -38,10 +41,10 @@ public sealed class ExpenseApproval : IAudited
 
 public static class ExpenseApprovalRules
 {
-    /// <summary>Functions that can approve, the higher one first: with combined roles it is the one that counts.</summary>
+    /// <summary>Functions that can approve, the higher one first: with several terms it is the one that counts.</summary>
     public static readonly IReadOnlyList<string> Functions = [Roles.Praesident, Roles.Vizepraesident];
 
-    public static string? FunctionOf(Func<string, bool> hasRole) => Functions.FirstOrDefault(hasRole);
+    public static string? FunctionOf(Func<string, bool> holds) => Functions.FirstOrDefault(holds);
 
     public static string Label(string function) => function == Roles.Praesident ? "Präsident" : "Vizepräsident";
 
@@ -62,22 +65,38 @@ public sealed record ApprovalPersonDto(string Function, string By, DateTimeOffse
 /// <param name="State">"Approval": a draft that waits; "Review": booked by the bank import, to be checked afterwards; "Done".</param>
 /// <param name="EnteredAs">Function of the person who entered it, if it counts.</param>
 /// <param name="Missing">Plain text: whose approval is missing.</param>
-/// <param name="CanState">The signed-in person entered this draft before functions were recorded and can add their own now.</param>
+/// <param name="CanState">The signed-in person entered this draft without a recorded function and can add their own now.</param>
 public sealed record ApprovalDto(Guid EntryId, DateOnly Date, decimal Amount, string? Counterparty, string Text, string State, string EnteredBy, string? EnteredAs,
     List<ApprovalPersonDto> Approvals, string? Missing, bool CanApprove, bool CanState);
+
+/// <param name="Notice">Why the signed-in person cannot approve anything at the moment; only of interest to the Präsidium.</param>
+public sealed record ApprovalsDto(string? Notice, List<ApprovalDto> Items);
 
 /// <summary>
 /// Approval of expenses above the limit by the Präsident together with one Vizepräsident, and the later check of bank
 /// debits above the limit. The person who entered the expense covers their own function, but never approves it.
+/// Functions come from the terms of that day through the confirmed account link, not from the login role.
 /// </summary>
 public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, TimeProvider clock, IOptions<ClubOptions> club)
 {
     private string Account => actor.Account ?? actor.Name;
 
-    /// <summary>By account; entries from before accounts were stored are compared by user name.</summary>
-    private bool IsCreator(CashEntry e) => e.CreatedByAccount is { } account ? account == Account : string.Equals(e.CreatedBy, actor.Name, StringComparison.OrdinalIgnoreCase);
+    private sealed record Person(Guid? MemberId, string? Function, string? Notice);
 
-    private static bool LacksFunction(CashEntry e) => e.Status == EntryStatus.Draft && e.CreatedByAccount is null && e.CreatedByFunction is null;
+    private async Task<Person> MeAsync(CancellationToken ct)
+    {
+        var holder = await OfficeHolder.FindAsync(db, club.Value.Offices, actor.Account, ClubTime.Today(clock), ct);
+        var function = ExpenseApprovalRules.FunctionOf(holder.Functions.Contains);
+        return new(holder.MemberId, function, function is not null ? null
+            : "Du kannst gerade keine Ausgaben freigeben. " + (holder.Notice ?? "Freigeben können nur der Präsident und die Vizepräsidenten."));
+    }
+
+    /// <summary>By member, so a second account of the same person changes nothing, else by account; entries from before accounts were stored by user name.</summary>
+    private bool IsCreator(CashEntry e, Person me) => (e.CreatedByMemberId is { } member && member == me.MemberId) || (e.CreatedByAccount is { } account ? account == Account : string.Equals(e.CreatedBy, actor.Name, StringComparison.OrdinalIgnoreCase));
+
+    private static bool LacksFunction(CashEntry e) => e.Status == EntryStatus.Draft && e.CreatedByFunction is null;
+
+    private bool HasApproved(ExpenseApproval a, Person me) => a.Account == Account || a.MemberId == me.MemberId;
 
     private List<string> Missing(CashEntry e, IReadOnlyCollection<ExpenseApproval> approvals) =>
         ExpenseApprovalRules.Missing(club.Value.ExpenseApproval.Required(), approvals.Select(a => (string?)a.Function).Prepend(e.CreatedByFunction));
@@ -93,15 +112,16 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
     /// <summary>Approves a draft or confirms a bank debit, whichever the entry waits for.</summary>
     public async Task<CashEntry> ApproveAsync(Guid entryId, CancellationToken ct = default)
     {
-        var function = actor.Function ?? throw new DomainException("Freigeben können nur der Präsident und die Vizepräsidenten.");
+        var me = await MeAsync(ct);
+        if (me is not { Function: { } function, MemberId: { } member }) throw new DomainException(me.Notice!);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var (e, approvals) = await LoadAsync(entryId, ct);
-        if (IsCreator(e)) throw new DomainException("Vier-Augen-Prinzip: Die eigene Buchung kannst du nicht selbst freigeben.");
-        if (approvals.Any(a => a.Account == Account)) throw new DomainException("Du hast diese Buchung bereits freigegeben. Es fehlt noch: " + MissingText(e, approvals) + ".");
+        if (IsCreator(e, me)) throw new DomainException("Vier-Augen-Prinzip: Die eigene Buchung kannst du nicht selbst freigeben.");
+        if (approvals.Any(a => HasApproved(a, me))) throw new DomainException("Du hast diese Buchung bereits freigegeben. Es fehlt noch: " + MissingText(e, approvals) + ".");
         var missing = Missing(e, approvals);
         if (missing.Count > 0 && !missing.Contains(function)) throw new DomainException($"Deine Freigabe ist hier nicht nötig. Es fehlt noch: {MissingText(e, approvals)}.");
 
-        var approval = new ExpenseApproval { EntryId = e.Id, Function = function, Account = Account, By = actor.Name, At = clock.GetUtcNow() };
+        var approval = new ExpenseApproval { EntryId = e.Id, Function = function, MemberId = member, Account = Account, By = actor.Name, At = clock.GetUtcNow() };
         db.ExpenseApprovals.Add(approval);
         approvals.Add(approval);
         if (MissingText(e, approvals) is null)
@@ -115,15 +135,18 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
     }
 
     /// <summary>
-    /// For a draft from before functions were recorded: the person who entered it adds account and function. This is no
-    /// approval. Without it, an expense entered by the only Präsident could never be approved.
+    /// For a draft without a function, entered before functions were recorded or before link and term were in order: the
+    /// person who entered it adds the own function. This is no approval. Without it, an expense entered by the only
+    /// Präsident could never be approved.
     /// </summary>
     public async Task<CashEntry> StateFunctionAsync(Guid entryId, CancellationToken ct = default)
     {
+        var me = await MeAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var (e, _) = await LoadAsync(entryId, ct);
-        if (!LacksFunction(e) || !IsCreator(e)) throw new DomainException("Das geht nur bei einem eigenen Entwurf, zu dem noch keine Funktion gespeichert ist.");
-        (e.CreatedByAccount, e.CreatedByFunction) = (Account, actor.Function);
+        if (!LacksFunction(e) || !IsCreator(e, me)) throw new DomainException("Das geht nur bei einem eigenen Entwurf, zu dem noch keine Funktion gespeichert ist.");
+        if (me.Function is null) throw new DomainException(me.Notice!);
+        (e.CreatedByAccount, e.CreatedByMemberId, e.CreatedByFunction) = (Account, me.MemberId, me.Function);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return e;
@@ -142,9 +165,10 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
     }
 
     /// <summary>Without a year everything that is open; with a year also what is done.</summary>
-    public async Task<List<ApprovalDto>> ListAsync(int? year, CancellationToken ct = default)
+    public async Task<ApprovalsDto> ListAsync(int? year, CancellationToken ct = default)
     {
         if (year is < 1 or > 9998) throw new DomainException("Ungültiges Jahr.");
+        var me = await MeAsync(ct);
         var query = db.CashEntries.AsNoTracking();
         if (year is { } y)
         {
@@ -155,7 +179,7 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
         var entries = await query.OrderBy(e => e.Date).ToListAsync(ct);
         var ids = entries.Select(e => e.Id).ToList();
         var approvals = (await db.ExpenseApprovals.AsNoTracking().Where(a => ids.Contains(a.EntryId)).OrderBy(a => a.At).ToListAsync(ct)).ToLookup(a => a.EntryId);
-        return entries.Select(e =>
+        return new(me.Notice, entries.Select(e =>
         {
             var given = approvals[e.Id].ToList();
             var open = e.Status == EntryStatus.Draft || e.ReviewPending;
@@ -163,9 +187,9 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
             return new ApprovalDto(e.Id, e.Date, e.Amount, e.Counterparty, e.Text, !open ? "Done" : e.Status == EntryStatus.Draft ? "Approval" : "Review",
                 e.CreatedBy, e.CreatedByFunction is { } f ? ExpenseApprovalRules.Label(f) : null,
                 given.Select(a => new ApprovalPersonDto(ExpenseApprovalRules.Label(a.Function), a.By, a.At)).ToList(), open ? MissingText(e, given) : null,
-                open && actor.Function is { } mine && !IsCreator(e) && given.All(a => a.Account != Account) && (missing.Count == 0 || missing.Contains(mine)),
-                open && LacksFunction(e) && actor.Function is not null && IsCreator(e));
-        }).ToList();
+                open && me.Function is { } mine && !IsCreator(e, me) && !given.Any(a => HasApproved(a, me)) && (missing.Count == 0 || missing.Contains(mine)),
+                open && LacksFunction(e) && me.Function is not null && IsCreator(e, me));
+        }).ToList());
     }
 }
 
