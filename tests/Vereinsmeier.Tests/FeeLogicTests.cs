@@ -79,9 +79,9 @@ public class FeeLogicTests
     [Fact]
     public void Paused_or_paid_claims_get_no_dunning()
     {
-        var paused = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 1, 1), DunningPaused = true };
+        var paused = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 1, 1), MemberId = Guid.NewGuid() };
         var paid = new FeeClaim { Amount = 30m, PaidAmount = 30m, DueDate = new DateOnly(2026, 1, 1), Status = ClaimStatus.Paid };
-        Assert.Empty(Dunning.Due([paused, paid], new DateOnly(2026, 6, 1), Club));
+        Assert.Empty(Dunning.Due([paused, paid], new DateOnly(2026, 6, 1), Club, new HashSet<Guid> { paused.MemberId }));
     }
 
     [Fact]

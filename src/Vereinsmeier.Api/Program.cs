@@ -37,7 +37,7 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
 builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
-builder.Services.AddScoped<FeeService>();
+builder.Services.AddScoped<FeeService>().AddFeePeople();
 builder.Services.AddScoped<CashService>();
 builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
 builder.Services.AddScoped<InventoryService>();
@@ -232,7 +232,7 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
 });
 fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
     await s.TerminationSuggestionsAsync(ClubTime.Today(clock), ct));
-api.MapPaymentEndpoints();
+api.MapPaymentEndpoints().MapFeePeople();
 
 // Receipts
 var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);

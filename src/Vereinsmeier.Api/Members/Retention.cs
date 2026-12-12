@@ -279,6 +279,11 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             AuditRedaction.Mark(c);
             db.MemberFeeChanges.Remove(c);
         }
+        foreach (var p in await db.DunningPauses.Where(p => p.MemberId == m.Id).ToListAsync(ct))
+        {
+            AuditRedaction.Mark(p);
+            db.DunningPauses.Remove(p);
+        }
         await PersonalData.AnonymiseAsync(db, m.Id, oldEmail, await db.Members.AnyAsync(o => o.Id != m.Id && o.Email.ToLower() == oldEmail.ToLower(), ct), ct);
         foreach (var t in await db.AuditorTerms.Where(t => t.MemberId == m.Id && t.EndNote != null).ToListAsync(ct))
         {

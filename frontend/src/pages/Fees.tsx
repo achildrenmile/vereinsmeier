@@ -1,10 +1,9 @@
-import { Fragment, useState } from 'react'
-import { api, date, eur, openFile } from '../api'
-import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import { useState } from 'react'
+import { api, date, eur } from '../api'
+import ClaimList, { useFeePeople, type Claim } from '../fees/ClaimList'
+import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
-import PaymentForm from '../components/PaymentForm'
 
-type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null }
 type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string }
 type Notices = { exempt: string[]; warnings: string[] }
 type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
@@ -17,11 +16,11 @@ export default function Fees() {
   const [claims, error, reload] = useLoad(() => api.get<Claim[]>(`/api/fees/claims?year=${year}`), [year])
   const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
   const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
-  const [suggestions] = useLoad(() => api.get<Claim[]>('/api/fees/termination-suggestions'))
+  const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Claim[]>('/api/fees/termination-suggestions'))
   const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
   const [msg, setMsg] = useState<string | null>(null)
-  const [paying, setPaying] = useState<string | null>(null)
-  const [run, actionError, busy] = useAction(() => { reload(); reloadTx(); reloadNotices() })
+  const [people, peopleError, reloadPeople] = useFeePeople(year)
+  const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices() })
   const open = (claims ?? []).filter(c => c.status === 'Open')
 
   return (
@@ -71,20 +70,8 @@ export default function Fees() {
         <ul>{suggestions!.map(c => <li key={c.id}>{c.reference}: {eur(c.amount - c.paidAmount)} offen seit {date(c.dueDate)}</li>)}</ul>
       </Card>}
 
-      <Card title={`Forderungen ${year}`}>
-        <table>
-          <thead><tr><th>Referenz</th><th>Betrag</th><th>Status</th><th></th></tr></thead>
-          <tbody>{(claims ?? []).map(c => (
-            <Fragment key={c.id}>
-            <tr><td>{c.reference}</td><td>{eur(c.amount)}{c.status === 'Open' && c.paidAmount > 0 && <><br /><span className="muted">offen {eur(c.amount - c.paidAmount)}</span></>}</td>
-              <td>{c.status === 'Paid' ? <Badge tone="ok">bezahlt</Badge> : c.dunningLevel > 0 ? <Badge tone="bad">Mahnstufe {c.dunningLevel}</Badge> : <Badge tone="warn">{c.paidAmount > 0 ? 'teilweise bezahlt' : 'offen'}</Badge>}</td>
-              <td><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
-                {c.status === 'Open' && <button className="link" onClick={() => setPaying(paying === c.id ? null : c.id)}>Zahlung erfassen</button>}</td></tr>
-            {paying === c.id && <tr><td colSpan={4} style={{ whiteSpace: "normal" }}><PaymentForm claim={c} onCancel={() => setPaying(null)} onDone={() => { setPaying(null); reload(); reloadUnlinked() }} /></td></tr>}
-            </Fragment>
-          ))}</tbody>
-        </table>
-      </Card>
+      <ErrorBox error={peopleError} />
+      <ClaimList year={year} claims={claims ?? []} people={people ?? []} onChanged={() => { reload(); reloadPeople(); reloadUnlinked(); reloadSuggestions() }} />
     </>
   )
 }

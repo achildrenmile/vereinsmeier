@@ -58,7 +58,7 @@ public static class ProcessingTemplates
             "Vorschreibung der Beiträge mit Zahlungscode, Einlesen von Kontoauszügen, Zuordnung von Zahlungen, Erinnerungen und Mahnungen",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. c DSGVO (Aufbewahrung nach § 132 BAO)",
             "Mitglieder, Antragstellende, weitere Personen mit Zahlungen auf das Vereinskonto",
-            "Beitragsjahr, Kategorie, Betrag, Fälligkeit, Verwendungszweck, Mahnstufe, Zahlername, IBAN, Buchungstag und Buchungstext",
+            "Beitragsjahr, Kategorie, Betrag, Fälligkeit, Verwendungszweck, Mahnstufe, Mahnpause mit Begründung, Zahlername, IBAN, Buchungstag und Buchungstext",
             "Intern: Präsidium, Kassier. Extern: kontoführende Bank; [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
         new(Cash, "Kassabuch, Belege und Rechnungsprüfung",
             "Aufzeichnung der Einnahmen und Ausgaben, Ablage und Texterkennung von Belegen auf dem eigenen Server, Freigabe von Ausgaben, Jahresabschluss, Rechnungsprüfung",

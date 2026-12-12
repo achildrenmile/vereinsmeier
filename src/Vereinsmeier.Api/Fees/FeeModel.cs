@@ -18,7 +18,6 @@ public sealed class FeeClaim : IAudited
     public DateOnly? NotifiedOn { get; set; }
     public int DunningLevel { get; set; }
     public DateOnly? LastDunningOn { get; set; }
-    public bool DunningPaused { get; set; }
 
     public decimal Outstanding => Amount - PaidAmount;
 }

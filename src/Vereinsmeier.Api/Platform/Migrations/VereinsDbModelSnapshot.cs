@@ -946,6 +946,60 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("bank_transactions", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Fees.DunningPause", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("EndReason")
+                        .HasColumnType("text")
+                        .HasColumnName("end_reason");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("EndedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("ended_by");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("started_by");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.Property<DateOnly?>("Until")
+                        .HasColumnType("date")
+                        .HasColumnName("until");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dunning_pauses");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_dunning_pauses_member_id");
+
+                    b.ToTable("dunning_pauses", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Fees.FeeClaim", b =>
                 {
                     b.Property<Guid>("Id")
@@ -970,10 +1024,6 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<int>("DunningLevel")
                         .HasColumnType("integer")
                         .HasColumnName("dunning_level");
-
-                    b.Property<bool>("DunningPaused")
-                        .HasColumnType("boolean")
-                        .HasColumnName("dunning_paused");
 
                     b.Property<DateOnly?>("LastDunningOn")
                         .HasColumnType("date")

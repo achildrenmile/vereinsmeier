@@ -99,12 +99,13 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
     public async Task<List<DunningAction>> DueDunningAsync(DateOnly today, CancellationToken ct = default)
     {
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
-        return Dunning.Due(open, today, Club);
+        return Dunning.Due(open, today, Club, await Dunning.SkipAsync(db, today, ct));
     }
 
     public async Task<List<FeeClaim>> TerminationSuggestionsAsync(DateOnly today, CancellationToken ct = default)
     {
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
-        return open.Where(c => Dunning.SuggestTermination(c, today, Club)).ToList();
+        var skip = await Dunning.SkipAsync(db, today, ct);
+        return open.Where(c => !skip.Contains(c.MemberId) && Dunning.SuggestTermination(c, today, Club)).ToList();
     }
 }

@@ -30,7 +30,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 
 **UC-F-02 Bank import and matching** – Kassier uploads CAMT.053 (or bank CSV) → lines matched by reference, then amount and name → unmatched lines to a manual queue; duplicates ignored by bank transaction ID. MVP.
 
-**UC-F-03 Dunning** – levels configurable (default: reminder 14 days after due, 2nd reminder 30 days after, termination suggestion at 2 months), mail text per level, pause per member. AC: Given a due date of 2026-12-11 and no payment, Then a reminder goes out on 2026-12-25 and the member is on the termination list from 2027-02-12. MVP.
+**UC-F-03 Dunning** – levels configurable (default: reminder 14 days after due, 2nd reminder 30 days after, termination suggestion at 2 months), mail text per level, pause per member. Pause: the Kassier sets it with a reason and an optional last day and ends it with a reason; it starts on the day it is entered. While it lasts the member gets no reminders and no termination suggestion, the fee list shows it, and the claims stay open; afterwards the highest level that is due is sent. AC: Given a pause, When reminders are due, Then none goes out. AC: Given a due date of 2026-12-11 and no payment, Then a reminder goes out on 2026-12-25 and the member is on the termination list from 2027-02-12. MVP.
 
 **UC-F-04 Manual payment and cash payment** – recorded with receipt in the cash book. MVP.
 

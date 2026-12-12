@@ -37,7 +37,7 @@ public static class RetentionPeriods
             ProcessingTemplates.Fees =>
             [
                 $"Zahlername, IBAN und Verwendungszweck zugeordneter Zahlungen: Entfernung nach {Years(financial)} ab Ende des Kalenderjahres (§ 132 BAO), sofern das Mitglied anonymisiert ist.",
-                "Beitragsvorschreibungen bleiben ohne Namen erhalten.",
+                "Beitragsvorschreibungen bleiben ohne Namen erhalten. Mahnpausen samt Begründung: Löschung mit der Anonymisierung des Mitglieds.",
                 "Bankzeilen ohne Zuordnung zu einem Mitglied löscht die App nicht automatisch.",
             ],
             ProcessingTemplates.Cash =>
