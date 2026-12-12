@@ -71,8 +71,8 @@ export default function Audit({ canAudit, canAnswer }: { canAudit: boolean; canA
 
       {(receipts ?? []).length > 0 && <Card title="Belege des Jahres">
         <table><tbody>{receipts!.map(r => <tr key={r.id}>
-          <td>{date(r.date)}</td><td>{eur(r.amount)}</td><td>{r.supplier}<br /><span className="muted">{r.category}</span></td>
-          <td><button className="link" onClick={() => openFile(`/api/audit/receipts/${r.id}/file`).catch(e => setFileError(String(e.message ?? e)))}>{r.filedName?.split('/').pop() ?? r.originalFileName}</button></td>
+          <td>{date(r.date)}</td><td>{eur(r.amount)}</td><td className="wrap">{r.supplier}<br /><span className="muted">{r.category}</span></td>
+          <td className="wrap"><button className="link" onClick={() => openFile(`/api/audit/receipts/${r.id}/file`).catch(e => setFileError(String(e.message ?? e)))}>{r.filedName?.split('/').pop() ?? r.originalFileName}</button></td>
         </tr>)}</tbody></table>
       </Card>}
       </>}
