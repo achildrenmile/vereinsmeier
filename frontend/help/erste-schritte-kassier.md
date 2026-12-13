@@ -11,12 +11,12 @@ Du bist Kassier oder Kassierin. Hier siehst du, womit du anfängst und in welche
 
 1. Melde dich an. Die Startseite zeigt dir, wie viele Beiträge offen sind, wie viele Belege auf Prüfung warten und wie viele Zahlungen noch keinem Beitrag zugeordnet sind.
 2. Lege bei **Kassa** zuerst die Konten an: eine Handkassa und das Bankkonto. Mehr dazu steht bei [Kassa](/hilfe/kassa).
-3. Starte bei **Beiträge** den Beitragslauf für das Jahr und schicke die Vorschreibungen. So geht das Schritt für Schritt bei [Beiträge](/hilfe/beitraege).
+3. Starte bei **Beiträge** den Beitragslauf für das Jahr und schicke die Beitragsvorschreibungen. So geht das Schritt für Schritt bei [Beiträge](/hilfe/beitraege).
 4. Lies regelmäßig den Kontoauszug bei **Beiträge** ein. Gutschriften ohne Zuordnung ordnest du von Hand zu.
 5. Sammle die Belege bei **Belege**: hochladen, prüfen, ablegen. Siehe [Belege](/hilfe/belege).
 6. Trage bei **Kassa** Einnahmen und Ausgaben ein, die nicht von selbst kommen.
 7. Am Jahresende gleichst du die Kontostände ab. Abschließen kann das Jahr das Präsidium.
-8. Die Rechnungsprüfer/innen schreiben ihre Befunde bei **Prüfung**. Du antwortest dort, siehe [Prüfung](/hilfe/pruefung).
+8. Die Rechnungsprüfer/innen schreiben ihre Befunde bei **Rechnungsprüfung**. Du antwortest dort, siehe [Prüfung](/hilfe/pruefung).
 9. Unter **Datenschutz** hältst du Datenpannen fest, siehe [Datenschutz](/hilfe/datenschutz).
 
 > Tipp: Dein eigener Eintrag bei **Mein Bereich** zeigt deine Daten als Mitglied.

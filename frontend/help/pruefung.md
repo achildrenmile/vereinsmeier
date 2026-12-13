@@ -11,7 +11,7 @@ Auf dieser Seite prüfen die Rechnungsprüfer/innen die Kassa eines Jahres. Sie 
 
 ### Als Rechnungsprüfer/in
 
-1. Öffne im Menü **Prüfung**.
+1. Öffne im Menü **Rechnungsprüfung**.
 2. Stelle bei **Rechnungsprüfung** das Jahr ein. Vorgeschlagen wird das letzte Jahr.
 3. Öffne **Einnahmen-Ausgaben-Rechnung (PDF)** und **Kassabuch (CSV)**. Die Belege stehen unten bei **Belege des Jahres**.
 4. Etwas fällt auf? Schreibe es bei **Befund erfassen** ins Feld **Befund**. Wenn es um eine bestimmte Buchung geht, wähle sie bei **Betrifft Buchung (optional)**. Klicke auf **Befund speichern**.
@@ -20,7 +20,7 @@ Auf dieser Seite prüfen die Rechnungsprüfer/innen die Kassa eines Jahres. Sie 
 
 ### Als Kassier oder Präsidium
 
-1. Öffne **Prüfung** und wähle das Jahr.
+1. Öffne **Rechnungsprüfung** und wähle das Jahr.
 2. Lies die Befunde unter **Prüfbefunde**.
 3. Schreibe ins Feld **Stellungnahme** und klicke auf **Antworten**. Die Antwort steht dann beim Befund.
 

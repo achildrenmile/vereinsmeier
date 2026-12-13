@@ -95,7 +95,7 @@ export default function App() {
     ['/beitraege', 'Beiträge', isFinance(r)],
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
-    ['/pruefung', 'Prüfung', isFinanceRead(r)],
+    ['/pruefung', 'Rechnungsprüfung', isFinanceRead(r)],
     ['/funktionen', 'Funktionen & Meldungen', isPraesidium(r)],
     ['/rechnungspruefer', 'Rechnungsprüfer/innen', isPraesidium(r)],
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
