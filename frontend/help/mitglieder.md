@@ -37,7 +37,7 @@ Hier führt das Präsidium die Mitgliederliste. Du suchst Mitglieder, siehst ihr
 ## Was du wissen solltest
 
 - Nur das Präsidium kann diese Seite nutzen.
-- Neue Mitglieder erscheinen hier erst, wenn der erste Beitrag bezahlt ist.
+- Neue Mitglieder erscheinen hier, sobald sie Mitglied sind: bei kostenloser Mitgliedschaft mit der Annahme des Antrags, sonst erst wenn der erste Beitrag bezahlt ist.
 - Ein Wechsel der Mitgliedsart und ein Ausschluss brauchen einen angenommenen Beschluss, den du vorher unter **Beschlüsse** erfasst.
 - Die Mitgliedsart gilt ab dem Tag der Änderung, nichts wird rückdatiert. Offene Forderungen bleiben bestehen.
 - Das Eintrittsdatum trägst du nur ein, wenn du es sicher weißt. Die Änderung wird protokolliert.

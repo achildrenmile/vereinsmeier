@@ -65,7 +65,7 @@ export default function Members() {
           </tbody>
         </table>
         <button className="secondary" disabled={busy} onClick={() => run(() => download(`/api/members/export.csv?${csv}`, 'mitglieder.csv'))}>Liste als CSV</button>
-        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>{formOpen === false && ' (derzeit geschlossen)'} und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
+        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>{formOpen === false && ' (derzeit geschlossen)'} und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald sie Mitglied sind: bei kostenloser Mitgliedschaft mit der Annahme, sonst sobald der erste Beitrag bezahlt ist.</p>
       </Card>
       {selected && <MemberDetail key={selected.id} m={members?.find(x => x.id === selected.id) ?? selected} onChanged={reload} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
     </>
