@@ -63,7 +63,7 @@ function BatchDetail({ batch, onChange }: { batch: Batch; onChange: () => void }
       <Field label="Dateien hochladen"><input ref={input} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={busy} onChange={e => e.target.files && void upload(e.target.files)} /></Field>
       {report.length > 0 && <ul role="status">{report.map(l => <li key={l}>{l}</li>)}</ul>}
       <ErrorBox error={error ?? actionError} />
-      <table>
+      <div style={{ overflowX: 'auto' }}><table>
         <thead><tr><th>Datei</th><th>Stand</th><th className="hide-sm">Seiten</th><th /></tr></thead>
         <tbody>{(data?.scans ?? []).map(s => <tr key={s.id}>
           <td>{s.fileName}</td>
@@ -72,7 +72,7 @@ function BatchDetail({ batch, onChange }: { batch: Batch; onChange: () => void }
           <td>{s.status === 'Failed' && <button className="link" disabled={busy} onClick={() => void run(() => api.post(`${base}/scans/${s.id}/retry`))}>Noch einmal</button>}
             <button className="link" disabled={busy} onClick={() => { if (confirm('Datei entfernen?')) void run(() => api.del(`${base}/scans/${s.id}`)) }}>Entfernen</button></td>
         </tr>)}</tbody>
-      </table>
+      </table></div>
     </>
   )
 }

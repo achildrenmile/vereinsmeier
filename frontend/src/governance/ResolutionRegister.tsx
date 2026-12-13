@@ -57,7 +57,7 @@ function RegisterRow({ r, open, onToggle, onChanged }: { r: ResolutionDetail; op
     <tr className="clickable" onClick={onToggle}>
       <td>{r.label}</td><td className="hide-sm">{date(r.date)}</td>
       <td>{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.historic && <> <Badge tone="neutral">übernommen</Badge></>}</td>
-      <td className="hide-sm">{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</td>
+      <td className="hide-sm">{r.historic ? '–' : <>{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</>}</td>
       <td><Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge></td>
     </tr>
     {open && <tr><td colSpan={5}><ResolutionDetails r={r} onChanged={onChanged} /></td></tr>}

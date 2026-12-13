@@ -80,7 +80,7 @@ export function Filed({ onChange }: { onChange: () => void }) {
         <Field label="Titel enthält"><input value={f.text} onChange={e => setF({ ...f, text: e.target.value })} /></Field>
       </div>
       <ErrorBox error={error ?? actionError} />
-      <table>
+      <div style={{ overflowX: 'auto' }}><table>
         <thead><tr><th>Art</th><th>Datum</th><th>Titel</th><th className="hide-sm">Aufbewahrung bis</th><th /></tr></thead>
         <tbody>{(list ?? []).map(d => <tr key={d.id}>
           <td>{typeText[d.type ?? 'Other']}{d.resolutionLabel && <div className="muted">{d.resolutionLabel}</div>}</td>
@@ -90,7 +90,7 @@ export function Filed({ onChange }: { onChange: () => void }) {
           <td><button className="link" onClick={() => void run(() => openFile(`${base}/scans/${d.scanId}/file`))}>Scan</button>
             {d.retentionDue && !d.resolutionId && !d.receiptId && <button className="link" disabled={busy} onClick={() => { if (confirm('Diese Unterlage endgültig löschen?')) void run(() => api.del(`${base}/documents/${d.id}`)) }}>Löschen</button>}</td>
         </tr>)}</tbody>
-      </table>
+      </table></div>
       {list && list.length === 0 && <p className="muted">Nichts gefunden.</p>}
     </Card>
   )
