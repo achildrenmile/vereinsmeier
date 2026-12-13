@@ -2,27 +2,18 @@
   "id": "zugang-bestaetigen",
   "title": "Einen Zugang bestätigen",
   "article": "zugaenge",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/zugaenge",
-  "sources": [
-    "src/pages/AccountLinks.tsx"
-  ],
+  "seed": ["logins-mail.sql"],
+  "prepare": [{"login": "kassier", "steps": [{"do": "goto", "path": "/mein-bereich"}, {"do": "click", "name": "Verknüpfung anfragen"}, {"do": "see", "text": "Deine Anfrage ist eingegangen"}]}],
+  "sources": ["src/pages/AccountLinks.tsx"],
   "steps": [
-    {
-      "say": "Hier siehst du Anfragen von Mitgliedern, die ihren Login mit ihrem Mitgliedseintrag verknüpfen wollen.",
-      "do": "show",
-      "role": "heading",
-      "name": "Zugänge bestätigen"
-    },
-    {
-      "say": "Prüfe, ob Name und Mitgliedsnummer wirklich zur Person gehören."
-    },
-    {
-      "say": "Klicke auf „Bestätigen“. Stimmt die Anfrage nicht, klicke auf „Ablehnen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Bestätigen"
-    }
+    { "say": "Wer sich zum ersten Mal anmeldet, muss seinen Zugang mit seinem Mitgliedseintrag verknüpfen. Du bestätigst das." },
+    { "say": "Im Kasten „Zugänge: Anfragen bestätigen“ stehen die offenen Anfragen.", "do": "show", "role": "heading", "name": "Zugänge: Anfragen bestätigen" },
+    { "say": "Wähle bei „Mitglied wählen“ den richtigen Eintrag. Prüfe, ob Name und Mitgliedsnummer wirklich zur Person gehören.", "do": "select", "label": "Mitglied wählen", "value": "2 Karl Kassier" },
+    { "say": "Mit „Bestätigen“ ist der Zugang verknüpft. Mit „Ablehnen“ weist du die Anfrage ab.", "do": "click", "role": "button", "name": "Bestätigen" },
+    { "say": "Der Kasten „Logins ehemaliger Mitglieder“ erinnert dich, nach einem Austritt das Konto im Anmeldedienst zu sperren.", "do": "show", "role": "heading", "name": "Logins ehemaliger Mitglieder" },
+    { "say": "„DSGVO: Löschfristen“ zeigt nur an, wessen Daten bald anonymisiert werden.", "do": "show", "role": "heading", "name": "DSGVO: Löschfristen" }
   ]
 }

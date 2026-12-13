@@ -1,31 +1,20 @@
 {
   "id": "mein-bereich-angaben",
-  "title": "Die eigenen Angaben in Mein Bereich ändern",
+  "title": "Eigene Angaben ändern",
   "article": "mein-bereich",
-  "status": "draft",
+  "status": "ready",
   "login": "kassier",
   "start": "/mein-bereich",
-  "sources": [
-    "src/pages/MyArea.tsx"
-  ],
+  "seed": ["logins-mail.sql"],
+  "prepare": [{"login": "kassier", "steps": [{"do": "goto", "path": "/mein-bereich"}, {"do": "click", "name": "Verknüpfung anfragen"}, {"do": "see", "text": "Deine Anfrage ist eingegangen"}]}, {"login": "praesident", "steps": [{"do": "goto", "path": "/zugaenge"}, {"do": "fill", "label": "Mitglied wählen", "value": "2 Karl"}, {"do": "click", "name": "Bestätigen"}, {"do": "see", "text": "Keine offenen Anfragen"}]}],
+  "sources": ["src/pages/MyArea.tsx"],
   "steps": [
-    {
-      "say": "Unter „Mein Bereich“ siehst du die Angaben, die der Verein von dir hat.",
-      "do": "show",
-      "role": "heading",
-      "name": "Mein Bereich"
-    },
-    {
-      "say": "Ändere zum Beispiel die Telefonnummer.",
-      "do": "fill",
-      "label": "Telefon",
-      "value": "+43 660 1111111"
-    },
-    {
-      "say": "Klicke auf „Speichern“.",
-      "do": "click",
-      "role": "button",
-      "name": "Speichern"
-    }
+    { "say": "Unter „Mein Bereich“ siehst du alles, was der Verein über dich gespeichert hat, und du kannst es selbst ändern." },
+    { "say": "Hier stehen deine Mitgliedsdaten: Name, Adresse und Telefon.", "do": "show", "role": "heading", "name": "Karl Kassier" },
+    { "say": "Ändere zum Beispiel die Telefonnummer.", "do": "fill", "label": "Telefon", "value": "+43 660 0000001" },
+    { "say": "Auch deine Adresse kannst du hier selbst richtigstellen.", "do": "fill", "label": "Straße", "value": "Beispielgasse 1" },
+    { "say": "Mit „Speichern“ übernimmt der Verein die neuen Angaben. Jede Änderung wird im Protokoll festgehalten.", "do": "click", "role": "button", "name": "Speichern" },
+    { "say": "Weiter unten stehen deine Beiträge, deine Ausleihen und deine Erklärungen.", "do": "show", "role": "heading", "name": "Mitgliedsbeiträge" },
+    { "say": "Mit „Meine Daten herunterladen“ bekommst du alles als Datei, wenn du es verlangst.", "do": "show", "role": "text", "name": "Meine Daten herunterladen" }
   ]
 }

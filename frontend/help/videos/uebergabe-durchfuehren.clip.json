@@ -2,36 +2,18 @@
   "id": "uebergabe-durchfuehren",
   "title": "Eine Übergabe durchführen",
   "article": "uebergabe",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/uebergabe",
-  "sources": [
-    "src/pages/Handover.tsx"
-  ],
+  "sources": ["src/handover/ListsTab.tsx", "src/handover/EntriesTab.tsx"],
   "steps": [
-    {
-      "say": "Wenn eine Funktion endet, schlägt die App eine Übergabe vor.",
-      "do": "show",
-      "role": "text",
-      "name": "Übergaben"
-    },
-    {
-      "say": "Klicke auf „Übergabe starten“.",
-      "do": "click",
-      "role": "button",
-      "name": "Übergabe starten"
-    },
-    {
-      "say": "Wähle bei jedem Punkt die Nachfolge und klicke auf „Übergeben und abhaken“.",
-      "do": "click",
-      "role": "button",
-      "name": "Übergeben und abhaken"
-    },
-    {
-      "say": "Mit „Abschließen“ ist die Übergabe fertig. Das Protokoll gibt es als PDF.",
-      "do": "click",
-      "role": "button",
-      "name": "Abschließen"
-    }
+    { "say": "Gibt eine Person eine Funktion ab, etwa die Kassierin, startest du eine Übergabe. Sie stellt sicher, dass nichts verloren geht." },
+    { "say": "Wähle im Kasten „Übergabe starten“ bei „Person“, wer die Funktion abgibt.", "do": "select", "label": "Person", "value": "2 Karl Kassier" },
+    { "say": "Mit „Übergabe starten“ legt die App die Liste an.", "do": "click", "role": "button", "name": "Übergabe starten" },
+    { "say": "Die Liste enthält alles, was der Person anvertraut war: Zugänge, Schlüssel, Unterlagen. Jeder Punkt wird einzeln übergeben.", "hold": 1 },
+    { "say": "Wähle bei „Nachfolge“, wer den Punkt übernimmt.", "do": "select", "label": "Nachfolge", "value": "Anna Beispiel" },
+    { "say": "Mit „Übergeben und abhaken“ vermerkst du den Punkt als erledigt.", "do": "click", "role": "button", "name": "Übergeben und abhaken" },
+    { "say": "Ist alles erledigt, schließt „Abschließen“ die Übergabe ab. Das kann nur ein anderes Mitglied des Präsidiums.", "do": "show", "role": "text", "name": "Abschließen" },
+    { "say": "Das „Protokoll (PDF)“ hält die Übergabe fest. Die App entzieht selbst nichts: Zugänge sperrst du dort, wo sie liegen.", "hold": 1 }
   ]
 }

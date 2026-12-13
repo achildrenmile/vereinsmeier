@@ -1,37 +1,19 @@
 {
   "id": "beitragslauf-starten",
-  "title": "Beiträge vorschreiben",
+  "title": "Den Beitragslauf starten",
   "article": "beitraege",
-  "status": "draft",
+  "status": "ready",
   "login": "kassier",
   "start": "/beitraege",
-  "sources": [
-    "src/pages/Fees.tsx"
-  ],
+  "sources": ["src/pages/Fees.tsx"],
   "steps": [
-    {
-      "say": "Unter „Beiträge“ startest du den Beitragslauf des Jahres.",
-      "do": "show",
-      "role": "heading",
-      "name": "Beitragslauf"
-    },
-    {
-      "say": "Wähle das Zahlungsziel und klicke auf „Vorschau“. Du siehst, für wie viele Mitglieder ein Beitrag entsteht.",
-      "do": "click",
-      "role": "button",
-      "name": "Vorschau"
-    },
-    {
-      "say": "Passt alles, klicke auf „Forderungen anlegen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Forderungen anlegen"
-    },
-    {
-      "say": "Mit „Vorschreibungen per E-Mail senden“ gehen die Mails raus. Wer keine hat, bekommt einen Brief.",
-      "do": "click",
-      "role": "button",
-      "name": "Vorschreibungen per E-Mail senden"
-    }
+    { "say": "Einmal im Jahr schreibst du allen Mitgliedern den Beitrag vor. Das geht mit dem Beitragslauf unter „Beiträge“." },
+    { "say": "Oben steht das Jahr des Beitragslaufs. Vor Oktober ist es das laufende Jahr, ab Oktober das nächste.", "do": "show", "role": "heading", "name": "Beitragslauf 2027" },
+    { "say": "Wähle bei „Zahlungsziel“ den Tag, bis zu dem bezahlt werden soll.", "do": "fill", "label": "Zahlungsziel", "value": "2027-03-31" },
+    { "say": "Klicke auf „Vorschau“. Du siehst, für wie viele Mitglieder ein Beitrag entsteht und wie hoch die Summe ist.", "do": "click", "role": "button", "name": "Vorschau" },
+    { "say": "Darunter steht die Liste mit Nummer, Name, Kategorie und Betrag. Prüfe sie, bevor du weitermachst.", "hold": 2 },
+    { "say": "Passt alles, klicke auf „Beiträge anlegen“.", "do": "click", "role": "button", "name": "Beiträge anlegen" },
+    { "say": "Danach erscheint der Kasten „Vorschreibung nicht versendet“. Die Mitglieder wissen noch nichts von ihrem Beitrag.", "do": "show", "role": "text", "name": "Vorschreibung nicht versendet: 5" },
+    { "say": "Mit „Beitragsvorschreibungen per E-Mail senden“ gehen die Mails raus. Wer keine E-Mail-Adresse hat, bekommt einen Brief.", "do": "click", "role": "button", "name": "Beitragsvorschreibungen per E-Mail senden" }
   ]
 }

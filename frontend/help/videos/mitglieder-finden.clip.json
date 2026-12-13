@@ -4,36 +4,18 @@
   "article": "mitglieder",
   "playlist": "einfuehrung",
   "order": 30,
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/mitglieder",
-  "sources": [
-    "src/pages/Members.tsx"
-  ],
+  "sources": ["src/pages/Members.tsx", "src/pages/MemberLifecycle.tsx"],
   "steps": [
-    {
-      "say": "Unter „Mitglieder“ steht die Liste aller Mitglieder des Vereins.",
-      "do": "show",
-      "role": "heading",
-      "name": "Mitglieder"
-    },
-    {
-      "say": "Tippe in das Feld „Suchen“ einen Namen, eine E-Mail-Adresse oder ein Rufzeichen.",
-      "do": "fill",
-      "label": "Suchen",
-      "value": "Anna"
-    },
-    {
-      "say": "Ein Klick auf eine Zeile öffnet darunter die Karte des Mitglieds.",
-      "do": "click",
-      "role": "text",
-      "name": "Anna Beispiel"
-    },
-    {
-      "say": "Mit „Liste als CSV“ lädst du die angezeigte Auswahl als Datei herunter.",
-      "do": "click",
-      "role": "button",
-      "name": "Liste als CSV"
-    }
+    { "say": "Unter „Mitglieder“ steht die Liste aller aktiven Mitglieder mit Nummer, Name, E-Mail, Art und Status." },
+    { "say": "Tippe in das Feld „Suchen“ einen Namen, eine E-Mail-Adresse oder ein Rufzeichen. Die Liste wird sofort kürzer.", "do": "fill", "label": "Mitglieder suchen", "value": "Anna" },
+    { "say": "Mit einem leeren Feld siehst du wieder alle.", "do": "fill", "label": "Mitglieder suchen", "value": "" },
+    { "say": "Mit den Knöpfen über der Liste engst du sie nach Mitgliedsart ein, zum Beispiel auf die ordentlichen Mitglieder.", "do": "click", "role": "button", "name": "ordentliche Mitglieder (5)" },
+    { "say": "Ein Klick auf eine Spaltenüberschrift sortiert die Liste, zum Beispiel nach dem Namen.", "do": "click", "role": "button", "name": "Name" },
+    { "say": "Ein Klick auf eine Zeile öffnet darunter die Karte des Mitglieds.", "do": "click", "role": "text", "name": "Anna Beispiel" },
+    { "say": "In der Karte siehst du E-Mail, Mitgliedsart und Eintritt. Darunter stehen Haushalt, Beiträge und die Mitgliedsart ändern.", "hold": 2 },
+    { "say": "Mit „Liste als CSV“ lädst du die angezeigte Auswahl als Datei herunter.", "do": "show", "role": "text", "name": "Liste als CSV" }
   ]
 }

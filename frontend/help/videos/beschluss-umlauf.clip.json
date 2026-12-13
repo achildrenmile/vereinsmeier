@@ -2,30 +2,19 @@
   "id": "beschluss-umlauf",
   "title": "Einen Umlaufbeschluss starten",
   "article": "beschluesse",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/beschluesse",
-  "sources": [
-    "src/pages/Resolutions.tsx"
-  ],
+  "seed": ["logins-mail.sql"],
+  "prepare": [{"login": "praesident", "steps": [{"do": "goto", "path": "/mein-bereich"}, {"do": "click", "name": "Verknüpfung anfragen"}, {"do": "see", "text": "Deine Anfrage ist eingegangen"}]}, {"login": "kassier", "steps": [{"do": "goto", "path": "/zugaenge"}, {"do": "fill", "label": "Mitglied wählen", "value": "1 Paula"}, {"do": "click", "name": "Bestätigen"}, {"do": "see", "text": "Keine offenen Anfragen"}]}],
+  "sources": ["src/governance/CircularResolutions.tsx"],
   "steps": [
-    {
-      "say": "Klicke im Kasten „Umlaufbeschlüsse“ auf „Neuer Umlaufbeschluss“.",
-      "do": "click",
-      "role": "button",
-      "name": "Neuer Umlaufbeschluss"
-    },
-    {
-      "say": "Gib den Titel des Antrags ein.",
-      "do": "fill",
-      "label": "Antrag (Titel)",
-      "value": "Beispielantrag"
-    },
-    {
-      "say": "Starte mit „Starten und Präsidium per E-Mail informieren“. Jedes Mitglied des Präsidiums stimmt selbst ab.",
-      "do": "click",
-      "role": "button",
-      "name": "Starten und Präsidium per E-Mail informieren"
-    }
+    { "say": "Wenn das Präsidium nicht zusammenkommt, kann es schriftlich beschließen. Das ist ein Umlaufbeschluss." },
+    { "say": "Klicke im Kasten „Umlaufbeschlüsse“ auf „Neuer Umlaufbeschluss“.", "do": "click", "role": "button", "name": "Neuer Umlaufbeschluss" },
+    { "say": "Gib bei „Antrag (Titel)“ in kurzen Worten ein, worüber abgestimmt wird.", "do": "fill", "label": "Antrag (Titel)", "value": "Neuer Beamer für das Vereinsheim" },
+    { "say": "Schreib bei „Antragstext“ den genauen Wortlaut, über den abgestimmt wird.", "do": "fill", "label": "Antragstext", "value": "Das Präsidium beschließt den Kauf eines Beamers für höchstens 400 Euro." },
+    { "say": "Bei „Frist“ legst du fest, bis wann alle abstimmen müssen.", "do": "fill", "label": "Frist", "value": "2027-02-28T18:00" },
+    { "say": "Mit „Starten und Präsidium per E-Mail informieren“ geht der Antrag an alle. Jede Person stimmt mit Ja, Nein oder Enthaltung.", "do": "click", "role": "button", "name": "Starten und Präsidium per E-Mail informieren" },
+    { "say": "Der Antrag steht jetzt in der Liste. Alle stimmen mit Ja, Nein oder Enthaltung. Sind alle durch, steht das Ergebnis fest.", "do": "show", "role": "text", "name": "Neuer Beamer für das Vereinsheim" }
   ]
 }

@@ -1,37 +1,20 @@
 {
   "id": "buchung-erfassen",
-  "title": "Eine Buchung in der Kassa erfassen",
+  "title": "Eine Buchung im Kassabuch erfassen",
   "article": "kassa",
-  "status": "draft",
+  "status": "ready",
   "login": "kassier",
   "start": "/kassa",
-  "sources": [
-    "src/pages/Cash.tsx"
-  ],
+  "seed": ["kassa-handkassa.sql"],
+  "sources": ["src/pages/Cash.tsx"],
   "steps": [
-    {
-      "say": "Die Kassa zeigt Einnahmen, Ausgaben und das Ergebnis des Jahres.",
-      "do": "show",
-      "role": "text",
-      "name": "Kassabuch"
-    },
-    {
-      "say": "Zum Buchen trägst du den Betrag ein. Eine Ausgabe schreibst du mit Minus.",
-      "do": "fill",
-      "label": "Betrag",
-      "value": "-12.90"
-    },
-    {
-      "say": "Dazu kommen Kategorie, Gegenpartei und Text.",
-      "do": "fill",
-      "label": "Kategorie",
-      "value": "Material"
-    },
-    {
-      "say": "Klicke auf „Buchen“. Eine Ausgabe über der Freigabegrenze wartet als Entwurf auf Präsident und Vizepräsident.",
-      "do": "click",
-      "role": "button",
-      "name": "Buchen"
-    }
+    { "say": "Im Kassabuch steht jede Einnahme und jede Ausgabe des Vereins. Eine neue Buchung erfasst du so." },
+    { "say": "Oben siehst du Einnahmen, Ausgaben und das Ergebnis des Jahres. Die Hinweise darunter zeigen, was noch fehlt.", "do": "show", "role": "heading", "name": "Kassabuch 2026" },
+    { "say": "Wähle bei „Konto“, ob die Buchung die Handkassa oder das Bankkonto betrifft.", "do": "select", "label": "Konto", "value": "Handkassa" },
+    { "say": "Schreibe bei „Betrag“ die Summe. Eine Ausgabe bekommt ein Minus davor.", "do": "fill", "label": "Betrag (Ausgabe negativ)", "value": "-12.90" },
+    { "say": "Bei „Gegenpartei“ steht, von wem das Geld kommt oder an wen es geht.", "do": "fill", "label": "Gegenpartei", "value": "Musterbaumarkt" },
+    { "say": "Die „Kategorie“ sagt, wofür das Geld war. Ohne Kategorie lässt sich das Jahr nicht abschließen.", "do": "fill", "label": "Kategorie", "value": "Material" },
+    { "say": "Der „Text“ ist eine kurze Beschreibung.", "do": "fill", "label": "Text", "value": "Schrauben für das Vereinsheim" },
+    { "say": "Mit „Buchen“ ist die Buchung im Kassabuch. Lege den Beleg dazu bei „Belege“ ab.", "do": "click", "role": "button", "name": "Buchen" }
   ]
 }

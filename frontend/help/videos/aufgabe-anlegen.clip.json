@@ -1,37 +1,21 @@
 {
   "id": "aufgabe-anlegen",
-  "title": "Eine Aufgabe anlegen und erledigen",
+  "title": "Eine Aufgabe anlegen",
   "article": "aufgaben",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/aufgaben",
-  "sources": [
-    "src/pages/Tasks.tsx"
-  ],
+  "seed": ["logins-mail.sql"],
+  "prepare": [{"login": "kassier", "steps": [{"do": "goto", "path": "/mein-bereich"}, {"do": "click", "name": "Verknüpfung anfragen"}, {"do": "see", "text": "Deine Anfrage ist eingegangen"}]}, {"login": "praesident", "steps": [{"do": "goto", "path": "/zugaenge"}, {"do": "fill", "label": "Mitglied wählen", "value": "2 Karl"}, {"do": "click", "name": "Bestätigen"}, {"do": "see", "text": "Keine offenen Anfragen"}]}],
+  "sources": ["src/pages/Tasks.tsx", "src/tasks/TaskForm.tsx"],
   "steps": [
-    {
-      "say": "Klicke auf „Neue Aufgabe“.",
-      "do": "click",
-      "role": "button",
-      "name": "Neue Aufgabe"
-    },
-    {
-      "say": "Schreibe, was zu tun ist.",
-      "do": "fill",
-      "label": "Was ist zu tun",
-      "value": "Beispielaufgabe"
-    },
-    {
-      "say": "Wähle, wer verantwortlich ist und bis wann. Mit „Aufgabe speichern“ bekommt die Person eine E-Mail.",
-      "do": "click",
-      "role": "button",
-      "name": "Aufgabe speichern"
-    },
-    {
-      "say": "Ist die Aufgabe erledigt, klickt die Person auf „Erledigt“.",
-      "do": "click",
-      "role": "button",
-      "name": "Erledigt"
-    }
+    { "say": "Aufgaben halten fest, wer im Verein was bis wann erledigt. So geht keine Zusage im Gespräch verloren." },
+    { "say": "Klicke auf „Neue Aufgabe“.", "do": "click", "role": "button", "name": "Neue Aufgabe" },
+    { "say": "Schreibe bei „Was ist zu tun?“ in einem Satz, worum es geht.", "do": "fill", "label": "Was ist zu tun?", "value": "Rechnung für das Vereinsfest bezahlen" },
+    { "say": "Wähle bei „Verantwortlich“ die Person, die sich darum kümmert.", "do": "select", "label": "Verantwortlich", "value": "Karl Kassier" },
+    { "say": "Bei „Fällig am“ trägst du den Tag ein, bis zu dem es erledigt sein soll.", "do": "fill", "label": "Fällig am", "value": "2027-02-15" },
+    { "say": "Bei „Notiz“ kannst du dazuschreiben, was die Person wissen muss. Das ist freiwillig.", "do": "fill", "label": "Notiz (optional)", "value": "Der Beleg liegt im Vereinsordner." },
+    { "say": "Mit „Aufgabe speichern“ ist die Aufgabe angelegt. Die verantwortliche Person sieht sie in ihrer Liste.", "do": "click", "role": "button", "name": "Aufgabe speichern" },
+    { "say": "Die Aufgabe steht jetzt in der Liste. Ist sie erledigt, klickt die Person auf „Erledigt“.", "do": "show", "role": "text", "name": "Rechnung für das Vereinsfest bezahlen" }
   ]
 }

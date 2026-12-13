@@ -1,31 +1,19 @@
 {
   "id": "pruefung-befund",
-  "title": "Als Rechnungsprüfer einen Befund erfassen",
+  "title": "Einen Prüfbefund erfassen",
   "article": "pruefung",
-  "status": "draft",
-  "login": "kassier",
+  "status": "ready",
+  "login": "pruefer",
   "start": "/pruefung",
-  "sources": [
-    "src/pages/Audit.tsx"
-  ],
+  "seed": ["pruefer-funktion.sql"],
+  "sources": ["src/pages/Audit.tsx"],
   "steps": [
-    {
-      "say": "Unter „Prüfung“ stellst du das Jahr ein. Rechnung und Kassabuch kannst du öffnen.",
-      "do": "show",
-      "role": "heading",
-      "name": "Rechnungsprüfung"
-    },
-    {
-      "say": "Fällt dir etwas auf, schreibst du es bei „Befund“ auf.",
-      "do": "fill",
-      "label": "Befund",
-      "value": "Beispielbefund"
-    },
-    {
-      "say": "Klicke auf „Befund speichern“. Kassier und Präsidium antworten darauf.",
-      "do": "click",
-      "role": "button",
-      "name": "Befund speichern"
-    }
+    { "say": "Als Rechnungsprüferin oder Rechnungsprüfer schaust du die Buchungen und Belege des Jahres an und hältst fest, was dir auffällt." },
+    { "say": "Oben stehen das Rechnungsjahr, die Rechnungsprüfer/innen und die Fristen laut Vereinsgesetz.", "do": "show", "role": "heading", "name": "Rechnungsprüfung 2025" },
+    { "say": "Mit „Kassabuch (CSV)“ lädst du alle Buchungen des Jahres als Datei herunter, mit der „Einnahmen-Ausgaben-Rechnung“ den Abschluss als PDF.", "do": "show", "role": "text", "name": "Kassabuch (CSV)" },
+    { "say": "Unter „Befund erfassen“ hältst du fest, was du gefunden hast.", "do": "show", "role": "heading", "name": "Befund erfassen" },
+    { "say": "Schreibe den Befund so, dass auch jemand ohne Vorwissen ihn versteht.", "do": "fill", "label": "Befund", "value": "Zur Buchung vom 3. März fehlt der Beleg." },
+    { "say": "Bei „Betrifft Buchung“ wählst du, auf welche Buchung sich der Befund bezieht. Das ist freiwillig.", "do": "select", "label": "Betrifft Buchung", "value": "Musterbaumarkt" },
+    { "say": "Mit „Befund speichern“ sieht ihn das Präsidium. Es antwortet, und du markierst den Befund als erledigt.", "do": "click", "role": "button", "name": "Befund speichern" }
   ]
 }
