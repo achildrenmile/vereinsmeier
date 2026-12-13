@@ -116,7 +116,7 @@ public static class GovernanceEndpoints
             {
                 meeting = m,
                 agenda = await MeetingAgenda.LinesAsync(db, m, ct),
-                notInvited = (await gov.NotInvitedAsync(m, ct)).Select(p => new NamedRef(p.Id, p.FullName)),
+                notInvited = (await gov.NotInvitedAsync(m, ct)).Select(p => new { p.Member.Id, label = p.Member.FullName, mailFailed = p.Failed is not null }),
                 motionDeadline = m.Body == ResolutionBody.GeneralAssembly ? gov.MotionDeadline(m) : (DateTimeOffset?)null,
                 present = present.Select(p => new { p.Id, name = p.Name, type = p.Type.ToString(), canVote = voting.Contains(p.Type), function = p.Function }),
                 resolutions = await DetailsAsync(db, resolutions, ct, kept),
@@ -125,6 +125,7 @@ public static class GovernanceEndpoints
         });
         g.MapGet("/meetings/arrears-suggestions", (Fees.ArrearsService s, CancellationToken ct) => s.AgendaAsync(ct));
         g.MapPost("/meetings/{id:guid}/invited", async (Guid id, InvitedInput input, GovernanceService gov, CancellationToken ct) => await gov.RecordInvitedAsync(id, input.MemberIds, ct));
+        g.MapPost("/meetings/{id:guid}/invite-again", async (Guid id, InvitedInput input, GovernanceService gov, CancellationToken ct) => await gov.ResendInvitationAsync(id, input.MemberIds, ct));
         g.MapPut("/meetings/{id:guid}/minutes", async (Guid id, MinutesInput input, GovernanceService gov, CancellationToken ct) =>
             await gov.SaveMinutesAsync(id, input.Minutes, ct));
         g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>

@@ -17,6 +17,9 @@ public sealed record InvitedInput(List<Guid>? MemberIds);
 public sealed record MeetingResolutionInput(string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes, bool RequiresAllPraesidium,
     List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, ResolutionKind Kind = ResolutionKind.Ordinary);
 
+/// <param name="Failed">The mail that failed finally; null: no mail was sent to this member.</param>
+public sealed record NotInvited(Member Member, SentMail? Failed, AssemblyInvitation? Row);
+
 public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, IMailSender mail, ILogger<GovernanceService> log)
 {
     private ClubOptions Club => club.Value;
@@ -77,11 +80,9 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         m.InvitedCount = sent.Count(x => x.Mail.Error is null);
         if (m.Body == ResolutionBody.Praesidium) m.InvitedMemberIds = sent.Where(x => x.Mail.Error is null).Select(x => x.Member.Id).ToList();
         await db.SaveChangesAsync(ct);
-        if (m.Body == ResolutionBody.GeneralAssembly)
-        {
-            db.AssemblyInvitations.AddRange(sent.Select(x => new AssemblyInvitation { MeetingId = m.Id, MemberId = x.Member.Id, SentMailId = x.Mail.Id }));
-            await db.SaveChangesAsync(ct);
-        }
+        // Which mail belongs to whom: by address alone this is lost as soon as an address is corrected.
+        db.AssemblyInvitations.AddRange(sent.Select(x => new AssemblyInvitation { MeetingId = m.Id, MemberId = x.Member.Id, SentMailId = x.Mail.Id }));
+        await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return m;
     }
@@ -100,12 +101,69 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     }
 
     /// <summary>Members of the Präsidium on the day of the meeting for whom no invitation is recorded, or whose mail failed finally.</summary>
-    public async Task<List<Member>> NotInvitedAsync(Meeting m, CancellationToken ct = default)
+    public async Task<List<NotInvited>> NotInvitedAsync(Meeting m, CancellationToken ct = default)
     {
         if (m is not { Body: ResolutionBody.Praesidium, InvitationSentAt: not null, InvitedMemberIds: { } mailed }) return [];
-        var failed = await db.SentMails.AsNoTracking().Where(s => s.Kind == InvitationKind && s.RelatedId == m.Id && s.Error != null).Select(s => s.To).ToListAsync(ct);
-        return (await InviteesAsync(m, ct)).Where(x => m.InvitedOtherwiseIds?.Contains(x.Id) != true
-            && (!mailed.Contains(x.Id) || failed.Contains(x.Email, StringComparer.OrdinalIgnoreCase))).ToList();
+        var mails = await db.SentMails.Where(s => s.Kind == InvitationKind && s.RelatedId == m.Id).ToListAsync(ct);
+        var rows = await db.AssemblyInvitations.Where(r => r.MeetingId == m.Id).ToDictionaryAsync(r => r.MemberId, ct);
+        var linked = rows.Values.Select(r => r.SentMailId).ToHashSet();
+        var result = new List<NotInvited>();
+        foreach (var x in (await InviteesAsync(m, ct)).Where(x => m.InvitedOtherwiseIds?.Contains(x.Id) != true))
+        {
+            var row = rows.GetValueOrDefault(x.Id);
+            // Invitations from before the rows were stored for the Präsidium are only known by address.
+            var failed = mails.FirstOrDefault(s => s.Error is not null && (row?.SentMailId is { } id ? s.Id == id
+                : !linked.Contains(s.Id) && string.Equals(s.To, x.Email, StringComparison.OrdinalIgnoreCase)));
+            if (!mailed.Contains(x.Id) || failed is not null) result.Add(new(x, failed, row));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Sends the invitation again to members whose mail failed finally (UC-B-01), and to nobody else. The failed mail itself goes out
+    /// again, to the address of today, so that nobody can get it twice.
+    /// </summary>
+    public async Task<Meeting> ResendInvitationAsync(Guid meetingId, List<Guid>? memberIds, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Two people who click at the same time: the second one waits and then finds nothing that failed.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM meetings WHERE id = {meetingId} FOR UPDATE", ct);
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        if (m.Body != ResolutionBody.Praesidium) throw new DomainException("Zur Generalversammlung gibt es für nicht zugestellte Einladungen einen Brief.");
+        if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
+        if (m.StartsAt <= clock.GetUtcNow()) throw new DomainException("Die Sitzung hat schon begonnen. Eine Einladung per E-Mail hilft jetzt nicht mehr.");
+        var open = (await NotInvitedAsync(m, ct)).ToDictionary(x => x.Member.Id);
+        var ids = (memberIds ?? []).Distinct().ToList();
+        if (ids.Count == 0) throw new DomainException("Bitte mindestens ein Mitglied auswählen.");
+        foreach (var id in ids)
+        {
+            if (!open.TryGetValue(id, out var x) || x.Failed is not { } failed)
+                throw new DomainException("Noch einmal gesendet wird nur eine Einladung, deren E-Mail fehlgeschlagen ist. Bitte die Seite neu laden.");
+            var member = x.Member;
+            var mail = failed.OutboxMailId is { } outbox ? (await db.OutboxMails.FromSql($"SELECT * FROM outbox_mails WHERE id = {outbox} FOR UPDATE").ToListAsync(ct)).SingleOrDefault() : null;
+            if (!MimeKit.MailboxAddress.TryParse(member.Email, out var address) || address.Address.IndexOf('@') <= 0)
+                throw new DomainException($"{member.FullName} hat keine gültige E-Mail-Adresse. Bitte auf anderem Weg einladen und das vermerken.");
+            if (mail is not null)
+            {
+                if (mail.Status != OutboxStatus.Failed) throw new DomainException($"Die Einladung an {member.FullName} wird gerade verschickt.");
+                (mail.To, failed.To) = (address.Address, address.Address);
+                await MailOutbox.RequeueAsync(db, mail, clock.GetUtcNow(), ct);
+            }
+            else
+            {
+                // It never got as far as the outbox, e.g. because of an invalid address.
+                failed = await SendLoggedAsync(address.Address, InvitationSubject(m), $"Liebe/r {member.FirstName},\n\n{InvitationText(m, await MeetingAgenda.LinesAsync(db, m, ct))}", InvitationKind, m.Id, ct);
+                if (failed.Error is not null) throw new DomainException($"Die Einladung an {member.FullName} konnte nicht verschickt werden.");
+            }
+            await db.SaveChangesAsync(ct);
+            if (x.Row is { } row) row.SentMailId = failed.Id;
+            else db.AssemblyInvitations.Add(new AssemblyInvitation { MeetingId = m.Id, MemberId = id, SentMailId = failed.Id });
+            if (!m.InvitedMemberIds!.Contains(id)) m.InvitedMemberIds = [.. m.InvitedMemberIds, id];
+        }
+        m.InvitedCount = m.InvitedMemberIds!.Union(m.InvitedOtherwiseIds ?? []).Count();
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return m;
     }
 
     /// <summary>A person confirms that members were invited in another way, e.g. by phone or letter.</summary>
@@ -113,7 +171,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     {
         var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
-        var open = (await NotInvitedAsync(m, ct)).Select(x => x.Id).ToHashSet();
+        var open = (await NotInvitedAsync(m, ct)).Select(x => x.Member.Id).ToHashSet();
         var ids = (memberIds ?? []).Distinct().ToList();
         if (ids.Count == 0 || ids.Any(id => !open.Contains(id))) throw new DomainException("Für diese Person ist die Einladung schon vermerkt, oder sie gehört am Tag der Sitzung nicht zum Präsidium.");
         m.InvitedOtherwiseIds = [.. m.InvitedOtherwiseIds ?? [], .. ids];
@@ -205,7 +263,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
             var eligible = praesidium.Count - conflicted.Count;
             if (eligible == 0) throw new DomainException("Alle Präsidiumsmitglieder sind befangen – das Präsidium kann nicht beschließen.");
             if (await NotInvitedAsync(m, ct) is { Count: > 0 } missing)
-                throw new DomainException($"Nicht beschlussfähig: Alle müssen eingeladen sein. Für {string.Join(", ", missing.Select(x => x.FullName))} ist keine Einladung vermerkt. Wer auf anderem Weg eingeladen wurde, kann bei der Sitzung vermerkt werden.");
+                throw new DomainException($"Nicht beschlussfähig: Alle müssen eingeladen sein. Für {string.Join(", ", missing.Select(x => x.Member.FullName))} ist keine Einladung vermerkt. Wer auf anderem Weg eingeladen wurde, kann bei der Sitzung vermerkt werden.");
             (var met, quorumNote) = Voting.MeetingQuorum(Club.Quorum, praesidium.Count, present.Count(x => praesidium.Any(p => p.Id == x.Id)), eligible, presentEligible.Count);
             if (m.InvitationSentAt is null || !met)
                 throw new DomainException($"Nicht beschlussfähig: alle müssen eingeladen und mindestens {Voting.Share(Club.Quorum, praesidium.Count)} von {praesidium.Count} anwesend sein."
