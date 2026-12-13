@@ -123,7 +123,7 @@ A template is in [`frontend/help/TEMPLATE.md.txt`](frontend/help/TEMPLATE.md.txt
 
 ## Online application
 
-The public form at `/antrag` is closed by default, and the app does not link it before login: it is reached from the club's website only. At go-live the Präsidium ticks "Online-Antrag offen" in the settings (or the operator sets `Club__Application__OnlineOpen=true`); a saved setting wins over the environment. While it is closed, `/antrag` shows a hint with the link to the imprint, new online submissions are refused by the API, and confirmation links, guardian confirmations and paper applications keep working. The development configuration opens it.
+The public form at `/antrag` is closed by default, and the app does not link it before login: it is reached from the club's website only. At go-live the Präsidium ticks "Online-Antrag offen" in the settings (or the operator sets `Club__Application__OnlineOpen=true`); a saved setting wins over the environment. The app refuses to open it in the settings until the privacy information is published and the record of processing with the entry about admission is approved; the environment variable is not checked, but the settings page shows what is missing. While it is closed, `/antrag` shows a hint with the link to the imprint, new online submissions are refused by the API, and confirmation links, guardian confirmations and paper applications keep working. The development configuration opens it.
 
 ## Documentation
 - `docs/use-cases/` – use cases with acceptance criteria

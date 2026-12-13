@@ -244,7 +244,7 @@ public sealed record ClubSettingsDto(
     StatuteSettings Statutes, int? FixedQuorum,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
     IReadOnlyDictionary<string, string[]>? Placeholders = null, BrandingStatus? Branding = null, List<string>? Warnings = null,
-    List<DunningLevelOption>? DunningSuggestion = null);
+    List<DunningLevelOption>? DunningSuggestion = null, List<OpeningCheck>? OpeningChecks = null);
 
 /// <param name="Application">Omitted: the stored values stay.</param>
 /// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
@@ -260,7 +260,7 @@ public sealed record ClubSettingsInput(
     MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null, OfficeOptions? Offices = null, CircularMailOptions? CircularMail = null, Tasks.TaskOptions? Tasks = null, StatuteSettings? Statutes = null);
 
 /// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0007).</summary>
-public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock)
+public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock, IConfiguration config)
 {
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,31}$")]
     private static partial Regex KeyFormat();
@@ -272,7 +272,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, o.Tasks, StatuteSettings.From(o), o.PraesidiumQuorum, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o),
-            DunningSuggestion: row is null ? null : Suggestion(o));
+            DunningSuggestion: row is null ? null : Suggestion(o), OpeningChecks: await OpeningChecks.ListAsync(db, o.Application, ct));
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -301,6 +301,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
                 errors.Add("Ein Erklärungstext wurde geändert: Bitte auch die Textversion ändern.");
             else if (errors.Count == 0 && await Privacy.ConsentTexts.RecordAsync(db, Clean(before.Application), application, clock.GetUtcNow(), actor.Name, ct) is { } error)
                 errors.Add(error);
+            if (application.OnlineOpen && !before.Application.OnlineOpen) errors.AddRange(await OpeningProblemsAsync(application, ct));
         }
         if (input.CircularMail is { } circular && errors.Count == 0)
         {
@@ -351,9 +352,12 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         cache.Invalidate();
         var o = Copy(club.Value);
         row.ApplyTo(o);
+        var checks = await OpeningChecks.ListAsync(db, o.Application, ct);
+        var warnings = input.Offices is null ? [] : await SeatWarningsAsync(o.Offices, ct);
+        if (application is { OnlineOpen: true }) warnings.AddRange(checks.Where(c => !c.Done).Select(c => $"Der Online-Antrag ist offen, aber das fehlt noch: {c.Text}"));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, o.Tasks, StatuteSettings.From(o), o.PraesidiumQuorum, true, row.UpdatedAt, row.UpdatedBy,
-            MailTemplate.Placeholders, ClubBranding.Inspect(o), input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct), Suggestion(o));
+            MailTemplate.Placeholders, ClubBranding.Inspect(o), warnings, Suggestion(o), checks);
     }
 
     /// <summary>The default reminder periods, if the saved ones differ and nobody has answered the hint yet. Nothing is taken over without a click.</summary>
@@ -415,11 +419,19 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         return errors;
     }
 
+    private async Task<IEnumerable<string>> OpeningProblemsAsync(ApplicationOptions application, CancellationToken ct) =>
+        (await OpeningChecks.ListAsync(db, application, ct)).Where(c => c is { Blocks: true, Done: false }).Select(c => $"Der Online-Antrag kann noch nicht geöffnet werden. Das fehlt: {c.Text}");
+
     /// <summary>Removes the stored settings; the configuration values apply again.</summary>
     public async Task ResetAsync(CancellationToken ct = default)
     {
         var row = await db.ClubSettings.SingleOrDefaultAsync(s => s.Id == ClubSettings.SingletonId, ct);
         if (row is null) return;
+        // Going back to the configuration must not open the form past the checks.
+        var before = Copy(club.Value);
+        row.ApplyTo(before);
+        if (!before.Application.OnlineOpen && config.GetValue<bool>("Club:Application:OnlineOpen") && (await OpeningProblemsAsync(before.Application, ct)).ToList() is { Count: > 0 } problems)
+            throw new DomainException(string.Join(" ", problems));
         db.ClubSettings.Remove(row);
         await db.SaveChangesAsync(ct);
         cache.Invalidate();
