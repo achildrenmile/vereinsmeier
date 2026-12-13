@@ -102,6 +102,7 @@ public sealed class ReceiptMailbox(IServiceScopeFactory scopes, IOptions<MailOpt
 
         int receipts = 0, duplicates = 0;
         var failed = false;
+        var heicHint = false;
         try
         {
             var msg = await folders.Inbox.GetMessageAsync(uid, ct);
@@ -114,7 +115,12 @@ public sealed class ReceiptMailbox(IServiceScopeFactory scopes, IOptions<MailOpt
                     var result = await IngestAsync(part, sender, msg.Subject, ct);
                     if (result.Rejected is not null) lines.Add("✗ " + result.Rejected);
                     else if (result.Duplicate) { duplicates++; lines.Add($"= {name}: bereits vorhanden"); }
-                    else { receipts++; lines.Add(Line(name, result.Receipt!)); }
+                    else
+                    {
+                        receipts++;
+                        lines.Add(Line(name, result.Receipt!));
+                        if (!heicHint && NeedsHeicHint(result.Receipt!)) { heicHint = true; lines.Add(HeicHint); }
+                    }
                 }
                 catch (Exception ex) when (ReceiptFailure.IsCausedByMessage(ex))
                 {
@@ -169,6 +175,11 @@ public sealed class ReceiptMailbox(IServiceScopeFactory scopes, IOptions<MailOpt
         return await scope.ServiceProvider.GetRequiredService<ReceiptService>()
             .IngestAsync(new IncomingFile(part.FileName ?? "beleg", part.ContentType.MimeType, Decode(part)), ReceiptSource.Mail, sender, subject, ct);
     }
+
+    /// <summary>Photos in HEIC (iPhone default) are filed but not read by text recognition (ADR 0004); the sender is told once per message.</summary>
+    public const string HeicHint = "Hinweis: Fotos im Format HEIC (Standard am iPhone) kann die App nicht automatisch auslesen. Schreibe Lieferant und Betrag in den Betreff oder schicke das Foto als JPEG (iPhone: Einstellungen > Kamera > Formate > Maximale Kompatibilität).";
+
+    public static bool NeedsHeicHint(Receipt r) => r.ContentType == "image/heic" && (r.SuggestedAmount is null || r.SuggestedSupplier is null);
 
     private static string Line(string name, Receipt r) =>
         $"✓ {name}: erfasst" + (r.SuggestedAmount is { } a ? $", Vorschlag {a.ToString("0.00", CultureInfo.GetCultureInfo("de-AT"))} €" : "")

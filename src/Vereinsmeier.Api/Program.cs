@@ -267,6 +267,8 @@ var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
 receipts.MapGet("/", async (VereinsDb db, ReceiptStatus? status, CancellationToken ct) =>
     await db.Receipts.Where(r => status == null || r.Status == status).OrderByDescending(r => r.ReceivedAt).ToListAsync(ct));
 // Address only, never the password. The login of the mailbox is the address when it contains an "@".
+// A suggestion only: nothing is booked or confirmed by it.
+receipts.MapGet("/category-suggestion", (string? supplier, VereinsDb db, CancellationToken ct) => CategorySuggestions.SuggestAsync(db, supplier, ct));
 receipts.MapGet("/mailbox", (IOptions<MailOptions> o) =>
     Results.Ok(new { address = o.Value.ReceiptImapHost != "" && o.Value.ReceiptImapUser.Contains('@') ? o.Value.ReceiptImapUser : null }));
 receipts.MapPost("/", async (IFormFile file, string? note, ReceiptService s, ICurrentActor actor, CancellationToken ct) =>
