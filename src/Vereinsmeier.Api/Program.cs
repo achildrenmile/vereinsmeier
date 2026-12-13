@@ -55,6 +55,7 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
 builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>().AddScoped<DirectResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
+builder.Services.AddScoped<AssemblyInvitationService>();
 builder.Services.AddScoped<FeeService>().AddFeePeople();
 builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>().AddScoped<ExpenseApprovalService>();
 builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
@@ -159,6 +160,7 @@ var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.CheckYear);
 api.MapMemberLifecycle();
 api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
 api.MapGovernance();
+api.MapAssemblyInvitations();
 api.MapPrivacy();
 api.MapCircularMails();
 api.MapTasks();
@@ -186,7 +188,12 @@ resolutions.MapPost("/", async (DirectResolutionInput input, DirectResolutionSer
 
 // Meetings
 var meetings = api.MapGroup("/meetings").RequireAuthorization(Policies.Praesidium);
-meetings.MapGet("/", async (VereinsDb db, CancellationToken ct) => await db.Meetings.OrderByDescending(m => m.StartsAt).ToListAsync(ct));
+meetings.MapGet("/", async (VereinsDb db, GovernanceService s, CancellationToken ct) =>
+{
+    var list = await db.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).ToListAsync(ct);
+    foreach (var m in list) await s.WithInvitedCountAsync(m, ct);
+    return list;
+});
 meetings.MapPost("/", async (MeetingInput input, GovernanceService s, CancellationToken ct) => await s.CreateAsync(input, ct));
 meetings.MapGet("/{id:guid}/invitation-preview", async (Guid id, VereinsDb db, GovernanceService s, CancellationToken ct) =>
     await db.Meetings.FindAsync([id], ct) is { } m

@@ -92,7 +92,7 @@ public static class ProcessingTemplates
             "Einladung, Anwesenheit, Anträge, Abstimmungen, Umlaufbeschlüsse, Protokolle und Beschlussregister",
             "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Statuten); Art. 6 Abs. 1 lit. c DSGVO (VerG)",
             "Mitglieder, Präsidium, von Beschlüssen betroffene Personen",
-            "Name, Anwesenheit, Name und Funktion zum Zeitpunkt des Abschlusses im Protokoll, Anträge, Stimmabgabe bei Umlaufbeschlüssen, Befangenheit, Beschluss- und Protokolltext",
+            "Name, Einladung zur Generalversammlung per E-Mail oder Brief mit Tag der Zustellung, Anwesenheit, Name und Funktion zum Zeitpunkt des Abschlusses im Protokoll, Anträge, Stimmabgabe bei Umlaufbeschlüssen, Befangenheit, Beschluss- und Protokolltext",
             Hosting),
         new(Tasks, "Aufgaben aus Beschlüssen und Sitzungen",
             "Umsetzung von Beschlüssen und Vereinsarbeit: wer erledigt was bis wann, Erinnerung an die Fälligkeit, Nachweis der Erledigung",

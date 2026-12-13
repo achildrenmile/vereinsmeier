@@ -17,6 +17,14 @@ Hier planst du Präsidiumssitzungen und Generalversammlungen, lädst per E-Mail 
 4. Klicke auf **Anlegen**.
 5. Klicke in der Liste auf die Sitzung, lies die Vorschau und sende sie mit **Einladung per E-Mail senden**.
 
+### Einladung per Brief
+
+Manche Mitglieder haben keine E-Mail-Adresse, oder die E-Mail kommt nicht an. Sie bekommen die Einladung zur Generalversammlung per Brief.
+
+1. Öffne die Sitzung, nachdem die Einladung verschickt ist. Unter **Einladungen** steht, für wen ein Brief nötig ist.
+2. Klicke auf **Briefe drucken (PDF)** und gib die Briefe zur Post.
+3. Wähle die Mitglieder aus, trage bei **Zugestellt am (wirklicher Tag)** das Datum ein und klicke auf **Als zugestellt vermerken**. Einen falschen Vermerk nimmst du mit **Vermerk zurücknehmen** zurück.
+
 ### Anträge zur Generalversammlung
 
 Langt vor der Generalversammlung ein schriftlicher Antrag ein, öffne die Sitzung. Trage unter **Anträge** Titel, Text und **Eingebracht von** ein und klicke auf **Antrag eintragen**. Das geht bis zum Ende der Antragsfrist. Als Datum gilt immer der heutige Tag.

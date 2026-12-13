@@ -120,7 +120,7 @@ public static class MembershipEndings
             AuditRedaction.Mark(m);
             m.Agenda = m.Agenda.Select((line, i) => items.Any(a => a.MeetingId == m.Id && a.Item == i) ? MeetingAgenda.AnonymisedItem : line).ToList();
         }
-        await db.OutboxMails.Where(o => o.Kind == "invitation" && o.RelatedId != null && meetings.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
+        await db.OutboxMails.Where(o => o.Kind == GovernanceService.InvitationKind && o.RelatedId != null && meetings.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
         if (fullName != "") await db.OutboxMails.Where(o => o.Kind == ArrearsReportJob.Kind && o.Body.Contains(fullName)).ExecuteDeleteAsync(ct);
     }
 }

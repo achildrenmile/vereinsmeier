@@ -34,7 +34,8 @@ public static class MinutesPdf
         if (m.InvitationSentAt is { } inv)
         {
             facts.AddLineBreak();
-            facts.AddText($"Einladung versandt am {ClubTime.Local(inv).ToString("dd.MM.yyyy", De)} an {m.InvitedCount} Personen");
+            facts.AddText($"Einladung versandt am {ClubTime.Local(inv).ToString("dd.MM.yyyy", De)} an {m.InvitedCount} Personen"
+                + (m.NotInvitedCount is > 0 and var missing ? $"; ohne vermerkte Einladung: {missing}" : ""));
         }
         facts.Format.SpaceAfter = Unit.FromPoint(8);
 

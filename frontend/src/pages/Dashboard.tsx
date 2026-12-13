@@ -3,6 +3,7 @@ import { api, date, eur } from '../api'
 import { isFinance, isPraesidium } from '../auth'
 import type { ListItem } from '../applications/model'
 import { ApprovalTile } from '../cash/Approvals'
+import { AssemblyLetterWarnings } from '../governance/AssemblyLetters'
 import { HandoverWarnings } from '../handover/Panels'
 import { EndingAttention } from '../members/Ending'
 import InventoryAttention from '../inventory/InventoryAttention'
@@ -41,6 +42,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
     {review != null && review.state !== 'Current' && <Card title="Datenschutz" actions={<Link className="tap" to="/datenschutz/pruefung">Zur Jahresprüfung</Link>}>
       <p className="warning">{review.message}</p>
     </Card>}
+    {isPraesidium(roles) && <AssemblyLetterWarnings />}
     {auditors != null && auditors.warnings.length > 0 && <Card title="Rechnungsprüfung" actions={<Link className="tap" to="/rechnungspruefer">Zu den Rechnungsprüfer/innen</Link>}>
       {auditors.warnings.map(w => <p key={w} className="warning">{w}</p>)}
     </Card>}
