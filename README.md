@@ -74,6 +74,8 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `RateLimit:MailPreferencesPerHour` | 60 | Requests per address and hour to the links that switch circular mails off |
 | `ConnectionStrings:Migrations`, `Db:AppRole`, `Db:RequireLimitedAccount` | – | Separate database accounts for migration and operation, see [hardening.md](docs/operations/hardening.md#2-database-one-account-to-migrate-one-to-run) |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
+| `Club:PersonalDataRetentionMonths` | 12 | Months after the exit (rejected applicants: after the rejection resolution; external auditors: after the last day of the last term) after which the daily worker job anonymises the person (ADR 0005, ADR 0009). `0` means: as soon as the day has passed. Open fee claims, unreturned items, open data subject requests and running terms block it. Environment only, not in "Einstellungen"; a shorter value also applies to people whose period has already passed, at the next daily run. The record of processing (Datenschutz) quotes the value in force |
+| `Club:FinancialRetentionYears` | 7 | Years after the end of the calendar year that bank lines and cash entries of anonymised members stay unchanged (§ 132 BAO). Values below 7 count as 7 |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
 | `Club:Takeover:CompletionDays` | 14 | Validity of the personal link for completing the own data |

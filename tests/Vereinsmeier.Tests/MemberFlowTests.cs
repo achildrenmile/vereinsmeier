@@ -8,25 +8,45 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Tests;
 
-public sealed class PostgresFixture : IAsyncLifetime
+/// <summary>
+/// A PostgreSQL server with the app account and a migrated template database. All test classes share ONE server per test
+/// run (starting one container per class cost minutes and held dozens of them at once); every test gets its own database
+/// copied from the template. A class that changes server-wide things (roles) uses <see cref="DedicatedPostgresFixture"/>.
+/// </summary>
+public class PostgresFixture : IAsyncLifetime
 {
     /// <summary>The limited account of the app, see <see cref="DatabaseAccounts"/>. The account of the container is the owner.</summary>
     public const string AppAccount = "vm_app";
     private const string Template = "vm_template";
-    private readonly string password = Guid.NewGuid().ToString("N");
 
-    public PostgreSqlContainer Container { get; } = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private sealed record Server(PostgreSqlContainer Container, string Password);
 
-    public async Task InitializeAsync()
+    private static readonly Lazy<Task<Server>> Shared = new(() => StartAsync());
+    private Server server = null!;
+
+    protected virtual bool Dedicated => false;
+
+    public PostgreSqlContainer Container => server.Container;
+
+    private static async Task<Server> StartAsync()
     {
-        await Container.StartAsync();
-        AsOwner("postgres", $"CREATE ROLE {AppAccount} LOGIN PASSWORD '{password}'");
-        await using var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(Owner(Template)).UseSnakeCaseNamingConvention().Options);
+        var password = Guid.NewGuid().ToString("N");
+        // Throw-away data: no fsync. Many databases at once, each with a few pooled connections.
+        var container = new PostgreSqlBuilder("postgres:17-alpine")
+            .WithCommand("-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=1000").Build();
+        await container.StartAsync();
+        var server = new Server(container, password);
+        AsOwner(server, "postgres", $"CREATE ROLE {AppAccount} LOGIN PASSWORD '{password}'");
+        await using var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(OwnerString(server, Template)).UseSnakeCaseNamingConvention().Options);
         await db.Database.MigrateAsync();
         await DatabaseAccounts.GrantAsync(db, AppAccount);
+        return server;
     }
 
-    public Task DisposeAsync() => Container.DisposeAsync().AsTask();
+    public async Task InitializeAsync() => server = Dedicated ? await StartAsync() : await Shared.Value;
+
+    /// <summary>The shared server lives until the end of the run (the container reaper removes it).</summary>
+    public Task DisposeAsync() => Dedicated ? server.Container.DisposeAsync().AsTask() : Task.CompletedTask;
 
     /// <summary>
     /// A new migrated database, connected with the app account: use this for every test of the app, so that it runs with
@@ -39,21 +59,32 @@ public sealed class PostgresFixture : IAsyncLifetime
         return App(name);
     }
 
+    /// <summary>Idle connections are closed after a second: hundreds of databases share one server.</summary>
     public string App(string database) =>
-        new Npgsql.NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Database = database, Username = AppAccount, Password = password }.ConnectionString;
+        new Npgsql.NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Database = database, Username = AppAccount, Password = server.Password, ConnectionIdleLifetime = 1, ConnectionPruningInterval = 1 }.ConnectionString;
 
     /// <summary>Not pooled, so that the database can serve as template or be dropped.</summary>
-    public string Owner(string database) =>
-        new Npgsql.NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
+    public string Owner(string database) => OwnerString(server, database);
+
+    private static string OwnerString(Server server, string database) =>
+        new Npgsql.NpgsqlConnectionStringBuilder(server.Container.GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
 
     /// <summary>For what the app itself must not be able to do, e.g. tampering with the audit log.</summary>
-    public void AsOwner(string database, string sql)
+    public void AsOwner(string database, string sql) => AsOwner(server, database, sql);
+
+    private static void AsOwner(Server server, string database, string sql)
     {
-        using var con = new Npgsql.NpgsqlConnection(Owner(database));
+        using var con = new Npgsql.NpgsqlConnection(OwnerString(server, database));
         con.Open();
         using var cmd = new Npgsql.NpgsqlCommand(sql, con);
         cmd.ExecuteNonQuery();
     }
+}
+
+/// <summary>Own server for a class that creates or changes roles, which are shared by all databases of a server.</summary>
+public sealed class DedicatedPostgresFixture : PostgresFixture
+{
+    protected override bool Dedicated => true;
 }
 
 public sealed class FixedClock(DateTimeOffset now) : TimeProvider

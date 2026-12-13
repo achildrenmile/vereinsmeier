@@ -1,0 +1,64 @@
+# Weekly passive scan (OWASP ZAP baseline, Apache-2.0) of the web image and the API image, started inside the runner
+# from the dev compose stack (PostgreSQL, Keycloak) with invented data only. ZAP gets exactly two targets, both containers
+# of this run; the scanning container sits on the private network of the run and its scope is limited to them.
+# The log and the artifacts carry counts only (no alert names, no URLs): the repository is public, and the report would
+# list open weaknesses of every installation of the same version. Run the scan locally for details (docs/operations/hardening.md).
+# A finding of medium risk or higher fails the run.
+name: zap-baseline
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+permissions: {}
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
+    env:
+      COMPOSE_PROJECT_NAME: vmzap
+      NET: vmzap_default
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build -t vereinsmeier-api:zap .
+      - run: docker build -t vereinsmeier-web:zap frontend
+      - name: Start the dev stack and both images
+        run: |
+          docker compose -f deploy/dev/compose.yaml up -d postgres keycloak
+          for _ in $(seq 60); do docker compose -f deploy/dev/compose.yaml exec -T postgres pg_isready -U vereinsmeier >/dev/null 2>&1 && break; sleep 2; done
+          docker run -d --name api --network "$NET" \
+            -e ConnectionStrings__Db="Host=postgres;Database=vereinsmeier;Username=vereinsmeier;Password=dev-only" \
+            -e Auth__Authority=http://keycloak:8080/realms/musterverein -e Auth__RequireHttpsMetadata=false \
+            -e Db__MigrateOnStart=true -e Storage__Root=/tmp/storage vereinsmeier-api:zap
+          mkdir -p "$RUNNER_TEMP/club"
+          printf x >"$RUNNER_TEMP/club/logo.png"
+          printf '{"clubName":"Musterverein","authority":"http://keycloak:8080/realms/musterverein","clientId":"vereinsmeier-web"}' >"$RUNNER_TEMP/club/config.json"
+          docker run -d --name web --network "$NET" -v "$RUNNER_TEMP/club:/usr/share/nginx/html/club:ro" vereinsmeier-web:zap
+          for _ in $(seq 60); do
+            docker run --rm --network "$NET" curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69 -fs -o /dev/null http://api:8080/healthz && docker run --rm --network "$NET" curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69 -fs -o /dev/null http://web:8080/ && exit 0
+            sleep 3
+          done
+          echo "the stack did not become ready"; exit 2
+      - name: ZAP baseline (counts only)
+        run: |
+          mkdir "$RUNNER_TEMP/zap" && chmod 777 "$RUNNER_TEMP/zap"
+          bad=0
+          for target in web api; do
+            # Output of ZAP goes to a file that is not uploaded. Only the target of this loop is in scope.
+            docker run --rm --network "$NET" -v "$RUNNER_TEMP/zap:/zap/wrk:rw" \
+              ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+              zap-baseline.py -t "http://$target:8080" -J "$target.json" -I -m 3 \
+              -z "-config globalexcludeurl.url_list.url\(0\).regex=^(?!http://$target:8080/).*\$ -config globalexcludeurl.url_list.url\(0\).enabled=true" \
+              >"$RUNNER_TEMP/zap/$target.log" 2>&1 || true
+            [ -s "$RUNNER_TEMP/zap/$target.json" ] || { echo "$target: the scan produced no result"; exit 2; }
+            high=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) >= 2)] | length' "$RUNNER_TEMP/zap/$target.json")
+            low=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) < 2)] | length' "$RUNNER_TEMP/zap/$target.json")
+            echo "$target: $high alert type(s) of medium risk or higher, $low of low risk or informational"
+            bad=$((bad + high))
+          done
+          [ "$bad" -eq 0 ] || { echo "::error::$bad alert type(s) of medium risk or higher; run the baseline locally for details"; exit 1; }
+      - name: Remove the stack
+        if: always()
+        run: |
+          docker rm -fv api web >/dev/null 2>&1 || true
+          docker compose -f deploy/dev/compose.yaml down -v >/dev/null 2>&1 || true

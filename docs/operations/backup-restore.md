@@ -73,6 +73,18 @@ also after Ctrl-C. Checks:
 5. with `--manifest`: row count and checksum of every table, the newest audit entry and every file hash equal what the
    backup recorded.
 
+Smoke test of the application on the restored copy (optional, needs the API image that runs in operation):
+
+```bash
+deploy/backup/check-restore.sh --dump db.dump --storage storage.tar.gz --manifest manifest.tsv --smoke-api registry.example.org/vereinsmeier-api:<tag>
+```
+
+The image is started next to the throw-away database (it shares its network, so nothing else is reachable), read-only and
+without root, with `VM_ROLE=api`, no SMTP host and no receipt mailbox, so that no mail can leave. It applies migrations that are
+newer than the dump, must answer `/healthz`, the audit chain must still be intact afterwards (the same SQL rule as above), and
+the number of sent and processed mails must be unchanged. `GET /api/audit/verify` itself needs a login and is part of step 8
+of the real restore; the smoke test proves the same chain without one. Without the switch nothing of this runs.
+
 Without a manifest only the dump and archive themselves are checked; a dump that is complete but old, or an archive that
 lost a photo no row points to, cannot be noticed. Use the manifest.
 

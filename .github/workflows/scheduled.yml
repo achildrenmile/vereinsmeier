@@ -1,0 +1,65 @@
+# Daily checks of main against vulnerabilities that became known after the last change: container images (Trivy), NuGet
+# and npm packages. A finding fails the run (visible in the Actions tab and mailed by GitHub to the people who maintain the
+# schedule). The log prints counts only, never package or advisory names: the repository and its logs are public.
+# Details: run the same command locally (see docs/operations/hardening.md, "Scheduled checks").
+name: scheduled-checks
+on:
+  schedule:
+    - cron: "17 3 * * *"
+permissions: {}
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build -t vereinsmeier-api:scan .
+      - run: docker build -t vereinsmeier-web:scan frontend
+      - name: Trivy (HIGH and CRITICAL with a fix available)
+        run: |
+          mkdir "$RUNNER_TEMP/trivy"
+          total=0
+          for i in api web; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore.yaml:/trivyignore.yaml:ro" -v "$RUNNER_TEMP/trivy:/out" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --quiet --exit-code 0 --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /trivyignore.yaml --format json --output "/out/$i.json" "vereinsmeier-$i:scan" >/dev/null 2>&1 || { echo "Trivy could not scan the $i image"; exit 2; }
+            n=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$RUNNER_TEMP/trivy/$i.json")
+            echo "$i image: $n finding(s)"
+            total=$((total + n))
+          done
+          [ "$total" -eq 0 ] || { echo "::error::$total image finding(s); scan the images locally for details"; exit 1; }
+  nuget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { global-json-file: global.json }
+      - name: NuGet audit (every severity, indirect packages included)
+        run: |
+          dotnet restore -p:NuGetAudit=false >/dev/null 2>&1 || { echo "restore failed"; exit 2; }
+          dotnet list package --vulnerable --include-transitive --format json >"$RUNNER_TEMP/nuget.json" 2>/dev/null || { echo "audit could not run"; exit 2; }
+          n=$(grep -c '"advisoryurl"' "$RUNNER_TEMP/nuget.json" || true)
+          echo "NuGet: $n advisory(ies)"
+          [ "$n" -eq 0 ] || { echo "::error::$n NuGet advisory(ies); run 'dotnet list package --vulnerable --include-transitive' locally"; exit 1; }
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: npm audit (high and critical)
+        run: |
+          rc=0
+          npm audit --audit-level=high --json >"$RUNNER_TEMP/npm.json" 2>/dev/null || rc=$?
+          n=$(jq '(.metadata.vulnerabilities.high // 0) + (.metadata.vulnerabilities.critical // 0)' "$RUNNER_TEMP/npm.json") || { echo "audit could not run"; exit 2; }
+          echo "npm: $n high or critical"
+          [ "$rc" -eq 0 ] && [ "$n" -eq 0 ] || { echo "::error::$n npm advisory(ies); run 'npm audit' in frontend/ locally"; exit 1; }
