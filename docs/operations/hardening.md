@@ -138,7 +138,8 @@ resources:
   limits:   { memory: 1Gi }
 ```
 
-- [ ] API: writable `emptyDir` on `/tmp` (OCR temporary files); the file store (receipts, photos) is a separate volume.
+- [ ] API: writable `emptyDir` on `/tmp` (OCR temporary files); the file store (receipts, photos, paper archive scans) is a separate volume.
+- [ ] Paper archive: the worker role runs the reading of scans (`Club:Archive`: limits for file, pages and batch, see ADR 0013). Scans are kept unchanged; they contain personal data of third parties, so back them up like receipts and restrict access to the Präsidium.
 - [ ] API and worker: PDF receipts are read in extra processes of up to 384 MB each. With the memory limit above set
       `Receipts:Ocr:MaxParallel` to 1, or raise the limit.
 - [ ] Web: writable `emptyDir` on `/tmp` (rendered nginx configuration); `config.json` is mounted read-only.
