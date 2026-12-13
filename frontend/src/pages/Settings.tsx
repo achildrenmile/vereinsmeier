@@ -230,7 +230,7 @@ export default function Settings() {
         {s.dunningSuggestion && !s.statutes.dunningHintDone && <div className="notice">
           <p>Vorschlag: 1. Erinnerung nach 1 Monat, dann die 2. nach weiteren 14 Tagen. Bei euch sind andere Fristen gespeichert, und sie gelten weiter.</p>
           <div className="row">
-            <button type="button" className="secondary" onClick={() => set({
+            <button type="button" onClick={() => set({
               dunningLevels: s.dunningSuggestion!.map(n => { const old = s.dunningLevels.find(l => l.level === n.level); return { ...n, label: old?.label ?? n.label, text: old?.text ?? null } }),
               statutes: { ...s.statutes, dunningHintDone: true },
             })}>Vorschlag übernehmen</button>
