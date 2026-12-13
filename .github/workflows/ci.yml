@@ -62,6 +62,23 @@ jobs:
               aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
               --ignorefile /trivyignore.yaml "$i"
           done
+  keycloak-scripts:
+    # The realm scripts of deploy/keycloak run against a real Keycloak (the version of the dev stack) with the dev realm:
+    # configure-mfa, configure-reset, configure-level, then check-realm passes; it must fail for a realm changed on purpose.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Start Keycloak with the dev realm
+        run: |
+          docker run -d --name kc -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-admin \
+            -v "$PWD/deploy/dev/realm-musterverein.json:/opt/keycloak/data/import/realm-musterverein.json:ro" \
+            quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43 start-dev --import-realm
+          for _ in $(seq 90); do curl -fs -o /dev/null http://localhost:8180/realms/musterverein && exit 0; sleep 2; done
+          docker logs kc | tail -n 30; exit 1
+      - name: Realm scripts
+        env: { KC_URL: "http://localhost:8180", KC_REALM: musterverein, KC_ADMIN_USER: admin, KC_ADMIN_PASSWORD: ci-only-admin }
+        run: deploy/keycloak/test-scripts.sh
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
