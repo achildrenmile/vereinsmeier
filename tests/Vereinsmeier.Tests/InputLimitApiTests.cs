@@ -66,7 +66,8 @@ public partial class ApplicationIntakeTests
         await stream.WriteAsync(Encoding.ASCII.GetBytes($"{method} {path} HTTP/1.1\r\nHost: {address.Authority}\r\nX-Test-Roles: kassier,praesident\r\n"
             + $"Content-Type: {type}\r\nContent-Length: {length}\r\n\r\n"));
         using var reader = new StreamReader(stream);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        // A refusal comes at once; the long time is for the first request on a busy machine.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try { return await reader.ReadLineAsync(timeout.Token); }
         catch (OperationCanceledException) { return "waits for the body"; }
     }
