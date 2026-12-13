@@ -182,7 +182,8 @@ export default function App() {
           <Route path="/pruefung" element={only(isFinanceRead(r), FINANCE_READ, <Audit canAudit={r.includes('rechnungspruefer')} canAnswer={isFinance(r)} />)} />
           <Route path="/sitzungen" element={only(isPraesidium(r), PRAESIDIUM, <Meetings />)} />
           <Route path="/beschluesse" element={only(isPraesidium(r), PRAESIDIUM, <Resolutions />)} />
-          <Route path="/aufgaben" element={only(isFinance(r), FINANCE, <Tasks praesidium={isPraesidium(r)} />)} />
+          {/* For everybody: a member sees the own tasks there, and the mail about a task links to it. */}
+          <Route path="/aufgaben" element={<Tasks praesidium={isPraesidium(r)} />} />
           <Route path="/inventar" element={only(isPraesidium(r), PRAESIDIUM, <Inventory />)} />
           <Route path="/inventar/:id" element={only(isPraesidium(r), PRAESIDIUM, <Inventory />)} />
           <Route path="/mein-bereich" element={<MyArea />} />
