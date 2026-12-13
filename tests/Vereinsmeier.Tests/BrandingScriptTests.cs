@@ -95,7 +95,7 @@ public class BrandingScriptTests
 
         // The theme's theme.properties takes the version from this variable for every file of the theme.
         var props = File.ReadAllText(Path.Combine(RepoRoot(), "deploy", "keycloak", "themes", "vereinsmeier", "login", "theme.properties"));
-        foreach (var file in new[] { "css/vereinsmeier.css", "club/club.css", "js/light.js", "club/club.js", "js/legal.js" })
+        foreach (var file in new[] { "css/vereinsmeier.css", "club/club.css", "js/light.js", "club/club.js", "js/legal.js", "js/sending.js" })
             Assert.Contains($"{file}?v=${{env.VM_THEME_VERSION:", props);
     }
 

@@ -115,11 +115,32 @@ deploy/keycloak/configure-reset.sh
   existing flow, change it in the settings of the step "Deny access".
 - The page after the request is the same for every address, also for unknown ones. The refusal only appears after the link
   from the mailbox was opened.
-- The link works once and for 5 minutes (*Realm settings → Tokens → User-initiated action lifespan*). A second request
-  does not cancel the first link.
+- The link works once and for 5 minutes. A second request does not cancel the first link. The time starts before the mail
+  is sent, so 5 minutes are short when a mail server delays mails (greylisting). Recommended: 15 minutes for this link only,
+  *Realm settings → Tokens → Override User-Initiated Action Lifespan → Forgot password*.
+- After the new password the user is not signed in and sees a page with a link to the login. Set *Home URL* of the app's
+  client (*Clients → Settings*) to the address of the app: without it and without this theme that page has **no** link. The
+  theme also uses `VM_THEME_APP_URL`.
 - Other sessions of the user end with the new password. Keycloak has no setting for this; the theme switches the checkbox
   "Von anderen Geräten abmelden" on by default (`login/password-commons.ftl`), and the user can still clear it. Without
   this theme it is off. Access tokens that were already issued stay valid until they expire.
+
+**"Page has expired" after the request, although the mail arrives.** Keycloak answers the request only when the mail server
+has taken the mail. If the connection of the browser breaks in the meantime (proxy, CDN, network), the browser may send the
+form again by itself; a reload or a second Enter does the same. The first request has then used up the form, so the second one
+gets this page. Keycloak writes no event for it, the mail is sent once and its link works. Keycloak has no setting for sending in
+the background, so:
+
+- Use a mail relay near Keycloak that takes a mail at once and queues it. The answer is then fast for everybody. This also
+  matters for privacy: for an existing account the answer takes as long as the sending, for an unknown one it comes
+  at once, so a slow mail server shows which accounts exist. A small difference remains even with a fast server.
+- The first mail after a start of Keycloak is slower than the next ones (in a test with half a CPU about 4 s instead of 1 s, with one
+  CPU 2 s instead of 0.3 s, plus the time of the mail server). Give the container at least one CPU. After a restart you can
+  request a reset for a test account of your own; opening only the login page or using an unknown address helps less.
+- Keycloak gives up after 10 s without an answer of the mail server (event `SEND_RESET_PASSWORD_ERROR`, `email_send_failed`), but the
+  page still says that a mail is on its way. Watch for this event.
+- The theme sends each form only once, shows "Wird gesendet …" on the button, and says on the expired page to check
+  the inbox. Without JavaScript the forms work as before.
 
 Two other ways lead around the second factor and are not covered by the flow:
 
@@ -131,7 +152,8 @@ Two other ways lead around the second factor and are not covered by the flow:
   *Configure OTP* (*Authentication → Required actions*): password and code are then always asked again. A privileged
   user without a device must set up a new one at the next login.
 
-Checked 2026-12-12 against Keycloak 26.8.2 in a browser, for the three kinds of users in the table.
+Checked 2026-12-13 against Keycloak 26.8.2 in a browser: member and privileged user, each with and without TOTP; link opened in the same
+tab, a new tab, another browser, twice and after a restart of Keycloak; started from the app and from the account console.
 
 ## Realm baseline and `check-realm.sh`
 
@@ -282,7 +304,7 @@ right; each only if the club has it; decorative images, the name is text). Use P
 **Browser cache.** Keycloak serves theme files with `Cache-Control: max-age=2592000` (30 days) under `/resources/<tag>/`,
 and the tag changes only with the Keycloak version. So every address of a file of this theme carries a hash of the content:
 the script writes `VM_THEME_VERSION` into the env file, and `theme.properties` appends `?v=${env.VM_THEME_VERSION:0}` to its own
-`styles` and `scripts` (`css/vereinsmeier.css`, `club/club.css`, `js/light.js`, `club/club.js`, `js/legal.js`). Inside
+`styles` and `scripts` (`css/vereinsmeier.css`, `club/club.css`, `js/light.js`, `club/club.js`, `js/legal.js`, `js/sending.js`). Inside
 `club.css` the logo, the emblem and `fonts.css` get `?v=` with the hash of their file, and so do the `url(...)` references in
 a copied stylesheet (the fonts). The version covers the generated and copied files and the theme's own css, js and
 `theme.properties` (`--theme-dir`, default: this repository's theme); `css/styles.css` comes from the parent theme and follows the
