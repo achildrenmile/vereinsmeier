@@ -122,7 +122,7 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
       {m.status === 'Applied' && <>
         <h3>Aufnahme</h3>
         <p className="muted">Dieser Antrag stammt aus der Zeit vor dem Online-Antrag und wird noch mit einem Beschluss entschieden.</p>
-        {adopted.length === 0 ? <p className="muted">Zuerst den Aufnahmebeschluss unter „Beschlüsse“ erfassen.</p> : <>
+        {adopted.length === 0 ? <p className="muted">Zuerst den Aufnahmebeschluss unter <Link to="/beschluesse">Beschlüsse</Link> erfassen.</p> : <>
           <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
             {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>
           <Field label="Art"><select value={type} onChange={e => setType(e.target.value)}>

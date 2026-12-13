@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, date, eur, openFile } from '../api'
 import { decidedByText, typeLabel } from '../memberTypes'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
@@ -54,7 +55,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
             {usable.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
         </div>
         {target && <>
-          {usable.length === 0 && <p className="muted">Nötig ist ein {decidedByText(target.decidedBy)}. Bitte zuerst unter „Sitzungen“ oder „Beschlüsse“ erfassen.</p>}
+          {usable.length === 0 && <p className="muted">Nötig ist ein {decidedByText(target.decidedBy)}. Bitte zuerst unter <Link to="/sitzungen">Sitzungen</Link> oder <Link to="/beschluesse">Beschlüsse</Link> erfassen.</p>}
           {target.warnings.map(w => <p key={w} className="warning">{w}</p>)}
           {target.warnings.length > 0 && <label className="check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Ich habe die Hinweise gelesen und möchte die Art trotzdem ändern.</label>}
           <button disabled={busy || !chosen || (target.warnings.length > 0 && !confirmed)}

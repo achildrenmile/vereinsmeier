@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, date } from '../api'
 import { Badge, Card, ErrorBox, useAction, useLoad } from '../ui'
 
@@ -53,7 +54,7 @@ function Checklist({ entry: e, onChange }: { entry: Entry; onChange: () => void 
           <div>
             {itemText[i.kind] ?? i.kind}
             {i.doneAt && <div className="muted">Erledigt am {date(i.doneAt)}{i.doneBy && ` von ${i.doneBy}`}</div>}
-            {i.blocked && !i.doneAt && <div className="muted">Gesperrt, bis die Kursgebühr bezahlt ist. Bestätigen kannst du sie beim Antrag.</div>}
+            {i.blocked && !i.doneAt && <div className="muted">Gesperrt, bis die Kursgebühr bezahlt ist. Bestätigen kannst du sie beim <Link to="/antraege">Antrag</Link>.</div>}
           </div>
           {i.doneAt
             ? <button className="link" disabled={busy} aria-label={`Wieder öffnen: ${itemText[i.kind]}`} onClick={() => act(`/api/onboarding/items/${i.id}/reopen`, 'Wieder geöffnet.')}>Wieder öffnen</button>
