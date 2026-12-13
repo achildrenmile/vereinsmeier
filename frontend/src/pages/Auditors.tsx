@@ -127,7 +127,7 @@ const yearOf = (d: string) => +d.slice(0, 4)
 /** Entry in two steps: the server checks, a person confirms the independence and any warning. */
 function NewTerm({ termYears, onClose, onSaved }: { termYears: number; onClose: () => void; onSaved: () => void }) {
   const [members] = useLoad(() => api.get<Member[]>('/api/members?status=Active'))
-  const [resolutions, resolutionError] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
+  const [resolutions, resolutionError] = useLoad(() => api.get<Resolution[]>('/api/resolutions?historic=true'))
   const period = (start: string) => ({ startsOn: start, plannedEnd: addYears(start, termYears), firstFiscalYear: yearOf(start), lastFiscalYear: yearOf(start) + termYears - 1 })
   const [f, setF] = useState({ external: false, memberId: '', name: '', email: '', appointment: 'Elected', recordedLater: false, resolutionId: '', appointedOn: '', ...period(today()) })
   const [check, setCheck] = useState<Check | null>(null)

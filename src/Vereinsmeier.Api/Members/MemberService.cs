@@ -18,7 +18,7 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
         var number = await MemberNumbers.NextAsync(db, ct);
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Applied) throw new DomainException("Nur offene Anträge können aufgenommen werden.");
-        var resolution = await db.Resolutions.FindAsync([resolutionId], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+        var resolution = await ResolutionLookup.FindAsync(db, resolutionId, ResolutionUse.Decision, ct) ?? throw new DomainException("Beschluss nicht gefunden.");
         if (resolution.Body != ResolutionBody.Praesidium || resolution.Outcome != ResolutionOutcome.Adopted)
             throw new DomainException("Die Aufnahme braucht einen angenommenen Präsidiumsbeschluss.");
 
@@ -37,7 +37,7 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
     {
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Applied) throw new DomainException("Nur offene Anträge können abgelehnt werden.");
-        MemberLifecycleRules.RequireRejectionResolution(await db.Resolutions.FindAsync([resolutionId], ct), member);
+        MemberLifecycleRules.RequireRejectionResolution(await ResolutionLookup.FindAsync(db, resolutionId, ResolutionUse.Decision, ct), member);
         member.Status = MemberStatus.Rejected;
         member.ExitResolutionId = resolutionId;
         await db.SaveChangesAsync(ct);
@@ -52,7 +52,7 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
         InputRules.RequireDate(date, "Austrittsdatum");
         if (reason is ExitReason.Arrears or ExitReason.Expelled && resolutionId is null)
             throw new DomainException("Ein Ausschluss oder eine Beendigung wegen Rückstand braucht einen Beschluss.");
-        var resolution = resolutionId is null ? null : await db.Resolutions.FindAsync([resolutionId.Value], ct);
+        var resolution = resolutionId is null ? null : await ResolutionLookup.FindAsync(db, resolutionId.Value, ResolutionUse.Decision, ct);
         if (resolutionId is not null) MemberLifecycleRules.RequireAdoptedPraesidiumResolution(resolution, "Die Beendigung");
         MemberLifecycleRules.RequireExitDate(member, reason, date, resolution, ClubTime.Today(clock ?? TimeProvider.System));
         member.Status = MemberStatus.Left;

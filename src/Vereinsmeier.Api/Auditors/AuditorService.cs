@@ -128,7 +128,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
     {
         if (!input.RecordedLater)
         {
-            if (input.ResolutionId is not { } id || await db.Resolutions.FindAsync([id], ct) is not { } r)
+            if (input.ResolutionId is not { } id || await ResolutionLookup.FindAsync(db, id, ResolutionUse.HistoricalSource, ct) is not { } r)
             {
                 errors.Add("Bitte den Beschluss der Bestellung wählen.");
                 return;

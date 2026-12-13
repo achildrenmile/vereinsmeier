@@ -95,6 +95,8 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
     public async Task<Resolution> LinkAsync(Guid id, List<Guid>? memberIds, List<Guid>? cashEntryIds, CancellationToken ct = default)
     {
         var r = await db.Resolutions.FindAsync([id], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+        // A taken-over resolution cannot be the reason for a booking of today.
+        if (r.Historic && cashEntryIds is { Count: > 0 }) ResolutionLookup.Require(r, ResolutionUse.Decision);
         await SetLinksAsync(r, memberIds, cashEntryIds, ct);
         await db.SaveChangesAsync(ct);
         return r;

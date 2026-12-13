@@ -41,6 +41,7 @@ public static class MemberLifecycleRules
     public static void RequireAdoptedResolution(Resolution? r, ResolutionBody body, string purpose)
     {
         if (r is null) throw new DomainException("Beschluss nicht gefunden.");
+        ResolutionLookup.Require(r, ResolutionUse.Decision);
         if (r.Body != body || r.Outcome != ResolutionOutcome.Adopted)
             throw new DomainException(body == ResolutionBody.Praesidium
                 ? $"{purpose} braucht einen angenommenen Präsidiumsbeschluss."
@@ -54,6 +55,7 @@ public static class MemberLifecycleRules
     public static void RequireRejectionResolution(Resolution? r, Member member)
     {
         if (r is null) throw new DomainException("Beschluss nicht gefunden.");
+        ResolutionLookup.Require(r, ResolutionUse.Decision);
         if (r.Body != ResolutionBody.Praesidium) throw new DomainException("Die Ablehnung braucht einen Beschluss des Präsidiums.");
         if (r.MemberIds.Count > 0 && !r.MemberIds.Contains(member.Id)) throw new DomainException("Dieser Beschluss betrifft eine andere Person.");
     }
