@@ -399,9 +399,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         if (scan.ContentType != "application/pdf") throw Refused(NotCut);
         // The pictures were drawn before the transaction; here they are only checked and put together.
         var pages = Enumerable.Range(doc.FirstPage, doc.LastPage - doc.FirstPage + 1).ToArray();
-        var letters = (await db.ArchivePages.AsNoTracking().Where(p => p.ScanId == scan.Id && p.Number >= doc.FirstPage && p.Number <= doc.LastPage && p.Letters > 0)
-            .Select(p => p.Number).ToListAsync(ct)).ToHashSet();
-        return (ArchiveReduction.Assemble(scan, pages, ArchiveWork.For(db), letters) ?? throw Refused(NotCut), "application/pdf");
+        return (ArchiveReduction.Assemble(scan, pages, ArchiveWork.For(db)) ?? throw Refused(NotCut), "application/pdf");
     }
 
     private const string NotCut = "Die Seiten dieses Belegs lassen sich nicht aus der Datei herauslösen. Bitte scanne den Beleg einzeln ein oder lege ihn im Belegeingang ab.";

@@ -157,7 +157,8 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
             return pages.Select((p, i) => p with
             {
                 Fingerprint = probes[i].Fingerprint,
-                HadContent = p.Letters > 0 || (p.HadContent && !(picture[i] && probes[i].Blank)),
+                // A picture drawn white has nothing on it, whatever the text recognition made of its noise.
+                HadContent = picture[i] ? !probes[i].Blank : p.Letters > 0 || p.HadContent,
             }).ToList();
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -190,7 +191,7 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
         scan.ClaimedAt = null;
         scan.Failure = null;
         scan.ProcessedAt = clock.GetUtcNow();
-        scan.ContentPages = pages.Where(p => p.HadContent || p.Letters > 0).Select(p => p.Number).ToList();
+        scan.ContentPages = pages.Where(p => p.HadContent).Select(p => p.Number).ToList();
         scan.PageFingerprints = pages.All(p => p.Fingerprint is not null) ? pages.Select(p => p.Fingerprint!).ToList() : [];
         foreach (var p in pages) db.ArchivePages.Add(new() { ScanId = id, Number = p.Number, Text = p.Text, Letters = p.Letters });
 

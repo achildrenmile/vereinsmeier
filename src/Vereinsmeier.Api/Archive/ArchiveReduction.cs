@@ -48,8 +48,7 @@ public static class ArchiveReduction
         try
         {
             keep = remaining.SelectMany(d => Enumerable.Range(d.FirstPage, d.LastPage - d.FirstPage + 1)).Distinct().Order().ToArray();
-            var expect = pageRows.Where(p => p.Letters > 0).Select(p => p.Number).ToHashSet();
-            if (Assemble(scan, keep, ArchiveWork.For(db), expect) is not { } assembled) return false;
+            if (Assemble(scan, keep, ArchiveWork.For(db)) is not { } assembled) return false;
             copy = assembled;
             sha = Convert.ToHexString(SHA256.HashData(copy)).ToLowerInvariant();
             if (await db.ArchiveScans.AnyAsync(s => s.Sha256 == sha && s.Id != scan.Id, ct)) return false;
@@ -99,7 +98,7 @@ public static class ArchiveReduction
     /// is not the one that was drawn, the readers did not agree about the pages when the scan was read, a page is drawn differently than
     /// when it was read, or a page that had content comes out empty. Nothing is deleted before this check passed for all pages.
     /// </summary>
-    public static byte[]? Assemble(ArchiveScan scan, IReadOnlyCollection<int> pages, ArchiveWork work, ISet<int> alsoExpected)
+    public static byte[]? Assemble(ArchiveScan scan, IReadOnlyCollection<int> pages, ArchiveWork work)
     {
         if (!work.Scans.TryGetValue(scan.Id, out var drawn) || drawn.Sha256 != scan.Sha256) return null;
         if (scan.PageFingerprints.Count != scan.PageCount) return null;
@@ -108,7 +107,7 @@ public static class ArchiveReduction
         {
             if (n < 1 || n > scan.PageCount || !drawn.Pages.TryGetValue(n, out var page)) return null;
             if (ArchiveRender.Difference(scan.PageFingerprints[n - 1], page.Fingerprint) > ArchiveRender.SameLimit) return null;
-            if (page.Blank && (scan.ContentPages.Contains(n) || alsoExpected.Contains(n))) return null;
+            if (page.Blank && scan.ContentPages.Contains(n)) return null;
             picked.Add(page);
         }
         return picked.Count == 0 ? null : ArchiveRender.Build(picked);
