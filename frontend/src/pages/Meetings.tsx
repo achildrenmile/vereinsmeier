@@ -42,7 +42,7 @@ export default function Meetings() {
         <table><tbody>{(list ?? []).map(m => (
           <tr key={m.id} className="clickable" onClick={() => setOpen(m)}>
             <td className="wrap">{dt(m.startsAt)}</td><td className="wrap">{bodyText(m.body).replace(/(?=sitzung|versammlung)/, '\u00ad')}</td>
-            <td>{m.closedAt ? <Badge>abgeschlossen</Badge> : m.invitationSentAt ? <><Badge tone="ok">eingeladen ({m.invitedCount})</Badge>{(m.notInvitedCount ?? 0) > 0 && <> <Badge tone="warn">Brief nötig ({m.notInvitedCount})</Badge></>}</> : <Badge tone="warn">nicht eingeladen</Badge>}</td>
+            <td>{m.closedAt ? <Badge>abgeschlossen</Badge> : m.invitationSentAt ? <><Badge tone="ok">eingeladen ({m.invitedCount})</Badge>{(m.notInvitedCount ?? 0) > 0 && <div><Badge tone="warn">Brief nötig ({m.notInvitedCount})</Badge></div>}</> : <Badge tone="warn">nicht eingeladen</Badge>}</td>
           </tr>))}</tbody></table>
       </Card>
       {open && <MeetingDetail key={open.id} m={open} onDone={() => { setOpen(null); reload() }} onChange={reload} />}
@@ -67,6 +67,7 @@ function MeetingDetail({ m, onDone, onChange }: { m: Meeting; onDone: () => void
         <button disabled={busy} onClick={() => run(async () => { await api.post(`/api/meetings/${m.id}/invite`); onDone() })}>Einladung per E-Mail senden</button>
       </>}
       {m.invitationSentAt && !m.closedAt && m.body === 'GeneralAssembly' && <AssemblyLetters meetingId={m.id} onChange={onChange} />}
+      {m.closedAt && m.notInvitedCount != null && <p className="muted">{m.invitedCount} eingeladen, {m.notInvitedCount} ohne vermerkte Einladung (Stand beim Abschluss)</p>}
       {m.invitationSentAt && !m.closedAt && <>
         <h3>Anwesenheit</h3>
         <div className="checks">{(members ?? []).map(x => (
