@@ -66,6 +66,7 @@ export default function ClaimList({ year, claims, people, writeOffs, praesidium,
 function ClaimStatus({ c }: { c: Claim }) {
   if (c.status === 'Paid') return <Badge tone="ok">bezahlt</Badge>
   if (c.status === 'Cancelled') return <Badge>abgeschrieben</Badge>
+  if (!c.notifiedOn) return <Badge tone="bad">Vorschreibung nicht versendet</Badge>
   if (c.dunningLevel > 0) return <Badge tone="bad">Mahnstufe {c.dunningLevel}</Badge>
   return <Badge tone="warn">{c.paidAmount > 0 ? 'teilweise bezahlt' : 'offen'}</Badge>
 }

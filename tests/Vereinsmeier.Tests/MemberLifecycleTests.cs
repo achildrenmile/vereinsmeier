@@ -203,6 +203,8 @@ public class MemberLifecycleTests(PostgresFixture pg) : IClassFixture<PostgresFi
         var m = await AdmitAsync(c, "Neumann");
         var fees = new FeeService(c.Db, Options.Create(c.Club), new Vereinsmeier.Api.Cash.CashService(c.Db, new SystemActor(), c.Clock, Options.Create(c.Club)));
         await fees.CreateRunAsync(2027, new DateOnly(2026, 12, 11));
+        await c.Db.FeeClaims.ExecuteUpdateAsync(s => s.SetProperty(x => x.NotifiedOn, new DateOnly(2026, 12, 11)));
+        c.Db.ChangeTracker.Clear();
 
         // The tool suggests, nothing ends automatically.
         c.Clock.Now = new DateTimeOffset(2027, 2, 12, 10, 0, 0, TimeSpan.Zero);

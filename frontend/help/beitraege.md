@@ -16,7 +16,7 @@ Hier legst du die Mitgliedsbeiträge für ein Jahr an, schickst die Beitragsvors
 3. Wähle bei **Zahlungsziel** das Datum, bis zu dem bezahlt werden soll.
 4. Klicke auf **Vorschau**. Du siehst, für wie viele Mitglieder ein Beitrag entsteht, die Summe und darunter die Liste mit Nummer, Name, Kategorie und Betrag. Prüfe die Liste, bevor du weitermachst.
 5. Passt alles, klicke auf **Beiträge anlegen**.
-6. Klicke auf **Beitragsvorschreibungen per E-Mail senden**. Die Zahl in Klammern zeigt, wie viele noch offen sind. Mitglieder ohne E-Mail-Adresse bekommen einen Brief.
+6. Die Seite springt zum Kasten **Vorschreibung nicht versendet**. Klicke dort auf **Beitragsvorschreibungen per E-Mail senden**. Die Zahl in Klammern zeigt, wie viele noch offen sind. Mitglieder ohne E-Mail-Adresse bekommen einen Brief.
 7. Klicke auf **Briefe als PDF**, drucke die Briefe und gib sie zur Post. Trage danach bei **Datum der Zustellung** den Tag ein und klicke auf **als zugestellt vermerken**.
 
 > Tipp: Bei jedem Beitrag in der Liste **Beiträge** (mit der Jahreszahl) findest du mit **PDF** die Vorschreibung zum Ausdrucken.
@@ -52,6 +52,8 @@ Für Mitglieder ohne E-Mail-Adresse erscheint der Kasten **Erinnerungen als Brie
 - Der Betrag kommt aus der Beitragskategorie des Mitglieds. Mitglieder, die laut Mitgliedsart nichts zahlen, nennt dir die App über der Vorschau.
 - Teilzahlungen sind möglich. Der Beitrag bleibt dann mit dem Rest offen. Mehr als der offene Betrag lässt sich nicht erfassen.
 - Das Zahlungsdatum darf nicht in der Zukunft liegen.
+- Ohne Vorschreibung laufen keine Fristen. Solange sie nicht versendet oder bei einem Brief die Zustellung nicht vermerkt ist, gibt es keine Erinnerung und keinen Vorschlag zur Beendigung. In der Liste steht dann **Vorschreibung nicht versendet**. Auch die Übersicht zeigt es, und nach dem Zahlungsziel bekommt das Präsidium eine E-Mail.
+- Wurde die Vorschreibung erst nach dem Zahlungsziel versendet, zählen die Fristen ab diesem Tag.
 - Erinnerungen und Mahnungen verschickt die App von selbst, wenn die eingestellten Fristen nach dem Zahlungsziel erreicht sind. In der Liste siehst du den Stand als **Mahnstufe**. Während einer Mahnpause und nach einem Austritt verschickt die App keine.
 - Beim Abschreiben wird nichts gelöscht. Bezahltes bleibt, nur der offene Rest entfällt.
 - Ist ein Beitrag auch nach der letzten Mahnung offen, bekommt das Präsidium eine E-Mail.

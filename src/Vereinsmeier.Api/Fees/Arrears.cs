@@ -9,8 +9,9 @@ namespace Vereinsmeier.Api.Fees;
 
 /// <param name="EndingFrom">First day on which the statutes allow ending the membership; null: the periods have not started.</param>
 /// <param name="Unreached">Why the member could not be reached; null: the last reminder went out.</param>
+/// <param name="NotSent">The notice itself was never sent: to be made up for by the Kassier, nothing to decide yet.</param>
 public sealed record ArrearsCaseDto(Guid ClaimId, Guid MemberId, int? Number, string Name, int Year, string Reference, decimal Outstanding, DateOnly DueDate,
-    DateOnly? EndingFrom, string? Unreached);
+    DateOnly? EndingFrom, string? Unreached, bool NotSent);
 
 /// <param name="Text">The agenda item; it is kept together with the claim, so that a payment shows there.</param>
 public sealed record ArrearsAgendaSuggestion(Guid ClaimId, string Text, string Reason);
@@ -21,10 +22,14 @@ public sealed class ArrearsService(VereinsDb db, TimeProvider clock, IOptions<Cl
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
     private DateOnly Today => ClubTime.Today(clock);
 
+    public const string NotSentText = "Vorschreibung nicht versendet";
+
     /// <summary>
     /// Cases for the Präsidium: the configured days after the last reminder, or at the time that would have been
-    /// if the member could not be reached. Nobody with a pause, nobody who has left.
+    /// if the member could not be reached. A claim whose notice was never sent shows from the day after the due date.
+    /// Nobody with a pause, nobody who has left.
     /// </summary>
+
     public async Task<List<ArrearsCaseDto>> CasesAsync(CancellationToken ct = default)
     {
         var options = club.Value;
@@ -43,6 +48,11 @@ public sealed class ArrearsService(VereinsDb db, TimeProvider clock, IOptions<Cl
         {
             var m = members[c.MemberId];
             var noEmail = string.IsNullOrWhiteSpace(m.Email);
+            if (c.NotifiedOn is null)
+            {
+                if (today > c.DueDate) result.Add(new(c.Id, m.Id, m.Number, m.FullName, c.Year, c.Reference, c.Outstanding, c.DueDate, null, NotSentText + (noEmail ? " (Brief)." : "."), true));
+                continue;
+            }
             var reminded = c.DunningLevel >= last.Level && c.LastDunningOn is not null;
             // Until when a reminder can still be on its way: the plan, or the last one that went out and the time after it.
             var planned = Dunning.After(Dunning.Start(c), last);
@@ -50,10 +60,9 @@ public sealed class ArrearsService(VereinsDb db, TimeProvider clock, IOptions<Cl
             if (today < expected.AddDays(options.ArrearsReportDays)) continue;
             var unreached = failed.Contains(c.Id) ? "Die letzte E-Mail konnte nicht zugestellt werden."
                 : reminded ? null
-                : noEmail && c.NotifiedOn is null ? "Keine E-Mail-Adresse, und für die Vorschreibung ist keine Zustellung vermerkt."
                 : noEmail ? "Keine E-Mail-Adresse, und für den Erinnerungsbrief ist keine Zustellung vermerkt." : null;
             if (!reminded && unreached is null) continue;
-            result.Add(new(c.Id, m.Id, m.Number, m.FullName, c.Year, c.Reference, c.Outstanding, c.DueDate, Dunning.EndingFrom(c, noEmail, options), unreached));
+            result.Add(new(c.Id, m.Id, m.Number, m.FullName, c.Year, c.Reference, c.Outstanding, c.DueDate, Dunning.EndingFrom(c, options), unreached, false));
         }
         return result;
     }
@@ -64,11 +73,11 @@ public sealed class ArrearsService(VereinsDb db, TimeProvider clock, IOptions<Cl
             .Select(s => new { s.Id, s.RelatedId, s.Error }).ToListAsync(ct))
         .GroupBy(s => s.RelatedId!.Value).Where(g => g.MaxBy(s => s.Id)!.Error is not null).Select(g => g.Key).ToHashSet();
 
-    /// <summary>Agenda items for the next Präsidium meeting, without those that are already on the agenda of an open meeting.</summary>
+    /// <summary>Agenda items for the next Präsidium meeting, without those that are already on the agenda of an open meeting. A notice that was never sent is nothing to decide about.</summary>
     public async Task<List<ArrearsAgendaSuggestion>> AgendaAsync(CancellationToken ct = default)
     {
         var planned = await (from a in db.MeetingAgendaClaims join m in db.Meetings on a.MeetingId equals m.Id where m.ClosedAt == null select a.ClaimId).ToListAsync(ct);
-        return (await CasesAsync(ct)).Where(c => !planned.Contains(c.ClaimId)).Select(c => new ArrearsAgendaSuggestion(c.ClaimId, $"Beitragsrückstand {c.Name} ({c.Year})",
+        return (await CasesAsync(ct)).Where(c => !c.NotSent && !planned.Contains(c.ClaimId)).Select(c => new ArrearsAgendaSuggestion(c.ClaimId, $"Beitragsrückstand {c.Name} ({c.Year})",
             $"{Eur(c.Outstanding)} offen. {c.Unreached ?? EndingText(c.EndingFrom)}")).ToList();
     }
 
@@ -78,7 +87,7 @@ public sealed class ArrearsService(VereinsDb db, TimeProvider clock, IOptions<Cl
         var claims = (await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == memberId && c.Status == ClaimStatus.Open).OrderBy(c => c.Year).ToListAsync(ct)).Where(c => c.Outstanding > 0).ToList();
         var ids = claims.Select(c => c.Id).ToList();
         var reminders = (await db.FeeReminders.AsNoTracking().Where(r => ids.Contains(r.ClaimId)).OrderBy(r => r.SentOn).ThenBy(r => r.Level).ToListAsync(ct)).ToLookup(r => r.ClaimId);
-        return string.Join("\n", claims.Select(c => $"Mitgliedsbeitrag {c.Year}: {Eur(c.Outstanding)} offen, fällig am {Day(c.DueDate)}. "
+        return string.Join("\n", claims.Select(c => $"Mitgliedsbeitrag {c.Year}: {Eur(c.Outstanding)} offen, fällig am {Day(c.DueDate)}. {(c.NotifiedOn is null ? NotSentText + ". " : "")}"
             + (reminders[c.Id].Any() ? $"Erinnerungen: {string.Join(", ", reminders[c.Id].Select(r => $"{r.Label} am {Day(r.SentOn)}{(r.ByLetter ? " (Brief)" : "")}"))}." : "Es ist keine Erinnerung vermerkt.")));
     }
 
@@ -106,8 +115,9 @@ public sealed class ArrearsReportJob(VereinsDb db, ArrearsService arrears, Praes
         var ids = cases.Select(c => c.ClaimId).ToList();
         var claims = await db.FeeClaims.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
         var open = cases.Where(c => c.Unreached is null && claims[c.ClaimId].ArrearsReportedAt is null).ToList();
-        var unreached = cases.Where(c => c.Unreached is not null && claims[c.ClaimId].UnreachedReportedAt is null).ToList();
-        if (open.Count + unreached.Count == 0) return 0;
+        var notSent = cases.Where(c => c.NotSent && claims[c.ClaimId].UnreachedReportedAt is null).ToList();
+        var unreached = cases.Where(c => !c.NotSent && c.Unreached is not null && claims[c.ClaimId].UnreachedReportedAt is null).ToList();
+        if (open.Count + unreached.Count + notSent.Count == 0) return 0;
         var recipients = await mail.AllAsync(ct);
         if (recipients.Count == 0)
         {
@@ -119,13 +129,15 @@ public sealed class ArrearsReportJob(VereinsDb db, ArrearsService arrears, Praes
         var body = "Hallo,\n\n"
             + (open.Count == 0 ? "" : "trotz aller Erinnerungen ist der Mitgliedsbeitrag noch offen:\n\n" + string.Join("\n", open.Select(Line)) + "\n\n")
             + (unreached.Count == 0 ? "" : "Nicht erreicht, bitte persönlich klären:\n\n" + string.Join("\n", unreached.Select(c => $"{Line(c)} {c.Unreached}")) + "\n\n")
-            + "Bitte setzt das auf die Tagesordnung der nächsten Präsidiumssitzung. Nichts endet von selbst: Eine Beendigung braucht einen Beschluss in einer Sitzung.\n\n"
+            + (open.Count + unreached.Count == 0 ? "" : "Bitte setzt das auf die Tagesordnung der nächsten Präsidiumssitzung. Nichts endet von selbst: Eine Beendigung braucht einen Beschluss in einer Sitzung.\n\n")
+            + (notSent.Count == 0 ? "" : $"{ArrearsService.NotSentText}, das Zahlungsziel ist schon vorbei. Es laufen keine Fristen, und es gehen keine Erinnerungen hinaus, bis die Vorschreibung versendet ist:\n\n"
+                + string.Join("\n", notSent.Select(c => $"- {c.Name}: {ArrearsService.Eur(c.Outstanding)} für {c.Year}")) + $"\n\nVorschreibungen versenden:\n{mail.Link("/beitraege?jahr=" + notSent.Min(c => c.Year))}\n\n")
             + $"Übersicht:\n{mail.Link("/")}\n\nvereinsmeier";
-        foreach (var to in recipients) await mail.QueueAsync(to, "Offene Mitgliedsbeiträge nach der letzten Mahnung", body, Kind, ClubSettings.SingletonId, ct: ct);
+        foreach (var to in recipients) await mail.QueueAsync(to, open.Count + unreached.Count == 0 ? "Vorschreibungen nicht versendet" : "Offene Mitgliedsbeiträge nach der letzten Mahnung", body, Kind, ClubSettings.SingletonId, ct: ct);
         foreach (var c in open) claims[c.ClaimId].ArrearsReportedAt = clock.GetUtcNow();
-        foreach (var c in unreached) claims[c.ClaimId].UnreachedReportedAt = clock.GetUtcNow();
+        foreach (var c in unreached.Concat(notSent)) claims[c.ClaimId].UnreachedReportedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return open.Count + unreached.Count;
+        return open.Count + unreached.Count + notSent.Count;
     }
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, date, download } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
-import { dateTime, type Review, type ReviewAssessment, type ReviewListItem, type ReviewStatus } from './model'
+import { dateTime, type Review, type ReviewAssessment, type ReviewListItem, type ReviewStatus, type SecurityCheck } from './model'
 import { Area, Confirm } from './shared'
 
 const base = '/api/privacy/reviews'
@@ -12,6 +12,7 @@ export default function ReviewTab() {
   const [status, error, reloadStatus] = useLoad(() => api.get<ReviewStatus>(`${base}/status`))
   const [list, listError, reloadList] = useLoad(() => api.get<ReviewListItem[]>(base))
   const [shown, setShown] = useState<string | null>(null)
+  const [saves, setSaves] = useState(0)
   const [run, actionError, busy] = useAction()
   const reload = () => { reloadStatus(); reloadList() }
   const id = shown ?? status?.draftId ?? null
@@ -23,7 +24,11 @@ export default function ReviewTab() {
         <p>Einmal im Jahr prüft die Kontaktperson mit dieser Checkliste, ob der Datenschutz im Verein noch stimmt. Die App zeigt, was sie weiß. Abhaken und entscheiden tut eine Person. Eine abgeschlossene Prüfung lässt sich nicht mehr ändern, im nächsten Jahr beginnst du eine neue.</p>
         {status && !status.draftId && <button disabled={busy} onClick={() => run(async () => { const r = await api.post<Review>(base); setShown(r.id); reload() })}>Neue Prüfung beginnen</button>}
       </Card>
-      {id && <ReviewView key={id} id={id} onChange={reload} onClose={() => { setShown(null); reload() }} />}
+      {status && <Card title="Sicherheitstest und Härtungscheck">
+        <p className="muted">Einmal im Jahr testet jemand die App auf Sicherheit und überprüft die Einstellungen des Servers. Die App kann das nicht sehen. Trag hier ein, wann es zuletzt gemacht wurde. Nach zwölf Monaten erinnert die App per E-Mail.</p>
+        {status.security.map(c => <SecurityEntry key={c.kind + c.recordedAt} c={c} onSaved={() => { reload(); setSaves(n => n + 1) }} />)}
+      </Card>}
+      {id && <ReviewView key={id} id={id} version={saves} onChange={reload} onClose={() => { setShown(null); reload() }} />}
       <Card title="Bisherige Prüfungen">
         {list?.length === 0 && <p className="muted">Noch keine Prüfung.</p>}
         {list?.map(r => <p key={r.id} className="choice">
@@ -35,10 +40,29 @@ export default function ReviewTab() {
   )
 }
 
+function SecurityEntry({ c, onSaved }: { c: SecurityCheck; onSaved: () => void }) {
+  const [doneOn, setDoneOn] = useState('')
+  const [note, setNote] = useState('')
+  const [run, error, busy] = useAction()
+  return (
+    <fieldset className="card">
+      <legend>{c.label}</legend>
+      <p className={c.overdue ? 'warning' : 'ok'}>{c.message}</p>
+      {c.recordedBy && <p className="muted">Eingetragen am {dateTime(c.recordedAt!)} von {c.recordedBy}{c.note && `. ${c.note}`}</p>}
+      <div className="grid2">
+        <Field label={c.kind === 'SecurityTest' ? 'Datum des letzten Sicherheitstests' : 'Datum des letzten Härtungschecks'}><input type="date" value={doneOn} onChange={e => setDoneOn(e.target.value)} /></Field>
+        <Field label="Notiz (optional)"><input maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="z. B. wer geprüft hat" /></Field>
+      </div>
+      <ErrorBox error={error} />
+      <button className="secondary" disabled={busy || !doneOn} onClick={() => run(async () => { await api.post('/api/privacy/security-checks', { kind: c.kind, doneOn, note }); onSaved() })}>Datum eintragen</button>
+    </fieldset>
+  )
+}
+
 const decisionText = { Needed: 'nötig', NotNeeded: 'nicht nötig' } as const
 
-function ReviewView({ id, onChange, onClose }: { id: string; onChange: () => void; onClose: () => void }) {
-  const [review, error, reload] = useLoad(() => api.get<Review>(`${base}/${id}`))
+function ReviewView({ id, version, onChange, onClose }: { id: string; version: number; onChange: () => void; onClose: () => void }) {
+  const [review, error, reload] = useLoad(() => api.get<Review>(`${base}/${id}`), [id, version])
   const [backup, setBackup] = useState<{ testedOn: string; note: string } | null>(null)
   const [summary, setSummary] = useState('')
   const [run, actionError, busy] = useAction()

@@ -14,9 +14,10 @@ export default function MailOutbox() {
   const [status, setStatus] = useState('')
   const [mails, error, reload] = useLoad(() => api.get<OutboxMail[]>(`/api/mail-outbox${status ? `?status=${status}` : ''}`), [status])
   const [run, actionError, busy] = useAction(reload)
+  const [sentTo, setSentTo] = useState<string | null>(null)
 
   return (
-    <Card title="Postausgang" actions={<>
+    <div id="postausgang"><Card title="Postausgang" actions={<>
       <select aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}>
         <option value="">Offen und fehlgeschlagen</option>
         <option value="Queued">Wartend</option>
@@ -26,6 +27,10 @@ export default function MailOutbox() {
       <button className="secondary" onClick={reload}>Aktualisieren</button>
     </>}>
       <ErrorBox error={error ?? actionError} />
+      <div className="row">
+        <button className="secondary" disabled={busy} onClick={() => run(async () => { setSentTo(null); setSentTo((await api.post<{ to: string }>('/api/mail-outbox/test')).to) })}>Test-E-Mail an mich senden</button>
+      </div>
+      {sentTo && <p role="status">Die Test-E-Mail an {sentTo} ist unterwegs. Schau in ein paar Minuten in dein Postfach und in den Spam-Ordner. Ob der Versand geklappt hat, siehst du hier unter „Verschickt“.</p>}
       {mails && mails.length === 0 && <p className="muted">Keine Mails.</p>}
       <table><tbody>{(mails ?? []).map(m => (
         <tr key={m.id}>
@@ -46,6 +51,6 @@ export default function MailOutbox() {
           )}</td>
         </tr>
       ))}</tbody></table>
-    </Card>
+    </Card></div>
   )
 }

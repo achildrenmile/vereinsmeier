@@ -24,7 +24,7 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         foreach (var c in claims)
         {
             var ok = await SendAsync(c, null, ct);
-            if (ok is null) noMail++; else if (ok.Value) { sent++; c.NotifiedOn = Today; } else failed++;
+            if (ok is null) noMail++; else if (ok.Value) { sent++; (c.NotifiedOn, c.UnreachedReportedAt) = (Today, null); } else failed++;
         }
         await db.SaveChangesAsync(ct);
         return new(sent, failed, noMail);

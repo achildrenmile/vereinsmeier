@@ -21,15 +21,25 @@ Auf dieser Seite bestätigst du, dass ein Zugang zu einem Mitglied gehört, und 
 1. Im Kasten **E-Mail-Änderungen** steht die alte und die neue Adresse.
 2. Klicke auf **Bestätigen** oder **Ablehnen**.
 
+### Logins ehemaliger Mitglieder entfernen
+
+Die App löscht kein Konto im Anmeldedienst. Das macht eine Person dort von Hand und bestätigt es hier.
+
+1. Nach einem Austritt steht das Mitglied im Kasten **Logins ehemaliger Mitglieder**. Entziehe im Anmeldedienst die Rollen und sperre das Konto. Klicke dann auf **Rollen sind entzogen**.
+2. Lösche das Konto im Anmeldedienst spätestens, wenn die Daten der Person anonymisiert sind. Klicke dann auf **Konto ist gelöscht**.
+
+Bis dahin bleibt der Punkt offen und steht auch auf der Übersicht. Sieht die App, dass das Konto noch da ist oder noch Rollen hat, nimmt sie die Bestätigung nicht an.
+
 ### Löschfristen ansehen
 
-Der Kasten **DSGVO: Löschfristen** ist nur zum Ansehen. Er zeigt, wessen Daten heute oder in den nächsten 30 Tagen anonymisiert werden. Bei externen Rechnungsprüfer/innen steht dort, wann ihre Funktionsperiode endete.
+Der Kasten **DSGVO: Löschfristen** ist nur zum Ansehen. Er zeigt, wessen Daten heute oder in den nächsten 30 Tagen anonymisiert werden. Bei externen Rechnungsprüfer/innen steht dort, wann ihre Funktionsperiode endete. Hat ein ehemaliges Mitglied noch einen Login, steht er dabei.
 
 ## Was du wissen solltest
 
 - Ohne deine Bestätigung sieht ein Mitglied seine Daten nicht. Bestätige nur, wenn du die Person sicher kennst. Eine falsche Verknüpfung würde fremde Daten zeigen.
 - Die Verknüpfung und die E-Mail-Änderung entscheidet eine Person, die App macht nichts allein.
 - Der tägliche Lauf anonymisiert ehemalige Mitglieder und externe Rechnungsprüfer/innen nach der Aufbewahrungsfrist.
+- Nach der Anonymisierung kennt die App von einem offenen Login nur noch Benutzername und Kontokennung. Mit der Bestätigung werden auch diese entfernt. Wer wann bestätigt hat, bleibt noch eine Zeit lang gespeichert.
 - Beiträge und Buchungen bleiben erhalten. Zahlername, IBAN und Verwendungszweck werden erst nach sieben Jahren entfernt.
 - Steht bei einer Zeile eine rote Marke, ist die Löschung blockiert. Der Text der Marke nennt den Grund.
 - Das Mitglied sieht seine Anfrage unter [Mein Bereich](/hilfe/mein-bereich).

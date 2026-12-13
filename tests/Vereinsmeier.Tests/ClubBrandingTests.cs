@@ -137,6 +137,31 @@ public class ClubBrandingTests
         Assert.Equal("Musterverein", o.Name);
     }
 
+    [Theory]
+    [InlineData("""{ "clubName": "Segelclub Seewinkel" }""", true)]
+    [InlineData("""{ "imprintUrl": " " }""", true)]
+    [InlineData("""{ "imprintUrl": "javascript:alert(1)" }""", true)]
+    [InlineData("""{ "imprintUrl": "https://seewinkel.example/impressum" }""", false)]
+    public async Task A_missing_imprint_is_a_problem_and_in_the_log_at_start(string config, bool missing)
+    {
+        var o = Applied(Directory(config: config));
+        Assert.Equal(missing, ClubBranding.Inspect(o).Problems.Contains(ClubBranding.MissingImprint));
+        var log = new WarningLog();
+        await new BrandingCheck(Microsoft.Extensions.Options.Options.Create(o), log).StartAsync(default);
+        Assert.Equal(missing, log.Lines.Any(l => l.Contains("Impressum fehlt")));
+    }
+
+    private sealed class WarningLog : Microsoft.Extensions.Logging.ILogger<BrandingCheck>
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? ex, Func<TState, Exception?, string> text)
+        {
+            if (level == Microsoft.Extensions.Logging.LogLevel.Warning) Lines.Add(text(state, ex));
+        }
+    }
+
     [Fact]
     public void Missing_logo_is_reported_and_the_pdf_and_mail_still_work()
     {

@@ -14,7 +14,7 @@ type MeetingDetail = {
   present: { id: string; name: string; type: string; canVote: boolean; function: string | null }[]
   resolutions: ResolutionDetail[]
   agenda: string[]
-  notInvited: NamedRef[]
+  notInvited: (NamedRef & { mailFailed: boolean })[]
 }
 
 const time = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
@@ -142,8 +142,10 @@ export function MeetingRecord({ meetingId, startsAt, version, onClosed }: { meet
       {d.agenda.length > 0 && <><h3>Tagesordnung</h3><ol>{d.agenda.map((line, i) => <li key={i}>{line}</li>)}</ol></>}
       {!closed && d.notInvited.length > 0 && <div className="notice">
         <p>Für diese Mitglieder des Präsidiums ist keine Einladung vermerkt. Ohne Einladung an alle ist das Präsidium nicht beschlussfähig.</p>
-        {d.notInvited.map(p => <div key={p.id} className="choice"><div>{p.label}</div>
+        {d.notInvited.map(p => <div key={p.id} className="choice"><div>{p.label}{p.mailFailed && <> <Badge tone="bad">E-Mail fehlgeschlagen</Badge></>}</div>
+          {p.mailFailed && !started && <button disabled={busy} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/invite-again`, { memberIds: [p.id] }))}>Einladung noch einmal senden</button>}
           <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/invited`, { memberIds: [p.id] }))}>Auf anderem Weg eingeladen</button></div>)}
+        {!started && d.notInvited.some(p => p.mailFailed) && <p className="muted">Noch einmal gesendet wird nur an diese Person, an die Adresse, die jetzt beim Mitglied steht. Bitte prüfe sie vorher.</p>}
       </div>}
       <h3>Anwesenheitsliste ({d.present.length}{ga && `, davon ${d.present.filter(p => p.canVote).length} stimmberechtigt`})</h3>
       {d.present.length === 0 ? <p className="muted">Noch niemand erfasst.</p> :

@@ -297,13 +297,35 @@ public sealed class MailOutbox(VereinsDb db, IMailTransport transport, IOptions<
                 : "Es ist unklar, ob diese Mail angekommen ist. Bitte entscheide beim Rundschreiben, ob sie noch einmal gesendet wird.");
         if (mail.CircularMailId is { } circular && await db.CircularMails.AnyAsync(c => c.Id == circular && c.StoppedAt != null, ct))
             throw new DomainException(CircularMailService.Stopped);
-        mail.Status = OutboxStatus.Queued;
-        mail.Attempts = 0;
-        mail.NextAttemptAt = clock.GetUtcNow();
-        foreach (var s in await db.SentMails.Where(s => s.OutboxMailId == id).ToListAsync(ct)) s.Error = null;
+        await RequeueAsync(db, mail, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return mail;
+    }
+
+    /// <summary>For a caller that holds the row lock and saves.</summary>
+    public static async Task RequeueAsync(VereinsDb db, OutboxMail mail, DateTimeOffset now, CancellationToken ct)
+    {
+        mail.Status = OutboxStatus.Queued;
+        mail.Attempts = 0;
+        mail.NextAttemptAt = now;
+        foreach (var s in await db.SentMails.Where(s => s.OutboxMailId == mail.Id).ToListAsync(ct)) s.Error = null;
+    }
+
+    /// <summary>Queues a test mail to the confirmed address of the signed-in account, never to another one; one a minute at most.</summary>
+    public async Task<string> QueueTestAsync(AccountIdentity? who, CancellationToken ct = default)
+    {
+        if (who?.Email is not { Length: > 0 } to || !who.EmailVerified) throw new DomainException("Dein Zugang hat keine bestätigte E-Mail-Adresse. Ein Testversand ist deshalb nicht möglich.");
+        var now = clock.GetUtcNow();
+        if (await db.OutboxMails.AnyAsync(m => m.Kind == Applications.OpeningChecks.TestMailKind && m.CreatedAt > now.AddMinutes(-1), ct))
+            throw new DomainException("Gerade wurde schon eine Test-E-Mail verschickt. Bitte warte eine Minute.");
+        var mail = OutboxMailSender.Compose(to, $"[Test] E-Mail-Versand von {club.Value.Name}",
+            "Hallo,\n\ndas ist eine Test-E-Mail aus vereinsmeier. Wenn du sie lesen kannst, funktioniert der Versand.\n\n"
+            + "Bitte schau auch nach, ob sie im Spam-Ordner gelandet ist.\n\nvereinsmeier", now, options.Value);
+        mail.Kind = Applications.OpeningChecks.TestMailKind;
+        db.OutboxMails.Add(mail);
+        await db.SaveChangesAsync(ct);
+        return mail.To;
     }
 
     /// <summary>Keeps <see cref="SentMail"/> in step: the linked entry gets the outcome; unlinked mails get an entry.</summary>

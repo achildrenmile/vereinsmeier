@@ -18,7 +18,7 @@ public sealed record ReviewDto(Guid Id, int Number, DateTimeOffset StartedAt, st
 
 public sealed record ReviewListItem(Guid Id, int Number, DateOnly StartedOn, bool Completed, DateOnly? CompletedOn, string? CompletedBy, DateOnly? ValidUntil);
 
-public sealed record ReviewStatusDto(string State, DateOnly? LastCompletedOn, DateOnly? ValidUntil, Guid? DraftId, string Message);
+public sealed record ReviewStatusDto(string State, DateOnly? LastCompletedOn, DateOnly? ValidUntil, Guid? DraftId, string Message, List<SecurityCheckDto> Security);
 
 public sealed record ReviewItemInput(bool Done, string? Note);
 
@@ -53,7 +53,7 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
             ReviewState.Due => $"Die letzte Jahresprüfung war am {ClubTime.Text(last!.Value)}. Sie ist seit {ClubTime.Text(until!.Value)} überfällig.",
             _ => $"Letzte Jahresprüfung am {ClubTime.Text(last!.Value)}, die nächste ist bis {ClubTime.Text(until!.Value)} zu machen.",
         };
-        return new(state.ToString(), last, until, draft, message);
+        return new(state.ToString(), last, until, draft, message, await SecurityChecks.ListAsync(db, Today, ct));
     }
 
     public async Task<List<ReviewListItem>> ListAsync(CancellationToken ct = default) =>
@@ -99,6 +99,14 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
         var note = Input.Optional(input.Note, "Notiz", 1000);
         if (key == ReviewItems.Backup && input.Done && (review.BackupTestedOn is null || string.IsNullOrWhiteSpace(review.BackupNote)))
             throw new DomainException("Bitte trage zuerst Datum und Notiz zum Test der Datenwiederherstellung ein.");
+        if (key == ReviewItems.Security && input.Done)
+        {
+            var checks = await SecurityChecks.ListAsync(db, Today, ct);
+            if (checks.Where(c => c.DoneOn is null).Select(c => c.Label).ToList() is { Count: > 0 } never)
+                throw new DomainException($"Bitte trage zuerst das Datum ein: {string.Join(", ", never)}.");
+            if (note is null && checks.Any(c => c.Overdue))
+                throw new DomainException("Ein Datum ist älter als zwölf Monate. Bitte schreib in die Notiz, wann die Prüfung nachgeholt wird.");
+        }
         var items = review.Items();
         var at = items.FindIndex(i => i.Key == key);
         var state = new ReviewItemState(key, input.Done, note, input.Done ? clock.GetUtcNow() : null, input.Done ? actor.Name : null);
@@ -286,6 +294,7 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
         if (entrusted.Count(e => e.Important && e.SingleHolder) is > 0 and var single) f.Add(new($"Wichtige Zugänge mit höchstens einem Halter: {single}.", true));
         if (entrusted.Count(e => e.HolderGone) is > 0 and var gone) f.Add(new($"Einträge, bei denen ein Halter nicht mehr im Verein ist: {gone}.", true));
         if (await db.HandoverChecklists.CountAsync(c => c.Status == Handover.HandoverStatus.Open, ct) is > 0 and var running) f.Add(new($"Offene Übergaben: {running}.", true));
+        facts[ReviewItems.Security] = (await SecurityChecks.ListAsync(db, today, ct)).Select(c => new ReviewFact(c.Message, c.Overdue)).ToList();
         facts[ReviewItems.Backup] = [];
 
         var suggestions = new List<SuggestionDto>();

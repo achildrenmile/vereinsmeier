@@ -11,8 +11,8 @@ public static class Dunning
     /// <summary>A level never follows the one before sooner than this, unless the settings plan a shorter time.</summary>
     public const int MinimumGapDays = 14;
 
-    /// <summary>The periods run from the due date; after a printed notice that was delivered later, from the delivery.</summary>
-    public static DateOnly Start(FeeClaim c) => c is { NotifiedByLetter: true, NotifiedOn: { } on } && on > c.DueDate ? on : c.DueDate;
+    /// <summary>The periods run from the due date, or from the day of the notice if it went out later. Without a recorded notice no period runs, see <see cref="Due"/>.</summary>
+    public static DateOnly Start(FeeClaim c) => c.NotifiedOn is { } on && on > c.DueDate ? on : c.DueDate;
 
     public static DateOnly After(DateOnly start, DunningLevelOption l) => start.AddMonths(l.MonthsAfterDue).AddDays(l.DaysAfterDue);
 
@@ -27,13 +27,13 @@ public static class Dunning
         levels.LastOrDefault(l => l.Level <= c.DunningLevel) is { } before
             ? Math.Min(MinimumGapDays, After(Start(c), next).DayNumber - After(Start(c), before).DayNumber) : MinimumGapDays;
 
-    /// <summary>Claims that reach a higher dunning level today. Only the highest due level is sent.</summary>
+    /// <summary>Claims that reach a higher dunning level today. Only the highest due level is sent. Nobody is reminded of a claim whose notice was never sent.</summary>
     /// <param name="skip">Members who get no reminders, see <see cref="SkipAsync"/>.</param>
     public static List<DunningAction> Due(IEnumerable<FeeClaim> claims, DateOnly today, ClubOptions club, IReadOnlySet<Guid>? skip = null)
     {
         var levels = Levels(club);
         var result = new List<DunningAction>();
-        foreach (var c in claims.Where(c => c.Status == ClaimStatus.Open && c.Outstanding > 0 && skip?.Contains(c.MemberId) != true))
+        foreach (var c in claims.Where(c => c.Status == ClaimStatus.Open && c.Outstanding > 0 && c.NotifiedOn is not null && skip?.Contains(c.MemberId) != true))
         {
             var reached = levels.LastOrDefault(l => After(Start(c), l) <= today);
             if (reached is null || reached.Level <= c.DunningLevel) continue;
@@ -51,10 +51,6 @@ public static class Dunning
         (await DunningPauseService.InForce(db, today).Select(p => p.MemberId)
             .Union(db.Members.Where(m => m.Status != MemberStatus.Active).Select(m => m.Id)).ToListAsync(ct)).ToHashSet();
 
-    /// <summary>Members who get letters instead of mails.</summary>
-    public static async Task<HashSet<Guid>> WithoutEmailAsync(VereinsDb db, CancellationToken ct = default) =>
-        (await db.Members.Where(m => m.Email.Trim() == "").Select(m => m.Id).ToListAsync(ct)).ToHashSet();
-
     public static void MarkSent(DunningAction a, DateOnly today)
     {
         a.Claim.DunningLevel = a.Level.Level;
@@ -70,12 +66,12 @@ public static class Dunning
 
     /// <summary>
     /// First day on which the statutes allow ending the membership: the day after the configured months have fully
-    /// elapsed. Null while nobody recorded that a member without an e-mail address got the notice.
+    /// elapsed. Null while no notice is recorded, for every member: nobody is in arrears with a fee the club never asked for.
     /// </summary>
-    public static DateOnly? EndingFrom(FeeClaim c, bool withoutEmail, ClubOptions club) =>
-        withoutEmail && c.NotifiedOn is null ? null : Start(c).AddMonths(club.TerminationSuggestionMonths).AddDays(1);
+    public static DateOnly? EndingFrom(FeeClaim c, ClubOptions club) =>
+        c.NotifiedOn is null ? null : Start(c).AddMonths(club.TerminationSuggestionMonths).AddDays(1);
 
     /// <summary>The statutes allow ending the membership because of this claim. Only a suggestion; nothing ends automatically.</summary>
-    public static bool SuggestTermination(FeeClaim c, DateOnly today, ClubOptions club, bool withoutEmail = false) =>
-        c.Status == ClaimStatus.Open && c.Outstanding > 0 && today >= EndingFrom(c, withoutEmail, club);
+    public static bool SuggestTermination(FeeClaim c, DateOnly today, ClubOptions club) =>
+        c.Status == ClaimStatus.Open && c.Outstanding > 0 && today >= EndingFrom(c, club);
 }

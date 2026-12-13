@@ -46,6 +46,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<MemberTypeChange> MemberTypeChanges => Set<MemberTypeChange>();
     public DbSet<AccountLink> AccountLinks => Set<AccountLink>();
+    public DbSet<LoginRemoval> LoginRemovals => Set<LoginRemoval>();
     public DbSet<OutboxMail> OutboxMails => Set<OutboxMail>();
     public DbSet<ClubSettings> ClubSettings => Set<ClubSettings>();
     public DbSet<MembershipApplication> MembershipApplications => Set<MembershipApplication>();
@@ -84,6 +85,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<PrivacyInformation> PrivacyInformation => Set<PrivacyInformation>();
     public DbSet<ConsentTextVersion> ConsentTextVersions => Set<ConsentTextVersion>();
     public DbSet<PrivacyReview> PrivacyReviews => Set<PrivacyReview>();
+    public DbSet<SecurityCheck> SecurityChecks => Set<SecurityCheck>();
 
     public DbSet<CircularMail> CircularMails => Set<CircularMail>();
     public DbSet<CircularAttachment> CircularAttachments => Set<CircularAttachment>();
@@ -358,6 +360,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         TakeoverModel.Configure(b);
         ArchiveModel.Configure(b);
         RecognitionModel.Configure(b);
+        b.Entity<LoginRemoval>().Property(r => r.Reason).HasConversion<string>();
         b.Entity<AccountLink>(e =>
         {
             e.HasIndex(l => l.Subject).IsUnique();

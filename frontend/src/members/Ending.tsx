@@ -11,7 +11,7 @@ type Ending = {
 }
 type Mail = { to: string; subject: string; body: string; fileName: string }
 type Attention = {
-  arrears: { claimId: string; memberId: string; number: number | null; name: string; year: number; outstanding: number; endingFrom: string | null; unreached: string | null }[]
+  arrears: { claimId: string; memberId: string; number: number | null; name: string; year: number; outstanding: number; endingFrom: string | null; unreached: string | null; notSent: boolean }[]
   notices: { memberId: string; name: string; number: number | null; resolutionDate: string; failed: boolean }[]
 }
 
@@ -88,16 +88,24 @@ export function EndingAttention() {
   const [d, error] = useLoad(() => api.get<Attention>('/api/members/endings/attention'))
   if (!d) return <ErrorBox error={error} />
   const number = (n: number | null) => n != null && <span className="muted"> (Nr. {n})</span>
+  const arrears = d.arrears.filter(a => !a.notSent)
+  const notSent = d.arrears.filter(a => a.notSent)
   return <>
+    {notSent.length > 0 && <Card title="Zahlungsziel vorbei, Vorschreibung nicht versendet">
+      <p className="muted">Diese Mitglieder haben die Vorschreibung noch nicht bekommen. Bis dahin läuft keine Frist.</p>
+      <ul className="plain">{notSent.map(a => <li key={a.claimId} className="choice">
+        <div>{a.name}{number(a.number)}: {eur(a.outstanding)} für {a.year}</div>
+        <Link className="tap" to={`/beitraege?jahr=${a.year}`}>Versenden</Link></li>)}</ul>
+    </Card>}
     {d.notices.length > 0 && <Card title="Ausschluss: Information offen">
       <p className="muted">Das Mitglied muss schriftlich über den Beschluss informiert werden.</p>
       <ul className="plain">{d.notices.map(n => <li key={n.memberId} className="choice">
         <div>{n.name}{number(n.number)}: Beschluss vom {date(n.resolutionDate)}{n.failed && <> <Badge tone="bad">E-Mail nicht zugestellt</Badge></>}</div>
         <Link className="tap" to={`/mitglieder?mitglied=${n.memberId}`}>Öffnen</Link></li>)}</ul>
     </Card>}
-    {d.arrears.length > 0 && <Card title="Beitrag offen nach der letzten Mahnung" actions={<Link className="tap" to="/sitzungen">Zu den Sitzungen</Link>}>
+    {arrears.length > 0 && <Card title="Beitrag offen nach der letzten Mahnung" actions={<Link className="tap" to="/sitzungen">Zu den Sitzungen</Link>}>
       <p className="muted">Nichts endet von selbst. Eine Beendigung braucht einen Beschluss in einer Präsidiumssitzung.</p>
-      <ul className="plain">{d.arrears.map(a => <li key={a.claimId} className="choice">
+      <ul className="plain">{arrears.map(a => <li key={a.claimId} className="choice">
         <div>{a.name}{number(a.number)}: {eur(a.outstanding)} für {a.year} offen. {a.endingFrom ? `Beendigung laut Statuten ab ${date(a.endingFrom)} möglich.` : 'Die Frist für eine Beendigung hat noch nicht begonnen.'}
           {a.unreached && <> <Badge tone="warn">nicht erreicht</Badge> <span className="muted">{a.unreached}</span></>}</div>
         <Link className="tap" to={`/mitglieder?mitglied=${a.memberId}`}>Öffnen</Link></li>)}</ul>

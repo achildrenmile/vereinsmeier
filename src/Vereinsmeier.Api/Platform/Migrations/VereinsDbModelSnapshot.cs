@@ -2818,6 +2818,14 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("requested_email");
 
+                    b.Property<string>("RolesRemovedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("roles_removed_by");
+
+                    b.Property<DateOnly?>("RolesRemovedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("roles_removed_on");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2880,6 +2888,44 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_ending_reasons_ending_id");
 
                     b.ToTable("ending_reasons", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Members.LoginRemoval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConfirmedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<DateOnly?>("ConfirmedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("confirmed_on");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Username")
+                        .HasColumnType("text")
+                        .HasColumnName("username");
+
+                    b.HasKey("Id")
+                        .HasName("pk_login_removals");
+
+                    b.ToTable("login_removals", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Members.Member", b =>
@@ -4473,6 +4519,41 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_record_versions_number");
 
                     b.ToTable("record_versions", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Privacy.SecurityCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("DoneOn")
+                        .HasColumnType("date")
+                        .HasColumnName("done_on");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_security_checks");
+
+                    b.ToTable("security_checks", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Receipts.Receipt", b =>

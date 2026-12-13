@@ -116,6 +116,7 @@ public class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var preview = await service.PreviewAsync();
         Assert.Equal(2, preview.Count);
         Assert.Null(preview.Single(p => p.MemberId == gone.Id).BlockedBy);
+        Assert.Equal("u-gone", preview.Single(p => p.MemberId == gone.Id).Login);
         Assert.Equal("Offene Beitragsforderung", preview.Single(p => p.MemberId == owing.Id).BlockedBy);
         var ahead = await service.PreviewAsync(7);
         Assert.False(ahead.Single(p => p.MemberId == recent.Id).Due);
@@ -147,6 +148,9 @@ public class RetentionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal("", (await db.SentMails.SingleAsync(m => m.RelatedId == claim.Id)).To);
         Assert.Equal("aktiv@example.org", (await db.SentMails.SingleAsync(m => m.RelatedId == null)).To);
         Assert.Empty(await db.AccountLinks.ToListAsync());
+        // The login at the identity provider still exists: it stays an open point.
+        var login = await db.LoginRemovals.SingleAsync();
+        Assert.Equal(("u-gone", "u-gone", LoginRemovalReason.Anonymised, null), (login.Subject, login.Username, login.Reason, login.ConfirmedOn));
 
         // One audit entry per anonymisation, without the old values.
         var audit = await db.AuditEntries.Where(a => a.EntityId == gone.Id && a.Action == AuditRedaction.Action).ToListAsync();

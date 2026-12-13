@@ -42,6 +42,8 @@ public class YearlyReviewTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
     {
         var url = $"/api/privacy/reviews/{id}";
         await app.JsonAsync(Put, $"{url}/backup-test", P, new { testedOn = ClubTime.Today(app.Clock).ToString("yyyy-MM-dd"), note = "Sicherung zurückgespielt, App läuft mit den Daten." });
+        foreach (var kind in Enum.GetNames<SecurityCheckKind>())
+            await app.JsonAsync(Post, "/api/privacy/security-checks", P, new { kind, doneOn = ClubTime.Today(app.Clock).ToString("yyyy-MM-dd") });
         foreach (var item in ReviewItems.All.Where(i => i.Key != skip))
             await app.JsonAsync(Put, $"{url}/items/{item.Key}", P, new { done = true, note = (string?)null });
         await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "DataProtectionOfficer", decision = "NotNeeded", reason = "Keine umfangreiche Verarbeitung besonderer Daten." });
@@ -283,6 +285,57 @@ public class YearlyReviewTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         Assert.Equal(1, await RemindAsync(app));
         Assert.Equal(4, (await app.MailsAsync(ReviewReminderJob.Kind)).Count);
         Assert.Contains("12.04.2027", (await app.MailsAsync(ReviewReminderJob.Kind)).Last().Body);
+    }
+
+    [Fact]
+    public async Task Security_test_and_hardening_check_are_dates_by_a_person_with_a_reminder_after_twelve_months()
+    {
+        await using var app = new OnboardingApp(pg);
+        await ContactAsync(app);
+        const string url = "/api/privacy/security-checks";
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(Post, url, "kassier", new { kind = "Hardening", doneOn = "2026-12-01" })).StatusCode);
+        await RefusedAsync(app, Post, url, new { kind = "Hardening" }, "Datum fehlt");
+        await RefusedAsync(app, Post, url, new { kind = "Hardening", doneOn = "2026-12-13" }, "Zukunft");
+        await RefusedAsync(app, Post, url, new { kind = "Hardening", doneOn = "0026-12-01" }, "zehn Jahre");
+
+        var review = await StartAsync(app);
+        Assert.Equal(["Sicherheitstest: noch nie vermerkt.", "Härtungscheck: noch nie vermerkt."], Facts(review, ReviewItems.Security));
+        var item = $"/api/privacy/reviews/{Id(review)}/items/{ReviewItems.Security}";
+        await app.JsonAsync(Post, url, P, new { kind = "SecurityTest", doneOn = "2025-12-01", note = "Durch Test GmbH" });
+        await RefusedAsync(app, Put, item, new { done = true }, "Härtungscheck");
+        await app.JsonAsync(Post, url, P, new { kind = "Hardening", doneOn = "2026-12-01" });
+        await RefusedAsync(app, Put, item, new { done = true }, "älter als zwölf Monate");
+        await app.JsonAsync(Put, item, P, new { done = true, note = "Termin im Jänner." });
+        // The mail about the review also names the overdue test: one mail, not two.
+        Assert.Equal(1, await RemindAsync(app));
+        Assert.Contains("Sicherheitstest: zuletzt am 01.12.2025, seit 01.12.2026 überfällig.", Assert.Single(await app.MailsAsync(ReviewReminderJob.Kind)).Body);
+
+        // The latest note counts, also when it corrects the date. The note stays out of the audit log.
+        await app.JsonAsync(Post, url, P, new { kind = "SecurityTest", doneOn = "2026-12-10", note = "Durch Test GmbH" });
+        await FillAsync(app, Id(review));
+        await app.JsonAsync(Post, $"/api/privacy/reviews/{Id(review)}/complete", P, new { });
+        app.Clock.Now = app.Clock.Now.AddMonths(6);
+        await app.JsonAsync(Post, url, P, new { kind = "Hardening", doneOn = "2026-12-03" });
+        Assert.Equal(0, await RemindAsync(app));
+        app.Clock.Now = new(2027, 12, 4, 9, 0, 0, TimeSpan.Zero); // the review is valid until the 12th
+        var status = await app.JsonAsync(Get, "/api/privacy/reviews/status", P);
+        Assert.Equal("Current", S(status, "state"));
+        Assert.Equal([false, true], status.GetProperty("security").EnumerateArray().Select(c => c.GetProperty("overdue").GetBoolean()));
+        Assert.Equal(1, await RemindAsync(app));
+        Assert.Equal(0, await RemindAsync(app));
+        var mail = Assert.Single(await app.MailsAsync(ReviewReminderJob.SecurityKind));
+        Assert.Contains("Härtungscheck: zuletzt am 03.12.2026, seit 03.12.2027 überfällig.", mail.Body);
+        Assert.DoesNotContain("Sicherheitstest:", mail.Body);
+        await app.JsonAsync(Post, url, P, new { kind = "Hardening", doneOn = "2027-12-04" });
+        Assert.Equal(0, await RemindAsync(app));
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var audit = await db.AuditEntries.Where(a => a.Entity == nameof(SecurityCheck)).ToListAsync();
+            Assert.Equal(await db.SecurityChecks.CountAsync(), audit.Count);
+            Assert.All(audit, a => Assert.DoesNotContain("GmbH", a.Changes));
+            db.SecurityChecks.Remove(await db.SecurityChecks.FirstAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        });
     }
 
     [Fact]

@@ -134,13 +134,16 @@ public class PrivacyTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await SettingsAsync(app, months: 24);
 
         var record = await app.JsonAsync(Get, "/api/privacy/record", P);
-        var entry = Assert.Single(record.GetProperty("entries").EnumerateArray(), e => e.GetProperty("needsReview").GetBoolean());
-        Assert.Equal(ProcessingTemplates.Privacy, S(entry, "templateKey"));
-        Assert.Contains("24 Monate", S(entry, "periods"));
-        Assert.Contains("geänderte Löschfristen prüfen", Assert.Single(List(record, "blockers")));
+        // The notes about deleted logins are kept as long as answered requests, so both entries change.
+        var changed = record.GetProperty("entries").EnumerateArray().Where(e => e.GetProperty("needsReview").GetBoolean()).ToList();
+        Assert.Equal(new[] { ProcessingTemplates.Login, ProcessingTemplates.Privacy }.Order(), changed.Select(e => S(e, "templateKey")).Order());
+        Assert.All(changed, e => Assert.Contains("24 Monate", S(e, "periods")));
+        Assert.Equal(2, List(record, "blockers").Count(b => b.Contains("geänderte Löschfristen prüfen")));
+        var entry = changed.Single(e => S(e, "templateKey") == ProcessingTemplates.Privacy);
         await RefusedAsync(app, Post, "/api/privacy/record/approve", new { contentHash = S(record, "contentHash") }, "prüfen");
         await RefusedAsync(app, Post, $"/api/privacy/record/entries/{Id(entry)}/reviewed", new { periods = "alt" }, "gerade geändert");
-        Assert.Equal(HttpStatusCode.NoContent, (await app.SendAsync(Post, $"/api/privacy/record/entries/{Id(entry)}/reviewed", P, new { periods = S(entry, "periods") })).StatusCode);
+        foreach (var e in changed)
+            Assert.Equal(HttpStatusCode.NoContent, (await app.SendAsync(Post, $"/api/privacy/record/entries/{Id(e)}/reviewed", P, new { periods = S(e, "periods") })).StatusCode);
         Assert.Equal(2, await ApproveAsync(app));
     }
 

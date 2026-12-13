@@ -17,6 +17,13 @@ Hier planst du Präsidiumssitzungen und Generalversammlungen, lädst per E-Mail 
 4. Klicke auf **Anlegen**.
 5. Klicke in der Liste auf die Sitzung, lies die Vorschau und sende sie mit **Einladung per E-Mail senden**.
 
+### Einladung an das Präsidium noch einmal senden
+
+Kam die E-Mail an ein Mitglied des Präsidiums nicht an, steht bei der Sitzung **E-Mail fehlgeschlagen**.
+
+1. Prüfe die E-Mail-Adresse beim Mitglied und korrigiere sie, wenn nötig.
+2. Öffne die Sitzung und klicke auf **Einladung noch einmal senden**. Nur diese Person bekommt die E-Mail. Das geht bis zum Beginn der Sitzung.
+
 ### Einladung per Brief
 
 Manche Mitglieder haben keine E-Mail-Adresse, oder die E-Mail kommt nicht an. Sie bekommen die Einladung zur Generalversammlung per Brief.

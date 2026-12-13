@@ -67,7 +67,7 @@ public class FeeLogicTests
     [Fact]
     public void Dunning_levels_follow_the_due_date_also_at_the_end_of_a_month()
     {
-        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2027, 1, 31) };
+        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2027, 1, 31), NotifiedOn = new DateOnly(2027, 1, 31) };
         Assert.Empty(Dunning.Due([claim], new DateOnly(2027, 2, 27), Club));
         var first = Assert.Single(Dunning.Due([claim], new DateOnly(2027, 2, 28), Club));
         Assert.Equal(1, first.Level.Level);
@@ -79,7 +79,7 @@ public class FeeLogicTests
     [Fact]
     public void After_a_gap_only_the_highest_level_is_due_and_the_second_waits_two_weeks()
     {
-        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2027, 1, 31) };
+        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2027, 1, 31), NotifiedOn = new DateOnly(2027, 1, 31) };
         Assert.Equal(2, Assert.Single(Dunning.Due([claim], new DateOnly(2027, 5, 1), Club)).Level.Level);
 
         // The first went out late: the second is planned for 14 March but waits for 14 days after the real day.
@@ -93,7 +93,7 @@ public class FeeLogicTests
     {
         var club = new ClubOptions { DunningLevels = System.Text.Json.JsonSerializer.Deserialize<List<DunningLevelOption>>(
             """[{"Level":1,"DaysAfterDue":14,"Label":"Zahlungserinnerung"},{"Level":2,"DaysAfterDue":30,"Label":"Mahnung"}]""")! };
-        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 12, 11) };
+        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 12, 11), NotifiedOn = new DateOnly(2026, 12, 11) };
         Assert.Empty(Dunning.Due([claim], new DateOnly(2026, 12, 24), club));
         Dunning.MarkSent(Assert.Single(Dunning.Due([claim], new DateOnly(2026, 12, 25), club)), new DateOnly(2026, 12, 25));
         Assert.Empty(Dunning.Due([claim], new DateOnly(2027, 1, 9), club));
@@ -101,24 +101,26 @@ public class FeeLogicTests
     }
 
     [Fact]
-    public void Arrears_start_with_the_recorded_delivery_of_a_letter()
+    public void Arrears_start_with_the_recorded_notice()
     {
         var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2027, 1, 31) };
-        Assert.Equal(new DateOnly(2027, 4, 1), Dunning.EndingFrom(claim, withoutEmail: false, Club));
-        Assert.Null(Dunning.EndingFrom(claim, withoutEmail: true, Club));
-        Assert.False(Dunning.SuggestTermination(claim, new DateOnly(2028, 1, 1), Club, withoutEmail: true));
+        Assert.Null(Dunning.EndingFrom(claim, Club));
+        Assert.False(Dunning.SuggestTermination(claim, new DateOnly(2028, 1, 1), Club));
+        Assert.Empty(Dunning.Due([claim], new DateOnly(2028, 1, 1), Club));
+        claim.NotifiedOn = new DateOnly(2027, 2, 10); // a mail that went out late counts like a letter
+        Assert.Equal(new DateOnly(2027, 4, 11), Dunning.EndingFrom(claim, Club));
         (claim.NotifiedByLetter, claim.NotifiedOn) = (true, new DateOnly(2027, 2, 10));
-        Assert.Equal(new DateOnly(2027, 4, 11), Dunning.EndingFrom(claim, withoutEmail: true, Club));
+        Assert.Equal(new DateOnly(2027, 4, 11), Dunning.EndingFrom(claim, Club));
         Assert.Empty(Dunning.Due([claim], new DateOnly(2027, 3, 9), Club));
         Assert.Single(Dunning.Due([claim], new DateOnly(2027, 3, 10), Club));
         claim.NotifiedOn = new DateOnly(2027, 1, 2); // delivered before the due date: the due date counts
-        Assert.Equal(new DateOnly(2027, 4, 1), Dunning.EndingFrom(claim, withoutEmail: true, Club));
+        Assert.Equal(new DateOnly(2027, 4, 1), Dunning.EndingFrom(claim, Club));
     }
 
     [Fact]
     public void Paused_or_paid_claims_get_no_dunning()
     {
-        var paused = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 1, 1), MemberId = Guid.NewGuid() };
+        var paused = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 1, 1), NotifiedOn = new DateOnly(2026, 1, 1), MemberId = Guid.NewGuid() };
         var paid = new FeeClaim { Amount = 30m, PaidAmount = 30m, DueDate = new DateOnly(2026, 1, 1), Status = ClaimStatus.Paid };
         Assert.Empty(Dunning.Due([paused, paid], new DateOnly(2026, 6, 1), Club, new HashSet<Guid> { paused.MemberId }));
     }
@@ -126,7 +128,7 @@ public class FeeLogicTests
     [Fact]
     public void Termination_is_suggested_only_after_two_full_months()
     {
-        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 12, 11) };
+        var claim = new FeeClaim { Amount = 30m, DueDate = new DateOnly(2026, 12, 11), NotifiedOn = new DateOnly(2026, 12, 11) };
         Assert.False(Dunning.SuggestTermination(claim, new DateOnly(2027, 2, 11), Club));
         Assert.True(Dunning.SuggestTermination(claim, new DateOnly(2027, 2, 12), Club));
     }

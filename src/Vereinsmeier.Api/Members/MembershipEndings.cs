@@ -72,14 +72,14 @@ public static class MembershipEndings
     {
         var open = (await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == member.Id && c.Status == ClaimStatus.Open).ToListAsync(ct)).Where(c => c.Outstanding > 0).ToList();
         if (open.Count == 0) throw new DomainException("Dieses Mitglied hat keinen offenen Beitrag. Eine Beendigung wegen Beitragsrückstand ist nicht möglich.");
-        if (Earliest(open, member, club) is not { } from)
-            throw new DomainException("Für die Vorschreibung an dieses Mitglied ohne E-Mail-Adresse ist keine Zustellung vermerkt. Der Beitragsrückstand zählt erst ab der Zustellung.");
+        if (Earliest(open, club) is not { } from)
+            throw new DomainException("Die Vorschreibung an dieses Mitglied ist nicht versendet, oder es ist keine Zustellung vermerkt. Der Beitragsrückstand zählt erst, wenn sie vermerkt ist.");
         if (today < from || date < from)
             throw new DomainException($"Die Statuten erlauben die Beendigung erst nach {(club.TerminationSuggestionMonths == 1 ? "einem vollen Monat" : $"{club.TerminationSuggestionMonths} vollen Monaten")} Beitragsrückstand, hier ab {from:dd.MM.yyyy}.");
     }
 
-    public static DateOnly? Earliest(IEnumerable<FeeClaim> open, Member member, ClubOptions club) =>
-        open.Select(c => Dunning.EndingFrom(c, string.IsNullOrWhiteSpace(member.Email), club)).Where(d => d is not null).Min();
+    public static DateOnly? Earliest(IEnumerable<FeeClaim> open, ClubOptions club) =>
+        open.Select(c => Dunning.EndingFrom(c, club)).Where(d => d is not null).Min();
 
     /// <summary>The current reason per resolution.</summary>
     public static async Task<ILookup<Guid, (Guid MemberId, string Text)>> CurrentReasonsAsync(VereinsDb db, List<Guid> resolutionIds, CancellationToken ct) =>
@@ -207,9 +207,9 @@ public sealed class MembershipEndingService(VereinsDb db, ICurrentActor actor, T
     /// <summary>The facts to prefill the reason with, and from when the statutes allow the ending.</summary>
     public async Task<ArrearsFactsDto> FactsAsync(Guid memberId, CancellationToken ct = default)
     {
-        var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
+        _ = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         var open = (await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == memberId && c.Status == ClaimStatus.Open).ToListAsync(ct)).Where(c => c.Outstanding > 0).ToList();
-        var from = MembershipEndings.Earliest(open, member, club.Value);
+        var from = MembershipEndings.Earliest(open, club.Value);
         return new(await arrears.FactsAsync(memberId, ct), from, from <= Today);
     }
 

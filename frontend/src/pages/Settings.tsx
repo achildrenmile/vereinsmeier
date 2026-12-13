@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, date } from '../api'
 import { webBranding } from '../config'
 import { typeLabel } from '../memberTypes'
 import type { OfficeSettings } from '../offices/model'
 import { OfficeSettingsCard } from '../offices/Panels'
 import StatuteSettingsCard, { type StatuteSettings } from '../governance/StatuteSettingsCard'
-import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MailOutbox from './MailOutbox'
 
 type FeeCategory = { key: string; label: string; amount: number; maxAge: number | null; requiresProof: boolean; fallbackKey: string }
@@ -38,7 +39,10 @@ type Settings = {
   /** Default reminder periods while the saved ones differ and nobody has answered the hint. */
   dunningSuggestion?: DunningLevel[] | null
   branding: BrandingStatus | null
+  openingChecks?: OpeningCheck[] | null
 }
+/** What should be ready before the online application opens; `blocks`: it cannot be opened without it. */
+type OpeningCheck = { key: string; text: string; done: boolean; blocks: boolean; link: string | null }
 type LogoState = 'None' | 'Ok' | 'Missing' | 'Unreadable' | 'OutsideDirectory' | 'TooSmall' | 'WrongFormat'
 type BrandingImage = { file: string | null; source: 'settings' | 'branding' | 'none'; state: LogoState; width: number | null; height: number | null; mailTooLarge: boolean }
 type BrandingStatus = {
@@ -117,6 +121,8 @@ const dayFields: ['confirmationDays' | 'paymentReminderDays' | 'paymentLapseDays
   ['onboardingReminderDays', 'Erinnerung an offene Onboarding-Punkte nach (Tagen)'],
 ]
 
+const missingImprint = (problem: string) => problem.startsWith('Impressum fehlt')
+
 const typeRules: [keyof TypeRules, string][] = [['supporting', 'Supporting'], ['ordinary', 'Ordinary'], ['honorary', 'Honorary']]
 
 export default function Settings() {
@@ -140,9 +146,12 @@ export default function Settings() {
   const consentChanged = loaded != null && loaded.circularMail.consentText !== s.circularMail.consentText && loaded.circularMail.consentTextVersion === s.circularMail.consentTextVersion
   const ibanOk = ibanValid(s.iban)
   const b = s.branding
+  // The framework resolution is on this page: what is typed here counts at once.
+  const checks = (s.openingChecks ?? []).map(c => c.key === 'framework' ? { ...c, done: !!s.application.frameworkResolution?.trim() } : c)
+  const cannotOpen = !loaded?.application.onlineOpen && !s.application.onlineOpen && checks.some(c => c.blocks && !c.done)
 
   const save = () => run(async () => {
-    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, branding: _br, warnings: _w, ...input } = s
+    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, branding: _br, warnings: _w, openingChecks: _oc, ...input } = s
     const saved = await api.put<Settings>('/api/settings', input)
     setS(saved)
     setMsg('Gespeichert. Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue Anträge.')
@@ -279,9 +288,18 @@ export default function Settings() {
 
       <Card title="Online-Antrag">
         <label className="check">
-          <input type="checkbox" checked={s.application.onlineOpen} onChange={e => setApp({ onlineOpen: e.target.checked })} />
+          <input type="checkbox" checked={s.application.onlineOpen} disabled={cannotOpen} aria-describedby="opening-checks" onChange={e => setApp({ onlineOpen: e.target.checked })} />
           Online-Antrag offen
         </label>
+        {checks.length > 0 && <div id="opening-checks">
+          <p>{checks.every(c => c.done) ? 'Alles Nötige ist vorbereitet:' : s.application.onlineOpen ? 'Der Online-Antrag ist offen, aber es fehlt noch etwas:' : cannotOpen ? 'Öffnen geht erst, wenn alle Punkte mit „nötig“ erledigt sind:' : 'Das fehlt noch. Öffnen ist trotzdem möglich:'}</p>
+          {checks.map(c => <div key={c.key} className="choice">
+            <div><Badge tone={c.done ? 'ok' : c.blocks ? 'bad' : 'warn'}>{c.done ? 'erledigt' : c.blocks ? 'nötig' : 'empfohlen'}</Badge> {c.text}</div>
+            {!c.done && c.link && <Link className="tap" to={c.link}>Öffnen</Link>}
+            {!c.done && c.key === 'framework' && <span className="muted">Feld gleich hier darunter</span>}
+            {!c.done && c.key === 'test-mail' && <a className="tap" href="#postausgang">Zum Postausgang</a>}
+          </div>)}
+        </div>}
         <p className="muted">Solange das nicht angehakt ist, zeigt das Online-Formular nur einen Hinweis, und der Server nimmt keine neuen Online-Anträge an. Bereits gestellte Anträge, ihre Bestätigung und Papieranträge funktionieren immer. Den Link zum Online-Formular setzt die Website des Vereins; die App selbst bietet ihn nicht an.</p>
         <Field label="Rahmenbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">
           <input value={s.application.frameworkResolution ?? ''} onChange={e => setApp({ frameworkResolution: e.target.value || null })} />
@@ -370,7 +388,8 @@ export default function Settings() {
         {b && b.logoMailTooLarge && <p className="error" role="alert">Das Logo ist für Mails zu groß (über 200 KB); Mails zeigen dann nur den Vereinsnamen.</p>}
         {b && b.emblem.mailTooLarge && <p className="error" role="alert">Das Wappen ist für Mails zu groß (über 200 KB); Mails zeigen es dann nicht.</p>}
         {b && b.logo === 'None' && <p className="muted">{logoTexts.None} PDFs und Mails zeigen nur den Vereinsnamen.</p>}
-        {b && b.problems.length > 0 && b.logo === 'None' && b.emblem.state === 'None' && <p className="error" role="alert">Die Dateien für Logo und Farben haben Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
+        {b && b.problems.some(missingImprint) && <p className="error" role="alert">Impressum fehlt. Die Web-App, Mails und PDFs brauchen einen Link zum Impressum des Vereins. Der Betreiber trägt ihn in der Datei config.json unter „imprintUrl“ ein.</p>}
+        {b && b.problems.some(p => !missingImprint(p)) && b.logo === 'None' && b.emblem.state === 'None' && <p className="error" role="alert">Die Dateien für Logo und Farben haben Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
         {logoProblem && <p className="error" role="alert">{logoProblem}</p>}
         {emblemProblem && <p className="error" role="alert">{emblemProblem}</p>}
         <p className="muted">Logo (links vom Namen) und Wappen (rechts, hoch und schmal, etwa 3:5) als PNG oder JPEG, am besten 1024 Pixel groß. WEBP und SVG zeigt die Web-App, PDFs aber nicht.</p>

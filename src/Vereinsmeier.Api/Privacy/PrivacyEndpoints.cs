@@ -143,6 +143,8 @@ public static class PrivacyEndpoints
         var reviews = p.MapGroup("/reviews");
         reviews.MapGet("/", (PrivacyReviewService s, CancellationToken ct) => s.ListAsync(ct));
         reviews.MapGet("/status", (PrivacyReviewService s, CancellationToken ct) => s.StatusAsync(ct));
+        p.MapPost("/security-checks", (SecurityCheckInput input, VereinsDb db, ICurrentActor actor, TimeProvider clock, CancellationToken ct) =>
+            SecurityChecks.RecordAsync(db, input, actor.Name, clock.GetUtcNow(), ct));
         reviews.MapPost("/", (PrivacyReviewService s, CancellationToken ct) => s.StartAsync(ct));
         reviews.MapGet("/{id:guid}", async (Guid id, PrivacyReviewService s, CancellationToken ct) => await s.GetAsync(id, ct) is { } r ? Results.Ok(r) : Results.NotFound());
         reviews.MapDelete("/{id:guid}", async (Guid id, PrivacyReviewService s, CancellationToken ct) =>
