@@ -15,7 +15,7 @@ Hier sammelst du die Belege des Vereins: Rechnungen, Kassabons, Fotos. Die App l
 2. Schreibe bei **Notiz (Lieferant Betrag)** den Lieferanten und den Betrag, zum Beispiel `Baumarkt 12,90`.
 3. Wähle die Datei aus (Foto oder PDF). Am Handy kannst du direkt ein Foto machen.
 
-Du kannst Belege auch von unterwegs per E-Mail an das Belege-Postfach schicken. Schreibe Lieferant und Betrag in den Betreff.
+Du kannst Belege auch von unterwegs per E-Mail an das Belege-Postfach schicken. Schreibe Lieferant und Betrag in den Betreff. Die Adresse siehst du oben bei **Beleg erfassen**. Steht dort „Das Belege-Postfach ist nicht eingerichtet.“, frag den Betreiber der App.
 
 ### Beleg prüfen und ablegen
 
