@@ -47,7 +47,7 @@ public class TaskTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         app.JsonAsync(Post, "/api/tasks", P, new { title, note, dueOn = due, responsibleId = responsible, resolutionId, meetingId, agendaItem }, "paula");
 
     private static async Task<Guid> ResolveAsync(OnboardingApp app, string title, bool adopted = true) =>
-        Id(await app.JsonAsync(Post, "/api/resolutions", P, new { body = "Praesidium", title, text = "Wortlaut", yes = adopted ? 3 : 0, no = adopted ? 0 : 3, abstain = 0 }));
+        Id(await app.JsonAsync(Post, "/api/resolutions", P, new { body = "Praesidium", title, text = "Wortlaut", yes = adopted ? 3 : 0, no = adopted ? 0 : 3, abstain = 0, reason = "keine Sitzung nötig" }));
 
     private static void On(OnboardingApp app, int year, int month, int day) => app.Clock.Now = new DateTimeOffset(year, month, day, 7, 30, 0, TimeSpan.Zero);
 
@@ -134,7 +134,7 @@ public class TaskTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             return db.SaveChangesAsync();
         });
         async Task<Guid> Linked(string title, params Guid[] members) =>
-            Id(await app.JsonAsync(Post, "/api/resolutions", P, new { body = "Praesidium", title, text = "", yes = 3, no = 0, abstain = 0, memberIds = members }));
+            Id(await app.JsonAsync(Post, "/api/resolutions", P, new { body = "Praesidium", title, text = "", yes = 3, no = 0, abstain = 0, reason = "keine Sitzung nötig", memberIds = members }));
         async Task<List<string?>> AskedAsync() => All(await app.JsonAsync(Get, "/api/tasks/questions", P), "title");
 
         var linked = await Linked("Aufnahme Nina", nina.Id);
