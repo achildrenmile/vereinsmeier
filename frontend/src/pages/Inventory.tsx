@@ -106,13 +106,13 @@ function ItemDetail({ id, onBack }: { id: string; onBack: () => void }) {
       {openLoan ? <>
         <p>Verliehen an {name(openLoan.memberId)} seit {date(openLoan.lentOn)}, Rückgabe bis {date(openLoan.dueOn)}.</p>
         <div className="row">
-          <select value={ret} onChange={e => setRet(e.target.value)}><option value="Good">gut</option><option value="Worn">abgenutzt</option><option value="Defective">defekt</option></select>
+          <select aria-label="Zustand bei Rückgabe" value={ret} onChange={e => setRet(e.target.value)}><option value="Good">gut</option><option value="Worn">abgenutzt</option><option value="Defective">defekt</option></select>
           <button disabled={busy} onClick={() => run(() => api.post(`/api/inventory/${id}/return`, { condition: ret }))}>Zurückgegeben</button>
         </div>
       </> : <div className="row">
-        <select value={memberId} onChange={e => setMemberId(e.target.value)}><option value="">Mitglied …</option>
+        <select aria-label="Mitglied" value={memberId} onChange={e => setMemberId(e.target.value)}><option value="">Mitglied …</option>
           {(members ?? []).map(x => <option key={x.id} value={x.id}>{x.firstName} {x.lastName}</option>)}</select>
-        <input type="date" value={dueOn} min={today()} onChange={e => setDueOn(e.target.value)} />
+        <input type="date" aria-label="Rückgabe bis" value={dueOn} min={today()} onChange={e => setDueOn(e.target.value)} />
         <button disabled={busy || !memberId || !dueOn} onClick={() => run(() => api.post(`/api/inventory/${id}/lend`, { memberId, dueOn }))}>Verleihen</button>
       </div>}
       <h3>Wartung</h3>

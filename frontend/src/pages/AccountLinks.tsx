@@ -91,7 +91,7 @@ function LinkRequest({ p, busy, run }: { p: Pending; busy: boolean; run: (fn: ()
       <p><strong>{p.username}</strong> <span className="muted">({p.email}, {date(p.requestedAt)})</span></p>
       {p.candidates.length === 0
         ? <p className="muted">Kein passender Mitgliedseintrag mehr vorhanden.</p>
-        : <select value={memberId} onChange={e => setMemberId(e.target.value)}>
+        : <select aria-label="Mitglied wählen" value={memberId} onChange={e => setMemberId(e.target.value)}>
           <option value="">Mitglied wählen …</option>
           {p.candidates.map(c => <option key={c.id} value={c.id}>{c.number ?? '–'} {c.name} ({c.status === 'Active' ? 'aktiv' : 'ausgetreten'})</option>)}
         </select>}

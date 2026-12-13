@@ -30,7 +30,7 @@ Du kannst Belege auch von unterwegs per E-Mail an das Belege-Postfach schicken. 
 ### Beleg später verknüpfen
 
 1. Öffne einen abgelegten Beleg.
-2. Wähle bei **Gehört zu** die Buchung und klicke auf **Verknüpfen**.
+2. Wähle bei **Gehört zu** die Buchung und klicke auf **Beleg verknüpfen**.
 3. War es die falsche, klicke auf **Verknüpfung lösen**. Beleg und Buchung bleiben erhalten.
 
 > Tipp: Steht neben einem Feld „(erkannt)“, hat die App den Wert aus dem Bild gelesen. Das kann falsch sein, schau also genau hin.
