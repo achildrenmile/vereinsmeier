@@ -91,7 +91,8 @@ public static class ProcessorRules
         }
         Need(ActivityLabel, p.ActivityIds.Count > 0);
         // A template marks what the club has to check; the entry is not complete until it was checked and the mark removed.
-        Need("Geprüfte Angaben (Stellen mit „[bitte …“ sind noch zu prüfen)", !new string?[] { p.Name, p.Purpose, p.DataCategories, p.Place, p.Safeguards }.Any(t => t is not null && t.Contains("[bitte", StringComparison.OrdinalIgnoreCase)));
+        // The safeguards count only for a third country: otherwise the form does not show them and nobody could remove the mark.
+        Need("Geprüfte Angaben (Stellen mit „[bitte …“ sind noch zu prüfen)", !new string?[] { p.Name, p.Purpose, p.DataCategories, p.Place, p.ThirdCountry == true ? p.Safeguards : null }.Any(t => t is not null && t.Contains("[bitte", StringComparison.OrdinalIgnoreCase)));
         Need("Aufrechter Vertrag (der Eintrag ist beendet)", p.EndedOn is null);
         return missing;
     }

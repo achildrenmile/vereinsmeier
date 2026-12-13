@@ -69,11 +69,18 @@ public class PrivacyRuleTests
         Lacks("Ort", p => p.Place = "");
         Lacks("Drittland", p => p.ThirdCountry = null);
         Lacks("Garantien", p => p.ThirdCountry = true);
+        Lacks("Geprüfte Angaben", p => p.Place = "USA [bitte prüfen: Ort]");
+        Lacks("Geprüfte Angaben", p => (p.ThirdCountry, p.Safeguards) = (true, "[bitte prüfen: Garantien]"));
         Lacks("Auftragsverarbeitungsvertrag (", p => p.AgreementUrl = null);
         Lacks("Datum", p => p.AgreementDate = null);
         Lacks("Datum", p => p.AgreementDate = today.AddDays(1));
         Lacks("Verarbeitungsverzeichnis", p => p.ActivityIds = []);
         Lacks("beendet", p => p.EndedOn = today);
+
+        // Without a third country the form hides the safeguards, so a mark left there by the template must not block the entry.
+        var inside = Complete();
+        (inside.ThirdCountry, inside.Safeguards) = (false, "[bitte prüfen: Garantien]");
+        Assert.Empty(ProcessorRules.Missing(inside, today));
 
         var recipient = Complete();
         (recipient.Kind, recipient.AgreementDate, recipient.AgreementUrl) = (ProcessorKind.Recipient, null, null);
