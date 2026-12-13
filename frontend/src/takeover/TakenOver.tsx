@@ -6,7 +6,7 @@ import { base } from './model'
 type Login = 'None' | 'Invited' | 'Linked' | 'Unavailable'
 type Member = { id: string; number: number | null; name: string; email: string; takenOverAt: string; takenOverBy: string | null; entryDate: string | null; resolution: string | null; login: Login }
 const loginText: Record<Login, [string, 'ok' | 'warn' | 'neutral']> = {
-  None: ['kein Zugang', 'neutral'], Invited: ['eingeladen', 'neutral'], Linked: ['Zugang aktiv', 'ok'], Unavailable: ['nicht eingerichtet', 'neutral'],
+  None: ['noch nicht eingeladen', 'neutral'], Invited: ['eingeladen', 'neutral'], Linked: ['Zugang aktiv', 'ok'], Unavailable: ['Einladung nicht möglich', 'neutral'],
 }
 
 /** Members created by a takeover. Inviting them is always a separate step by a person. */
