@@ -3,21 +3,24 @@
 # is intact, every file a row points to is in the storage archive (receipts also with the same hash), the data
 # protection keys are there, and (with --manifest) the contents equal what the backup script recorded.
 #
-#   check-restore.sh --dump db.dump --storage storage.tar.gz [--manifest manifest.tsv] [--image postgres:17-alpine]
+#   check-restore.sh --dump db.dump --storage storage.tar.gz [--manifest manifest.tsv] [--image postgres:17-alpine] [--smoke-api IMAGE]
 #
 # It only talks to a container it creates itself (no published port, removed at the end, also after Ctrl-C), refuses a
 # target that is not empty, and prints counts and row ids only: no names, no file names, no mail addresses.
+# With --smoke-api the API image (the one that runs in operation) is started on the restored copy, without any mail
+# sending, and must answer /healthz; afterwards the audit chain is checked again and no mail may have been sent.
 # Exit code 0: all checks passed. 1: a check failed. 2: wrong usage or the check could not run.
 set -u -o pipefail
 
-dump= storage= manifest= image=postgres:17-alpine verbose=0 allow_empty=0
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; echo "  --verbose  also print the error output of pg_restore (may contain personal data)"; echo "  --allow-empty  accept a dump without audit entries"; }
+dump= storage= manifest= image=postgres:17-alpine verbose=0 allow_empty=0 smoke=
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; echo "  --verbose  also print the error output of pg_restore (may contain personal data)"; echo "  --allow-empty  accept a dump without audit entries"; }
 while [ $# -gt 0 ]; do
   case $1 in
     --dump) dump=${2:-}; shift 2 ;;
     --storage) storage=${2:-}; shift 2 ;;
     --manifest) manifest=${2:-}; shift 2 ;;
     --image) image=${2:-}; shift 2 ;;
+    --smoke-api) smoke=${2:-}; shift 2 ;;
     --verbose) verbose=1; shift ;;
     --allow-empty) allow_empty=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -36,7 +39,7 @@ info() { printf 'INFO  %s\n' "$*"; }
 work=$(mktemp -d) || exit 2
 chmod 700 "$work"
 name=vm-restore-check-$$-$RANDOM
-cleanup() { docker rm -fv "$name" >/dev/null 2>&1; rm -rf "$work"; }
+cleanup() { docker rm -fv "$name" "$name-api" >/dev/null 2>&1; rm -rf "$work"; }
 trap cleanup EXIT
 trap 'printf "FAIL  interrupted\n"; exit 130' INT TERM
 
@@ -51,7 +54,8 @@ else
 fi
 
 # --- 2. throw-away database ------------------------------------------------------------------------------------------
-docker run -d --name "$name" --label vereinsmeier.restore-check=1 --memory 1g -e POSTGRES_PASSWORD="$(head -c 18 /dev/urandom | base64 | tr -dc A-Za-z0-9)" \
+pgpass=$(head -c 18 /dev/urandom | base64 | tr -dc A-Za-z0-9)
+docker run -d --name "$name" --label vereinsmeier.restore-check=1 --memory 1g -e POSTGRES_PASSWORD="$pgpass" \
   -e POSTGRES_DB=restorecheck "$image" >/dev/null 2>"$work/run.err" || { echo "FAIL  could not start the PostgreSQL container ($image)"; echo "RESULT FAIL"; exit 2; }
 for _ in $(seq 1 90); do docker exec "$name" psql -h 127.0.0.1 -U postgres -d restorecheck -qtAX -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
 q -c 'select 1' >/dev/null 2>&1 || { echo "FAIL  the PostgreSQL container did not become ready"; echo "RESULT FAIL"; exit 2; }
@@ -86,13 +90,14 @@ info "migrations: $(q -c 'select count(*) from "__EFMigrationsHistory"'), latest
 
 # --- 5. audit chain (the same rule as GET /api/audit/verify, computed in SQL) -----------------------------------------
 entries=$(q -c 'select count(*) from audit_entries')
-if [ "$entries" = 0 ] && [ "$allow_empty" = 0 ]; then fail "audit log is empty (empty dump or wrong database?)"; else
-  broken=$(q -c "select coalesce(min(id)::text, '') from (
+audit_broken() { q -c "select coalesce(min(id)::text, '') from (
       select id, previous_hash, hash, lag(hash) over (order by id) as before,
              upper(encode(sha256(convert_to(previous_hash || '|' || trunc(extract(epoch from \"at\") * 10000000 + 621355968000000000)::text || '|' || actor || '|' || entity || '|' ||
                entity_id::text || '|' || action || '|' || changes, 'UTF8')), 'hex')) as recomputed
       from audit_entries) c
-    where previous_hash is distinct from coalesce(before, '') or hash is distinct from recomputed")
+    where previous_hash is distinct from coalesce(before, '') or hash is distinct from recomputed"; }
+if [ "$entries" = 0 ] && [ "$allow_empty" = 0 ]; then fail "audit log is empty (empty dump or wrong database?)"; else
+  broken=$(audit_broken)
   [ -z "$broken" ] && pass "audit chain intact ($entries entries)" || fail "audit chain broken at entry $broken"
 fi
 
@@ -140,6 +145,37 @@ if [ -n "$manifest" ]; then
     if [ ! -f "$work/storage/$path" ]; then fm=$((fm + 1)); elif [ "$(sha256sum "$work/storage/$path" | cut -d' ' -f1)" != "$sha" ]; then ff=$((ff + 1)); fi
   done <"$manifest"
   [ "$fm" -eq 0 ] && [ "$ff" -eq 0 ] && pass "all $fc files of the manifest are in the archive with the same hash" || fail "of $fc files in the manifest $fm are missing and $ff have another hash"
+fi
+
+# --- 8. the API on the restored copy (optional) -----------------------------------------------------------------------
+if [ -n "$smoke" ]; then
+  mails_before=$(q -c 'select (select count(*) from sent_mails) || $$/$$ || (select count(*) from outbox_mails where status <> $$Queued$$)')
+  chmod -R a+rwX "$work/storage"
+  # The API shares the network of the database container (no published port, nothing else reachable), runs as in operation
+  # (read-only, no root) and has no mail server and no receipt mailbox: nothing can be sent.
+  if docker run -d --name "$name-api" --network "container:$name" --read-only --tmpfs /tmp --memory 1g -v "$work/storage:/data" \
+      -e VM_ROLE=api -e ASPNETCORE_URLS=http://127.0.0.1:8080 -e Storage__Root=/data -e Db__MigrateOnStart=true \
+      -e "ConnectionStrings__Db=Host=127.0.0.1;Database=restorecheck;Username=postgres;Password=$pgpass" \
+      -e Auth__Authority=http://127.0.0.1:1/realms/none -e Auth__RequireHttpsMetadata=false \
+      -e Mail__SmtpHost= -e Mail__ReceiptImapHost= "$smoke" >/dev/null 2>"$work/api.err"; then
+    up=0
+    for _ in $(seq 1 60); do
+      [ "$(docker exec "$name" wget -qO- http://127.0.0.1:8080/healthz 2>/dev/null)" = '"ok"' ] && { up=1; break; }
+      [ "$(docker inspect -f '{{.State.Running}}' "$name-api" 2>/dev/null)" = true ] || break
+      sleep 2
+    done
+    if [ "$up" = 1 ]; then
+      pass "API started on the restored copy without mail sending and answers /healthz"
+      [ "$entries" = 0 ] || { broken=$(audit_broken); [ -z "$broken" ] && pass "audit chain still intact after the API start" || fail "audit chain broken at entry $broken after the API start"; }
+      [ "$(q -c 'select (select count(*) from sent_mails) || $$/$$ || (select count(*) from outbox_mails where status <> $$Queued$$)')" = "$mails_before" ] \
+        && pass "no mail was sent by the API on the restored copy" || fail "mails were sent or changed by the API on the restored copy"
+    else
+      fail "API did not become healthy on the restored copy (see: docker logs; the container is removed at the end)"
+      [ "$verbose" = 1 ] && docker logs "$name-api" 2>&1 | tail -n 20 | sed 's/^/      /'
+    fi
+  else
+    fail "could not start the API image ($smoke)"
+  fi
 fi
 
 if [ "$failures" -eq 0 ]; then echo "RESULT PASS ($passed checks)"; exit 0; fi
