@@ -1,0 +1,37 @@
+{
+  "id": "uebergabe-durchfuehren",
+  "title": "Eine Übergabe durchführen",
+  "article": "uebergabe",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/uebergabe",
+  "sources": [
+    "src/pages/Handover.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Wenn eine Funktion endet, schlägt die App eine Übergabe vor.",
+      "do": "show",
+      "role": "text",
+      "name": "Übergaben"
+    },
+    {
+      "say": "Klicke auf „Übergabe starten“.",
+      "do": "click",
+      "role": "button",
+      "name": "Übergabe starten"
+    },
+    {
+      "say": "Wähle bei jedem Punkt die Nachfolge und klicke auf „Übergeben und abhaken“.",
+      "do": "click",
+      "role": "button",
+      "name": "Übergeben und abhaken"
+    },
+    {
+      "say": "Mit „Abschließen“ ist die Übergabe fertig. Das Protokoll gibt es als PDF.",
+      "do": "click",
+      "role": "button",
+      "name": "Abschließen"
+    }
+  ]
+}

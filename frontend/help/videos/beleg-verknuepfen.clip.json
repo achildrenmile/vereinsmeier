@@ -1,0 +1,34 @@
+{
+  "id": "beleg-verknuepfen",
+  "title": "Einen Beleg mit einer Buchung verknüpfen",
+  "article": "belege",
+  "status": "draft",
+  "login": "kassier",
+  "start": "/belege",
+  "steps": [
+    {
+      "say": "Wähle in der Liste den Filter „abgelegt“.",
+      "do": "select",
+      "label": "Status",
+      "value": "Confirmed"
+    },
+    {
+      "say": "Öffne einen abgelegten Beleg.",
+      "do": "click",
+      "role": "text",
+      "name": "Musterbaumarkt"
+    },
+    {
+      "say": "Wähle bei „Gehört zu“ die passende Buchung.",
+      "do": "show",
+      "role": "combobox",
+      "name": "Gehört zu"
+    },
+    {
+      "say": "Klicke auf „Verknüpfen“. War es die falsche, löst „Verknüpfung lösen“ sie wieder.",
+      "do": "click",
+      "role": "button",
+      "name": "Verknüpfen"
+    }
+  ]
+}

@@ -123,6 +123,26 @@ A template is in [`frontend/help/TEMPLATE.md.txt`](frontend/help/TEMPLATE.md.txt
 
 **Articles of a club.** Files in the `help/` folder of the club directory (`/usr/share/nginx/html/club/help/*.md`, images below `club/help/` as well, referenced like `![Beschreibung](img/ablauf.png)`) are listed in the app next to the built-in ones, marked "Verein", with the same front matter. The web server lists that folder as JSON (`autoindex`, see `frontend/default.conf.template`); files are revalidated on every load like `config.json`, so a new file shows up on the next page load without a new image. A file whose front matter is wrong is skipped and named on the help page. Mounted articles are untrusted content (same Markdown rules), but **not secret: like the logo, they can be read by everybody who can reach the web address, also without login**, and the role filter only decides what is listed in the app. Do not put internal information in them.
 
+## Help clips
+
+Short videos with German subtitles (UC-H-02, [ADR 0018](docs/adr/0018-help-clips.md)): one clip per task, about one to two minutes, produced from a script in the repository. A clip is shown in the help article it belongs to, and the page **Videos** lists them as a playlist ("Einführung" first). **The repository and the image hold no videos.** Without a directory of clips the app shows no menu entry, no player and no empty frame.
+
+**For an operator.** Set `Help__VideosPath` to a directory with `<id>.mp4`, `<id>.vtt` and `<id>.json` per clip (read-only is enough, mount it like the branding directory). Where the files come from: render them yourself (below), or take a rendered set from a release, if the maintainers attached one (`help-clips-<version>.tar`). The files are served to signed-in accounts only, with range requests and an ETag; a new rendering replaces a clip at once. Nothing else to configure: the web server's CSP already allows `media-src 'self' blob:`.
+
+**A script** (`frontend/help/videos/<id>.clip.json`) is data: title, `article` (the help article it belongs to), `playlist` and `order`, the dev-realm `login`, the `start` route, `sources` (files of the pages it shows; a change makes the clip stale), `seed` (its own invented data in `help/videos/seed/`) and `steps`. Each step has the German subtitle `say` and may act: `goto`, `click`, `show`, `fill`, `select`, `check`, `upload`, with the target named by role and visible name. The subtitle file is generated from the same steps, so they cannot drift apart. `"status": "draft"` marks a script that is written down but not checked against the real pages and not rendered yet; all clips except the first three are drafts. `npm run check:help` checks scripts (valid, existing article, sources and uploads exist, one task of 20 to 150 s).
+
+**Rendering** needs a local test instance with invented data (never a real club), Chromium and ffmpeg (tools of the person who renders, not shipped, not part of the build):
+
+```
+# the dev stack of deploy/dev, the API and `npm run dev`; then, in frontend/ (--reset runs before every clip, with $CLIP_SEEDS set to the seed files that clip names; here it empties the test database and seeds it again):
+node help/tools/render-clips.mjs --web http://localhost:5173 --out ../help-clips \
+  --reset "cat help/videos/reset.sql help/tools/seed.sql $CLIP_SEEDS | docker exec -i <postgres container> psql -U vereinsmeier -d vereinsmeier -v ON_ERROR_STOP=1"
+node help/tools/render-clips.mjs --list --out ../help-clips        # missing / stale / unchanged / draft
+node help/tools/render-clips.mjs --only beleg-ablegen --out ../help-clips --force
+```
+
+Only clips whose hash changed (script, renderer version, uploaded files, `sources`, its own seed files and the members seed) are rendered again; the files of the others are not touched. `--check` fails if a clip is stale or missing. Output: H.264 in MP4 (plays in Safari on iPhone, Chrome and Firefox), no audio, subtitles in a separate WebVTT file. No narration yet. `node --test` (in `frontend/`) tests hash and subtitle generation.
+
 ## Online application
 
 The public form at `/antrag` is closed by default, and the app does not link it before login: it is reached from the club's website only. At go-live the Präsidium ticks "Online-Antrag offen" in the settings (or the operator sets `Club__Application__OnlineOpen=true`); a saved setting wins over the environment. The app refuses to open it in the settings until the privacy information is published and the record of processing with the entry about admission is approved; the environment variable is not checked, but the settings page shows what is missing. While it is closed, `/antrag` shows a hint with the link to the imprint, new online submissions are refused by the API, and confirmation links, guardian confirmations and paper applications keep working. The development configuration opens it.

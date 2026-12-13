@@ -1,0 +1,37 @@
+{
+  "id": "buchung-erfassen",
+  "title": "Eine Buchung in der Kassa erfassen",
+  "article": "kassa",
+  "status": "draft",
+  "login": "kassier",
+  "start": "/kassa",
+  "sources": [
+    "src/pages/Cash.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Die Kassa zeigt Einnahmen, Ausgaben und das Ergebnis des Jahres.",
+      "do": "show",
+      "role": "text",
+      "name": "Kassabuch"
+    },
+    {
+      "say": "Zum Buchen trägst du den Betrag ein. Eine Ausgabe schreibst du mit Minus.",
+      "do": "fill",
+      "label": "Betrag",
+      "value": "-12.90"
+    },
+    {
+      "say": "Dazu kommen Kategorie, Gegenpartei und Text.",
+      "do": "fill",
+      "label": "Kategorie",
+      "value": "Material"
+    },
+    {
+      "say": "Klicke auf „Buchen“. Eine Ausgabe über der Freigabegrenze wartet als Entwurf auf Präsident und Vizepräsident.",
+      "do": "click",
+      "role": "button",
+      "name": "Buchen"
+    }
+  ]
+}

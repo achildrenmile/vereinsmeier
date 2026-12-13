@@ -1,0 +1,28 @@
+{
+  "id": "papierarchiv-ablegen",
+  "title": "Papierscans ablegen",
+  "article": "papierarchiv",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/papierarchiv",
+  "sources": [
+    "src/pages/Archive.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Klicke auf „Neuer Stapel“ und gib einen Namen ein.",
+      "do": "click",
+      "role": "button",
+      "name": "Neuer Stapel"
+    },
+    {
+      "say": "Wähle die Scans aus. Die App liest sie im Hintergrund und macht Vorschläge."
+    },
+    {
+      "say": "Prüfe Art, Datum und Titel jeder Unterlage und klicke auf „Ablegen“.",
+      "do": "click",
+      "role": "button",
+      "name": "Ablegen"
+    }
+  ]
+}

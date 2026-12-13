@@ -1,0 +1,75 @@
+{
+  "id": "mitglied-aufnehmen",
+  "title": "Einen Antrag auf Mitgliedschaft annehmen",
+  "article": "antraege",
+  "playlist": "einfuehrung",
+  "order": 40,
+  "status": "ready",
+  "login": "praesident",
+  "start": "/antraege",
+  "seed": [
+    "antrag-offen.sql"
+  ],
+  "sources": [
+    "src/pages/Applications.tsx",
+    "src/pages/ApplicationDetail.tsx",
+    "src/applications/Decision.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Unter „Anträge“ entscheidet das Präsidium über neue Mitglieder. Zuerst stehen die offenen Anträge in der Liste.",
+      "do": "show",
+      "role": "heading",
+      "name": "Anträge"
+    },
+    {
+      "say": "Klicke den Namen an, hier „Dora Probe“. Der Antrag öffnet sich mit allen Angaben der Person.",
+      "do": "click",
+      "role": "text",
+      "name": "Dora Probe"
+    },
+    {
+      "say": "Lies die Angaben durch. Beim Antrag steht der Status „zu entscheiden“: Die E-Mail-Adresse der Person ist bestätigt.",
+      "do": "show",
+      "role": "button",
+      "name": "Annehmen",
+      "hold": 1
+    },
+    {
+      "say": "Klicke auf „Annehmen“. Die App schlägt vor, was zu tun ist. Entscheiden tust du.",
+      "do": "click",
+      "role": "button",
+      "name": "Annehmen",
+      "hold": 1
+    },
+    {
+      "say": "Wähle die Mitgliedsart. Sie bestimmt Beitrag und Stimmrecht.",
+      "do": "show",
+      "role": "combobox",
+      "name": "Mitgliedsart",
+      "hold": 1
+    },
+    {
+      "say": "Mit „Weiter zur E-Mail“ siehst du, was die Person als Zusage bekommt. Nichts wird abgeschickt, bevor du es willst.",
+      "do": "click",
+      "role": "button",
+      "name": "Weiter zur E-Mail",
+      "hold": 1
+    },
+    {
+      "say": "Betreff und Text kannst du ändern. Dann klickst du auf „Annehmen und E-Mail senden“.",
+      "do": "click",
+      "role": "button",
+      "name": "Annehmen und E-Mail senden",
+      "hold": 1
+    },
+    {
+      "say": "Der Antrag ist angenommen. Kostet die Mitgliedschaft etwas, wird die Person erst nach der bestätigten Zahlung Mitglied.",
+      "hold": 2
+    },
+    {
+      "say": "Es wird nichts rückdatiert: Mitglied ist die Person ab dem Tag der bestätigten Zahlung.",
+      "hold": 1
+    }
+  ]
+}

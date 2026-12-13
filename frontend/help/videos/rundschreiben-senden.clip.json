@@ -1,0 +1,37 @@
+{
+  "id": "rundschreiben-senden",
+  "title": "Ein Rundschreiben verschicken",
+  "article": "rundschreiben",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/rundschreiben",
+  "sources": [
+    "src/pages/CircularMails.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Klicke auf „Neues Rundschreiben“.",
+      "do": "click",
+      "role": "button",
+      "name": "Neues Rundschreiben"
+    },
+    {
+      "say": "Gib den Betreff ein.",
+      "do": "fill",
+      "label": "Betreff",
+      "value": "Beispielbetreff"
+    },
+    {
+      "say": "Wähle die Empfängergruppe und klicke auf „Speichern und Vorschau zeigen“.",
+      "do": "click",
+      "role": "button",
+      "name": "Speichern und Vorschau zeigen"
+    },
+    {
+      "say": "Schicke dir zuerst einen Test. Dann klickst du auf „Verschicken“ und bestätigst die Anzahl.",
+      "do": "click",
+      "role": "button",
+      "name": "Test an mich schicken"
+    }
+  ]
+}

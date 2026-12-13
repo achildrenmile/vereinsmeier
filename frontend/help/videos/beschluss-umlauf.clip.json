@@ -1,0 +1,31 @@
+{
+  "id": "beschluss-umlauf",
+  "title": "Einen Umlaufbeschluss starten",
+  "article": "beschluesse",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/beschluesse",
+  "sources": [
+    "src/pages/Resolutions.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Klicke im Kasten „Umlaufbeschlüsse“ auf „Neuer Umlaufbeschluss“.",
+      "do": "click",
+      "role": "button",
+      "name": "Neuer Umlaufbeschluss"
+    },
+    {
+      "say": "Gib den Titel des Antrags ein.",
+      "do": "fill",
+      "label": "Antrag (Titel)",
+      "value": "Beispielantrag"
+    },
+    {
+      "say": "Starte mit „Starten und Präsidium per E-Mail informieren“. Jedes Mitglied des Präsidiums stimmt selbst ab.",
+      "do": "click",
+      "role": "button",
+      "name": "Starten und Präsidium per E-Mail informieren"
+    }
+  ]
+}

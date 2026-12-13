@@ -36,7 +36,7 @@ export class Browser {
   static async launch(dir) {
     const profile = join(dir, 'profile')
     rmSync(profile, { recursive: true, force: true }); mkdirSync(profile, { recursive: true })
-    const proc = spawn('/usr/bin/chromium', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
+    const proc = spawn(process.env.CHROMIUM ?? '/usr/bin/chromium', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
       '--no-default-browser-check', '--disable-gpu', '--lang=de-AT', '--disable-background-networking', '--window-size=1280,900', 'about:blank'],
       { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LANGUAGE: 'de', LANG: 'de_AT.UTF-8' } })
     const b = new Browser(); b.proc = proc; b.dir = dir; b.pages = new Map(); b.pending = new Map(); b.id = 0
@@ -195,4 +195,16 @@ export class Page {
     writeFileSync(path, Buffer.from(data, 'base64'))
   }
   offline(v) { return this.send('Network.emulateNetworkConditions', { offline: v, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }) }
+}
+
+/** Signs a user of the development realm in and returns the page (own cookie jar). The caller has to make sure that `web` is a test instance. */
+export async function signIn(browser, web, user, password) {
+  const p = await browser.person(user); await p.goto(web + '/')
+  await p.click('Anmelden', { css: '.login' })
+  await p.wait(`!!document.querySelector('#username')`, 60000, 'login page')
+  await p.eval(`document.querySelector('#username').focus()`); await p.send('Input.insertText', { text: user })
+  await p.eval(`document.querySelector('#password').focus()`); await p.send('Input.insertText', { text: password })
+  await p.clickExpr(`document.querySelector('#kc-login')`, 'login button')
+  await p.wait(`location.origin === ${JSON.stringify(web)} && !!document.querySelector('.shell')`, 60000, 'app after login')
+  return p
 }

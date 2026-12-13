@@ -1,0 +1,37 @@
+{
+  "id": "antrag-ablehnen",
+  "title": "Einen Antrag ablehnen",
+  "article": "antraege",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/antraege",
+  "sources": [
+    "src/applications/Decision.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Öffne den Antrag, über den entschieden wird.",
+      "do": "click",
+      "role": "text",
+      "name": "Dora Probe"
+    },
+    {
+      "say": "Klicke auf „Ablehnen“. Die App fragt, warum.",
+      "do": "click",
+      "role": "button",
+      "name": "Ablehnen"
+    },
+    {
+      "say": "Schreibe die interne Notiz. Sie ist Pflicht und steht nicht in der E-Mail an die Person.",
+      "do": "fill",
+      "label": "Interne Notiz",
+      "value": "Beispieltext zur Ablehnung"
+    },
+    {
+      "say": "Prüfe die E-Mail und klicke auf „Ablehnen und E-Mail senden“. Das lässt sich nicht rückgängig machen.",
+      "do": "click",
+      "role": "button",
+      "name": "Ablehnen und E-Mail senden"
+    }
+  ]
+}

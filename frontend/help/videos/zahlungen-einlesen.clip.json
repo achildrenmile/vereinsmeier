@@ -1,0 +1,31 @@
+{
+  "id": "zahlungen-einlesen",
+  "title": "Zahlungen vom Kontoauszug einlesen",
+  "article": "beitraege",
+  "status": "draft",
+  "login": "kassier",
+  "start": "/beitraege",
+  "steps": [
+    {
+      "say": "Die Zahlungen liest du aus dem Kontoauszug der Bank ein. Das Format heißt CAMT.053.",
+      "do": "show",
+      "role": "text",
+      "name": "Kontoauszug importieren (CAMT.053)"
+    },
+    {
+      "say": "Wähle die Datei deiner Bank aus. Die App ordnet Gutschriften automatisch den Beiträgen zu."
+    },
+    {
+      "say": "Was übrig bleibt, steht bei „Gutschriften ohne Zuordnung“.",
+      "do": "show",
+      "role": "heading",
+      "name": "Gutschriften ohne Zuordnung"
+    },
+    {
+      "say": "Wähle die passende Forderung und klicke auf „Zuordnen“. Jede Zuordnung bestätigt eine Person.",
+      "do": "click",
+      "role": "button",
+      "name": "Zuordnen"
+    }
+  ]
+}

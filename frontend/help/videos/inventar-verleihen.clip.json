@@ -1,0 +1,34 @@
+{
+  "id": "inventar-verleihen",
+  "title": "Einen Gegenstand anlegen und verleihen",
+  "article": "inventar",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/inventar",
+  "sources": [
+    "src/pages/Inventory.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Gib dem Gegenstand im Kasten „Gegenstand anlegen“ eine Bezeichnung.",
+      "do": "fill",
+      "label": "Bezeichnung",
+      "value": "Beispiel-Messgerät"
+    },
+    {
+      "say": "Klicke auf „Anlegen“. Der Gegenstand bekommt eine Nummer wie INV-0001.",
+      "do": "click",
+      "role": "button",
+      "name": "Anlegen"
+    },
+    {
+      "say": "Öffne den Gegenstand in der Liste.",
+      "do": "click",
+      "role": "text",
+      "name": "Beispiel-Messgerät"
+    },
+    {
+      "say": "Wähle unter „Verleih“ das Mitglied und das Rückgabedatum und klicke auf „Verleihen“."
+    }
+  ]
+}

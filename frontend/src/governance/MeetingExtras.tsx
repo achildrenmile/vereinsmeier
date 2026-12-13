@@ -160,7 +160,7 @@ export function MeetingRecord({ meetingId, startsAt, version, onClosed }: { meet
           {r.quorumNote && <p className="warning">Hinweis zur Beschlussfähigkeit: {r.quorumNote}</p>}</li>)}</ul>}
       <h3>Protokoll</h3>
       {closed ? <p className="pre">{d.meeting.minutes}</p> :
-        <textarea rows={8} value={text} onChange={e => setMinutes(e.target.value)} />}
+        <textarea rows={8} aria-label="Protokoll" value={text} onChange={e => setMinutes(e.target.value)} />}
       <ErrorBox error={error} />
       {!closed && !started && <NotStarted startsAt={startsAt} what="Der Abschluss ist" />}
       <div className="row">

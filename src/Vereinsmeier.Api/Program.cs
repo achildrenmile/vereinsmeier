@@ -57,6 +57,7 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
     .UseNpgsql(builder.Configuration.GetConnectionString("Db"))
     .UseSnakeCaseNamingConvention()
     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+builder.Services.AddSingleton<Vereinsmeier.Api.Help.HelpVideoStore>();
 builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>().AddScoped<DirectResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
@@ -153,7 +154,8 @@ app.Use(async (ctx, next) =>
         // The API never answers with a page; if a browser opens a file of it directly, nothing in it may run or be embedded.
         h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
         h["Cross-Origin-Resource-Policy"] = "same-origin";
-        if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
+        // Nothing of the API is kept, except where an endpoint sets its own rule (the help clips, which are not secret and large).
+        if (ctx.Request.Path.StartsWithSegments("/api") && Microsoft.Extensions.Primitives.StringValues.IsNullOrEmpty(h.CacheControl)) h.CacheControl = "no-store";
         return Task.CompletedTask;
     });
     await next();
@@ -172,6 +174,7 @@ api.MapAssemblyInvitations();
 api.MapPrivacy();
 api.MapCircularMails();
 api.MapTasks();
+Vereinsmeier.Api.Help.HelpVideoEndpoints.MapHelpVideos(api);
 api.MapRecognition();
 
 // Members
@@ -267,9 +270,9 @@ api.MapPaymentEndpoints().MapFeePeople();
 var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
 receipts.MapGet("/", async (VereinsDb db, ReceiptStatus? status, CancellationToken ct) =>
     await db.Receipts.Where(r => status == null || r.Status == status).OrderByDescending(r => r.ReceivedAt).ToListAsync(ct));
-// Address only, never the password. The login of the mailbox is the address when it contains an "@".
 // A suggestion only: nothing is booked or confirmed by it.
 receipts.MapGet("/category-suggestion", (string? supplier, VereinsDb db, CancellationToken ct) => CategorySuggestions.SuggestAsync(db, supplier, ct));
+// Address only, never the password. The login of the mailbox is the address when it contains an "@".
 receipts.MapGet("/mailbox", (IOptions<MailOptions> o) =>
     Results.Ok(new { address = o.Value.ReceiptImapHost != "" && o.Value.ReceiptImapUser.Contains('@') ? o.Value.ReceiptImapUser : null }));
 receipts.MapPost("/", async (IFormFile file, string? note, ReceiptService s, ICurrentActor actor, CancellationToken ct) =>

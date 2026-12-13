@@ -1,0 +1,28 @@
+{
+  "id": "zugang-bestaetigen",
+  "title": "Einen Zugang bestätigen",
+  "article": "zugaenge",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/zugaenge",
+  "sources": [
+    "src/pages/AccountLinks.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Hier siehst du Anfragen von Mitgliedern, die ihren Login mit ihrem Mitgliedseintrag verknüpfen wollen.",
+      "do": "show",
+      "role": "heading",
+      "name": "Zugänge bestätigen"
+    },
+    {
+      "say": "Prüfe, ob Name und Mitgliedsnummer wirklich zur Person gehören."
+    },
+    {
+      "say": "Klicke auf „Bestätigen“. Stimmt die Anfrage nicht, klicke auf „Ablehnen“.",
+      "do": "click",
+      "role": "button",
+      "name": "Bestätigen"
+    }
+  ]
+}

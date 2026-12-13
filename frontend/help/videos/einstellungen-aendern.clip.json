@@ -1,0 +1,28 @@
+{
+  "id": "einstellungen-aendern",
+  "title": "Einstellungen des Vereins ändern",
+  "article": "einstellungen",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/einstellungen",
+  "sources": [
+    "src/pages/Settings.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Unter „Einstellungen“ stehen die Werte des Vereins in Kästen.",
+      "do": "show",
+      "role": "heading",
+      "name": "Einstellungen"
+    },
+    {
+      "say": "Ändere einen Wert, zum Beispiel die Freigabegrenze für Ausgaben."
+    },
+    {
+      "say": "Klicke ganz unten auf „Speichern“. Mit „Verwerfen“ lädst du die gespeicherten Werte neu.",
+      "do": "click",
+      "role": "button",
+      "name": "Speichern"
+    }
+  ]
+}
