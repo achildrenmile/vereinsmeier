@@ -116,6 +116,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         // A second erasure waits here and then sees that the first one is done; nobody can confirm an application meanwhile.
         await ApplicationIntake.LockAsync(db, ct);
         await TakeoverModel.LockAsync(db, ct);
+        // Before the first save: the archive lock always comes before the audit lock.
+        await Archive.ArchiveModel.LockAsync(db, ct);
         var (r, member) = await LoadAsync(id, ct);
         RequireErasure(r);
         var chosen = (input.ApplicationIds ?? []).Distinct().ToList();
@@ -143,6 +145,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         await db.SaveChangesAsync(ct);
         foreach (var key in keys) await files.DeleteAsync(key, CancellationToken.None);
         await tx.CommitAsync(CancellationToken.None);
+        await Archive.ArchiveFiles.DrainAsync(db, files, clock, null, ct: CancellationToken.None);
         return preview.AnswerText;
     }
 

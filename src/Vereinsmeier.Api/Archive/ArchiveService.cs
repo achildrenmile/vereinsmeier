@@ -48,6 +48,22 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         var name = ReceiptFiles.Name(fileName, type);
         var key = $"archive-scans/{clock.GetUtcNow():yyyy-MM}/{hash}-{Guid.NewGuid():N}{ReceiptFiles.Extension(type)}";
 
+        var written = false;
+        try
+        {
+            return await UploadUnderLockAsync(batchId, content, hash, name, type, key, () => written = true, ct);
+        }
+        catch
+        {
+            // The transaction is over; a file that no scan refers to goes, or is queued.
+            if (written) await ArchiveFiles.ForgetAsync(db, store, clock, log, key);
+            throw;
+        }
+    }
+
+    private async Task<UploadResult> UploadUnderLockAsync(Guid batchId, byte[] content, string hash, string name, string type, string key, Action wrote, CancellationToken ct)
+    {
+        var o = Options;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await ArchiveModel.LockAsync(db, ct);
         if (await db.ArchiveScans.AsNoTracking().FirstOrDefaultAsync(s => s.Sha256 == hash, ct) is { } known) return new(known.Id, true);
@@ -62,19 +78,12 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             BatchId = batchId, Sha256 = hash, FileName = name, ContentType = type, Size = content.Length, StorageKey = key,
             UploadedAt = clock.GetUtcNow(), UploadedBy = actor.Name,
         };
+        wrote();
         await store.SaveAsync(key, new MemoryStream(content), ct);
-        try
-        {
-            db.ArchiveScans.Add(scan);
-            await db.SaveChangesAsync(ct);
-            // Not cancellable: afterwards nobody knows whether the scan exists, so the file stays in any case.
-            await tx.CommitAsync(CancellationToken.None);
-        }
-        catch
-        {
-            await DeleteFileAsync(key);
-            throw;
-        }
+        db.ArchiveScans.Add(scan);
+        await db.SaveChangesAsync(ct);
+        // Not cancellable: afterwards nobody knows whether the scan exists, so the file stays in any case.
+        await tx.CommitAsync(CancellationToken.None);
         return new(scan.Id, false);
     }
 
@@ -94,7 +103,6 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
     /// <param name="withDocuments">Only for a scan whose pages of an anonymised person could not be removed: the whole file goes with all its documents.</param>
     public async Task DeleteScanAsync(Guid scanId, bool withDocuments = false, CancellationToken ct = default)
     {
-        string key;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await ArchiveModel.LockAsync(db, ct);
@@ -103,16 +111,14 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             var pending = await db.ArchiveDocuments.AnyAsync(d => d.ScanId == scanId && d.RemovalPending, ct);
             if (await db.ArchiveDocuments.AnyAsync(d => d.ScanId == scanId && d.Status == DocumentStatus.Filed, ct) && !(withDocuments && pending))
                 throw Refused("Aus dieser Datei sind schon Unterlagen abgelegt. Das Original bleibt erhalten.");
-            key = scan.StorageKey;
             await RemoveScanAsync(scan, ct);
             await tx.CommitAsync(ct);
         }
-        await DeleteFileAsync(key);
+        await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
 
     public async Task DeleteBatchAsync(Guid batchId, CancellationToken ct = default)
     {
-        var keys = new List<string>();
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await ArchiveModel.LockAsync(db, ct);
@@ -122,22 +128,19 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             var ids = scans.Select(s => s.Id).ToList();
             if (await db.ArchiveDocuments.AnyAsync(d => ids.Contains(d.ScanId) && d.Status == DocumentStatus.Filed, ct))
                 throw Refused("Aus diesem Stapel sind schon Unterlagen abgelegt. Die Originale bleiben erhalten.");
-            foreach (var s in scans)
-            {
-                keys.Add(s.StorageKey);
-                await RemoveScanAsync(s, ct);
-            }
+            foreach (var s in scans) await RemoveScanAsync(s, ct);
             db.ArchiveBatches.Remove(batch);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
-        foreach (var k in keys) await DeleteFileAsync(k);
+        await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
 
     private async Task RemoveScanAsync(ArchiveScan scan, CancellationToken ct)
     {
         db.ArchiveDocuments.RemoveRange(await db.ArchiveDocuments.Where(d => d.ScanId == scan.Id).ToListAsync(ct));
         await db.ArchivePages.Where(p => p.ScanId == scan.Id).ExecuteDeleteAsync(ct);
+        ArchiveFiles.Queue(db, scan.StorageKey, clock);
         AuditRedaction.Mark(scan);
         db.ArchiveScans.Remove(scan);
         await db.SaveChangesAsync(ct);
@@ -200,6 +203,24 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
 
         string? copied = null;
         ArchiveDocument doc;
+        try
+        {
+            doc = await FileUnderLockAsync(id, input, type, title, persons, today, key => copied = key, ct);
+        }
+        catch
+        {
+            // The transaction is over; the copy for the receipts goes, or is queued.
+            if (copied is not null) await ArchiveFiles.ForgetAsync(db, store, clock, log, copied);
+            throw;
+        }
+        await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
+        return doc;
+    }
+
+    private async Task<ArchiveDocument> FileUnderLockAsync(Guid id, FileInput input, ArchiveType type, string title, List<Guid> persons, DateOnly today, Action<string> copiedTo, CancellationToken ct)
+    {
+        ArchiveDocument doc;
+        string? copied = null;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await ArchiveModel.LockAsync(db, ct);
@@ -216,6 +237,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
                     break;
                 case ArchiveType.Receipt:
                     (doc.ReceiptId, copied) = await AddReceiptAsync(doc, scan, input, ct);
+                    copiedTo(copied);
                     break;
             }
             doc.Type = type;
@@ -226,25 +248,19 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             doc.FiledAt = clock.GetUtcNow();
             doc.FiledBy = actor.Name;
             doc.RetainUntil = ArchiveRules.RetainUntil(type, input.Date, today, Options);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                await CleanUpAsync(doc.ScanId, ct);
-                await tx.CommitAsync(CancellationToken.None);
-            }
-            catch
-            {
-                if (copied is not null) await DeleteFileAsync(copied);
-                throw;
-            }
+            await db.SaveChangesAsync(ct);
+            await CleanUpAsync(doc.ScanId, ct);
+            await tx.CommitAsync(CancellationToken.None);
         }
         return doc;
     }
 
-    /// <summary>The person decides that nothing is filed from these pages. A file without a single filed document is removed.</summary>
+    /// <summary>
+    /// The person decides that nothing is filed from these pages. Once every document of the file is decided, the pages that were
+    /// discarded are cut out of the stored file for good (a file without a single filed document is removed).
+    /// </summary>
     public async Task DiscardAsync(Guid id, CancellationToken ct = default)
     {
-        string? key = null;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await ArchiveModel.LockAsync(db, ct);
@@ -254,30 +270,33 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             doc.FiledAt = clock.GetUtcNow();
             doc.FiledBy = actor.Name;
             await db.SaveChangesAsync(ct);
-            key = await CleanUpAsync(doc.ScanId, ct);
+            await CleanUpAsync(doc.ScanId, ct);
             await tx.CommitAsync(ct);
         }
-        if (key is not null) await DeleteFileAsync(key);
+        await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
 
     /// <summary>
-    /// When no document of the scan is undecided any more, its recognised text goes. If all were discarded, the file goes too:
-    /// a person looked at every page and filed none. Returns the key of the removed file.
+    /// When no document of the scan is undecided any more, its recognised text goes and the discarded pages are cut out of the file:
+    /// a person looked at every page and filed none of them. If all were discarded, the file goes. If the pages cannot be cut out now,
+    /// the discarded documents become an open task and are tried again every day.
     /// </summary>
-    private async Task<string?> CleanUpAsync(Guid scanId, CancellationToken ct)
+    private async Task CleanUpAsync(Guid scanId, CancellationToken ct)
     {
         await db.SaveChangesAsync(ct);
-        var states = await db.ArchiveDocuments.Where(d => d.ScanId == scanId).Select(d => d.Status).ToListAsync(ct);
-        if (states.Any(s => s is DocumentStatus.Suggested or DocumentStatus.Question)) return null;
-        await db.ArchivePages.Where(p => p.ScanId == scanId).ExecuteDeleteAsync(ct);
-        if (states.Any(s => s == DocumentStatus.Filed)) return null;
+        var docs = await db.ArchiveDocuments.Where(d => d.ScanId == scanId).ToListAsync(ct);
+        if (docs.Any(d => d.Status is DocumentStatus.Suggested or DocumentStatus.Question)) return;
         var scan = await db.ArchiveScans.FirstAsync(s => s.Id == scanId, ct);
-        var key = scan.StorageKey;
-        db.ArchiveDocuments.RemoveRange(await db.ArchiveDocuments.Where(d => d.ScanId == scanId).ToListAsync(ct));
-        AuditRedaction.Mark(scan);
-        db.ArchiveScans.Remove(scan);
+        if (!docs.Any(d => d.Status == DocumentStatus.Filed))
+        {
+            await RemoveScanAsync(scan, ct);
+            return;
+        }
+        var discarded = docs.Where(d => d.Status == DocumentStatus.Discarded).ToList();
+        if (discarded.Count > 0 && !await ArchiveReduction.RemoveAsync(db, store, scan, [], clock, Options, ct))
+            foreach (var d in discarded) d.RemovalPending = true;
+        await db.ArchivePages.Where(p => p.ScanId == scanId).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
-        return key;
     }
 
     /// <summary>Own numbering per body, counted up without gaps; the date stays the original one, the entry shows who entered it and when.</summary>
@@ -364,8 +383,11 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, Options.ScanTimeoutMinutes)));
-            return (await ArchivePdf.KeepPagesAsync(bytes, Enumerable.Range(doc.FirstPage, doc.LastPage - doc.FirstPage + 1).ToArray(), limit.Token), "application/pdf");
+            var pages = Enumerable.Range(doc.FirstPage, doc.LastPage - doc.FirstPage + 1).ToArray();
+            limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(120, pages.Length * Math.Max(1, Options.RenderPageTimeoutSeconds))));
+            var letters = await db.ArchivePages.AsNoTracking().Where(p => p.ScanId == scan.Id && p.Number >= doc.FirstPage && p.Number <= doc.LastPage)
+                .ToDictionaryAsync(p => p.Number, p => p.Letters > 0, limit.Token);
+            return (await ArchiveRender.PictureCopyAsync(bytes, pages.Select(n => new RenderPage(n, letters.GetValueOrDefault(n))).ToList(), Options, limit.Token), "application/pdf");
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
@@ -399,10 +421,12 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         }
     }
 
-    /// <summary>A filed document whose retention has ended can be deleted by hand (contracts); resolutions and receipts live elsewhere.</summary>
+    /// <summary>
+    /// A filed document whose retention has ended can be deleted by hand (contracts); resolutions and receipts live elsewhere.
+    /// Its pages leave the stored file together with the entry: if that does not work now, nothing is deleted.
+    /// </summary>
     public async Task DeleteDocumentAsync(Guid id, CancellationToken ct = default)
     {
-        string? key = null;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await ArchiveModel.LockAsync(db, ct);
@@ -410,10 +434,12 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             if (doc.Status != DocumentStatus.Filed || doc.ResolutionId is not null || doc.ReceiptId is not null)
                 throw Refused("Diese Unterlage lässt sich hier nicht löschen.");
             if (doc.RetainUntil is not { } until || until > ClubTime.Today(clock)) throw Refused("Die Aufbewahrungsfrist läuft noch.");
-            key = await new ArchiveCleanup(db).RemoveAsync(doc, ct);
+            var scan = await db.ArchiveScans.FirstAsync(s => s.Id == doc.ScanId, ct);
+            if (!await ArchiveReduction.RemoveAsync(db, store, scan, [doc], clock, Options, ct))
+                throw Refused("Die Seiten lassen sich gerade nicht aus der Datei entfernen. Bitte später noch einmal versuchen.");
             await tx.CommitAsync(ct);
         }
-        if (key is not null) await DeleteFileAsync(key);
+        await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
 
     // --- Helpers ---
@@ -434,16 +460,4 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
     private async Task<List<(Guid Id, string First, string Last)>> MembersAsync(CancellationToken ct) =>
         (await db.Members.AsNoTracking().Where(m => m.AnonymisedAt == null).Select(m => new { m.Id, m.FirstName, m.LastName }).ToListAsync(ct))
         .Select(m => (m.Id, m.FirstName, m.LastName)).ToList();
-
-    private async Task DeleteFileAsync(string key)
-    {
-        try
-        {
-            await store.DeleteAsync(key, CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            log.LogError("Archive file {Key} could not be deleted; please remove it by hand: {Error}", key, ex.GetType().Name);
-        }
-    }
 }

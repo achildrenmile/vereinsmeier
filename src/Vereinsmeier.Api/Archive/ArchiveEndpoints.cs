@@ -75,8 +75,11 @@ public static class ArchiveEndpoints
         a.MapPost("/documents/{id:guid}/discard", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.DiscardAsync(id, ct)));
         a.MapDelete("/documents/{id:guid}", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.DeleteDocumentAsync(id, ct)));
         // The open task after an anonymisation: remove the pages of the person from the stored scans.
-        a.MapPost("/removals/retry", async (VereinsDb db, IFileStore store, TimeProvider clock, CancellationToken ct) =>
-            new { done = await ArchivePersonalData.RetryPendingAsync(db, store, clock, ct), open = await ArchivePersonalData.OpenTasksAsync(db, ct) });
+        a.MapPost("/removals/retry", async (VereinsDb db, IFileStore store, TimeProvider clock, IOptions<ClubOptions> club, ILogger<ArchiveService> log, CancellationToken ct) =>
+        {
+            var done = await ArchivePersonalData.RetryPendingAsync(db, store, clock, club.Value.Archive, log, ct);
+            return new { done, open = await ArchivePersonalData.OpenTasksAsync(db, club.Value.Archive, ct) };
+        });
         return api;
     }
 
@@ -109,7 +112,7 @@ public sealed class ArchiveQueries(VereinsDb db, IOptions<ClubOptions> club, IOp
         }).ToList(), docs.Count(d => d.Status == DocumentStatus.Question),
             await db.ArchiveDocuments.CountAsync(d => d.Status == DocumentStatus.Filed && d.RetainUntil != null && d.RetainUntil <= today, ct),
             new(o.MaxFileBytes, o.MaxPagesPerScan, o.MaxScansPerBatch, o.MaxPagesPerBatch, ocr.Value.Enabled),
-            await db.ArchiveDocuments.CountAsync(d => d.RemovalPending, ct), Math.Max(1, o.OpenReminderDays));
+            await ArchivePersonalData.OpenTasksAsync(db, o, ct), Math.Max(1, o.OpenReminderDays));
     }
 
     public async Task<BatchDto> BatchesAsync(ArchiveBatch b, CancellationToken ct) =>

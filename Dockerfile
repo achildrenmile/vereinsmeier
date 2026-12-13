@@ -1,17 +1,19 @@
 # syntax=docker/dockerfile:1
-# Tesseract OCR (Apache-2.0) with German and English language data for receipt recognition.
+# Tesseract OCR (Apache-2.0) with German and English language data for receipt recognition, and poppler's pdftoppm and pdfinfo
+# (GPL, separate programs that are only executed) to draw the picture copy when pages are cut out of a stored scan of the paper archive.
 # The runtime image is chiseled (no shell, no apt), so the binary, its data and the shared libraries
 # it needs are collected here and copied over. Libraries the runtime image already has are skipped.
 # Must match the Ubuntu release of the runtime image (noble = 24.04): the libraries are copied over.
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS ocr
 COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e /usr/lib/ /runtime/usr/lib/
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
- && mkdir -p /out/usr/bin /out/usr/share/tesseract-ocr \
- && cp /usr/bin/tesseract /out/usr/bin/ \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng poppler-utils fonts-dejavu-core \
+ && mkdir -p /out/usr/bin /out/usr/share/tesseract-ocr /out/etc /out/usr/share/fonts \
+ && cp /usr/bin/tesseract /usr/bin/pdftoppm /usr/bin/pdfinfo /usr/bin/prlimit /out/usr/bin/ \
+ && cp -r /etc/fonts /out/etc/ && cp -r /usr/share/fonts/. /out/usr/share/fonts/ \
  && cp -r /usr/share/tesseract-ocr/. /out/usr/share/tesseract-ocr/ \
  && rm -f /out/usr/share/tesseract-ocr/*/tessdata/osd.traineddata \
- && ldd /usr/bin/tesseract | awk '/=> \// { print $3 }' | while read -r lib; do \
+ && ldd /usr/bin/tesseract /usr/bin/pdftoppm /usr/bin/pdfinfo /usr/bin/prlimit | awk '/=> \// { print $3 }' | sort -u | while read -r lib; do \
       dir="$(dirname "$(readlink -f "$lib")")"; name="$(basename "$lib")"; \
       if [ -e "/runtime$dir/$name" ]; then continue; fi; \
       mkdir -p "/out$dir" && cp -L "$lib" "/out$dir/$name"; \

@@ -62,6 +62,21 @@ namespace Vereinsmeier.Api.Platform.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "archive_file_deletions",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    storage_key = table.Column<string>(type: "text", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    failed_days = table.Column<int>(type: "integer", nullable: false),
+                    last_failed_on = table.Column<DateOnly>(type: "date", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_archive_file_deletions", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "archive_scans",
                 columns: table => new
                 {
@@ -177,6 +192,12 @@ namespace Vereinsmeier.Api.Platform.Migrations
                 column: "status");
 
             migrationBuilder.CreateIndex(
+                name: "ix_archive_file_deletions_storage_key",
+                table: "archive_file_deletions",
+                column: "storage_key",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "ix_archive_pages_scan_id_number",
                 table: "archive_pages",
                 columns: new[] { "scan_id", "number" },
@@ -204,6 +225,9 @@ namespace Vereinsmeier.Api.Platform.Migrations
         {
             migrationBuilder.DropTable(
                 name: "archive_documents");
+
+            migrationBuilder.DropTable(
+                name: "archive_file_deletions");
 
             migrationBuilder.DropTable(
                 name: "archive_pages");

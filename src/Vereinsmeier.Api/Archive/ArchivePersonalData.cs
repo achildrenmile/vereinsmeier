@@ -19,14 +19,14 @@ public static class ArchivePersonalData
     /// titles of the remaining documents and the name of their scan file are replaced. Applications of that member alone are
     /// removed: their pages are cut out of the stored scan (a new file with a new hash; the other documents stay) or, when they
     /// were all of it, the file goes. If the pages cannot be removed now, the application stays as an open task for the Präsidium
-    /// and is tried again every day. Undecided documents that suggested the person lose the recognised text. Returns the files to
-    /// delete after the commit.
+    /// and is tried again every day. Undecided documents that suggested the person lose the recognised text; discarded ones that
+    /// suggested the person lose their pages. Files that are no longer needed are queued in the transaction (<see cref="ArchiveFiles"/>);
+    /// the caller drains the queue after the commit. The caller took the archive lock before its first save.
     /// </summary>
-    public static async Task<List<string>> AnonymiseAsync(VereinsDb db, IFileStore? store, TimeProvider clock, Guid memberId, CancellationToken ct)
+    public static async Task AnonymiseAsync(VereinsDb db, IFileStore? store, TimeProvider clock, ArchiveOptions options, Guid memberId, CancellationToken ct)
     {
-        // Filing and discarding take this lock first as well, so both see the same state.
+        // Normally taken by the caller already; taking it again is free and keeps the order for any other caller.
         await ArchiveModel.LockAsync(db, ct);
-        var keys = new List<string>();
         var docs = await db.ArchiveDocuments.Where(d => d.PersonIds.Contains(memberId) || d.SuggestedPersonIds.Contains(memberId)).ToListAsync(ct);
         var scanIds = docs.Select(d => d.ScanId).Distinct().ToList();
         var scans = await db.ArchiveScans.Where(s => scanIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
@@ -50,6 +50,13 @@ public static class ArchivePersonalData
                 (d.Status, d.UnclearReason, d.Reasons) = (DocumentStatus.Question, Unclear.PersonRemoved, "");
                 continue;
             }
+            if (d.Status == DocumentStatus.Discarded)
+            {
+                // The pages of a discarded document are cut out when the scan is decided; if that did not work they go now.
+                remove.TryAdd(d.ScanId, []);
+                remove[d.ScanId].Add(d);
+                continue;
+            }
             if (d.Status != DocumentStatus.Filed) continue;
             if (d.Type == ArchiveType.Application && d.PersonIds.Count == 0 && d.ResolutionId is null && d.ReceiptId is null)
             {
@@ -62,26 +69,27 @@ public static class ArchivePersonalData
         await db.SaveChangesAsync(ct);
         foreach (var (scanId, list) in remove)
         {
-            var (done, oldKey) = await ArchiveReduction.RemoveAsync(db, store, scans[scanId], list, clock, ct);
-            if (done) { if (oldKey is not null) keys.Add(oldKey); }
-            else foreach (var d in list) d.RemovalPending = true;
+            if (!await ArchiveReduction.RemoveAsync(db, store, scans[scanId], list, clock, options, ct))
+                foreach (var d in list) d.RemovalPending = true;
         }
         await db.SaveChangesAsync(ct);
-        return keys;
     }
 
     private const string Anonymised = "Anonymisiert";
 
     private static string ScanExtension(ArchiveScan scan) => scan.ContentType switch { "application/pdf" => ".pdf", "image/png" => ".png", "image/jpeg" => ".jpg", _ => "" };
 
-    /// <summary>The open tasks: applications of anonymised people whose pages are still in a stored scan.</summary>
-    public static Task<int> OpenTasksAsync(VereinsDb db, CancellationToken ct) => db.ArchiveDocuments.CountAsync(d => d.RemovalPending, ct);
+    /// <summary>The open tasks: pages that are still in a stored scan although they have to go, and files that could not be deleted for days.</summary>
+    public static async Task<int> OpenTasksAsync(VereinsDb db, ArchiveOptions options, CancellationToken ct) =>
+        await db.ArchiveDocuments.CountAsync(d => d.RemovalPending, ct) + await ArchiveFiles.OpenAsync(db, options, ct);
 
-    /// <summary>Tries to remove the pages of all pending applications. Returns the number that are done; the old files are deleted here.</summary>
-    public static async Task<int> RetryPendingAsync(VereinsDb db, IFileStore? store, TimeProvider clock, CancellationToken ct)
+    /// <summary>
+    /// Tries to remove the pages of all pending documents (applications of anonymised people, documents whose retention ended,
+    /// discarded pages). Returns the number that are done; the old files are deleted after the commit.
+    /// </summary>
+    public static async Task<int> RetryPendingAsync(VereinsDb db, IFileStore? store, TimeProvider clock, ArchiveOptions options, ILogger? log, CancellationToken ct)
     {
         var finished = 0;
-        var deleteAfter = new List<string>();
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await ArchiveModel.LockAsync(db, ct);
@@ -91,35 +99,12 @@ public static class ArchivePersonalData
                 var scan = await db.ArchiveScans.FirstOrDefaultAsync(s => s.Id == group.Key, ct);
                 if (scan is null) continue;
                 var list = group.ToList();
-                var (done, oldKey) = await ArchiveReduction.RemoveAsync(db, store, scan, list, clock, ct);
-                if (!done) continue;
-                finished += list.Count;
-                if (oldKey is not null) deleteAfter.Add(oldKey);
+                if (await ArchiveReduction.RemoveAsync(db, store, scan, list, clock, options, ct)) finished += list.Count;
             }
             await tx.CommitAsync(ct);
         }
-        if (store is not null) foreach (var key in deleteAfter) await store.DeleteAsync(key, ct);
+        await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
         return finished;
-    }
-}
-
-/// <summary>Removes a filed document, and its file with the last one. Does not save beyond the removal.</summary>
-public sealed class ArchiveCleanup(VereinsDb db)
-{
-    /// <returns>The storage key of the scan if it was removed with the document.</returns>
-    public async Task<string?> RemoveAsync(ArchiveDocument doc, CancellationToken ct)
-    {
-        AuditRedaction.Mark(doc);
-        db.ArchiveDocuments.Remove(doc);
-        await db.SaveChangesAsync(ct);
-        // The file stays while any document of it is filed or still undecided.
-        if (await db.ArchiveDocuments.AnyAsync(d => d.ScanId == doc.ScanId && d.Status != DocumentStatus.Discarded, ct)) return null;
-        var scan = await db.ArchiveScans.FirstAsync(s => s.Id == doc.ScanId, ct);
-        db.ArchiveDocuments.RemoveRange(await db.ArchiveDocuments.Where(d => d.ScanId == scan.Id).ToListAsync(ct));
-        AuditRedaction.Mark(scan);
-        db.ArchiveScans.Remove(scan);
-        await db.SaveChangesAsync(ct);
-        return scan.StorageKey;
     }
 }
 
@@ -140,7 +125,8 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
         var today = ClubTime.Today(clock);
         try
         {
-            await ArchivePersonalData.RetryPendingAsync(db, files, clock, ct);
+            await ArchiveFiles.DrainAsync(db, files, clock, log, daily: true, ct: ct);
+            await ArchivePersonalData.RetryPendingAsync(db, files, clock, club.Value.Archive, log, ct);
             await RemindAsync(today, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -149,7 +135,7 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
         }
         db.ChangeTracker.Clear();
         var due = await db.ArchiveDocuments.AsNoTracking()
-            .Where(d => d.Status == DocumentStatus.Filed && d.RetainUntil != null && d.RetainUntil <= today && (d.Type == ArchiveType.Application || d.Type == ArchiveType.Letter || d.Type == ArchiveType.Other))
+            .Where(d => d.Status == DocumentStatus.Filed && !d.RemovalPending && d.RetainUntil != null && d.RetainUntil <= today && (d.Type == ArchiveType.Application || d.Type == ArchiveType.Letter || d.Type == ArchiveType.Other))
             .Select(d => d.Id).ToListAsync(ct);
         var deleted = 0;
         foreach (var id in due)
@@ -181,7 +167,7 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
                           where (d.Status == DocumentStatus.Suggested || d.Status == DocumentStatus.Question) && d.CreatedAt < limit
                           select new { s.BatchId, d.Id }).ToListAsync(ct);
         var batches = open.GroupBy(x => x.BatchId).ToList();
-        var removals = await db.ArchiveDocuments.CountAsync(d => d.RemovalPending, ct);
+        var removals = await db.ArchiveDocuments.CountAsync(d => d.RemovalPending, ct) + await ArchiveFiles.OpenAsync(db, club.Value.Archive, ct);
         if (batches.Count == 0 && removals == 0) return;
         var recipients = await mail.AllAsync(ct);
         if (recipients.Count == 0) return;
@@ -197,27 +183,34 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
         if (removals > 0 && !await db.SentMails.AnyAsync(m => m.Kind == RemovalKind && m.At >= now.AddDays(-7), ct))
             foreach (var to in recipients)
                 await mail.QueueAsync(to, "Offene Aufgabe im Papierarchiv: Seiten entfernen",
-                    $"Hallo,\n\nim Papierarchiv gibt es {removals} Unterlagen einer anonymisierten Person, deren Seiten sich nicht aus dem Scan entfernen ließen. Bitte sieh nach.\n\n"
+                    $"Hallo,\n\nim Papierarchiv gibt es {removals} offene Aufgaben: Seiten, die sich nicht aus einem Scan entfernen ließen, oder Dateien, die sich nicht löschen ließen. Bitte sieh nach.\n\n"
                     + $"Papierarchiv:\n{mail.Link("/papierarchiv")}\n\nvereinsmeier", RemovalKind, ClubSettings.SingletonId, ct: ct);
         await db.SaveChangesAsync(ct);
     }
 
     private async Task<bool> DeleteAsync(Guid id, DateOnly today, CancellationToken ct)
     {
-        string? key;
+        bool removed;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await ArchiveModel.LockAsync(db, ct);
             var doc = await db.ArchiveDocuments.FirstOrDefaultAsync(d => d.Id == id, ct);
-            if (doc is not { Status: DocumentStatus.Filed } || doc.RetainUntil is not { } until || until > today) return false;
+            if (doc is not { Status: DocumentStatus.Filed, RemovalPending: false } || doc.RetainUntil is not { } until || until > today) return false;
             // Somebody who is still a member or applicant keeps their papers.
             var people = doc.PersonIds;
             if (people.Count > 0 && await db.Members.AnyAsync(m => people.Contains(m.Id) && m.AnonymisedAt == null && m.Status != MemberStatus.Left && m.Status != MemberStatus.Rejected, ct))
                 return false;
-            key = await new ArchiveCleanup(db).RemoveAsync(doc, ct);
+            // The entry goes only together with its pages: if they cannot be cut out now, it becomes an open task and is tried again.
+            var scan = await db.ArchiveScans.FirstAsync(s => s.Id == doc.ScanId, ct);
+            removed = await ArchiveReduction.RemoveAsync(db, files, scan, [doc], clock, club.Value.Archive, ct);
+            if (!removed)
+            {
+                doc.RemovalPending = true;
+                await db.SaveChangesAsync(ct);
+            }
             await tx.CommitAsync(ct);
         }
-        if (key is not null) await files.DeleteAsync(key, ct);
-        return true;
+        await ArchiveFiles.DrainAsync(db, files, clock, log, ct: ct);
+        return removed;
     }
 }

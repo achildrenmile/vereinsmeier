@@ -852,4 +852,379 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         var mail = await app.DbAsync(db => db.SentMails.Where(m => m.Kind == "archive-open-reminder").Select(m => m.Subject).SingleAsync());
         Assert.DoesNotContain("Ordner", mail);
     }
+
+    // --- Cutting files, removing pages, deleting files ---
+
+    /// <summary>Two pages that use one resource dictionary, as LibreOffice and others write it: each page draws its own object from it.</summary>
+    private static byte[] SharedResources(string first, string second)
+    {
+        static string Draw(string t) => $"BT /F1 11 Tf 50 780 Td 15 TL {string.Join(' ', t.Split('\n').Select(l => $"({l}) Tj T*"))} ET";
+        static string Form(string t) => $"<</Type/XObject/Subtype/Form/BBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>/Length {Draw(t).Length}>>\nstream\n{Draw(t)}\nendstream";
+        string[] objects =
+        [
+            "<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[5 0 R 7 0 R]/Count 2>>", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+            "<</Font<</F1 3 0 R>>/XObject<</P1 9 0 R/P2 10 0 R>>>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 6 0 R/Resources 4 0 R>>", "<</Length 6>>\nstream\n/P1 Do\nendstream",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 8 0 R/Resources 4 0 R>>", "<</Length 6>>\nstream\n/P2 Do\nendstream",
+            Form(first), Form(second),
+        ];
+        var pdf = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int>();
+        foreach (var o in objects) { offsets.Add(pdf.Length); pdf.Append($"{offsets.Count} 0 obj\n{o}\nendobj\n"); }
+        var xref = pdf.Length;
+        pdf.Append($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n").Append(string.Concat(offsets.Select(o => $"{o:D10} 00000 n \n"))).Append($"trailer\n<</Root 1 0 R/Size {objects.Length + 1}>>\nstartxref\n{xref}\n%%EOF");
+        return Encoding.Latin1.GetBytes(pdf.ToString());
+    }
+
+    /// <summary>Everything in the file, also objects no page shows.</summary>
+#pragma warning disable CA1416
+    private static string Raw(byte[] pdf)
+    {
+        var text = new StringBuilder(Encoding.Latin1.GetString(pdf));
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text.ToString(), "stream\r?\n"))
+            try
+            {
+                using var z = new System.IO.Compression.ZLibStream(new MemoryStream(pdf, m.Index + m.Length, pdf.Length - m.Index - m.Length), System.IO.Compression.CompressionMode.Decompress);
+                using var o = new MemoryStream();
+                z.CopyTo(o);
+                text.Append(Encoding.Latin1.GetString(o.ToArray()));
+            }
+            catch (InvalidDataException) { }
+        return text.ToString();
+    }
+
+    private static List<string> FilesWith(App app, string text) =>
+        Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories).Where(f => Raw(File.ReadAllBytes(f)).Contains(text)).Select(f => Path.GetRelativePath(app.Root, f)).ToList();
+
+    private static Task<JsonElement> FileAsync(App app, JsonElement doc, object body) => app.CallAsync(HttpMethod.Post, $"/archive/documents/{doc.GetProperty("id").GetGuid()}/file", body);
+    private static Task DailyAsync(App app) => app.ScopeAsync(s => s.GetServices<Vereinsmeier.Api.Applications.IDailyMemberJob>().Single(j => j.Name == "archive-retention").RunAsync());
+
+    [Fact]
+    public async Task A_receipt_from_a_file_with_shared_resources_holds_nothing_of_the_other_page()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, SharedResources(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Equal(2, docs.Count);
+        var filed = await FileAsync(app, docs[0], new { type = "Receipt", title = "Beleg", date = "2026-12-03", amount = 12.90, supplier = "Baumarkt" });
+        var r = await app.RawAsync(HttpMethod.Get, $"/receipts/{filed.GetProperty("receiptId").GetGuid()}/file", null, "kassier");
+        Assert.DoesNotContain("Aufnahmeantrag", Raw(await r.Content.ReadAsByteArrayAsync()));
+    }
+
+    [Fact]
+    public async Task The_cut_scan_holds_nothing_of_the_anonymised_person()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, SharedResources(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        await AnonymiseAsync(app, anna.Id);
+        Assert.Equal(0, await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending)));
+        Assert.Empty(FilesWith(app, "Aufnahmeantrag"));
+    }
+
+    [Fact]
+    public async Task The_daily_job_does_not_drop_the_open_task_and_leave_the_pages()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        var pdf = TestPdf.Make("Beschluss Nr. 1\nDatum: 14.03.2019\nDas Praesidium beschliesst einstimmig.", ApplicationPage);
+        var scan = await app.UploadAsync(batch, pdf);
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Resolution", body = "Praesidium", title = "Alt", date = "2019-03-14" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        var path = Path.Combine(app.Root, (await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(s => s.Id == scan))).StorageKey);
+        await File.WriteAllBytesAsync(path, [.. "%PDF-1.4\nbroken"u8]);
+        await AnonymiseAsync(app, anna.Id);
+        Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending)));
+        app.Clock.Now = new DateTimeOffset(2030, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        await DailyAsync(app);
+        // The file is readable again: the next run could cut it, if the task still existed.
+        await File.WriteAllBytesAsync(path, pdf);
+        await DailyAsync(app);
+        Assert.True(FilesWith(app, "Aufnahmeantrag").Count == 0, $"page still stored, open tasks: {await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending))}");
+    }
+
+    [Fact]
+    public async Task An_application_deleted_by_retention_before_the_anonymisation_is_gone_from_the_scan()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make("Beschluss Nr. 1\nDatum: 14.03.2019\nDas Praesidium beschliesst einstimmig.", ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Resolution", body = "Praesidium", title = "Alt", date = "2019-03-14" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        app.Clock.Now = new DateTimeOffset(2030, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        await DailyAsync(app);
+        Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync()));
+        await app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync());
+        Assert.NotNull(await app.DbAsync(db => db.Members.Where(m => m.Id == anna.Id).Select(m => m.AnonymisedAt).SingleAsync()));
+        await DailyAsync(app);
+        Assert.Empty(FilesWith(app, "Aufnahmeantrag"));
+    }
+
+    [Fact]
+    public async Task A_discarded_application_is_gone_from_the_scan_after_the_anonymisation()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make("Beschluss Nr. 1\nDatum: 14.03.2019\nDas Praesidium beschliesst einstimmig.", ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Contains(anna.Id, (await app.DbAsync(db => db.ArchiveDocuments.AsNoTracking().OrderBy(d => d.FirstPage).LastAsync())).SuggestedPersonIds);
+        await FileAsync(app, docs[0], new { type = "Resolution", body = "Praesidium", title = "Alt", date = "2019-03-14" });
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[1].GetProperty("id").GetGuid()}/discard");
+        await AnonymiseAsync(app, anna.Id);
+        await DailyAsync(app);
+        Assert.Empty(FilesWith(app, "Aufnahmeantrag"));
+    }
+
+    [Fact]
+    public async Task Anonymising_first_and_discarding_second_do_not_block_each_other()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(ApplicationPage, "", "Zettel ohne Art und Hinweis"));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        app.Clock.Now = new DateTimeOffset(2027, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        var connection = app.Factory.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["ConnectionStrings:Db"]!;
+        await using var gate = new Npgsql.NpgsqlConnection(connection);
+        await gate.OpenAsync();
+        await using var tx = await gate.BeginTransactionAsync();
+        await new Npgsql.NpgsqlCommand("SELECT pg_advisory_xact_lock(7300802)", gate, tx).ExecuteNonQueryAsync();
+        var anonymise = Task.Run(() => app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync()));
+        await Task.Delay(2500);
+        var discard = Task.Run(() => app.RawAsync(HttpMethod.Post, $"/archive/documents/{docs[1].GetProperty("id").GetGuid()}/discard"));
+        await Task.Delay(2500);
+        await tx.CommitAsync();
+        var failed = await Record.ExceptionAsync(() => anonymise);
+        var status = (await discard).StatusCode;
+        Assert.True(failed is null && (int)status < 300, $"anonymise: {failed?.GetType().Name} {failed?.InnerException?.Message ?? failed?.Message}; discard: {status}");
+    }
+
+    [Fact]
+    public async Task An_old_file_that_could_not_be_deleted_is_not_forgotten()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        var folder = Path.Combine(app.Root, "archive-scans", "2026-12");
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        app.Clock.Now = new DateTimeOffset(2027, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        var first = await Record.ExceptionAsync(() => app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync()));
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        app.Clock.Now = app.Clock.Now.AddDays(1);
+        await app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync());
+        await DailyAsync(app);
+        var left = FilesWith(app, "Aufnahmeantrag");
+        Assert.True(left.Count == 0, $"first run: {first?.GetType().Name}; left: {string.Join(",", left)}; open tasks {await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending))}");
+    }
+
+    [Fact]
+    public async Task Page_numbers_and_content_of_the_other_documents_stay_right()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make("Beschluss Nr. 1\nDatum: 14.03.2019\nErster Beschluss einstimmig.", "Seite 2\nFortsetzung Erster", ApplicationPage, "Seite 2\nFortsetzung Antrag", "Beschluss Nr. 2\nDatum: 15.03.2019\nZweiter Beschluss einstimmig.", "Seite 2\nFortsetzung Zweiter"));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Equal(3, docs.Count);
+        await FileAsync(app, docs[0], new { type = "Resolution", body = "Praesidium", title = "Eins", date = "2019-03-14" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        var originalSha = await app.DbAsync(db => db.ArchiveScans.AsNoTracking().Select(x => x.Sha256).SingleAsync());
+        await AnonymiseAsync(app, anna.Id);
+        var rows = await app.DbAsync(db => db.ArchiveDocuments.AsNoTracking().OrderBy(d => d.FirstPage).Select(d => new { d.FirstPage, d.LastPage, d.Status }).ToListAsync());
+        Assert.Equal([(1, 2), (3, 4)], rows.Select(r => (r.FirstPage, r.LastPage)));
+        var file = Assert.Single(Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories));
+        // A cut file is a picture copy: four pages, no text layer; the recognised text of the undecided document is in the database.
+        using var d = UglyToad.PdfPig.PdfDocument.Open(File.ReadAllBytes(file));
+        Assert.Equal(4, d.NumberOfPages);
+        Assert.All(Enumerable.Range(1, 4), n => Assert.Equal("", d.GetPage(n).Text));
+        Assert.Contains("Zweiter Beschluss", await app.DbAsync(db => db.ArchivePages.Where(p => p.Number == 3).Select(p => p.Text).SingleAsync()));
+        // The hash of the original stays in the log: the audit entry of the scan holds the old and the new hash.
+        var scan = await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync());
+        Assert.NotNull(scan.ReducedAt);
+        var entries = await app.DbAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == "ArchiveScan" && a.Action == "Modified").Select(a => a.Changes).ToListAsync());
+        Assert.Contains(entries, c => c.Contains(originalSha) && c.Contains(scan.Sha256));
+    }
+
+    [Fact]
+    public async Task Deleting_a_whole_scan_needs_an_open_task_and_the_right_role()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, TestPdf.Make("Beschluss Nr. 1\nDatum: 14.03.2019\nDas Praesidium beschliesst einstimmig.", ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        var resolution = (await FileAsync(app, docs[0], new { type = "Resolution", body = "Praesidium", title = "Alt", date = "2019-03-14" })).GetProperty("resolutionId").GetGuid();
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.RawAsync(HttpMethod.Delete, $"/archive/scans/{scan}?withDocuments=true")).StatusCode);
+        await File.WriteAllBytesAsync(Path.Combine(app.Root, (await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync())).StorageKey), [.. "%PDF-1.4\nbroken"u8]);
+        await AnonymiseAsync(app, anna.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.RawAsync(HttpMethod.Delete, $"/archive/scans/{scan}?withDocuments=true", null, "kassier")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.RawAsync(HttpMethod.Post, "/archive/removals/retry", null, "kassier")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.RawAsync(HttpMethod.Delete, $"/archive/scans/{scan}")).StatusCode);
+        Assert.True((await app.RawAsync(HttpMethod.Delete, $"/archive/scans/{scan}?withDocuments=true")).IsSuccessStatusCode);
+        Assert.Empty(Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories));
+        Assert.Equal(1, await app.DbAsync(db => db.Resolutions.CountAsync(r => r.Id == resolution)));
+        Assert.True((await app.RawAsync(HttpMethod.Get, "/resolutions?historic=true")).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Taken_over_resolutions_are_refused_on_every_way_to_a_decision()
+    {
+        await using var app = new App(pg);
+        var applicant = Person(1, "Carl", "Bewerber", MemberStatus.Applied);
+        (applicant.Number, applicant.EntryDate) = (null, null);
+        var member = Person(2, "Dora", "Aktiv");
+        member.EntryDate = new DateOnly(2010, 1, 1);
+        await app.DbAsync(async db => { db.Members.AddRange(applicant, member); await db.SaveChangesAsync(); return 0; });
+        var id = await OneDocAsync(app, await app.BatchAsync(), TestPdf.Make("Einkaufszettel Brot und Butter"));
+        // Dated today, linked to both: neither the date nor the link makes it a decision.
+        var resolution = (await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Resolution", body = "Praesidium", title = "Heute", date = "2026-12-12", personIds = new[] { applicant.Id, member.Id } })).GetProperty("resolutionId").GetGuid();
+        foreach (var (url, body) in new (string, object)[]
+        {
+            ($"/members/{applicant.Id}/admit", new { resolutionId = resolution, type = "Ordinary" }), ($"/members/{applicant.Id}/reject", new { resolutionId = resolution }),
+            ($"/members/{member.Id}/exit", new { reason = "Expelled", date = "2026-12-12", resolutionId = resolution }), ($"/members/{member.Id}/exit", new { reason = "Arrears", date = "2026-12-12", resolutionId = resolution }),
+            ($"/members/{member.Id}/exit", new { reason = "Voluntary", date = "2026-12-12", resolutionId = resolution }),
+        })
+        {
+            var r = await app.RawAsync(HttpMethod.Post, url, body);
+            Assert.True(r.StatusCode == HttpStatusCode.UnprocessableEntity, $"{url}: {r.StatusCode} {await r.Content.ReadAsStringAsync()}");
+        }
+        // The flag cannot be sent along with a normal resolution, nor changed by the links.
+        await app.RawAsync(HttpMethod.Put, $"/resolutions/{resolution}/links", new { memberIds = new[] { member.Id }, cashEntryIds = Array.Empty<Guid>(), historic = false });
+        Assert.True(await app.DbAsync(db => db.Resolutions.Where(r => r.Id == resolution).Select(r => r.Historic).SingleAsync()));
+    }
+
+    private static string PdfOf(App app, string key) => Path.Combine(app.Root, key);
+
+    [Fact]
+    public async Task Discarded_pages_are_cut_out_when_the_last_document_of_the_scan_is_decided()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make("Beschluss Nr. 1\nDatum: 14.03.2019\nDas Praesidium beschliesst einstimmig.", ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Resolution", body = "Praesidium", title = "Alt", date = "2019-03-14" });
+        // One document is still undecided: nothing is cut yet.
+        Assert.Contains("Aufnahmeantrag", AllText(File.ReadAllBytes(Assert.Single(Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories)))));
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[1].GetProperty("id").GetGuid()}/discard");
+        var file = Assert.Single(Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories));
+        Assert.Empty(FilesWith(app, "Aufnahmeantrag"));
+        using (var d = UglyToad.PdfPig.PdfDocument.Open(File.ReadAllBytes(file))) Assert.Equal(1, d.NumberOfPages);
+        Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync()));
+        Assert.Equal(0, await app.DbAsync(db => db.ArchiveDocuments.CountAsync(x => x.RemovalPending)));
+        Assert.Equal(0, await app.DbAsync(db => db.ArchiveFileDeletions.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Deleting_a_document_by_hand_removes_its_pages_and_never_only_the_entry()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, TestPdf.Make("Vertrag mit der Gemeinde\nDatum: 01.02.2020\nzwischen den Vertragsparteien", ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-02-01" });
+        var letter = (await FileAsync(app, docs[1], new { type = "Letter", title = "Brief", date = "2020-01-01" })).GetProperty("id").GetGuid();
+        app.Clock.Now = new DateTimeOffset(2031, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        var key = (await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(s => s.Id == scan))).StorageKey;
+        // The file cannot be read: the entry stays, so the pages are not left behind without a task.
+        var original = await File.ReadAllBytesAsync(PdfOf(app, key));
+        await File.WriteAllBytesAsync(PdfOf(app, key), [.. "%PDF-1.4\nbroken"u8]);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.RawAsync(HttpMethod.Delete, $"/archive/documents/{letter}")).StatusCode);
+        Assert.Equal(2, await app.DbAsync(db => db.ArchiveDocuments.CountAsync()));
+        await File.WriteAllBytesAsync(PdfOf(app, key), original);
+        Assert.True((await app.RawAsync(HttpMethod.Delete, $"/archive/documents/{letter}")).IsSuccessStatusCode);
+        Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync()));
+        Assert.Empty(FilesWith(app, "Aufnahmeantrag"));
+        Assert.Single(Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_deleted_is_kept_in_the_queue_and_after_three_days_an_open_task()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        var folder = Path.Combine(app.Root, "archive-scans", "2026-12");
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            await AnonymiseAsync(app, anna.Id);
+            Assert.Equal(1, await app.DbAsync(db => db.ArchiveFileDeletions.CountAsync()));
+            Assert.Equal(0, (await app.CallAsync(HttpMethod.Get, "/archive")).GetProperty("removalsOpen").GetInt32());
+            for (var day = 1; day <= 3; day++)
+            {
+                app.Clock.Now = app.Clock.Now.AddDays(1);
+                await DailyAsync(app);
+                // The same day twice counts once.
+                await DailyAsync(app);
+                Assert.Equal(day, await app.DbAsync(db => db.ArchiveFileDeletions.Select(f => f.FailedDays).SingleAsync()));
+            }
+            Assert.Equal(1, (await app.CallAsync(HttpMethod.Get, "/archive")).GetProperty("removalsOpen").GetInt32());
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        app.Clock.Now = app.Clock.Now.AddDays(1);
+        await DailyAsync(app);
+        Assert.Equal(0, await app.DbAsync(db => db.ArchiveFileDeletions.CountAsync()));
+        Assert.Equal(0, (await app.CallAsync(HttpMethod.Get, "/archive")).GetProperty("removalsOpen").GetInt32());
+        Assert.Empty(FilesWith(app, "Aufnahmeantrag"));
+    }
+
+    [Fact]
+    public async Task A_page_that_comes_out_empty_although_the_text_says_otherwise_refuses_the_copy()
+    {
+        var options = new ArchiveOptions();
+        var pdf = TestPdf.Make(Bill, "");
+        var copy = await ArchiveRender.PictureCopyAsync(pdf, [new(1, true), new(2, false)], options, CancellationToken.None);
+        using (var d = UglyToad.PdfPig.PdfDocument.Open(copy)) Assert.Equal(2, d.NumberOfPages);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveRender.PictureCopyAsync(pdf, [new(2, true)], options, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveRender.PictureCopyAsync(pdf, [new(3, false)], options, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveRender.PictureCopyAsync([.. "%PDF-1.4\nbroken"u8], [new(1, false)], options, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_hundred_pages_are_copied_page_by_page_within_the_limits()
+    {
+        var pdf = TestPdf.Make(Enumerable.Range(1, 100).Select(i => $"Seite {i}\n{Bill}").ToArray());
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var copy = await ArchiveRender.PictureCopyAsync(pdf, Enumerable.Range(1, 100).Select(n => new RenderPage(n, true)).ToList(), new ArchiveOptions(), CancellationToken.None);
+        watch.Stop();
+        using var d = UglyToad.PdfPig.PdfDocument.Open(copy);
+        Assert.Equal(100, d.NumberOfPages);
+        Assert.True(copy.Length < ArchiveOptions.HardMaxFileBytes, $"{copy.Length} bytes");
+        Assert.True(watch.Elapsed < TimeSpan.FromMinutes(4), $"{watch.Elapsed}");
+    }
 }

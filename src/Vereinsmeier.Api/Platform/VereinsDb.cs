@@ -71,6 +71,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<ArchiveBatch> ArchiveBatches => Set<ArchiveBatch>();
     public DbSet<ArchiveScan> ArchiveScans => Set<ArchiveScan>();
     public DbSet<ArchivePage> ArchivePages => Set<ArchivePage>();
+    public DbSet<ArchiveFileDeletion> ArchiveFileDeletions => Set<ArchiveFileDeletion>();
     public DbSet<ArchiveDocument> ArchiveDocuments => Set<ArchiveDocument>();
 
     private const long AuditLock = 7300802;

@@ -193,7 +193,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
     /// <summary>
     /// Anonymises a former member before the period ends, after a person confirmed an erasure request (UC-P-03).
-    /// The caller holds the transaction and the lock of the takeover, and deletes the returned files.
+    /// The caller holds the transaction and the locks of the takeover and the archive (in this order, before any save), and deletes the returned files
+    /// and drains <see cref="Archive.ArchiveFiles"/>.
     /// </summary>
     public async Task<List<string>> AnonymiseNowAsync(Guid memberId, CancellationToken ct = default)
     {
@@ -223,10 +224,13 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await TakeoverModel.LockAsync(db, ct);
+        // Before the first save, like every path that holds this lock and the audit lock: always archive first, audit last.
+        await Archive.ArchiveModel.LockAsync(db, ct);
         var proofs = await RemovePersonalDataAsync(m, ct);
         await tx.CommitAsync(ct);
         if (files is not null)
             foreach (var key in proofs) await files.DeleteAsync(key, ct);
+        await Archive.ArchiveFiles.DrainAsync(db, files, clock, log, ct: ct);
     }
 
     /// <summary>Saves within the transaction of the caller and returns the files to delete.</summary>
@@ -286,7 +290,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         // Last: it saves on its own (the stored scans are cut), and the steps above look for the links that are removed here.
-        proofs.AddRange(await Archive.ArchivePersonalData.AnonymiseAsync(db, files, clock, m.Id, ct));
+        await Archive.ArchivePersonalData.AnonymiseAsync(db, files, clock, club.Value.Archive, m.Id, ct);
         await db.SaveChangesAsync(ct);
         return proofs;
     }

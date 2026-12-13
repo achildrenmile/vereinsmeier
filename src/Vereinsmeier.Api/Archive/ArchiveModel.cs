@@ -29,6 +29,17 @@ public sealed class ArchiveOptions
     /// <summary>Undecided documents have no time limit, but a batch that waits longer than this many days is reminded of. Nothing is deleted without a person.</summary>
     public int OpenReminderDays { get; set; } = 30;
 
+    /// <summary>Renderer for the picture copy of a cut file (poppler's pdftoppm, called as a separate program) and its page-size helper.</summary>
+    public string RenderCommand { get; set; } = "pdftoppm";
+    public string InfoCommand { get; set; } = "pdfinfo";
+    /// <summary>The long side of a rendered page in pixels (A4 at about 250 dpi); every page is scaled to fit, whatever its size.</summary>
+    public int RenderLongSide { get; set; } = 2923;
+    public int RenderJpegQuality { get; set; } = 75;
+    /// <summary>One page, rendering and the check that it is not empty.</summary>
+    public int RenderPageTimeoutSeconds { get; set; } = 30;
+    /// <summary>Days of failed tries after which a file that cannot be deleted becomes an open task.</summary>
+    public int FileDeletionOpenDays { get; set; } = 3;
+
     /// <summary>Points a type needs, and the lead over the next one, before a suggestion counts as clear (see ArchiveRules).</summary>
     public int ClearScore { get; set; } = 4;
     public int ClearMargin { get; set; } = 2;
@@ -191,10 +202,25 @@ public static class Unclear
     };
 }
 
+/// <summary>
+/// A stored file that has to go: written in the same transaction as the change that makes it superfluous, and deleted after the
+/// commit, by the daily job at the latest, until it is gone. Not personal data (a storage key has a hash and a random part).
+/// </summary>
+public sealed class ArchiveFileDeletion
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string StorageKey { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>Days (daily runs) on which deleting failed.</summary>
+    public int FailedDays { get; set; }
+    public DateOnly? LastFailedOn { get; set; }
+}
+
 public static class ArchiveModel
 {
     public static void Configure(ModelBuilder b)
     {
+        b.Entity<ArchiveFileDeletion>(e => e.HasIndex(f => f.StorageKey).IsUnique());
         b.Entity<ArchiveBatch>();
         b.Entity<ArchiveScan>(e =>
         {

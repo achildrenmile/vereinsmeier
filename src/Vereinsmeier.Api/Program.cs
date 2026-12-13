@@ -20,7 +20,6 @@ using Vereinsmeier.Api.Takeover;
 // Reads one PDF in a process of its own, see PdfContent.
 if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
 if (args is [ArchivePdf.Argument, var page, var archivePixels]) return await ArchivePdf.RunAsync(page, archivePixels);
-if (args is [ArchivePdf.KeepArgument, var keepPages]) return await ArchivePdf.RunKeepAsync(keepPages);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o =>

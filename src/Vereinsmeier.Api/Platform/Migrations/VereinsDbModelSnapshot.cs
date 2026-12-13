@@ -532,6 +532,40 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("archive_documents", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchiveFileDeletion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("FailedDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_days");
+
+                    b.Property<DateOnly?>("LastFailedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_failed_on");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storage_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_archive_file_deletions");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_archive_file_deletions_storage_key");
+
+                    b.ToTable("archive_file_deletions", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchivePage", b =>
                 {
                     b.Property<Guid>("Id")
