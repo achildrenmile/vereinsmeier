@@ -48,6 +48,7 @@ export default function ResolutionRegister({ version }: { version: number }) {
         ))}</tbody>
       </table>
       {list && list.length === 0 && <p className="muted">Keine Beschlüsse gefunden.</p>}
+      {list?.some(r => r.castingVoteUsed) && <p className="muted">(D) = bei Gleichstand hat der Präsident entschieden (Dirimierung).</p>}
     </Card>
   )
 }
@@ -72,8 +73,8 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
     <div className="detail">
       <dl className="facts">
         <dt>Organ</dt><dd>{bodyLabel(r.body)}, {date(r.date)}</dd>
-        <dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – Dirimierung durch den Präsidenten'}</dd>
-        {r.requiresAllPraesidium && <><dt>Erfordernis</dt><dd>§ 15.3 – Zustimmung aller nicht befangenen Präsidiumsmitglieder</dd></>}
+        <dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – bei Gleichstand hat der Präsident entschieden (Dirimierung)'}</dd>
+        {r.requiresAllPraesidium && <><dt>Erfordernis</dt><dd>Statuten § 15.3 – Zustimmung aller nicht befangenen Präsidiumsmitglieder</dd></>}
         {r.conflicted.length > 0 && <><dt>Befangen</dt><dd>{r.conflicted.map(x => x.label).join(', ')}</dd></>}
         {r.members.length > 0 && <><dt>Mitglieder</dt><dd>{r.members.map(x => x.label).join(', ')}</dd></>}
         {r.cashEntries.length > 0 && <><dt>Buchungen</dt><dd>{r.cashEntries.map(x => <div key={x.id}>{x.label}</div>)}</dd></>}

@@ -26,10 +26,10 @@ export default function Resolutions() {
           <Field label="Nein"><input type="number" min={0} value={f.no} onChange={e => setF({ ...f, no: +e.target.value })} /></Field>
           <Field label="Enthaltung"><input type="number" min={0} value={f.abstain} onChange={e => setF({ ...f, abstain: +e.target.value })} /></Field>
         </div>
-        {tie && <Field label="Stimme des Präsidenten (Dirimierung)"><select value={f.chair} onChange={e => setF({ ...f, chair: e.target.value })}>
+        {tie && <Field label="Stimme des Präsidenten bei Gleichstand (Dirimierung: seine Stimme entscheidet)"><select value={f.chair} onChange={e => setF({ ...f, chair: e.target.value })}>
           <option value="">–</option><option value="yes">Ja</option><option value="no">Nein</option></select></Field>}
         <label className="check"><input type="checkbox" checked={f.all} onChange={e => setF({ ...f, all: e.target.checked })} />
-          Geschäft mit einem Präsidiumsmitglied (§ 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
+          Geschäft mit einem Präsidiumsmitglied (Statuten § 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
         <ConflictPicker value={f.conflicted} onChange={ids => setF({ ...f, conflicted: ids })} />
         <LinkPicker members={f.members} cashEntries={f.cashEntries} onChange={(members, cashEntries) => setF({ ...f, members, cashEntries })} />
         <ErrorBox error={actionError} />

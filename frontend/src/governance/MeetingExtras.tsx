@@ -55,12 +55,12 @@ export function MeetingResolutionForm({ meetingId, startsAt, body, votingTypes, 
         <Field label="Nein"><input type="number" min={0} value={r.no} onChange={e => setR({ ...r, no: +e.target.value })} /></Field>
         <Field label="Enthaltung"><input type="number" min={0} value={r.abstain} onChange={e => setR({ ...r, abstain: +e.target.value })} /></Field>
       </div>
-      {tie && <Field label="Stimme des Präsidenten (Dirimierung; entfällt, wenn er befangen ist)">
+      {tie && <Field label="Stimme des Präsidenten bei Gleichstand (Dirimierung: seine Stimme entscheidet; entfällt, wenn er befangen ist)">
         <select value={r.chair} onChange={e => setR({ ...r, chair: e.target.value })}>
           <option value="">–</option><option value="yes">Ja</option><option value="no">Nein</option></select></Field>}
       {praesidium && <>
         <label className="check"><input type="checkbox" checked={r.all} onChange={e => setR({ ...r, all: e.target.checked })} />
-          Geschäft mit einem Präsidiumsmitglied (§ 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
+          Geschäft mit einem Präsidiumsmitglied (Statuten § 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
         <ConflictPicker value={r.conflicted} onChange={ids => setR({ ...r, conflicted: ids })} />
       </>}
       {!praesidium && <StatutesFlag checked={r.statutes} onChange={statutes => setR({ ...r, statutes })} />}
@@ -103,7 +103,7 @@ export function MeetingRecord({ meetingId, startsAt, version, onClosed }: { meet
       <h3>Beschlüsse dieser Sitzung</h3>
       {d.resolutions.length === 0 ? <p className="muted">Noch keine.</p> :
         <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
-          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}</span></li>)}</ul>}
+          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D: Präsident entschied bei Gleichstand)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}</span></li>)}</ul>}
       <h3>Protokoll</h3>
       {closed ? <p className="pre">{d.meeting.minutes}</p> :
         <textarea rows={8} value={text} onChange={e => setMinutes(e.target.value)} />}
