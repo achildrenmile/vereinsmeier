@@ -5,6 +5,7 @@ import type { ListItem } from '../applications/model'
 import { OfficeWarnings } from '../offices/Panels'
 import { memberTypes, typeShort } from '../memberTypes'
 import { base, type Overview } from '../takeover/model'
+import { TaskTile } from '../tasks/Panels'
 import { Card, useLoad } from '../ui'
 import type { AuditorOverview } from './Auditors'
 
@@ -52,6 +53,7 @@ export default function Dashboard({ roles }: { roles: string[] }) {
         <Card title="Belege zu prüfen"><p className="big">{receipts?.length ?? '–'}</p></Card>
         <Card title="Zahlungen ohne Zuordnung"><p className="big">{unmatched?.length ?? '–'}</p></Card>
       </>}
+      <TaskTile roles={roles} />
       {!isPraesidium(roles) && !isFinance(roles) && <Card title="Willkommen"><p>Du bist angemeldet. Deine Daten, Beiträge und Ausleihen findest du unter <Link to="/mein-bereich">Mein Bereich</Link>.</p></Card>}
     </div>
     </>

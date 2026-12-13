@@ -31,6 +31,8 @@ Für Kassier und Präsidium:
 - **Belege zu prüfen**: Zahl der Belege, die noch auf eine Prüfung warten.
 - **Zahlungen ohne Zuordnung**: Zahl der Bankeingänge, die noch keinem Beitrag zugeordnet sind.
 
+**Offene Aufgaben** zeigt dem Präsidium alle Aufgaben, allen anderen unter **Meine offenen Aufgaben** nur die eigenen. Ohne eigene Aufgabe fehlt die Kachel.
+
 Mitglieder und Rechnungsprüfer/innen sehen eine **Willkommen**-Kachel mit einem Link zu **Mein Bereich**.
 
 > Tipp: Eine Zahl ist ein Hinweis, keine Aufgabe. Klicke auf den Link in der Kachel oder öffne die Seite im Menü, um mehr zu sehen.

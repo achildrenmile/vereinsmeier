@@ -16,6 +16,7 @@ using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
+using Vereinsmeier.Api.Tasks;
 
 // Reads one PDF in a process of its own, see PdfContent.
 if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
@@ -87,7 +88,7 @@ if (role is "worker" or "all")
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors();
-builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails();
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails().AddTasks();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -157,6 +158,7 @@ api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
 api.MapGovernance();
 api.MapPrivacy();
 api.MapCircularMails();
+api.MapTasks();
 
 // Members
 var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);

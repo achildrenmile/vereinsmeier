@@ -284,6 +284,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             t.EndNote = null;
         }
         await Offices.OfficePersonalData.AnonymiseAsync(db, m.Id, ct);
+        await Tasks.TaskPersonalData.AnonymiseAsync(db, m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);

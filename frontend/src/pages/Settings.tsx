@@ -31,7 +31,7 @@ type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
-  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings; circularMail: CircularMailSettings
+  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings; circularMail: CircularMailSettings; tasks: { retentionMonths: number }
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>; warnings?: string[] | null
   branding: BrandingStatus | null
@@ -231,6 +231,11 @@ export default function Settings() {
         <Field label="Einwilligung zu Werbung (freiwillig, im Mitgliederbereich)"><textarea rows={4} value={s.circularMail.consentText} onChange={e => setCircular({ consentText: e.target.value })} /></Field>
         <Field label="Textversion der Einwilligung zu Werbung"><input value={s.circularMail.consentTextVersion} onChange={e => setCircular({ consentTextVersion: e.target.value })} /></Field>
         {consentChanged && <p className="warning">Der Text ist geändert. Bitte vergib eine neue Textversion. Frühere Einwilligungen behalten ihren Text.</p>}
+      </Card>
+
+      <Card title="Aufgaben">
+        <Field label="Erledigte und entfallene Aufgaben ohne Beschluss löschen nach (Monaten)"><input type="number" min="1" max="120" value={s.tasks.retentionMonths} onChange={e => set({ tasks: { retentionMonths: +e.target.value } })} /></Field>
+        <p className="muted">Aufgaben zu einem Beschluss bleiben beim Beschluss.</p>
       </Card>
 
       <Card title="Mahnstufen" actions={<button className="secondary" onClick={() => {

@@ -78,6 +78,7 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Club:Offices:ReportDetailMonths` | 6 | Months after which place of birth and address of a report that is still open are deleted (1 to 24) |
 | `Club:Offices:ResignationNeedsSuccessor` | `true` | A resignation takes effect only with a successor |
 | `Club:Offices:RegisterNumber` | – | Number in the register of associations (ZVR-Zahl) for reports |
+| `Club:Tasks:RetentionMonths` | 24 | Done and dropped tasks without a resolution are deleted after this time; editable in the app (ADR 0014) |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ### Club branding: one place

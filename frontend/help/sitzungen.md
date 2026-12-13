@@ -13,7 +13,7 @@ Hier planst du Präsidiumssitzungen und Generalversammlungen, lädst per E-Mail 
 
 1. Öffne im Menü **Sitzungen**.
 2. Wähle im Kasten **Neue Sitzung** die **Art**, den **Beginn**, **Ort** und **Online-Link**.
-3. Schreibe die **Tagesordnung** (ein Punkt pro Zeile). Bei einer Generalversammlung schlägt die App Punkte vor; mit **Übernehmen** fügst du sie ein.
+3. Schreibe die **Tagesordnung** (ein Punkt pro Zeile). Die App schlägt Punkte vor: bei einer Generalversammlung Wahlen und Bestätigungen, bei einer Präsidiumssitzung offene Aufgaben. Mit **Übernehmen** fügst du sie ein.
 4. Klicke auf **Anlegen**.
 5. Klicke in der Liste auf die Sitzung, lies die Vorschau und sende sie mit **Einladung per E-Mail senden**.
 
@@ -22,7 +22,8 @@ Hier planst du Präsidiumssitzungen und Generalversammlungen, lädst per E-Mail 
 1. Öffne die Sitzung in der Liste. Ab dem Beginn der Sitzung hakst du die Anwesenden an und klickst auf **Anwesenheit speichern**.
 2. Erfasse jeden Beschluss im Bereich **Beschluss**: **Titel**, **Wortlaut** und die Stimmen **Ja**, **Nein**, **Enthaltung**. Klicke auf **Beschluss speichern**.
 3. Schreibe das Protokoll. Mit **Entwurf speichern** sicherst du es, mit **Protokoll als PDF** siehst du es als Datei.
-4. Klicke auf **Sitzung abschließen**.
+4. Folgt aus einem Beschluss oder einem Punkt der Tagesordnung etwas zu tun, lege es unter **Aufgaben aus dieser Sitzung** an (siehe [Aufgaben](/hilfe/aufgaben)).
+5. Klicke auf **Sitzung abschließen**.
 
 ## Was du wissen solltest
 

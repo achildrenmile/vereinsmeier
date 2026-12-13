@@ -20,6 +20,7 @@ import Audit from './pages/Audit'
 import Auditors from './pages/Auditors'
 import Offices from './pages/Offices'
 import Settings from './pages/Settings'
+import Tasks from './pages/Tasks'
 import Applications from './pages/Applications'
 import ApplicationDetail from './pages/ApplicationDetail'
 import Onboarding from './pages/Onboarding'
@@ -104,6 +105,7 @@ export default function App() {
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
     ['/rundschreiben', 'Rundschreiben', isPraesidium(r)],
+    ['/aufgaben', 'Aufgaben', isFinance(r)],
     ['/inventar', 'Inventar', isPraesidium(r)],
     ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
     ['/datenschutz', 'Datenschutz', isFinance(r)],
@@ -148,6 +150,7 @@ export default function App() {
           <Route path="/pruefung" element={<Audit canAudit={r.includes('rechnungspruefer')} canAnswer={isFinance(r)} />} />
           <Route path="/sitzungen" element={<Meetings />} />
           <Route path="/beschluesse" element={<Resolutions />} />
+          <Route path="/aufgaben" element={<Tasks praesidium={isPraesidium(r)} />} />
           <Route path="/inventar" element={<Inventory />} />
           <Route path="/inventar/:id" element={<Inventory />} />
           <Route path="/mein-bereich" element={<MyArea />} />

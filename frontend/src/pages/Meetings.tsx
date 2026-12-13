@@ -5,6 +5,7 @@ import { typeShort } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { AgendaSuggestions } from '../offices/Panels'
 import { MeetingRecord, MeetingResolutionForm, NotStarted, useStarted } from '../governance/MeetingExtras'
+import { MeetingTasks, TaskAgendaSuggestions } from '../tasks/Panels'
 
 type Meeting = { id: string; body: string; startsAt: string; location: string | null; onlineLink: string | null; agenda: string[]; invitationSentAt: string | null; invitedCount: number; presentMemberIds: string[]; votingTypes: string[] | null; closedAt: string | null }
 
@@ -29,6 +30,7 @@ export default function Meetings() {
         </div>
         <Field label="Tagesordnung (ein Punkt pro Zeile)"><textarea rows={5} value={f.agenda} onChange={e => setF({ ...f, agenda: e.target.value })} /></Field>
         {f.body === 'GeneralAssembly' && <AgendaSuggestions on={f.startsAt.slice(0, 10)} agenda={f.agenda} onAdd={line => setF({ ...f, agenda: [f.agenda.trimEnd(), line].filter(Boolean).join('\n') })} />}
+        {f.body === 'Praesidium' && <TaskAgendaSuggestions agenda={f.agenda} onAdd={lines => setF({ ...f, agenda: [f.agenda.trimEnd(), ...lines].filter(Boolean).join('\n') })} />}
         {f.body === 'GeneralAssembly' && <p className="muted">Die Einladung geht an alle aktiven Mitglieder (auch Förder- und Ehrenmitglieder) und muss mindestens 14 Tage vorher raus.</p>}
         <ErrorBox error={actionError} />
         <button disabled={busy} onClick={() => run(() => api.post('/api/meetings', {
@@ -75,6 +77,7 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
         <MeetingResolutionForm meetingId={m.id} startsAt={m.startsAt} body={m.body} votingTypes={m.votingTypes} onSaved={() => setVersion(v => v + 1)} />
       </>}
       {m.invitationSentAt && <MeetingRecord meetingId={m.id} startsAt={m.startsAt} version={version} onClosed={onDone} />}
+      {m.invitationSentAt && <MeetingTasks meetingId={m.id} agenda={m.agenda} version={version} />}
       <ErrorBox error={error} />
     </Card>
   )

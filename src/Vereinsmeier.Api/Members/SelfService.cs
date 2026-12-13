@@ -97,7 +97,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
     /// GDPR Art. 15/20: what is stored about the member, as one JSON document. The text of the Präsidium's internal
     /// note on the application is not included.
     /// </summary>
-    public async Task<object> ExportAsync(Member member, CancellationToken ct = default)
+    /// <param name="readByPraesidium">Somebody reads the document before it goes out; only then it holds the free texts of tasks.</param>
+    public async Task<object> ExportAsync(Member member, CancellationToken ct = default, bool readByPraesidium = false)
     {
         var claims = await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Year).ToListAsync(ct);
         var claimIds = claims.Select(c => c.Id).ToList();
@@ -185,7 +186,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             {
                 householdEntry.FirstName, householdEntry.LastName, householdEntry.BirthDate, householdEntry.Email, householdEntry.Phone, householdEntry.CallSign,
             },
-            further = await Privacy.PersonalData.ForMemberAsync(db, member, ct),
+            further = await Privacy.PersonalData.ForMemberAsync(db, member, readByPraesidium, ct),
             onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, DoneBy = Who(i.DoneBy) }),
             accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
             feeClaims = claims.Select(c => new

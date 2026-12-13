@@ -1,0 +1,5 @@
+/* Tasks (UC-B-05). */
+.task { padding: .7rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; white-space: normal; }
+.task:last-child { border-bottom: 0; }
+.task p { margin: .4rem 0; }
+.task .badges { margin-bottom: .2rem; }

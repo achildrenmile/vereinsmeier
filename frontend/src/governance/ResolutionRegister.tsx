@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, date, openFile } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import type { Member } from '../pages/Members'
+import { ResolutionTasks } from '../tasks/Panels'
 import { LinkPicker } from './shared'
 import { bodyLabel, outcomeText, type ResolutionDetail } from './model'
 
@@ -86,6 +87,7 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
         {!edit && <button className="link" onClick={() => setEdit(true)}>Verknüpfungen bearbeiten</button>}
         {edit && <button disabled={busy} onClick={() => run(() => api.put(`/api/resolutions/${r.id}/links`, { memberIds: links.members, cashEntryIds: links.cashEntries }))}>Verknüpfungen speichern</button>}
       </div>
+      <ResolutionTasks resolutionId={r.id} adopted={r.outcome === 'Adopted'} />
     </div>
   )
 }

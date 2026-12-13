@@ -35,5 +35,6 @@ Hier führst du das Beschlussregister des Präsidiums und der Generalversammlung
 - Die App entscheidet nicht. Du trägst ein, was die Personen beschlossen haben; sie prüft nur die Regeln, zum Beispiel die Mehrheit.
 - Bei Gleichstand gibt der Präsident die entscheidende Stimme. Befangene Mitglieder hakst du an; sie stimmen nicht mit.
 - Bei Geschäften mit einem Präsidiumsmitglied braucht es die Zustimmung aller nicht befangenen Mitglieder. Dafür gibt es ein eigenes Kästchen.
+- Nach einem angenommenen Beschluss fragt die App, ob eine [Aufgabe](/hilfe/aufgaben) folgt. **Keine Aufgabe** genügt als Antwort.
 - Mit **Verknüpfungen bearbeiten** verbindest du einen Beschluss mit Mitgliedern und Buchungen.
 - Die Nummern (zum Beispiel P-2026-001) vergibt die App.

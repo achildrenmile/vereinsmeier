@@ -11,6 +11,7 @@ using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
+using Vereinsmeier.Api.Tasks;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -48,6 +49,8 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Declaration> Declarations => Set<Declaration>();
     public DbSet<ApplicationReferenceCounter> ApplicationReferenceCounters => Set<ApplicationReferenceCounter>();
     public DbSet<AuditorTerm> AuditorTerms => Set<AuditorTerm>();
+    public DbSet<ClubTask> Tasks => Set<ClubTask>();
+    public DbSet<TaskQuestion> TaskQuestions => Set<TaskQuestion>();
     public DbSet<OnboardingItem> OnboardingItems => Set<OnboardingItem>();
     public DbSet<TakeoverSource> TakeoverSources => Set<TakeoverSource>();
     public DbSet<TakeoverRow> TakeoverRows => Set<TakeoverRow>();
@@ -226,6 +229,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.Auditors).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.CircularMail).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Offices).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Tasks).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
         {
@@ -301,6 +305,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         b.AddPrivacy();
         b.AddCircularMails();
         b.AddOffices();
+        b.AddTasks();
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

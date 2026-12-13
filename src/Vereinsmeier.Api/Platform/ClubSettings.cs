@@ -41,6 +41,8 @@ public sealed class ClubSettings : IAudited
     public string CircularMail { get; set; } = "";
     /// <summary>JSON object <see cref="OfficeOptions"/>; empty: configuration applies.</summary>
     public string Offices { get; set; } = "";
+    /// <summary>JSON object <see cref="Api.Tasks.TaskOptions"/>; empty: configuration applies.</summary>
+    public string Tasks { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 
@@ -61,6 +63,7 @@ public sealed class ClubSettings : IAudited
         if (Auditors != "") o.Auditors = JsonSerializer.Deserialize<AuditorOptions>(Auditors, Json) ?? o.Auditors;
         if (CircularMail != "") o.CircularMail = JsonSerializer.Deserialize<CircularMailOptions>(CircularMail, Json) ?? o.CircularMail;
         if (Offices != "") o.Offices = JsonSerializer.Deserialize<OfficeOptions>(Offices, Json) ?? o.Offices;
+        if (Tasks != "") o.Tasks = JsonSerializer.Deserialize<Api.Tasks.TaskOptions>(Tasks, Json) ?? o.Tasks;
     }
 }
 
@@ -229,7 +232,7 @@ public static partial class MailTemplate
 public sealed record ClubSettingsDto(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
-    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices, CircularMailOptions CircularMail,
+    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices, CircularMailOptions CircularMail, Tasks.TaskOptions Tasks,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
     IReadOnlyDictionary<string, string[]>? Placeholders = null, BrandingStatus? Branding = null, List<string>? Warnings = null);
 
@@ -239,11 +242,12 @@ public sealed record ClubSettingsDto(
 /// <param name="Auditors">Omitted: the stored values stay.</param>
 /// <param name="CircularMail">Omitted: the stored values stay.</param>
 /// <param name="Offices">Omitted: the stored values stay.</param>
+/// <param name="Tasks">Omitted: the stored values stay.</param>
 public sealed record ClubSettingsInput(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions? Application = null, JsonElement Course = default,
-    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null, OfficeOptions? Offices = null, CircularMailOptions? CircularMail = null);
+    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null, OfficeOptions? Offices = null, CircularMailOptions? CircularMail = null, Tasks.TaskOptions? Tasks = null);
 
 /// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0007).</summary>
 public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock)
@@ -257,7 +261,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o));
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, o.Tasks, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o));
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -325,6 +329,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         if (input.Auditors is not null) row.Auditors = JsonSerializer.Serialize(input.Auditors, ClubSettings.Json);
         if (input.CircularMail is not null) row.CircularMail = JsonSerializer.Serialize(input.CircularMail, ClubSettings.Json);
         if (input.Offices is not null) row.Offices = JsonSerializer.Serialize(OfficeFunctions.Clean(input.Offices), ClubSettings.Json);
+        if (input.Tasks is not null) row.Tasks = JsonSerializer.Serialize(input.Tasks, ClubSettings.Json);
         if (db.Entry(row).State == EntityState.Added || db.ChangeTracker.HasChanges())
         {
             row.UpdatedAt = clock.GetUtcNow();
@@ -335,7 +340,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = Copy(club.Value);
         row.ApplyTo(o);
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, true, row.UpdatedAt, row.UpdatedBy,
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, o.Tasks, true, row.UpdatedAt, row.UpdatedBy,
             MailTemplate.Placeholders, ClubBranding.Inspect(o), input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct));
     }
 
@@ -430,13 +435,14 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         }
         if (input.CircularMail is { } circular)
         {
-            if (!string.IsNullOrWhiteSpace(circular.ReplyTo) && !System.Net.Mail.MailAddress.TryCreate(circular.ReplyTo.Trim(), out _))
+            if (!string.IsNullOrWhiteSpace(circular.ReplyTo) && EmailAddress.Normalize(circular.ReplyTo) is null)
                 errors.Add("Die Antwortadresse für Rundschreiben ist ungültig.");
             if (circular.RecipientRetentionMonths is < 1 or > 120) errors.Add("Die Aufbewahrung der Empfängerlisten muss zwischen 1 und 120 Monaten liegen.");
             if (string.IsNullOrWhiteSpace(circular.ConsentText) || circular.ConsentText.Length > 2000) errors.Add("Der Text der Einwilligung zu Werbung fehlt oder ist zu lang.");
             if (string.IsNullOrWhiteSpace(circular.ConsentTextVersion) || circular.ConsentTextVersion.Trim().Length > 50) errors.Add("Die Textversion der Einwilligung zu Werbung fehlt oder ist zu lang.");
         }
         if (input.Offices is { } offices) errors.AddRange(OfficeFunctions.Validate(offices));
+        if (input.Tasks is { RetentionMonths: < 1 or > 120 }) errors.Add("Die Aufbewahrung erledigter Aufgaben muss zwischen 1 und 120 Monaten liegen.");
         if (input.Course.ValueKind != JsonValueKind.Undefined)
         {
             if (!TryReadCourse(input.Course, out var course)) errors.Add("Die Angaben zum Kurs sind ungültig.");
