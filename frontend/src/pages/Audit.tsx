@@ -41,7 +41,7 @@ export default function Audit({ canAudit: isAuditor, canAnswer }: { canAudit: bo
       <Card title={`Rechnungsprüfung ${year}`} actions={<input type="number" className="short" value={year} onChange={e => setYear(+e.target.value)} />}>
         {overview && <dl className="facts">
           <dt>Rechnungsprüfer/innen</dt><dd>{overview.auditors.join(', ') || 'keine Funktionsperiode für dieses Jahr erfasst'}</dd>
-          <dt>Abschluss bis</dt><dd>{date(overview.statementDue)} {overview.statementOn ? <Badge tone="ok">abgeschlossen am {date(overview.statementOn)}</Badge> : overview.statementOverdue && <Badge tone="bad">überfällig</Badge>}</dd>
+          <dt>Jahresabschluss bis</dt><dd>{date(overview.statementDue)} {overview.statementOn ? <Badge tone="ok">abgeschlossen am {date(overview.statementOn)}</Badge> : overview.statementOverdue && <Badge tone="bad">überfällig</Badge>}</dd>
           <dt>Prüfung bis</dt><dd>{date(overview.auditDue)} {overview.auditedOn ? <Badge tone={overview.reportNote ? 'warn' : 'ok'}>geprüft am {date(overview.auditedOn)}</Badge> : overview.auditOverdue && <Badge tone="bad">überfällig</Badge>}</dd>
         </dl>}
         {overview?.reportNote && <div className="warning">{overview.reportNote}</div>}
@@ -135,7 +135,7 @@ function FindingItem({ f, canAudit, canAnswer, onDone }: { f: Finding; canAudit:
           <button className="link" onClick={() => setEdit(null)}>Abbrechen</button></>}
       {f.response && <blockquote style={{ margin: '.4rem 0 .4rem 1rem' }}><b>Stellungnahme</b> ({f.respondedBy}{f.respondedAt ? `, ${date(f.respondedAt)}` : ''}):<br /><span style={pre}>{f.response}</span></blockquote>}
       {canAnswer && !resolved && <div className="row">
-        <textarea placeholder="Stellungnahme" value={answer} onChange={e => setAnswer(e.target.value)} />
+        <Field label="Stellungnahme"><textarea value={answer} onChange={e => setAnswer(e.target.value)} /></Field>
         <button className="secondary" disabled={busy || !answer.trim()} onClick={() => run(() => api.post(`/api/audit/findings/${f.id}/respond`, { response: answer }))}>Antworten</button>
       </div>}
       {canAudit && <div className="row">
@@ -159,7 +159,7 @@ function ReportCard({ year, report, auditors, yearClosed, note, canAudit, onDone
 
   if (!canAudit)
     return (
-      <Card title="Prüfbericht">
+      <Card title={`Prüfbericht ${year}`}>
         {note && <div className="warning">{note}</div>}
         {!report ? <p className="muted">Noch kein Prüfbericht.</p> : <dl className="facts">
           <dt>Prüfdatum</dt><dd>{date(report.date)}</dd>
@@ -186,12 +186,13 @@ function ReportCard({ year, report, auditors, yearClosed, note, canAudit, onDone
           <option value="NotRecommended">Entlastung nicht empfohlen</option>
         </select>
       </Field>
+      <p className="muted">Das ist nur eine Empfehlung. Über die Entlastung entscheidet die Generalversammlung.</p>
       <Field label="Anmerkungen (optional)"><textarea value={r.remarks} onChange={e => setR({ ...r, remarks: e.target.value })} /></Field>
       {!yearClosed && <div className="warning"><b>Achtung:</b> Das Rechnungsjahr {year} ist noch nicht abgeschlossen. Du kannst den Bericht trotzdem speichern.
         Buchungen und Summen können sich danach noch ändern; der Bericht und sein PDF weisen darauf hin. Nach dem Abschluss bitte durchsehen und neu speichern.</div>}
       {yearClosed && note && <div className="warning">{note}</div>}
       <button disabled={busy || (!report && !current) || !r.result.trim()} onClick={() => run(() => api.put(`/api/audit/years/${year}/report`, { ...r, remarks: r.remarks || null }))}>
-        {report ? 'Bericht aktualisieren' : 'Bericht speichern'}</button>
+        {report ? 'Prüfbericht aktualisieren' : 'Prüfbericht speichern'}</button>
       <ErrorBox error={error} />
     </Card>
   )
