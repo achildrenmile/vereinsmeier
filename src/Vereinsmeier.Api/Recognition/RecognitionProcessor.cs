@@ -74,8 +74,11 @@ public sealed class RecognitionProcessor(VereinsDb db, RecognitionGate gate, Cla
             catch (RecognitionBlockedException blocked)
             {
                 log.LogInformation("Image {Job} not sent: {Reason}", id, blocked.Failure);
-                if (blocked.Failure == RecognitionFailure.Blocked) Unrelease(job, RecognitionFailure.Blocked);
-                else (job.Status, job.Failure) = (RecognitionStatus.Failed, blocked.Failure);
+                // Whoever stopped the sending may have changed the job meanwhile: continue from its current state, not from ours.
+                db.ChangeTracker.Clear();
+                if (await db.RecognitionJobs.SingleOrDefaultAsync(j => j.Id == id, ct) is not { } now || now.Status != RecognitionStatus.Sending) return true;
+                if (blocked.Failure == RecognitionFailure.Blocked) Unrelease(now, RecognitionFailure.Blocked);
+                else (now.Status, now.Failure) = (RecognitionStatus.Failed, blocked.Failure);
                 await SaveAsync(ct);
                 return true;
             }

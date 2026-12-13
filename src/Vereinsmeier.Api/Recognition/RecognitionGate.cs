@@ -103,8 +103,9 @@ public sealed class RecognitionGate(VereinsDb db, ExternalServiceGate services, 
         var bytes = (await db.RecognitionImages.AsNoTracking().SingleOrDefaultAsync(i => i.Id == jobId, ct))?.Bytes;
         if (bytes is null || Convert.ToHexStringLower(SHA256.HashData(bytes)) != current.ImageSha256)
             throw new RecognitionBlockedException(RecognitionFailure.ImageChanged, []);
-        // The same picture is never sent twice without a new release, not even under another source.
-        if (await db.RecognitionJobs.AnyAsync(x => x.Id != jobId && x.ImageSha256 == current.ImageSha256 && (x.SentAt != null || x.Status == RecognitionStatus.Sending), ct))
+        // The same picture is never sent twice without a new release, not even under another source. Sending is noted on the job under this lock,
+        // so of two jobs with the same picture the first to get here is sent and the other is refused; a job that only waits does not count.
+        if (await db.RecognitionJobs.AnyAsync(x => x.Id != jobId && x.ImageSha256 == current.ImageSha256 && x.SentAt != null, ct))
             throw new RecognitionBlockedException(RecognitionFailure.Blocked, ["Dasselbe Bild wurde schon gesendet"]);
 
         var worst = RecognitionLedger.WorstCaseMicros(o, current.Width, current.Height);

@@ -49,23 +49,51 @@ public sealed class RecognitionService(VereinsDb db, RecognitionGate gate, IOpti
         var s = await db.RecognitionSettings.FindAsync([RecognitionSetting.SingletonId], ct);
         if (s is null) db.RecognitionSettings.Add(s = new RecognitionSetting());
         // Switching off ends every release in the same transaction, so that switching on again does not bring an old release back.
-        if (!enabled) EndAllReleases(await db.RecognitionJobs.Where(j => j.Status == RecognitionStatus.Released).ToListAsync(ct));
+        if (!enabled) await EndReleasesAsync(db, ct);
         s.Enabled = enabled;
         s.UpdatedAt = clock.GetUtcNow();
         s.UpdatedBy = actor.Name;
-        await db.SaveChangesAsync(ct);
+        await SaveEndingReleasesAsync(db, ct);
         return await StatusAsync(ct);
     }
 
-    /// <summary>Back to "not released" for every picture that waits. The caller saves, in the same transaction as the change that ends the releases.</summary>
-    internal static void EndAllReleases(IEnumerable<RecognitionJob> waiting)
+    /// <summary>
+    /// Ends the release of every picture that waits or is on its way: a waiting one is back to "not released", one that is
+    /// between two attempts loses its release, so that the next attempt is refused. The caller saves, in the same transaction as the change that ends the releases.
+    /// </summary>
+    internal static void EndAllReleases(IEnumerable<RecognitionJob> active)
     {
-        foreach (var job in waiting) RecognitionProcessor.Unrelease(job, RecognitionFailure.Blocked);
+        foreach (var job in active)
+        {
+            if (job.Status == RecognitionStatus.Released) RecognitionProcessor.Unrelease(job, RecognitionFailure.Blocked);
+            else (job.ReleasedAt, job.ReleasedBy, job.ReleasedFor) = (null, null, null);
+        }
     }
 
-    /// <summary>Ends the releases when the entry of the service under "Dienstleister" is changed, withdrawn or deleted. The caller saves.</summary>
+    /// <summary>Ends the releases when the entry of the service under "Dienstleister" is changed, withdrawn or deleted. The caller saves with <see cref="SaveEndingReleasesAsync"/>.</summary>
     public static async Task EndReleasesAsync(VereinsDb db, CancellationToken ct) =>
-        EndAllReleases(await db.RecognitionJobs.Where(j => j.Status == RecognitionStatus.Released).ToListAsync(ct));
+        EndAllReleases(await db.RecognitionJobs.Where(j => j.Status == RecognitionStatus.Released || (j.Status == RecognitionStatus.Sending && j.ReleasedAt != null)).ToListAsync(ct));
+
+    /// <summary>
+    /// Saves a change that ends releases, and wins against a worker that takes a picture in the same moment: if a job was
+    /// changed meanwhile (a conflict on its row version), the jobs are read again and the releases are ended again. Ending a release must never fail.
+    /// </summary>
+    public static async Task SaveEndingReleasesAsync(VereinsDb db, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateConcurrencyException ex) when (attempt < 10 && ex.Entries.All(e => e.Entity is RecognitionJob))
+            {
+                foreach (var entry in ex.Entries) await entry.ReloadAsync(ct);
+                await EndReleasesAsync(db, ct);
+            }
+        }
+    }
 
     // Images
 

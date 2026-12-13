@@ -159,7 +159,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         Changed(p);
         if (id is null) db.Processors.Add(p);
         await EndRecognitionReleasesAsync(p, ct);
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(p, ct);
         return await DtoAsync(p, ct);
     }
 
@@ -183,7 +183,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         p.ReleasedAt = null;
         p.ReleasedBy = null;
         await EndRecognitionReleasesAsync(p, ct);
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(p, ct);
         return await DtoAsync(p, ct);
     }
 
@@ -194,13 +194,18 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
             await Recognition.RecognitionService.EndReleasesAsync(db, ct);
     }
 
+    /// <summary>Saves; for the entry of the recognition service the release of waiting pictures ends in the same transaction and wins against a worker.</summary>
+    private Task SaveAsync(Processor p, CancellationToken ct) =>
+        p.ServiceKey == ExternalServices.AiRecognition || db.Entry(p).Property(x => x.ServiceKey).OriginalValue == ExternalServices.AiRecognition
+            ? Recognition.RecognitionService.SaveEndingReleasesAsync(db, ct) : db.SaveChangesAsync(ct);
+
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var p = await FindAsync(id, ct);
         if (p.ReleasedAt is not null) throw new DomainException("Bitte zieh zuerst die Freigabe zurück.");
         db.Processors.Remove(p);
         await EndRecognitionReleasesAsync(p, ct);
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(p, ct);
         await DeleteFileAsync(p.AgreementFileKey);
     }
 
@@ -218,7 +223,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
             p.AgreementContentType = type;
             Changed(p);
             await EndRecognitionReleasesAsync(p, ct);
-            await db.SaveChangesAsync(ct);
+            await SaveAsync(p, ct);
         }
         catch
         {

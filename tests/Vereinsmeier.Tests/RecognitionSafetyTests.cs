@@ -207,6 +207,116 @@ public class RecognitionSafetyTests(PostgresFixture pg) : IClassFixture<Postgres
             Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await app.SendAsync(HttpMethod.Get, $"/api/takeover/images/{id}/file", null, role)).StatusCode);
     }
 
+
+    private static Task ProcessorAsync(RecognitionApp app, Func<Vereinsmeier.Api.Privacy.ProcessorService, Vereinsmeier.Api.Privacy.Processor, Task> act) => app.InScopeAsync(async (sp, db) =>
+        await act(sp.GetRequiredService<Vereinsmeier.Api.Privacy.ProcessorService>(), await db.Processors.AsNoTracking().SingleAsync()));
+
+    /// <summary>The first answer is an error; during the wait before the second attempt the approval goes and comes back.</summary>
+    [Theory]
+    [InlineData("switch")]
+    [InlineData("entry")]
+    public async Task a_job_between_two_attempts_loses_its_release_as_well(string how)
+    {
+        var (app, fake) = await StartAsync(new() { ["Recognition:RetryDelaySeconds"] = "4", ["Recognition:MaxAttempts"] = "3" });
+        await using var a = app; await using var f = fake;
+        fake.Respond = n => n == 1 ? FakeClaude.Error(529) : FakeClaude.Ok(FakeClaude.Rows(("Anna", "Probe")));
+        var id = await app.UploadedAsync(await app.SourceAsync());
+        await app.ReleaseAsync(id);
+        var work = WorkAsync(app, id);
+        for (var i = 0; i < 100 && fake.Count == 0; i++) await Task.Delay(50);
+        await Task.Delay(700);
+        if (how == "switch")
+        {
+            await app.JsonAsync(HttpMethod.Put, "/api/recognition/enabled", new { enabled = false });
+            await app.JsonAsync(HttpMethod.Put, "/api/recognition/enabled", new { enabled = true });
+        }
+        else
+        {
+            await ProcessorAsync(app, (s, p) => s.WithdrawAsync(p.Id));
+            await ProcessorAsync(app, (s, p) => s.ReleaseAsync(p.Id, p.UpdatedAt));
+        }
+        await work;
+        Assert.True(fake.Count == 1, $"{how}: {fake.Count} requests; job {(await app.JobAsync(id)).Status}");
+    }
+
+    /// <summary>The worker takes a waiting picture at the same moment: switching off must win, not end with "changed by somebody else".</summary>
+    [Theory]
+    [InlineData("switch")]
+    [InlineData("entry")]
+    public async Task switching_off_does_not_fail_because_a_worker_takes_a_picture(string how)
+    {
+        var (app, fake) = await StartAsync();
+        await using var a = app; await using var f = fake;
+        var id = await app.UploadedAsync(await app.SourceAsync());
+        await app.ReleaseAsync(id);
+        await using var worker = new Npgsql.NpgsqlConnection(app.Services.GetRequiredService<IConfiguration>()["ConnectionStrings:Db"]!);
+        await worker.OpenAsync();
+        await using var tx = await worker.BeginTransactionAsync();
+        Assert.Equal(1, await new Npgsql.NpgsqlCommand($"UPDATE recognition_jobs SET claimed_at = now() WHERE id = '{id}'", worker, tx).ExecuteNonQueryAsync());
+        string result = "done";
+        var off = Task.Run(async () =>
+        {
+            try
+            {
+                if (how == "switch") { var r = await app.SendAsync(HttpMethod.Put, "/api/recognition/enabled", new { enabled = false }); result = $"{(int)r.StatusCode}"; }
+                else await ProcessorAsync(app, (s, p) => s.WithdrawAsync(p.Id));
+            }
+            catch (Exception ex) { result = ex.GetType().Name; }
+        });
+        await Task.Delay(2000);
+        await tx.CommitAsync();
+        await off;
+        var allowed = await app.InScopeAsync(async (sp, _) => (await sp.GetRequiredService<RecognitionGate>().MissingAsync()).Count == 0);
+        Assert.True(!allowed, $"{how}: answer {result}, sending is still allowed");
+    }
+
+    [Fact]
+    public async Task the_same_picture_released_in_parallel_is_sent_once_and_not_never()
+    {
+        var (app, fake) = await StartAsync(new() { ["Recognition:DailyImageLimit"] = "500" });
+        await using var a = app; await using var f = fake;
+        var s1 = await app.SourceAsync("MemberList", "A");
+        var s2 = await app.SourceAsync("ApplicationForms", "B");
+        var counts = new List<int>();
+        for (var i = 1; i <= 12; i++)
+        {
+            var p = Pictures.Jpeg(400, 300 + i, i);
+            var one = await app.UploadedAsync(s1, p);
+            var two = await app.UploadedAsync(s2, p);
+            var before = fake.Count;
+            await Task.WhenAll(Task.Run(() => app.ReleaseAsync(one)), Task.Run(() => app.ReleaseAsync(two)));
+            await Task.WhenAll(Task.Run(() => WorkAsync(app, one)), Task.Run(() => WorkAsync(app, two)), Task.Run(() => WorkAsync(app, one)));
+            counts.Add(fake.Count - before);
+        }
+        Assert.True(counts.All(c => c == 1), "requests per picture: " + string.Join(",", counts));
+    }
+
+    [Theory]
+    [InlineData(301)]
+    [InlineData(303)]
+    public async Task other_redirects_are_not_followed(int status) => await a_redirect_does_not_take_picture_or_key_to_another_server(status);
+
+    private static List<int> Helpers() => Directory.GetDirectories("/proc").Select(d => int.TryParse(Path.GetFileName(d), out var n) ? n : 0).Where(n => n > 0)
+        .Where(n => { try { return File.ReadAllText($"/proc/{n}/cmdline").Contains("image-prepare"); } catch (Exception) { return false; } }).ToList();
+
+    [Theory]
+    [InlineData("KILL")]
+    [InlineData("cancel")]
+    public async Task a_helper_that_dies_or_is_cancelled_gives_a_clear_error_and_nothing_stays(string how)
+    {
+        using var cts = new CancellationTokenSource();
+        var work = ImagePreparation.PrepareAsync(Pictures.Jpeg(4900, 4900, 3), new RecognitionOptions(), cts.Token);
+        List<int> pids = [];
+        for (var i = 0; i < 200 && pids.Count == 0; i++) { await Task.Delay(5); pids = Helpers(); }
+        Assert.NotEmpty(pids);
+        if (how == "cancel") cts.Cancel();
+        else foreach (var p in pids) System.Diagnostics.Process.Start("kill", ["-" + how, p.ToString()])!.WaitForExit();
+        var ex = await Record.ExceptionAsync(() => work);
+        Assert.True(how == "cancel" ? ex is OperationCanceledException : ex is Vereinsmeier.Api.Members.DomainException, $"{ex?.GetType().Name}: {ex?.Message}");
+        Assert.Empty(Helpers());
+    }
+
+
     [Fact]
     public async Task the_key_goes_in_the_documented_header_and_nowhere_else()
     {
