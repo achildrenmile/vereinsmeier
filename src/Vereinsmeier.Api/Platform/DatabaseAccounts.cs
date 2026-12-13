@@ -24,6 +24,10 @@ public static class DatabaseAccounts
     {
         var owner = OwnerConnection(cfg);
         var account = AppAccount(cfg);
+        // Not in the migration itself: a migration that has begun is never repeated.
+        var connection = owner ?? appDb.Database.GetConnectionString();
+        if (connection is not null)
+            await DatabaseWait.WaitAsync(c => DatabaseWait.ProbeAsync(connection, c), DatabaseWait.Limit(cfg), log, ct: ct);
         if (account is null)
         {
             if (owner is not null)

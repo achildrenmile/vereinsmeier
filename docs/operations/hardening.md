@@ -55,6 +55,12 @@ A separate command is used instead of a migration inside the running application
 in the container that answers requests. (For development, `Db__MigrateOnStart=true` together with
 `ConnectionStrings__Migrations` migrates at start; the application then reports that it knows the owner account.)
 
+Before it migrates, the command waits for a database that is not reachable yet (connection refused, timeout, name not
+resolvable, PostgreSQL starting up, too many connections): it tries again with pauses of 1 to 5 seconds, logs one line per
+attempt, and gives up after `Db__WaitSeconds` (default 60, `0` = try once). A wrong password, a missing right or an error
+in a migration ends it at once, and a migration that has begun is never repeated. If it ends without success, the process
+exits with code 1 and one log line with the reason; this also holds for `Db__MigrateOnStart`.
+
 ### Switching an existing installation
 
 1. Update to a version with this feature and let it run as before. Check `GET /api/audit/verify`. Make a backup.
