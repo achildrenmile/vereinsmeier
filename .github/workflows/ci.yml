@@ -28,6 +28,12 @@ jobs:
             sudo apt-get update -q
             sudo apt-get install -y -q --no-install-recommends poppler-utils
           fi
+      # The image build runs the tests without Docker. Shard 0 runs that filter here with an unreachable Docker, so a class that needs a
+      # container but misses [Trait("Category", "Integration")] fails before merging (IntegrationTraitTests names it).
+      - name: Tests without Docker (as in the image build)
+        if: matrix.shard == 0
+        env: { DOCKER_HOST: "unix:///nonexistent.sock" }
+        run: dotnet test -c Release --no-build --filter "Category!=Integration"
       - name: Tests of this shard
         env: { SHARD: "${{ matrix.shard }}" }
         run: |

@@ -122,6 +122,7 @@ public class HandoverRuleTests
     }
 }
 
+[Trait("Category", "Integration")]
 public class HandoverApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
     private const string P = "praesident";
