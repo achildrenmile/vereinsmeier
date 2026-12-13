@@ -9,7 +9,7 @@ import '../governance/governance.css'
 import '../privacy/privacy.css'
 
 const tabs: [string, string][] = [
-  ['verzeichnis', 'Verzeichnis'], ['dienstleister', 'Dienstleister'], ['anfragen', 'Anfragen'], ['vorfaelle', 'Datenpannen'],
+  ['verzeichnis', 'Verzeichnis'], ['dienstleister', 'Dienstleister'], ['anfragen', 'Anfragen'], ['vorfaelle', 'Vorfälle'],
   ['information', 'Information und Einwilligungen'], ['kontakt', 'Kontakt'],
 ]
 

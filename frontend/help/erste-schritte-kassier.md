@@ -17,7 +17,7 @@ Du bist Kassier oder Kassierin. Hier siehst du, womit du anfängst und in welche
 6. Trage bei **Kassa** Einnahmen und Ausgaben ein, die nicht von selbst kommen.
 7. Am Jahresende gleichst du die Kontostände ab. Abschließen kann das Jahr das Präsidium.
 8. Die Rechnungsprüfer/innen schreiben ihre Befunde bei **Rechnungsprüfung**. Du antwortest dort, siehe [Prüfung](/hilfe/pruefung).
-9. Unter **Datenschutz** hältst du Datenpannen fest, siehe [Datenschutz](/hilfe/datenschutz).
+9. Unter **Datenschutz** hältst du Vorfälle fest, siehe [Datenschutz](/hilfe/datenschutz).
 
 > Tipp: Dein eigener Eintrag bei **Mein Bereich** zeigt deine Daten als Mitglied.
 

@@ -5,11 +5,11 @@ page: /datenschutz
 order: 150
 ---
 
-Hier hältst du Datenpannen fest, zum Beispiel eine E-Mail an die falsche Person, ein verlorenes Notebook oder einen fremden Zugriff. Für die Meldung an die Datenschutzbehörde bleiben ab dem Bekanntwerden 72 Stunden.
+Hier hältst du Vorfälle fest, zum Beispiel eine E-Mail an die falsche Person, ein verlorenes Notebook oder einen fremden Zugriff. Besteht ein Risiko für die betroffenen Personen, musst du den Vorfall der Datenschutzbehörde melden, und zwar innerhalb von 72 Stunden ab dem Bekanntwerden.
 
 ## So geht's
 
-1. Öffne im Menü **Datenschutz**. Als Kassier landest du bei **Datenpannen**.
+1. Öffne im Menü **Datenschutz**. Als Kassier landest du bei **Vorfälle**.
 2. Klicke auf **Vorfall erfassen**.
 3. Fülle mindestens **Bezeichnung** und **Dem Verein bekannt seit** aus. Beschreibe bei **Was ist passiert?**, was geschehen ist. Alles andere kannst du später ergänzen.
 4. Klicke auf **Speichern**. Der Vorfall erscheint als eigene Karte. Dort läuft die Uhr für die 72 Stunden mit.
@@ -28,4 +28,4 @@ Hier hältst du Datenpannen fest, zum Beispiel eine E-Mail an die falsche Person
 - Bei hohem Risiko ist „Keine Meldung“ nicht möglich.
 - Die App schlägt die nächsten Schritte vor, entschieden wird von Menschen.
 - Mit **Verlauf** siehst du, wer wann etwas geändert hat.
-- Das Präsidium sieht zusätzlich diese Reiter: **Verzeichnis**, **Dienstleister**, **Anfragen**, **Datenpannen**, **Information und Einwilligungen** und **Kontakt**. Als Kassier siehst du nur die **Datenpannen**.
+- Das Präsidium sieht zusätzlich diese Reiter: **Verzeichnis**, **Dienstleister**, **Anfragen**, **Vorfälle**, **Information und Einwilligungen** und **Kontakt**. Als Kassier siehst du nur die **Vorfälle**.
