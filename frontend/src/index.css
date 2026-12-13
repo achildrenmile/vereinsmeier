@@ -166,6 +166,7 @@ h1:focus { outline: none; }
   .card > header select, .card > header input { width: 100%; }
   .card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   th, td { white-space: nowrap; }
+  td.wrap { white-space: normal; }
   .narrow { margin: 0; border-radius: 0; }
   .login { margin-top: 8vh; }
   input, select, textarea { font-size: 16px; } /* prevents iOS zoom on focus */
