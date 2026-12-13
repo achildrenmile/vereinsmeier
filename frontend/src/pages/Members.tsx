@@ -115,7 +115,7 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
         {m.appliedOn && <><dt>Antrag</dt><dd>{date(m.appliedOn)}</dd></>}
         {m.takenOverAt && <><dt>Übernommen</dt><dd>am {date(m.takenOverAt)}{m.takenOverBy && ` von ${m.takenOverBy}`}</dd></>}
         {(m.status === 'Active' || m.status === 'Left') && <><dt>Eintritt</dt><dd><EntryDate m={m} onChanged={onChanged} /></dd></>}
-        {m.exitDate && <><dt>Austritt</dt><dd>{date(m.exitDate)}</dd></>}
+        {m.exitDate && <><dt>Ende der Mitgliedschaft</dt><dd>{date(m.exitDate)}</dd></>}
       </dl>
       {m.status === 'Applied' && <>
         <h3>Aufnahme</h3>
@@ -133,11 +133,12 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
         </>}
       </>}
       {m.status === 'Active' && <>
-        <h3>Austritt / Beendigung</h3>
+        <h3>Austritt oder Beendigung</h3>
+        <p className="muted">Austritt: das Mitglied tritt von sich aus aus. Beendigung: der Verein beendet die Mitgliedschaft.</p>
         <div className="grid2">
           <Field label="Grund"><select value={exitReason} onChange={e => setExitReason(e.target.value)}>
-            <option value="Voluntary">Austritt</option><option value="Arrears">Beitragsrückstand (Beschluss)</option>
-            <option value="Expelled">Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
+            <option value="Voluntary">Austritt (das Mitglied tritt aus)</option><option value="Arrears">Beendigung wegen Beitragsrückstand (Beschluss)</option>
+            <option value="Expelled">Beendigung durch Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
           <Field label="Datum"><input type="date" value={exitDate} onChange={e => setExitDate(e.target.value)} /></Field>
         </div>
         {(exitReason === 'Arrears' || exitReason === 'Expelled') && <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
