@@ -112,6 +112,36 @@ public class ExpenseApprovalTests(PostgresFixture pg) : IClassFixture<PostgresFi
     }
 
     [Fact]
+    public async Task An_entry_by_an_account_without_a_link_needs_two_members_so_a_second_account_gains_nothing()
+    {
+        await using var app = await NewAppAsync();
+        var id = await EnterAsync(app, K, "paula-other"); // Paula's second login, not linked to anybody
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var e = await db.CashEntries.SingleAsync();
+            Assert.Equal(("paula-other", null, null), (e.CreatedByAccount, e.CreatedByMemberId, e.CreatedByFunction));
+        });
+        Assert.Contains("nicht mit einem aktiven Mitgliedseintrag verknüpft", await RefusedAsync(app, id, P, "paula-other"));
+        (await ApproveAsync(app, id, P, "paula")).EnsureSuccessStatusCode();
+        Assert.Equal(EntryStatus.Draft, await StatusAsync(app, id));
+        Assert.Contains("bereits freigegeben", await RefusedAsync(app, id, P, "paula"));
+        (await ApproveAsync(app, id, V, "vera")).EnsureSuccessStatusCode();
+        Assert.Equal(EntryStatus.Approved, await StatusAsync(app, id));
+    }
+
+    [Fact]
+    public async Task A_renamed_account_is_still_the_creator()
+    {
+        await using var app = await NewAppAsync();
+        var id = await EnterAsync(app, P, "paula");
+        await app.InScopeAsync((_, db) => db.CashEntries.ExecuteUpdateAsync(s => s.SetProperty(e => e.CreatedBy, "former-name")));
+        Assert.Contains("eigene Buchung", await RefusedAsync(app, id, P, "paula"));
+        // Without a stored member the account id decides, not the name.
+        await app.InScopeAsync((_, db) => db.CashEntries.ExecuteUpdateAsync(s => s.SetProperty(e => e.CreatedByMemberId, (Guid?)null)));
+        Assert.Contains("eigene Buchung", await RefusedAsync(app, id, P, "paula"));
+    }
+
+    [Fact]
     public async Task Entered_by_the_Kassier_alone_both_must_approve_and_the_data_of_that_moment_stay()
     {
         await using var app = await NewAppAsync();
