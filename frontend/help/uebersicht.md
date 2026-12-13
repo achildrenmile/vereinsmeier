@@ -20,18 +20,18 @@ Die **Übersicht** ist die Startseite nach der Anmeldung. Sie zeigt auf einen Bl
 
 Für das Präsidium:
 
-- **Mitglieder**: Zahl der aktiven Mitglieder, darunter aufgeteilt nach Mitgliedsart.
+- **Mitglieder**: Zahl der aktiven Mitglieder, darunter aufgeteilt nach Mitgliedsart (Fördermitglieder, ordentliche Mitglieder, Ehrenmitglieder).
 - **Offene Anträge**: Zahl der Anträge, über die noch entschieden werden muss. Darunter siehst du, wie viele angenommen sind und noch auf die Zahlung warten, und wie viele ältere Anträge es noch unter **Mitglieder** gibt.
-- **Übernahme, noch offen**: erscheint nur, solange bei der Übernahme alter Listen noch Daten liegen. Der Hinweis nennt das Datum, an dem nicht übernommene Daten gelöscht werden. Wird es knapp, ist der Text rot.
+- **Noch nicht übernommene Personen**: erscheint nur, solange bei der Übernahme alter Listen noch Daten liegen. Die Zahl nennt die Personen aus den alten Listen, die noch nicht übernommen sind. Der Hinweis nennt das Datum, an dem nicht übernommene Daten gelöscht werden. Wird es knapp, ist der Text rot.
 - Warnungen zu Funktionen und zur Rechnungsprüfung erscheinen als eigene Hinweise oben.
 
 Für Kassier und Präsidium:
 
-- **Beiträge … offen**: Zahl der offenen Beitragsvorschreibungen und der Betrag, der noch fehlt. Ab Oktober zeigt die Kachel schon das nächste Jahr.
+- **Beiträge … offen**: Zahl der offenen Beitragsvorschreibungen und der Betrag, der noch fehlt. Unter der Zahl steht das Beitragsjahr. Ab Oktober zeigt die Kachel schon das nächste Jahr.
 - **Belege zu prüfen**: Zahl der Belege, die noch auf eine Prüfung warten.
 - **Zahlungen ohne Zuordnung**: Zahl der Bankeingänge, die noch keinem Beitrag zugeordnet sind.
 
-Mitglieder und Rechnungsprüfer/innen sehen eine **Willkommen**-Kachel mit einem Link zu **Mein Bereich**.
+Mitglieder und Rechnungsprüfer/innen sehen eine **Willkommen**-Kachel mit einem Link zu **Mein Bereich**. Ist dein Zugang noch nicht mit deinem Mitgliedseintrag verknüpft, steht dort, dass du unter **Mein Bereich** die Verknüpfung anfragen kannst. Rechnungsprüfer/innen finden dort auch Links zu **Kassa** und **Rechnungsprüfung**.
 
 > Tipp: Eine Zahl ist ein Hinweis, keine Aufgabe. Klicke auf den Link in der Kachel oder öffne die Seite im Menü, um mehr zu sehen.
 
