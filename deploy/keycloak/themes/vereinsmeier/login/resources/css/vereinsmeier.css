@@ -55,6 +55,9 @@
 }
 /* The card has its own accent line above; newer keycloak.v2 versions draw a second one in the header. */
 .pf-v5-c-login__main-header { border-top: 0; }
+/* Short pages (saved, error, no longer valid): space between the text and the link or buttons. */
+#kc-info-message .instruction, #kc-error-message .instruction, #kc-page-expired .instruction { margin-bottom: 1rem; }
+#kc-page-expired a + a { margin-top: .75rem; }
 #vm-legal {
   display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.2rem;
   padding: 1rem; font-size: .85rem;
