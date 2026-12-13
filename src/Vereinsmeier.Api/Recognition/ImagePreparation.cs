@@ -23,7 +23,9 @@ public static class ImagePreparation
         if (type == "application/pdf")
         {
             // Only the first page, and only if it is a scanned picture; the text layer of a PDF is not an image.
-            var (_, image) = await PdfContent.ReadAsync(file, o.MaxSourcePixels, ct);
+            byte[]? image;
+            try { (_, image) = await PdfContent.ReadAsync(file, o.MaxSourcePixels, ct); }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or TimeoutException) { image = null; }
             if (image is null || InventoryPhotoService.Sniff(image) is not ("image/jpeg" or "image/png"))
                 throw new DomainException("Aus dieser PDF-Datei kann kein Bild der ersten Seite gelesen werden. Bitte lade ein Foto oder einen Scan als JPEG oder PNG hoch.");
             file = image;
@@ -40,8 +42,9 @@ public static class ImagePreparation
     {
         using var codec = SKCodec.Create(new SKMemoryStream(file)) ?? throw new DomainException("Das Bild konnte nicht gelesen werden.");
         var origin = codec.EncodedOrigin;
-        using var decoded = SKBitmap.Decode(codec, new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul))
-            ?? throw new DomainException("Das Bild konnte nicht gelesen werden.");
+        // Only a complete picture: a cut-off file would give a half grey sheet that looks like a result.
+        using var decoded = new SKBitmap(new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        if (codec.GetPixels(decoded.Info, decoded.GetPixels()) != SKCodecResult.Success) throw new DomainException("Das Bild ist beschädigt oder unvollständig.");
         var (w, h) = origin is >= SKEncodedOrigin.LeftTop ? (decoded.Height, decoded.Width) : (decoded.Width, decoded.Height);
         var scale = Math.Min(1.0, (double)o.MaxImageEdge / Math.Max(w, h));
         var (tw, th) = (Math.Max(1, (int)Math.Round(w * scale)), Math.Max(1, (int)Math.Round(h * scale)));
