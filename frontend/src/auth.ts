@@ -1,25 +1,20 @@
 import { useSyncExternalStore } from 'react'
-import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
+import { UserManager, type User } from 'oidc-client-ts'
 import { getConfig } from './config'
+import { oidcSettings, signoutArgs } from './signin'
 
 let manager: UserManager | null = null
 
 export function userManager(): UserManager {
   if (!manager) {
     const c = getConfig()
-    manager = new UserManager({
-      authority: c.authority,
-      client_id: c.clientId,
-      redirect_uri: `${location.origin}/callback`,
-      post_logout_redirect_uri: location.origin,
-      response_type: 'code',
-      scope: 'openid profile email',
-      userStore: new WebStorageStateStore({ store: sessionStorage }),
-      automaticSilentRenew: true,
-    })
+    manager = new UserManager(oidcSettings(c, location.origin, sessionStorage))
   }
   return manager
 }
+
+/** Ends the session at the login provider and comes back to the start page. */
+export const signOut = () => userManager().signoutRedirect(signoutArgs)
 
 const RETURN_KEY = 'returnTo'
 

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from 'oidc-client-ts'
-import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, levelTried, roles, signIn, signInWithSecondFactor, useLevelMissing, userManager } from './auth'
+import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, levelTried, roles, signIn, signInWithSecondFactor, signOut, useLevelMissing, userManager } from './auth'
 import { getConfig } from './config'
 import { BrandGroup, LegalLinks } from './ui'
 import Dashboard from './pages/Dashboard'
@@ -57,6 +57,26 @@ const FINANCE = 'das Präsidium und den Kassier'
 const FINANCE_READ = 'das Präsidium, den Kassier und die Rechnungsprüfer/innen'
 const only = (allowed: boolean, who: string, page: ReactElement) => allowed ? page : <OnlyFor who={who} />
 
+/**
+ * The login provider is asked for its address first (discovery). If that fails, the redirect never happens; without this
+ * the click would end in an unhandled rejection and the page would look as if nothing had happened.
+ */
+function SignInButton() {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const start = () => {
+    setBusy(true)
+    setFailed(false)
+    signIn().catch(() => { setBusy(false); setFailed(true) })
+  }
+  return (
+    <>
+      <button onClick={start} disabled={busy}>{busy ? 'Anmeldung …' : 'Anmelden'}</button>
+      {failed && <p className="warning" role="alert">Die Anmeldung ist gerade nicht erreichbar. Bitte versuche es in ein paar Minuten noch einmal.</p>}
+    </>
+  )
+}
+
 /** The API refused a request because the login was without the authenticator app (Auth:SecondFactor=Enforce). */
 function SecondFactorNotice() {
   if (!useLevelMissing()) return null
@@ -100,7 +120,7 @@ export default function App() {
       <div className="login">
         <BrandGroup big heading />
         <p>Vereinsverwaltung</p>
-        <button onClick={() => signIn()}>Anmelden</button>
+        <SignInButton />
         <LegalLinks />
       </div>
     )
@@ -151,7 +171,7 @@ export default function App() {
         <span className="spacer" />
         <HelpButton roles={r} />
         <span className="muted user">{user.profile.name ?? user.profile.preferred_username}</span>
-        <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
+        <button className="link" onClick={() => signOut()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
         {groups.map(([title, links]) => [title, links.filter(l => l[2])] as const).filter(([, links]) => links.length > 0).map(([title, links], i) => (
