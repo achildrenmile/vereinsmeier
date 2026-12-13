@@ -34,7 +34,7 @@ Die App zeigt Personen, die vermutlich doppelt vorkommen. Klicke auf **Dieselbe 
 2. Hake bei **Bereit** die Personen an, die du übernehmen willst, und klicke auf **Weiter mit …**.
 3. Lies die Zusammenfassung und klicke auf den Knopf **… übernehmen**.
 
-Unter **Übernommen** siehst du danach die neuen Mitglieder und kannst sie mit **Zum Login einladen** einladen.
+Unter **Übernommen** siehst du danach die neuen Mitglieder und kannst sie mit **Zum Zugang einladen** einladen.
 
 ## Was du wissen solltest
 
@@ -42,4 +42,4 @@ Unter **Übernommen** siehst du danach die neuen Mitglieder und kannst sie mit *
 - Die Übernahme lässt sich nicht rückgängig machen. Bei der Übernahme wird nichts vorgeschrieben und niemand benachrichtigt.
 - Ordentliche Mitglieder und Ehrenmitglieder brauchen einen Beschluss.
 - Das Eintrittsdatum trägst du nur ein, wenn du es kennst. Nichts wird geschätzt oder zurückdatiert.
-- Alle Daten, die nicht übernommen sind, werden nach einer Frist gelöscht. Das Datum steht oben auf der Seite. Daten von Personen mit **Kein Mitglied** werden bei der nächsten Übernahme gelöscht. Mit **Alles löschen** unter **Arbeitsbereich löschen** geht es sofort.
+- Alle Daten, die nicht übernommen sind, werden nach einer Frist gelöscht. Das Datum steht oben auf der Seite. Daten von Personen mit **Kein Mitglied** werden bei der nächsten Übernahme gelöscht. Im Schritt **1. Quellen** geht es sofort mit **Alles löschen** (Abschnitt **Arbeitsbereich löschen**).

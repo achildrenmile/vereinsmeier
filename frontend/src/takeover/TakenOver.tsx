@@ -36,7 +36,7 @@ function Row({ m, onDone }: { m: Member; onDone: () => void }) {
         <ErrorBox error={error} />
       </div>
       {(m.login === 'None' || m.login === 'Invited') && (m.email
-        ? <button className="secondary" disabled={busy} onClick={() => run(async () => { await api.post(`/api/onboarding/members/${m.id}/invite`); setSent(true) })}>{m.login === 'None' ? 'Zum Login einladen' : 'Erneut einladen'}</button>
+        ? <button className="secondary" disabled={busy} onClick={() => run(async () => { await api.post(`/api/onboarding/members/${m.id}/invite`); setSent(true) })}>{m.login === 'None' ? 'Zum Zugang einladen' : 'Erneut einladen'}</button>
         : <span className="muted">keine E-Mail-Adresse</span>)}
     </div>
   )
