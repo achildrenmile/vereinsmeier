@@ -110,7 +110,7 @@ public static class ArchivePersonalData
                 var list = group.ToList();
                 if (await ArchiveReduction.RemoveAsync(db, store, scan, list, clock, options, ct)) finished += list.Count;
             }
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
             committed = true;
         }
         finally
@@ -229,7 +229,7 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
                 doc.RemovalPending = true;
                 await db.SaveChangesAsync(ct);
             }
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
             committed = true;
         }
         finally

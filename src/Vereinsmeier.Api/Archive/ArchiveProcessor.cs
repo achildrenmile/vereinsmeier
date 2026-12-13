@@ -204,7 +204,7 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
             db.ArchiveDocuments.Add(doc);
         }
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     private async Task FailAsync(Guid id, Guid token, string code, bool permanent, CancellationToken ct)
@@ -217,7 +217,7 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
         scan.Failure = code;
         scan.Status = permanent || scan.Attempts >= Math.Max(1, Options.MaxAttempts) ? ScanStatus.Failed : ScanStatus.Queued;
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     /// <summary>The scan, locked, if this run still holds the claim.</summary>

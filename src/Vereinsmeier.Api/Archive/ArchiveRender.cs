@@ -23,6 +23,12 @@ public sealed record RenderedPage(int Number, byte[] Jpeg, int Width, int Height
 public static partial class ArchiveRender
 {
     private const int MaxPictureBytes = 40 * 1024 * 1024;
+    /// <summary>Steps of the picture copy, from the first try down to the smallest one: share of the long side and JPEG quality lowered by. 0.8 of the default is 200 dpi on A4, below that text is hard to read.</summary>
+    private static readonly (double Side, int Quality)[] Ladder = [(1.0, 0), (1.0, 15), (0.89, 20), (0.8, 25)];
+    public static int Steps => Ladder.Length;
+
+    /// <summary>The size limit of the pictures of the pages that stay together.</summary>
+    public static long Limit(ArchiveOptions o) => Math.Min(o.PictureLimitBytes > 0 ? o.PictureLimitBytes : MaxPictureBytes, ArchiveOptions.HardMaxFileBytes - 1024 * 1024);
     private const int Probe = 1200;
     /// <summary>How different two fingerprints may be and still be the same page (renderer updates, noise); 0 is the same, 1 nothing in common.</summary>
     public const double SameLimit = 0.15;
@@ -65,9 +71,9 @@ public static partial class ArchiveRender
         }
     }
 
-    /// <summary>The pictures of the pages, one after the other, with the size limit of all of them together.</summary>
+    /// <summary>The pictures of the pages, one after the other, at the given step of the ladder (0 is the best picture).</summary>
     /// <exception cref="InvalidDataException">The file cannot be drawn, or the pictures are too large.</exception>
-    public static async Task<List<RenderedPage>> RenderAsync(byte[] pdf, IEnumerable<int> pages, ArchiveOptions o, CancellationToken ct)
+    public static async Task<List<RenderedPage>> RenderAsync(byte[] pdf, IEnumerable<int> pages, ArchiveOptions o, CancellationToken ct, int step = 0)
     {
         if (Problem(o) is { } problem) throw new InvalidDataException(problem);
         var numbers = pages.ToList();
@@ -84,9 +90,10 @@ public static partial class ArchiveRender
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, o.RenderPageTimeoutSeconds)));
-                var page = await RenderPageAsync(folder.FullName, input, n, o, limit.Token, ct);
+                var page = await RenderPageAsync(folder.FullName, input, n, o, limit.Token, ct, step);
                 total += page.Jpeg.Length;
-                if (total > Math.Min(MaxPictureBytes, ArchiveOptions.HardMaxFileBytes - 1024 * 1024)) throw new InvalidDataException("The copy is too large.");
+                // Which pages stay is decided later; here only memory is protected. The limit counts the pages of the copy (Build).
+                if (total > 4 * Limit(o)) throw new InvalidDataException("The pictures are too large.");
                 result.Add(page);
             }
             return result;
@@ -107,15 +114,17 @@ public static partial class ArchiveRender
         var rendered = await RenderAsync(pdf, pages.Select(p => p.Number), o, ct);
         for (var i = 0; i < rendered.Count; i++)
             if (pages[i].ExpectContent && rendered[i].Blank) throw new InvalidDataException("The page came out empty.");
+        if (rendered.Sum(r => (long)r.Jpeg.Length) > Limit(o)) throw new InvalidDataException("The copy is too large.");
         return Build(rendered);
     }
 
-    private static async Task<RenderedPage> RenderPageAsync(string folder, string input, int number, ArchiveOptions o, CancellationToken limit, CancellationToken outer)
+    private static async Task<RenderedPage> RenderPageAsync(string folder, string input, int number, ArchiveOptions o, CancellationToken limit, CancellationToken outer, int step = 0)
     {
         var n = number.ToString(CultureInfo.InvariantCulture);
         var jpeg = Path.Combine(folder, $"p{n}");
-        var quality = Math.Clamp(o.RenderJpegQuality, 30, 95).ToString(CultureInfo.InvariantCulture);
-        var side = Math.Clamp(o.RenderLongSide, 600, 6000);
+        var (shrink, lower) = Ladder[Math.Clamp(step, 0, Ladder.Length - 1)];
+        var quality = Math.Clamp(Math.Clamp(o.RenderJpegQuality, 30, 95) - lower, 30, 95).ToString(CultureInfo.InvariantCulture);
+        var side = (int)Math.Round(Math.Clamp(o.RenderLongSide, 600, 6000) * shrink);
         await RunAsync(o, o.RenderCommand, ["-f", n, "-l", n, "-singlefile", "-cropbox", "-jpeg", "-jpegopt", $"quality={quality}", "-scale-to", side.ToString(CultureInfo.InvariantCulture), input, jpeg], limit, outer);
         var small = Path.Combine(folder, $"b{n}");
         await RunAsync(o, o.RenderCommand, ["-f", n, "-l", n, "-singlefile", "-cropbox", "-gray", "-scale-to", Probe.ToString(CultureInfo.InvariantCulture), input, small], limit, outer);

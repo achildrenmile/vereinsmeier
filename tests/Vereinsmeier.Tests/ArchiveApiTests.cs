@@ -98,6 +98,7 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
                     s.AddSingleton<TimeProvider>(Clock);
                     s.AddSingleton<ILoggerProvider>(Log);
                     s.AddSingleton<IReceiptOcr>(new PictureOcr(settings.Any(x => x.Key == "Test:NoText") ? "" : $"Quittung\nKassabon Nr. 7\nBaumarkt Muster\nSumme EUR 12,90\nDatum: 03.12.2020\n{Secret}"));
+                    if (settings.Any(x => x.Key == "Test:LostCommit")) s.ConfigureDbContext<VereinsDb>(o => o.AddInterceptors(new LostCommit()));
                     s.AddAuthentication(o => { o.DefaultAuthenticateScheme = "test"; o.DefaultChallengeScheme = "test"; })
                         .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("test", _ => { });
                 });
@@ -1320,6 +1321,132 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         await DailyAsync(app);
         var pending = await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending));
         Assert.True(pending == 0, $"{pending} open; pages with content: {string.Join(",", flags)}; application still stored: {FilesWith(app, "Aufnahmeantrag").Count}");
+    }
+
+    // --- Lost answers of a commit, two decisions at once, cleaning up ---
+
+    /// <summary>The database commits, but the answer does not arrive (connection lost, or the browser was closed at that moment).</summary>
+    private sealed class LostCommit : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        public static bool Armed;
+        public override Task TransactionCommittedAsync(System.Data.Common.DbTransaction t, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData e, CancellationToken ct = default)
+        {
+            if (!Armed) return Task.CompletedTask;
+            Armed = false;
+            throw new OperationCanceledException("the answer of the commit was lost");
+        }
+    }
+
+    [Fact]
+    public async Task A_lost_answer_of_the_commit_does_not_delete_the_new_file()
+    {
+        await using var app = new App(pg, ("Test:LostCommit", "1"));
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, Widths((500, Bill), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        LostCommit.Armed = true;
+        var error = await Record.ExceptionAsync(() => app.ScopeAsync(async s => { await s.GetRequiredService<ArchiveService>().DiscardAsync(docs[1].GetProperty("id").GetGuid()); return 0; }));
+        await DailyAsync(app);
+        var key = await app.DbAsync(db => db.ArchiveScans.Where(x => x.Id == scan).Select(x => x.StorageKey).SingleAsync());
+        Assert.True(File.Exists(PdfOf(app, key)), $"{error?.GetType().Name}; the contract is still listed, but no file is left: {Stored(app).Count} files");
+    }
+
+    [Fact]
+    public async Task Two_people_of_one_scan_at_once_and_two_decisions_at_once_end_right()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var bert = Person(2, "Bert", "Beispiel", MemberStatus.Left);
+        bert.ExitDate = new DateOnly(2024, 1, 1);
+        await app.DbAsync(async db => { db.Members.Add(bert); await db.SaveChangesAsync(); return 0; });
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, Widths((500, Bill), (400, ApplicationPage), (410, ApplicationPage.Replace("Anna Musterfrau", "Bert Beispiel")), (550, Resolution), (420, "Rechnung Nr. 99\nWerbung die niemand braucht und die verworfen wird\nRechnungsdatum 01.02.2020\nSumme EUR 1,00")));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Equal(5, docs.Count);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        await FileAsync(app, docs[2], new { type = "Application", title = "Antrag", personIds = new[] { bert.Id } });
+        // The last two decisions at the same moment.
+        await Task.WhenAll(Task.Run(() => FileAsync(app, docs[3], new { type = "Contract", title = "Vertrag 2", date = "2020-01-01" })),
+            Task.Run(() => app.RawAsync(HttpMethod.Post, $"/archive/documents/{docs[4].GetProperty("id").GetGuid()}/discard")));
+        app.Clock.Now = new DateTimeOffset(2027, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        var errors = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Task.Run(() => Record.ExceptionAsync(() => app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync())))));
+        var between = string.Join(" / ", Stored(app).Select(f => string.Join(",", PageWidths(f))));
+        await DailyAsync(app);
+        await DailyAsync(app);
+        var files = Stored(app).Select(PageWidths).ToList();
+        var ranges = await app.DbAsync(db => db.ArchiveDocuments.OrderBy(d => d.FirstPage).Select(d => d.FirstPage + "-" + d.LastPage + " " + d.Title + " " + d.RemovalPending).ToListAsync());
+        Assert.True(files.Count == 1 && files[0].SequenceEqual([500, 550]), $"right after: {between}; after two days: {string.Join(" / ", files.Select(w => string.Join(",", w)))}; {string.Join("; ", ranges)}; errors {string.Join(",", errors.Select(e => e?.GetType().Name ?? "-"))}");
+    }
+
+    [Fact]
+    public async Task Cleaning_up_does_not_disturb_a_running_job()
+    {
+        await using var app = new App(pg);
+        var o = new ArchiveOptions { RenderPath = Path.Combine(app.Root, "work") };
+        var job = ArchiveRender.RenderAsync(TestPdf.Make(Enumerable.Repeat(Bill, 15).ToArray()), Enumerable.Range(1, 15), o, CancellationToken.None);
+        while (!job.IsCompleted) { ArchiveRender.CleanUp(o, TimeProvider.System); await Task.Delay(20); }
+        Assert.Equal(15, (await job).Count);
+        Assert.Empty(Directory.GetDirectories(o.RenderPath));
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_cut_says_so_after_reading_and_can_be_read_again()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, Widths((500, Bill), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var fine = (await app.CallAsync(HttpMethod.Get, $"/archive/batches/{batch}")).GetProperty("scans")[0];
+        Assert.Equal(JsonValueKind.Null, fine.GetProperty("notCuttable").ValueKind);
+        Assert.False(fine.GetProperty("canReread").GetBoolean());
+        await app.DbAsync(async db => { (await db.ArchiveScans.SingleAsync(x => x.Id == scan)).PageFingerprints = []; await db.SaveChangesAsync(); return 0; });
+        var shown = (await app.CallAsync(HttpMethod.Get, $"/archive/batches/{batch}")).GetProperty("scans")[0];
+        Assert.Contains("neu scannen", shown.GetProperty("notCuttable").GetString());
+        Assert.True(shown.GetProperty("canReread").GetBoolean());
+        await app.CallAsync(HttpMethod.Post, $"/archive/scans/{scan}/reread");
+        Assert.Equal(0, await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.ScanId == scan)));
+        await app.ProcessAllAsync();
+        var again = await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(x => x.Id == scan));
+        Assert.Equal((ScanStatus.Done, again.PageCount), (again.Status, again.PageFingerprints.Count));
+        Assert.Equal(2, (await app.DocsAsync(batch)).Count);
+    }
+
+    [Fact]
+    public async Task A_file_with_decisions_is_not_read_again()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, Widths((500, Bill), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await app.DbAsync(async db => { (await db.ArchiveScans.SingleAsync(x => x.Id == scan)).PageFingerprints = []; await db.SaveChangesAsync(); return 0; });
+        var shown = (await app.CallAsync(HttpMethod.Get, $"/archive/batches/{batch}")).GetProperty("scans")[0];
+        Assert.False(shown.GetProperty("canReread").GetBoolean());
+        await app.FailsAsync(HttpMethod.Post, $"/archive/scans/{scan}/reread", null, "schon entschieden");
+    }
+
+    [Fact]
+    public async Task Only_the_pages_that_stay_count_against_the_size_limit_of_a_copy()
+    {
+        var pdf = Widths((500, Bill), (500, ApplicationPage), (500, Resolution), (500, Bill));
+        var sizes = (await ArchiveRender.RenderAsync(pdf, [1, 2, 3, 4], new ArchiveOptions(), CancellationToken.None)).Select(p => (long)p.Jpeg.Length).ToList();
+        var limit = sizes.Max() * 3 / 2;
+        Assert.True(sizes.Sum() > limit, "the test needs pages that are too large together");
+        await using var app = new App(pg, ("Club:Archive:PictureLimitBytes", limit.ToString()));
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, pdf);
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        foreach (var d in docs.Skip(1)) await app.CallAsync(HttpMethod.Post, $"/archive/documents/{d.GetProperty("id").GetGuid()}/discard");
+        await DailyAsync(app);
+        var kept = await app.DbAsync(db => db.ArchiveScans.AsNoTracking().Where(x => x.Id == scan).Select(x => x.PageCount).SingleAsync());
+        Assert.True(kept == 1, $"{docs.Count} documents, {kept} pages left; the copy of one page fits, all four do not");
     }
 
     private static string PdfOf(App app, string key) => Path.Combine(app.Root, key);

@@ -29,4 +29,5 @@ Hier legst du gescannte Unterlagen aus dem Vereinsordner ab: Beschlüsse, Protok
 - Aus einem Scan mit mehreren Unterlagen bekommt ein Beleg nur seine eigenen Seiten, als Bildkopie.
 - **Verwerfen** entfernt die Seiten endgültig aus der gespeicherten Datei, sobald alles in dieser Datei entschieden ist. Das lässt sich nicht rückgängig machen.
 - Wird eine Person anonymisiert oder läuft die Aufbewahrung ab, entfernt die App auch die Seiten aus dem Scan. Gelingt das nicht, steht oben eine **Offene Aufgabe**. Dort kannst du es mit **Noch einmal versuchen** wiederholen. Die App versucht es auch täglich und erinnert per E-Mail.
+- Steht bei einer Datei, dass sich einzelne Seiten später nicht entfernen lassen, ist sie trotzdem lesbar und ablegbar. Du kannst sie neu scannen oder, solange noch nichts entschieden ist, mit **Neu einlesen** noch einmal einlesen lassen.
 - Nichts wird ohne eine Person gelöscht. Stapel, die länger als 30 Tage warten, werden angemahnt.

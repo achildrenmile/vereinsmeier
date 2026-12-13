@@ -110,6 +110,8 @@ public static class ArchiveReduction
             if (page.Blank && scan.ContentPages.Contains(n)) return null;
             picked.Add(page);
         }
+        // Only the pages that stay count against the limit.
+        if (picked.Sum(p => (long)p.Jpeg.Length) > drawn.Limit) return null;
         return picked.Count == 0 ? null : ArchiveRender.Build(picked);
     }
 }

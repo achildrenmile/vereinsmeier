@@ -96,7 +96,30 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         scan.Attempts = 0;
         scan.Failure = null;
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Reads a file again whose pages cannot be taken out later (see <see cref="ArchiveQueries"/>): only while nothing was decided about it.
+    /// The suggestions are made again; the stored file is not touched.
+    /// </summary>
+    public async Task RereadAsync(Guid scanId, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await ArchiveModel.LockAsync(db, ct);
+        var scan = await db.ArchiveScans.FirstOrDefaultAsync(s => s.Id == scanId, ct) ?? throw Refused("Datei nicht gefunden.");
+        if (scan.Status != ScanStatus.Done || scan.ContentType != "application/pdf" || scan.PageFingerprints.Count == scan.PageCount)
+            throw Refused("Diese Datei muss nicht neu eingelesen werden.");
+        var docs = await db.ArchiveDocuments.Where(d => d.ScanId == scanId).ToListAsync(ct);
+        if (docs.Any(d => d.Status is DocumentStatus.Filed or DocumentStatus.Discarded || d.RemovalPending))
+            throw Refused("Aus dieser Datei wurde schon entschieden. Bitte die Seiten neu scannen und hochladen.");
+        db.ArchiveDocuments.RemoveRange(docs);
+        await db.ArchivePages.Where(p => p.ScanId == scanId).ExecuteDeleteAsync(ct);
+        (scan.Status, scan.Attempts, scan.Failure, scan.PageCount) = (ScanStatus.Queued, 0, null, 0);
+        scan.ContentPages = [];
+        scan.PageFingerprints = [];
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     /// <summary>Removes a scan nobody filed from: the pending documents, the recognised text and the file.</summary>
@@ -112,7 +135,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             if (await db.ArchiveDocuments.AnyAsync(d => d.ScanId == scanId && d.Status == DocumentStatus.Filed, ct) && !(withDocuments && pending))
                 throw Refused("Aus dieser Datei sind schon Unterlagen abgelegt. Das Original bleibt erhalten.");
             await RemoveScanAsync(scan, ct);
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
         }
         await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
@@ -131,7 +154,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             foreach (var s in scans) await RemoveScanAsync(s, ct);
             db.ArchiveBatches.Remove(batch);
             await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
         }
         await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
@@ -163,7 +186,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         ArchiveSuggestion.Apply(second, pages.Where(p => p.Number >= page), members, Options, today);
         db.ArchiveDocuments.Add(second);
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     /// <summary>Joins the document with the next one of the same file.</summary>
@@ -179,7 +202,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         db.ArchiveDocuments.Remove(next);
         ArchiveSuggestion.Apply(doc, await PagesAsync(doc.ScanId, doc.FirstPage, doc.LastPage, ct), await MembersAsync(ct), Options, ClubTime.Today(clock));
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     // --- Decisions ---
@@ -281,7 +304,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             doc.FiledBy = actor.Name;
             await db.SaveChangesAsync(ct);
             await CleanUpAsync(doc.ScanId, ct);
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
             committed = true;
         }
         finally
@@ -448,7 +471,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             var scan = await db.ArchiveScans.FirstAsync(s => s.Id == doc.ScanId, ct);
             if (!await ArchiveReduction.RemoveAsync(db, store, scan, [doc], clock, Options, ct))
                 throw Refused("Die Seiten lassen sich gerade nicht aus der Datei entfernen. Bitte später noch einmal versuchen.");
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
             committed = true;
         }
         finally

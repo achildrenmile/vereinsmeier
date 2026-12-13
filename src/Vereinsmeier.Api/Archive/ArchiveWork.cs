@@ -6,7 +6,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Archive;
 
 /// <summary>The pages of a stored scan as the renderer drew them, for the hash the scan had then.</summary>
-public sealed record RenderedScan(string Sha256, Dictionary<int, RenderedPage> Pages);
+public sealed record RenderedScan(string Sha256, Dictionary<int, RenderedPage> Pages, long Limit);
 
 /// <summary>
 /// Work around the transaction of one context. Drawing pages takes seconds, so it happens before the transaction and before any lock:
@@ -41,9 +41,16 @@ public sealed class ArchiveWork
                 // The stored file is never trusted: it has to be the file that was read.
                 if (Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() != scan.Sha256) { log?.LogWarning("Archive scan {Scan}: the stored file differs from the one that was read", id); continue; }
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(120, scan.PageCount * 2 * Math.Max(1, options.RenderPageTimeoutSeconds))));
-                var pages = await ArchiveRender.RenderAsync(bytes, Enumerable.Range(1, scan.PageCount), options, limit.Token);
-                work.Scans[id] = new(scan.Sha256, pages.ToDictionary(p => p.Number));
+                limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(120, scan.PageCount * ArchiveRender.Steps * Math.Max(1, options.RenderPageTimeoutSeconds))));
+                // Long colour scans do not fit in one copy at the best quality: the pictures get smaller step by step, down to the last
+                // step (still readable), until all of them fit. Which pages stay is only known later; there the limit counts again.
+                List<RenderedPage> pages = [];
+                for (var step = 0; step < ArchiveRender.Steps; step++)
+                {
+                    pages = await ArchiveRender.RenderAsync(bytes, Enumerable.Range(1, scan.PageCount), options, limit.Token, step);
+                    if (pages.Sum(p => (long)p.Jpeg.Length) <= ArchiveRender.Limit(options)) break;
+                }
+                work.Scans[id] = new(scan.Sha256, pages.ToDictionary(p => p.Number), ArchiveRender.Limit(options));
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
             {

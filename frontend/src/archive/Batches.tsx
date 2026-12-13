@@ -68,8 +68,10 @@ function BatchDetail({ batch, onChange }: { batch: Batch; onChange: () => void }
         <strong>{s.fileName}</strong> <Badge tone={s.status === 'Failed' ? 'bad' : s.status === 'Done' ? 'ok' : 'neutral'}>{scanStatusText[s.status]}</Badge>
         {s.failureText && <div className="muted">{s.failureText}</div>}
         {s.pageCount > 0 && <div className="muted">{s.pageCount} Seiten</div>}
+        {s.notCuttable && <div role="alert" className="muted">{s.notCuttable}</div>}
         <div className="row">
           {s.status === 'Failed' && <button className="secondary" disabled={busy} onClick={() => void run(() => api.post(`${base}/scans/${s.id}/retry`))}>Noch einmal</button>}
+          {s.canReread && <button className="secondary" disabled={busy} onClick={() => void run(() => api.post(`${base}/scans/${s.id}/reread`))}>Neu einlesen</button>}
           <button className="secondary" disabled={busy} onClick={() => { if (confirm('Datei entfernen?')) void run(() => api.del(`${base}/scans/${s.id}`)) }}>Entfernen</button>
         </div>
       </li>)}</ul>

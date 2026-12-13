@@ -35,6 +35,8 @@ public sealed class ArchiveOptions
     /// <summary>The long side of a rendered page in pixels (A4 at about 250 dpi); every page is scaled to fit, whatever its size.</summary>
     public int RenderLongSide { get; set; } = 2923;
     public int RenderJpegQuality { get; set; } = 75;
+    /// <summary>Size of the pictures of a copy together; 0 is 40 MB.</summary>
+    public long PictureLimitBytes { get; set; }
     /// <summary>Address space of one renderer run, in MiB (at least 64). Keep it below the memory limit of the container.</summary>
     public int RenderMemoryMiB { get; set; } = 512;
     /// <summary>Private working folder of the renderer (it may hold a whole scan). Default: "archive-work" below the file store.</summary>

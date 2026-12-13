@@ -159,7 +159,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await RemoveAuditorDataAsync(terms, ct);
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     private async Task RemoveAuditorDataAsync(List<AuditorTerm> terms, CancellationToken ct)
@@ -237,7 +237,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             // Before the first save, like every path that holds this lock and the audit lock: always archive first, audit last.
             await Archive.ArchiveModel.LockAsync(db, ct);
             proofs = await RemovePersonalDataAsync(m, ct);
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
             committed = true;
         }
         finally

@@ -14,7 +14,7 @@ public sealed record SplitInput(int Page);
 public sealed record ArchiveRef(Guid Id, string Label);
 
 public sealed record ScanDto(Guid Id, Guid BatchId, string FileName, string ContentType, long Size, int PageCount, string Status, string? Failure,
-    string? FailureText, int Attempts, DateTimeOffset UploadedAt, string UploadedBy, string Sha256);
+    string? FailureText, int Attempts, DateTimeOffset UploadedAt, string UploadedBy, string Sha256, string? NotCuttable = null, bool CanReread = false);
 
 public sealed record DocumentDto(Guid Id, Guid ScanId, Guid BatchId, string ScanName, int FirstPage, int LastPage, string Status,
     string SuggestedType, DateOnly? SuggestedDate, string? SuggestedTitle, string[] Reasons, List<ArchiveRef> SuggestedPersons, string? Unclear,
@@ -59,6 +59,7 @@ public static class ArchiveEndpoints
             await db.ArchiveScans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) is { } scan
                 ? await ReceiptFiles.ServeAsync(new Receipt { StorageKey = scan.StorageKey, OriginalFileName = scan.FileName }, store, ct) : Results.NotFound());
         a.MapPost("/scans/{id:guid}/retry", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.RetryAsync(id, ct)));
+        a.MapPost("/scans/{id:guid}/reread", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.RereadAsync(id, ct)));
         a.MapDelete("/scans/{id:guid}", (Guid id, bool? withDocuments, ArchiveService s, CancellationToken ct) => Done(s.DeleteScanAsync(id, withDocuments == true, ct)));
 
         a.MapGet("/questions", (ArchiveQueries q, CancellationToken ct) => q.DocumentsAsync(DocumentStatus.Question, null, null, null, ct));
@@ -127,10 +128,25 @@ public sealed class ArchiveQueries(VereinsDb db, IOptions<ClubOptions> club, IOp
         return new
         {
             scans = scans.Select(s => new ScanDto(s.Id, s.BatchId, s.FileName, s.ContentType, s.Size, s.PageCount, s.Status.ToString(), s.Failure, s.Failure is null ? null : ScanFailure.Text(s.Failure),
-                s.Attempts, s.UploadedAt, s.UploadedBy, s.Sha256)),
+                s.Attempts, s.UploadedAt, s.UploadedBy, s.Sha256, NotCuttable(s), CanReread(s, docs))),
             documents = await DescribeAsync(docs, scans, ct),
         };
     }
+
+    /// <summary>
+    /// Said right after reading: pages of this file cannot be taken out later (a person's data, a discarded page), because the two readers did not
+    /// agree about the pages or the renderer was not there. Better to know now than when it matters.
+    /// </summary>
+    private string? NotCuttable(ArchiveScan s)
+    {
+        if (s.Status != ScanStatus.Done || s.ContentType != "application/pdf" || s.PageFingerprints.Count == s.PageCount) return null;
+        var why = ArchiveRender.Problem(club.Value.Archive) is { } problem ? problem : "Die zwei Leseprogramme sind sich über die Seiten dieser Datei nicht einig.";
+        return "Einzelne Seiten lassen sich aus dieser Datei später nicht entfernen. " + why + " Bitte neu scannen oder neu einlesen.";
+    }
+
+    private static bool CanReread(ArchiveScan s, List<ArchiveDocument> docs) =>
+        s.Status == ScanStatus.Done && s.ContentType == "application/pdf" && s.PageFingerprints.Count != s.PageCount
+        && !docs.Any(d => d.ScanId == s.Id && (d.Status is DocumentStatus.Filed or DocumentStatus.Discarded || d.RemovalPending));
 
     public async Task<List<DocumentDto>> DocumentsAsync(DocumentStatus status, ArchiveType? type, int? year, string? text, CancellationToken ct)
     {
