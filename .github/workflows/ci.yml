@@ -19,7 +19,10 @@ jobs:
       # The paper archive draws the pages of a cut scan with pdftoppm (as the container image does).
       - name: Page renderer for the paper archive tests
         run: |
-          command -v pdftoppm >/dev/null && command -v pdfinfo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils; }
+          if ! command -v pdftoppm >/dev/null || ! command -v pdfinfo >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends poppler-utils
+          fi
       - run: dotnet test -c Release --no-build
   frontend:
     runs-on: ubuntu-latest
