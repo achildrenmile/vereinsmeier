@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { api, date } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction } from '../ui'
+import { RecognitionCard, SourceImages } from './Images'
 import { base, kindText, type Counts, type ImportPreview, type Kind, type Layout, type Overview, type Source } from './model'
 
 const effectText = { New: ['neu', 'ok'], Updated: ['geändert', 'warn'], Unchanged: ['unverändert', 'neutral'], Done: ['schon abgeschlossen', 'neutral'] } as const
@@ -29,6 +30,7 @@ export default function Sources({ overview, onChange }: { overview: Overview; on
         </form>
         <ErrorBox error={error} />
       </Card>
+      {overview.sources.some(s => s.kind === 'MemberList' || s.kind === 'ApplicationForms') && <RecognitionCard />}
       {overview.sources.map(s => <SourceCard key={s.id} source={s} overview={overview} open={open === s.id} onToggle={() => setOpen(open === s.id ? null : s.id)} onChange={onChange} />)}
     </>
   )
@@ -45,6 +47,7 @@ function SourceCard({ source: s, overview, open, onToggle, onChange }: { source:
       {open && (s.kind === 'BankStatement'
         ? <><BankImport source={s} overview={overview} onDone={onChange} /><h3>Oder als Datei</h3><FileImport source={s} overview={overview} onDone={onChange} /></>
         : <FileImport source={s} overview={overview} onDone={onChange} />)}
+      {(s.kind === 'MemberList' || s.kind === 'ApplicationForms') && <SourceImages source={s} />}
       <button className="link" disabled={busy} onClick={() => {
         if (confirm(`Quelle „${s.name}“ mit allen Einträgen löschen? Personen, die nur hier vorkommen, verschwinden samt Notizen.`)) void run(() => api.del(`${base}/sources/${s.id}`))
       }}>Quelle löschen</button>

@@ -15,7 +15,8 @@ export type Processor = {
   thirdCountry: boolean | null; safeguards: string; agreementDate: string | null; agreementUrl: string | null; hasAgreementFile: boolean
   activityIds: string[]; endedOn: string | null; releasedAt: string | null; releasedBy: string | null; missing: string[]; updatedAt: string
 }
-export type ServiceState = { key: string; name: string; allowed: boolean; missing: string[] }
+export type ProcessorTemplate = { name: string; purpose: string; dataCategories: string; place: string; thirdCountry: boolean; safeguards: string; recipient: string; retention: string; sources: string }
+export type ServiceState = { key: string; name: string; allowed: boolean; missing: string[]; template: ProcessorTemplate | null }
 
 export type RequestKind = 'Access' | 'Rectification' | 'Erasure' | 'Restriction' | 'Portability' | 'Objection' | 'ConsentWithdrawal'
 export type Outcome = 'Fulfilled' | 'PartlyFulfilled' | 'Refused'

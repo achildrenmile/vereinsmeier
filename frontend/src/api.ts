@@ -84,6 +84,13 @@ export async function download(url: string, fallbackName: string) {
   URL.revokeObjectURL(a.href)
 }
 
+/** Loads a protected image as a local object URL for an img element; the caller revokes it. */
+export async function imageUrl(url: string) {
+  const blob = await (await fetchFile(url)).blob()
+  if (!/^image\/(jpeg|png)$/.test(blob.type)) throw new ApiError('Dieser Dateityp kann nicht angezeigt werden.')
+  return URL.createObjectURL(blob)
+}
+
 /** Opens a protected file (PDF, image) in a new tab. */
 export async function openFile(url: string) {
   const res = await fetchFile(url)
