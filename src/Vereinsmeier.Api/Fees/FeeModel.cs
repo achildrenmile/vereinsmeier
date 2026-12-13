@@ -15,12 +15,14 @@ public sealed class FeeClaim : IAudited
     public DateOnly DueDate { get; set; }
     public string Reference { get; set; } = "";
     public ClaimStatus Status { get; set; } = ClaimStatus.Open;
+    /// <summary>Day of the mail, or of the printed letter if <see cref="NotifiedByLetter"/> is set.</summary>
     public DateOnly? NotifiedOn { get; set; }
+    public bool NotifiedByLetter { get; set; }
     public int DunningLevel { get; set; }
     public DateOnly? LastDunningOn { get; set; }
-    public bool DunningPaused { get; set; }
 
-    public decimal Outstanding => Amount - PaidAmount;
+    /// <summary>What the member still owes; nothing after a write-off.</summary>
+    public decimal Outstanding => Status == ClaimStatus.Cancelled ? 0 : Amount - PaidAmount;
 }
 
 public sealed class BankTransaction : IAudited

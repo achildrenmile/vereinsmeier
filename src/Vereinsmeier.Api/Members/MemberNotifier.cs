@@ -64,7 +64,8 @@ public sealed class MemberNotifier(VereinsDb db, IMailSender mail, IOptions<Club
             var body = $"Hallo,\n\nder Nachweis für die Beitragskategorie „{category.Label}“ von {m.FullName}"
                 + (m.Number is null ? "" : $" (Mitgliedsnummer {m.Number})")
                 + $" gilt nur noch bis {until}.\n\n"
-                + $"Liegt bis zum nächsten Beitragslauf kein neuer Nachweis vor, wird der normale Beitrag ({FallbackLabel(category)}) vorgeschrieben.\n\n"
+                + $"Liegt bis zum nächsten Beitragslauf kein neuer Nachweis vor, wird der normale Beitrag ({FallbackLabel(category)}) vorgeschrieben. "
+                + "Einen neuen Nachweis trägt das Präsidium beim Mitglied unter „Beitragskategorie“ ein.\n\n"
                 + "vereinsmeier";
             foreach (var to in recipients.Distinct(StringComparer.OrdinalIgnoreCase))
                 if (await LoggedAsync(to, $"Nachweis läuft ab: {m.FullName} ({until})", body, ProofWarningKind, m.Id, ct)) sent++;

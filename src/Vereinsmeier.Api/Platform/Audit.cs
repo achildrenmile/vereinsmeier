@@ -41,6 +41,8 @@ public sealed class AuditEntry
 public interface ICurrentActor
 {
     string Name { get; }
+    /// <summary>Account id of the login (sub); null outside a request.</summary>
+    string? Account => null;
 }
 
 public sealed class SystemActor : ICurrentActor
@@ -54,6 +56,8 @@ public sealed class HttpActor(IHttpContextAccessor http) : ICurrentActor
         http.HttpContext?.User.FindFirst("preferred_username")?.Value
         ?? http.HttpContext?.User.Identity?.Name
         ?? "system";
+
+    public string? Account => http.HttpContext?.User.FindFirst("sub")?.Value;
 }
 
 /// <summary>Writes audit entries in the same SaveChanges as the change itself.</summary>

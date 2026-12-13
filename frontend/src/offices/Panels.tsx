@@ -77,9 +77,6 @@ export function OfficeSettingsCard({ value: o, onChange }: { value: OfficeSettin
 }
 
 /** Resolution of the general assembly: marks a change of the statutes, which has to be reported. */
-export const StatutesFlag = ({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) => (
-  <>
-    <label className="check"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />Dieser Beschluss ändert die Statuten</label>
-    {checked && <p className="warning">Wird er angenommen, entsteht eine offene Meldung an die Vereinsbehörde. Der Verein darf auf Grundlage der geänderten Statuten erst tätig werden, wenn die Behörde das erlaubt hat oder die gesetzliche Wartefrist abgelaufen ist.</p>}
-  </>
+export const StatutesWarning = () => (
+  <p className="warning">Wird er angenommen, entsteht eine offene Meldung an die Vereinsbehörde. Der Verein darf auf Grundlage der geänderten Statuten erst tätig werden, wenn die Behörde das erlaubt hat oder die gesetzliche Wartefrist abgelaufen ist.</p>
 )

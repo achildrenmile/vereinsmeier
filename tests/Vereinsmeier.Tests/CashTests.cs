@@ -11,6 +11,7 @@ namespace Vereinsmeier.Tests;
 public sealed class SwitchableActor(string name) : ICurrentActor
 {
     public string Name { get; set; } = name;
+    public string? Account => Name;
 }
 
 [Trait("Category", "Integration")]
@@ -35,16 +36,20 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     [Fact]
     public async Task Large_expense_needs_a_second_person()
     {
-        var (_, cash, actor, bank, _) = await SetupAsync();
+        var (db, cash, actor, bank, _) = await SetupAsync();
         var small = await cash.AddAsync(new(bank.Id, new DateOnly(2026, 3, 1), -40m, "Material", "Baumarkt", "Kabel", null));
         Assert.Equal(EntryStatus.Approved, small.Status);
 
         var big = await cash.AddAsync(new(bank.Id, new DateOnly(2026, 3, 2), -250m, "Ausrüstung", "Funkhandel", "Antenne", null));
         Assert.Equal(EntryStatus.Draft, big.Status);
-        await Assert.ThrowsAsync<DomainException>(() => cash.ApproveAsync(big.Id));
+        var approvals = new ExpenseApprovalService(db, actor, TimeProvider.System, Options.Create(Club));
+        await Officers.AddAsync(db, ("kassier", "Kassier"), ("vize", "Vizepräsident"), ("praesident", "Präsident"));
+        await Assert.ThrowsAsync<DomainException>(() => approvals.ApproveAsync(big.Id)); // entered by the same user name
 
+        actor.Name = "vize";
+        Assert.Equal(EntryStatus.Draft, (await approvals.ApproveAsync(big.Id)).Status);
         actor.Name = "praesident";
-        var approved = await cash.ApproveAsync(big.Id);
+        var approved = await approvals.ApproveAsync(big.Id);
         Assert.Equal(EntryStatus.Approved, approved.Status);
         Assert.Equal("praesident", approved.ApprovedBy);
     }
@@ -66,8 +71,13 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(2, report.WithoutReceipt);
 
         await Assert.ThrowsAsync<DomainException>(() => cash.CloseAsync(2026));
-        actor.Name = "praesident";
-        await cash.ApproveAsync(draft.Id);
+        var approvals = new ExpenseApprovalService(db, actor, TimeProvider.System, Options.Create(Club));
+        await Officers.AddAsync(db, ("vize", "Vizepräsident"), ("praesident", "Präsident"));
+        foreach (var name in new[] { "vize", "praesident" })
+        {
+            actor.Name = name;
+            await approvals.ApproveAsync(draft.Id);
+        }
         await new YearEndService(db, actor, TimeProvider.System).RecordAsync(2026, bank.Id, new(320m, false));
         await cash.CloseAsync(2026);
 

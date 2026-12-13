@@ -79,6 +79,7 @@ td.neg { color: var(--bad); }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 1rem; }
+.grid2 > *, .grid3 > * { min-width: 0; } /* a select with long options must not widen its column */
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
 .row > input, .row > select { width: auto; flex: 1; min-width: 8rem; }
 .row .field { margin-bottom: 0; }

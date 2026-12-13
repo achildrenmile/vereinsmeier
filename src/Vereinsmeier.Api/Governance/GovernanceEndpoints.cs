@@ -13,7 +13,7 @@ public sealed record NamedRef(Guid Id, string Label);
 
 public sealed record ResolutionDetailDto(Guid Id, string Label, string Body, DateOnly Date, string Title, string Text, int Yes, int No, int Abstain,
     string Outcome, bool CastingVoteUsed, bool RequiresAllPraesidium, Guid? MeetingId, Guid? CircularId,
-    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries);
+    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries, string? WithoutMeetingReason, string? Requirement);
 
 public sealed record LinksInput(List<Guid>? MemberIds, List<Guid>? CashEntryIds);
 
@@ -38,6 +38,8 @@ public static class GovernanceEndpoints
 
         g.MapGet("/praesidium", async (ResolutionService s, CancellationToken ct) =>
             (await s.PraesidiumAsync(ct)).Select(m => new { m.Id, name = m.FullName, function = m.PraesidiumFunction }));
+
+        g.MapGet("/majorities", (IOptions<ClubOptions> club) => new MajoritiesDto(club.Value.Majorities.UnanimousExpulsion, club.Value.Majorities.Qualified));
 
         // Register (UC-B-03)
         g.MapGet("/resolutions/search", async ([AsParameters] ResolutionQuery q, VereinsDb db, CancellationToken ct) =>
@@ -66,6 +68,7 @@ public static class GovernanceEndpoints
             }
             else if (r.MeetingId is { } mid && await db.Meetings.FindAsync([mid], ct) is { } m)
                 origin = $"{(m.Body == ResolutionBody.Praesidium ? "Präsidiumssitzung" : "Generalversammlung")} am {Local(m.StartsAt):dd.MM.yyyy}";
+            else if (r.WithoutMeetingReason is { } reason) origin = $"{DirectResolutionService.Mark}: {reason}";
             var pdf = ResolutionPdf.RenderSingle(club.Value, r, new ResolutionContext(names, entries, votes, origin), Today(clock));
             return Results.File(pdf, "application/pdf", $"Beschluss-{r.Label}.pdf");
         });
@@ -160,7 +163,7 @@ public static class GovernanceEndpoints
         foreach (var p in kept?.Values ?? []) members[p.MemberId] = p.Name;
         return rs.Select(r => new ResolutionDetailDto(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Text, r.Yes, r.No, r.Abstain,
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
-            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries))).ToList();
+            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries), r.WithoutMeetingReason, Majorities.Text(r))).ToList();
     }
 
     private static async Task<List<CircularDto>> CircularsAsync(VereinsDb db, IReadOnlyCollection<CircularResolution> cs, CancellationToken ct)

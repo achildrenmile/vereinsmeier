@@ -1,27 +1,37 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { api, date, download, today } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { api, date, download } from '../api'
 import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { useFormOpen } from '../applications/model'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import ExitForm from '../members/ExitForm'
+import FeeCategory, { ExpiringProofs } from '../members/FeeCategory'
 import type { PhotoConsent } from '../privacy/model'
 import MemberLifecycle from './MemberLifecycle'
 
 export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string | null; entryDate: string | null; exitDate: string | null; takenOverAt: string | null; takenOverBy: string | null }
-type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
+type Resolution = { id: string; label: string; title: string; outcome: string; body: string; yes: number; no: number; abstain: number }
 
 const statusText: Record<string, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = {
   Applied: ['Antrag', 'warn'], Active: ['aktiv', 'ok'], Left: ['ausgetreten', 'neutral'], Rejected: ['abgelehnt', 'bad'],
 }
 
 export default function Members() {
+  // Other pages link to a member with ?mitglied=<id>, the termination list also with &austritt=Arrears.
+  const [params, setParams] = useSearchParams()
+  const linked = params.get('mitglied')
   const [filter, setFilter] = useState('Active')
   const [members, error, reload] = useLoad(() => api.get<Member[]>(`/api/members${filter ? `?status=${filter}` : ''}`), [filter])
   const [photos] = useLoad(() => api.get<PhotoConsent[]>('/api/privacy/photo-consents'), [filter])
   const photo = new Map(photos?.map(p => [p.memberId, p]))
   const [resolutions] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
   const formOpen = useFormOpen()
-  const [selected, setSelected] = useState<Member | null>(null)
+  const [selected, setSelectedState] = useState<Member | null>(null)
+  const [version, setVersion] = useState(0)
+  const changed = () => { reload(); setVersion(v => v + 1) }
+  const setSelected = (m: Member | null) => { setSelectedState(m); if (linked) setParams({}, { replace: true }) }
+  const [linkedMember, linkedError] = useLoad(() => (linked ? api.get<Member>(`/api/members/${linked}`) : Promise.resolve(null)), [linked])
+  const current = linkedMember && linkedMember.id === linked ? linkedMember : selected
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [sort, setSort] = useState<'number' | 'name' | 'type'>('number')
@@ -47,7 +57,7 @@ export default function Members() {
           {['', ...memberTypes].map(t => <button key={t} className={type === t ? '' : 'secondary'} aria-pressed={type === t} onClick={() => setType(t)}>
             {t ? typePlural(t) : 'Alle Arten'} ({(members ?? []).filter(m => !t || m.type === t).length})</button>)}
         </div>
-        <ErrorBox error={error ?? downloadError} />
+        <ErrorBox error={error ?? downloadError ?? linkedError} />
         <table>
           <thead><tr>{head('number', 'Nr.')}{head('name', 'Name')}<th className="hide-sm">E-Mail</th>{head('type', 'Art')}<th>Status</th><th className="hide-sm">Fotos</th></tr></thead>
           <tbody>
@@ -67,7 +77,8 @@ export default function Members() {
         <button className="secondary" disabled={busy} onClick={() => run(() => download(`/api/members/export.csv?${csv}`, 'mitglieder.csv'))}>Liste als CSV</button>
         <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>{formOpen === false && ' (derzeit geschlossen)'} und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
       </Card>
-      {selected && <MemberDetail key={selected.id} m={members?.find(x => x.id === selected.id) ?? selected} onChanged={reload} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
+      <ExpiringProofs version={version} onOpen={id => setParams({ mitglied: id })} />
+      {current && <MemberDetail key={current.id} m={members?.find(x => x.id === current.id) ?? current} scroll={!!linked} arrears={!!linked && params.get('austritt') === 'Arrears'} onChanged={changed} resolutions={resolutions ?? []} onDone={() => { setSelected(null); changed() }} />}
     </>
   )
 }
@@ -97,21 +108,21 @@ function EntryDate({ m, onChanged }: { m: Member; onChanged: () => void }) {
   )
 }
 
-function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
+function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { m: Member; scroll: boolean; arrears: boolean; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
   const adopted = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium')
   const [resolutionId, setResolutionId] = useState(adopted[0]?.id ?? '')
   const [type, setType] = useState('Supporting')
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
-  const [exitReason, setExitReason] = useState('Voluntary')
-  const [exitDate, setExitDate] = useState(today())
   const [run, error, busy] = useAction(onDone)
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (scroll) top.current?.scrollIntoView() }, [scroll])
 
   return (
+    <div ref={top}>
     <Card title={`${m.firstName} ${m.lastName}`} actions={<button className="link" onClick={onDone}>Schließen</button>}>
       <dl className="facts">
         <dt>E-Mail</dt><dd>{m.email}</dd>
         <dt>Mitgliedsart</dt><dd>{typeLabel(m.type)}</dd>
-        <dt>Beitrag</dt><dd>{m.feeCategory}</dd>
         {m.appliedOn && <><dt>Antrag</dt><dd>{date(m.appliedOn)}</dd></>}
         {m.takenOverAt && <><dt>Übernommen</dt><dd>am {date(m.takenOverAt)}{m.takenOverBy && ` von ${m.takenOverBy}`}</dd></>}
         {(m.status === 'Active' || m.status === 'Left') && <><dt>Eintritt</dt><dd><EntryDate m={m} onChanged={onChanged} /></dd></>}
@@ -132,22 +143,13 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
           </div>
         </>}
       </>}
-      {m.status === 'Active' && <>
-        <h3>Austritt / Beendigung</h3>
-        <div className="grid2">
-          <Field label="Grund"><select value={exitReason} onChange={e => setExitReason(e.target.value)}>
-            <option value="Voluntary">Austritt</option><option value="Arrears">Beitragsrückstand (Beschluss)</option>
-            <option value="Expelled">Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
-          <Field label="Datum"><input type="date" value={exitDate} onChange={e => setExitDate(e.target.value)} /></Field>
-        </div>
-        {(exitReason === 'Arrears' || exitReason === 'Expelled') && <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
-          {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
-        <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${m.id}/exit`, {
-          reason: exitReason, date: exitDate, resolutionId: exitReason === 'Arrears' || exitReason === 'Expelled' ? resolutionId : null,
-        }))}>Beenden</button>
+      {m.status === 'Active' && <ExitForm memberId={m.id} resolutions={resolutions} suggested={arrears} onDone={onDone} />}
+      {(m.status === 'Active' || m.status === 'Left') && <>
+        <FeeCategory key={`${m.id}-${m.feeCategory}`} memberId={m.id} onChanged={onChanged} />
+        <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />
       </>}
-      {(m.status === 'Active' || m.status === 'Left') && <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />}
       <ErrorBox error={error} />
     </Card>
+    </div>
   )
 }

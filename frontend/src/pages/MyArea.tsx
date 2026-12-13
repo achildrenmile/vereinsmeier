@@ -100,7 +100,7 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
 }
 
 const claimStatus = (c: Claim): [string, 'ok' | 'warn' | 'bad' | 'neutral'] =>
-  c.status === 'Paid' ? ['bezahlt', 'ok'] : c.status === 'Cancelled' ? ['storniert', 'neutral'] : c.dueDate < today() ? ['überfällig', 'bad'] : ['offen', 'warn']
+  c.status === 'Paid' ? ['bezahlt', 'ok'] : c.status === 'Cancelled' ? ['abgeschrieben', 'neutral'] : c.dueDate < today() ? ['überfällig', 'bad'] : ['offen', 'warn']
 
 function MyFees() {
   const [claims, error] = useLoad(() => api.get<Claim[]>('/api/me/claims'))
@@ -114,7 +114,7 @@ function MyFees() {
         return (
           <tr key={c.id}>
             <td className="wrap">{c.year}<br /><span className="muted">{c.reference}</span></td>
-            <td className="wrap">{eur(c.amount)}{c.status === 'Open' && c.outstanding !== c.amount && <><br /><span className="muted">offen {eur(c.outstanding)}</span></>}<br /><span className="muted">fällig {date(c.dueDate)}</span></td>
+            <td className="wrap">{eur(c.amount)}{c.status === 'Open' && c.outstanding !== c.amount && <><br /><span className="muted">offen {eur(c.outstanding)}</span></>}{c.status === 'Cancelled' && <><br /><span className="muted">nichts mehr zu bezahlen</span></>}<br /><span className="muted">fällig {date(c.dueDate)}</span></td>
             <td><Badge tone={tone}>{label}</Badge></td>
             <td><button className="link" onClick={() => run(() => openFile(`/api/me/claims/${c.id}/notice.pdf`))}>PDF</button></td>
           </tr>

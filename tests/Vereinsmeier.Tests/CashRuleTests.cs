@@ -23,18 +23,35 @@ public class CashRuleTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var t = await TestDatabase.CreateAsync(pg);
         var box = await BoxAsync(t);
         await using var db = t.Db();
-        var e = await t.Cash(db).AddAsync(new(box.Id, Day, -250m, before, null, "Antenne", null));
-        await t.Cash(db, "praesident").ApproveAsync(e.Id);
+        await Officers.AddAsync(db, ("paula", "Präsident"), ("vera", "Vizepräsident"));
+        var e = await t.Cash(db, "vera").AddAsync(new(box.Id, Day, -250m, before, null, "Antenne", null));
+        await t.Approvals(db, "paula").ApproveAsync(e.Id);
 
         // Not even the person who approved it can do this alone; the one who recorded it is a second person here.
-        var changed = await t.Cash(db, "praesident").CategorizeAsync(e.Id, $" {after} ", null);
+        var changed = await t.Cash(db, "paula").CategorizeAsync(e.Id, $" {after} ", null);
         Assert.Equal((after, EntryStatus.Draft, null), (changed.Category, changed.Status, changed.ApprovedBy));
-        await Assert.ThrowsAsync<DomainException>(() => t.Cash(db, "praesident").ApproveAsync(e.Id));
-        Assert.Equal(EntryStatus.Approved, (await t.Cash(db).ApproveAsync(e.Id)).Status);
+        await Assert.ThrowsAsync<DomainException>(() => t.Approvals(db, "paula").ApproveAsync(e.Id));
+        Assert.Equal(EntryStatus.Approved, (await t.Approvals(db, "vera").ApproveAsync(e.Id)).Status);
 
-        await t.Cash(db).CategorizeAsync(e.Id, before, null);
-        await Assert.ThrowsAsync<DomainException>(() => t.Cash(db).ApproveAsync(e.Id));
-        Assert.Equal(EntryStatus.Approved, (await t.Cash(db, "praesident").ApproveAsync(e.Id)).Status);
+        // Paula approved this line before; a new round needs her again.
+        await t.Cash(db, "vera").CategorizeAsync(e.Id, before, null);
+        await Assert.ThrowsAsync<DomainException>(() => t.Approvals(db, "vera").ApproveAsync(e.Id));
+        Assert.Equal(EntryStatus.Approved, (await t.Approvals(db, "paula").ApproveAsync(e.Id)).Status);
+        Assert.Equal([0, 1, 2], await db.ExpenseApprovals.OrderBy(a => a.Round).Select(a => a.Round).ToListAsync());
+    }
+
+    [Fact]
+    public async Task An_approval_given_before_the_line_became_a_transfer_no_longer_counts()
+    {
+        var t = await TestDatabase.CreateAsync(pg);
+        var box = await BoxAsync(t);
+        await using var db = t.Db();
+        await Officers.AddAsync(db, ("paula", "Präsident"), ("vera", "Vizepräsident"));
+        var e = await t.Cash(db, "karl").AddAsync(new(box.Id, Day, -250m, "Ausrüstung", null, "Antenne", null));
+        Assert.Equal(EntryStatus.Draft, (await t.Approvals(db, "paula").ApproveAsync(e.Id)).Status);
+        await t.Cash(db, "karl").CategorizeAsync(e.Id, CashCategories.Transfer, null);
+        Assert.Equal(EntryStatus.Draft, (await t.Approvals(db, "vera").ApproveAsync(e.Id)).Status);
+        Assert.Equal(EntryStatus.Approved, (await t.Approvals(db, "paula").ApproveAsync(e.Id)).Status);
     }
 
     [Fact]
@@ -43,8 +60,9 @@ public class CashRuleTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var t = await TestDatabase.CreateAsync(pg);
         var box = await BoxAsync(t);
         await using var db = t.Db();
-        var large = await t.Cash(db).AddAsync(new(box.Id, Day, -250m, "Ausrüstung", null, "Antenne", null));
-        await t.Cash(db, "praesident").ApproveAsync(large.Id);
+        await Officers.AddAsync(db, ("paula", "Präsident"), ("vera", "Vizepräsident"));
+        var large = await t.Cash(db, "vera").AddAsync(new(box.Id, Day, -250m, "Ausrüstung", null, "Antenne", null));
+        await t.Approvals(db, "paula").ApproveAsync(large.Id);
         Assert.Equal(EntryStatus.Approved, (await t.Cash(db).CategorizeAsync(large.Id, "Material", null)).Status);
         var small = await t.Cash(db).AddAsync(new(box.Id, Day, -100m, CashCategories.Uncategorized, null, "Wechselgeld", null));
         Assert.Equal(EntryStatus.Approved, (await t.Cash(db).CategorizeAsync(small.Id, CashCategories.Transfer, null)).Status);

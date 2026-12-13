@@ -147,7 +147,7 @@ export default function App() {
           </>}
           {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/funktionen/*', '/uebergabe/*', '/rechnungspruefer', '/rundschreiben/*'].map(p =>
             <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
-          <Route path="/beitraege" element={<Fees />} />
+          <Route path="/beitraege" element={<Fees praesidium={isPraesidium(r)} />} />
           <Route path="/belege" element={<Receipts />} />
           <Route path="/kassa" element={<Cash canWrite={isFinance(r)} canClose={isPraesidium(r)} />} />
           <Route path="/pruefung" element={<Audit canAudit={r.includes('rechnungspruefer')} canAnswer={isFinance(r)} />} />

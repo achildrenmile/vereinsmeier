@@ -35,7 +35,7 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
     {
         int sent = 0, failed = 0, noMail = 0;
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open && c.NotifiedOn != null).ToListAsync(ct);
-        foreach (var action in Dunning.Due(open, Today, club.Value))
+        foreach (var action in Dunning.Due(open, Today, club.Value, await Dunning.SkipAsync(db, Today, ct)))
         {
             var ok = await SendAsync(action.Claim, action.Level, ct);
             if (ok is null) noMail++;

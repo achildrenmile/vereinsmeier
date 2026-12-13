@@ -10,7 +10,7 @@ namespace Vereinsmeier.Api.Governance;
 public sealed record MeetingInput(ResolutionBody Body, DateTimeOffset StartsAt, string? Location, string? OnlineLink, List<string> Agenda);
 
 public sealed record MeetingResolutionInput(string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes, bool RequiresAllPraesidium,
-    List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, bool ChangesStatutes = false);
+    List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, ResolutionKind Kind = ResolutionKind.Ordinary);
 
 public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club, IMailSender mail, ILogger<GovernanceService> log)
 {
@@ -161,7 +161,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         }
 
         var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,
-            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.ChangesStatutes), ct, DayOf(m));
+            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.Kind), ct, DayOf(m));
         r.MeetingId = m.Id;
         await db.SaveChangesAsync(ct);
         return r;

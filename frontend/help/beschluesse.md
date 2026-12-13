@@ -17,9 +17,11 @@ Hier führst du das Beschlussregister des Präsidiums und der Generalversammlung
 4. Klicke auf **Starten und Präsidium per E-Mail informieren**.
 5. Jedes Präsidiumsmitglied stimmt selbst mit **Ja**, **Nein** oder **Enthaltung** ab. Das Ergebnis ermittelt die App nach Ablauf der Frist oder wenn alle abgestimmt haben.
 
-### Beschluss direkt erfassen
+### Beschluss ohne Sitzung erfassen
 
-1. Gib im Kasten **Beschluss direkt erfassen** **Titel** und **Text** ein.
+Das ist die Ausnahme. Schriftlich beschließt das Präsidium sonst mit einem Umlaufbeschluss.
+
+1. Gib im Kasten **Beschluss ohne Sitzung erfassen** **Titel** und **Text** ein und beantworte **Warum gab es keine Sitzung?**.
 2. Trage die Stimmen **Ja**, **Nein** und **Enthaltung** ein.
 3. Klicke auf **Beschluss speichern**.
 
@@ -30,11 +32,12 @@ Hier führst du das Beschlussregister des Präsidiums und der Generalversammlung
 
 ## Was du wissen solltest
 
-- Beschlüsse aus einer Sitzung erfasst du bei der Sitzung (siehe [Sitzungen](/hilfe/sitzungen)), damit die Anwesenheit mit dabei ist. Direkt erfasst wird nur für das Präsidium.
+- Beschlüsse aus einer Sitzung erfasst du bei der Sitzung (siehe [Sitzungen](/hilfe/sitzungen)), damit die Anwesenheit mit dabei ist. Ohne Sitzung erfasst wird nur für das Präsidium. Der Beschluss ist im Register als **ohne Sitzung erfasst** gekennzeichnet.
 - Das Datum ist immer der heutige Tag. Nichts wird rückwirkend eingetragen.
 - Die App entscheidet nicht. Du trägst ein, was die Personen beschlossen haben; sie prüft nur die Regeln, zum Beispiel die Mehrheit.
 - Bei Gleichstand gibt der Präsident die entscheidende Stimme. Befangene Mitglieder hakst du an; sie stimmen nicht mit.
 - Bei Geschäften mit einem Präsidiumsmitglied braucht es die Zustimmung aller nicht befangenen Mitglieder. Dafür gibt es ein eigenes Kästchen.
+- Statutenänderungen und die Auflösung des Vereins beschließt nur die Generalversammlung, mit zwei Dritteln der gültigen Stimmen (oder der Mehrheit, die euer Verein festgelegt hat). Enthaltungen zählen dabei nicht, und es gibt keine entscheidende Stimme.
 - Nach einem angenommenen Beschluss fragt die App, ob eine [Aufgabe](/hilfe/aufgaben) folgt. **Keine Aufgabe** genügt als Antwort.
 - Mit **Verknüpfungen bearbeiten** verbindest du einen Beschluss mit Mitgliedern und Buchungen.
 - Die Nummern (zum Beispiel P-2026-001) vergibt die App.

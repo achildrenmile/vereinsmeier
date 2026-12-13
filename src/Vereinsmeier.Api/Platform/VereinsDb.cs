@@ -59,6 +59,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<TakeoverRejection> TakeoverRejections => Set<TakeoverRejection>();
     public DbSet<TakeoverInvitation> TakeoverInvitations => Set<TakeoverInvitation>();
 
+    public DbSet<MemberFeeChange> MemberFeeChanges => Set<MemberFeeChange>();
+    public DbSet<ClaimWriteOff> ClaimWriteOffs => Set<ClaimWriteOff>();
+    public DbSet<ExpenseApproval> ExpenseApprovals => Set<ExpenseApproval>();
+    public DbSet<DunningPause> DunningPauses => Set<DunningPause>();
+
     public DbSet<PrivacySettings> PrivacySettings => Set<PrivacySettings>();
     public DbSet<ProcessingActivity> ProcessingActivities => Set<ProcessingActivity>();
     public DbSet<RecordVersion> RecordVersions => Set<RecordVersion>();
@@ -117,6 +122,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasIndex(r => new { r.Body, r.Date, r.Number }).IsUnique();
             e.Property(r => r.Body).HasConversion<string>();
             e.Property(r => r.Outcome).HasConversion<string>();
+            e.Property(r => r.Kind).HasConversion<string>().HasDefaultValue(ResolutionKind.Ordinary);
             e.Ignore(r => r.Label);
         });
         b.Entity<FeeClaim>(e =>
@@ -164,6 +170,8 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.Amount).HasPrecision(12, 2);
         });
+        // Nobody approves the same entry twice.
+        b.Entity<ExpenseApproval>(e => e.HasIndex(a => new { a.EntryId, a.Round, a.Account }).IsUnique());
         b.Entity<FiscalYear>(e => e.HasIndex(f => f.Year).IsUnique());
         b.Entity<BankStatementBalance>(e =>
         {
@@ -302,6 +310,13 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(c => c.From).HasConversion<string>();
             e.Property(c => c.To).HasConversion<string>();
         });
+        b.Entity<MemberFeeChange>(e => e.HasIndex(c => c.MemberId));
+        b.Entity<ClaimWriteOff>(e =>
+        {
+            e.HasIndex(w => w.ClaimId).IsUnique();
+            e.Property(w => w.Amount).HasPrecision(10, 2);
+        });
+        b.Entity<DunningPause>(e => e.HasIndex(p => p.MemberId));
         TakeoverModel.Configure(b);
         b.Entity<AccountLink>(e =>
         {

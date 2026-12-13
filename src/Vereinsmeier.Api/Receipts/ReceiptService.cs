@@ -12,7 +12,8 @@ public sealed record IncomingFile(string FileName, string ContentType, byte[] Co
 
 public sealed record IngestResult(Receipt? Receipt, bool Duplicate, string? Rejected);
 
-public sealed record ConfirmInput(DateOnly Date, decimal Amount, string Supplier, string? Category, Guid? BankTransactionId);
+/// <param name="CashEntryId">The booking the receipt belongs to; instead of a bank line, not together with it.</param>
+public sealed record ConfirmInput(DateOnly Date, decimal Amount, string Supplier, string? Category, Guid? BankTransactionId, Guid? CashEntryId = null);
 
 public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider clock, ICurrentActor actor, IReceiptOcr? ocr = null,
     ILogger<ReceiptService>? log = null)
@@ -87,6 +88,8 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await BookingLock.SharedAsync(db, ct);
+        var linked = input.CashEntryId is not null || input.BankTransactionId is not null;
+        if (linked) await ReceiptLinks.LockAsync(db, ct);
         var r = await LockPendingAsync(id, ct);
         if (input.Amount <= 0) throw new DomainException("Betrag muss größer als 0 sein.");
         InputRules.RequireAmount(input.Amount);
@@ -96,13 +99,8 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
         if (supplier.Length > 200) throw new DomainException("Lieferant ist zu lang (max. 200 Zeichen).");
         var category = string.IsNullOrWhiteSpace(input.Category) ? null : input.Category.Trim();
         if (category?.Length > 100) throw new DomainException("Kategorie ist zu lang (max. 100 Zeichen).");
-        if (input.BankTransactionId is { } txId)
-        {
-            // The row lock makes a second receipt for the same line wait until this one is stored.
-            _ = await db.BankTransactions.LockAsync(txId, ct) ?? throw new DomainException("Bankbuchung nicht gefunden.");
-            if (await db.Receipts.AnyAsync(x => x.BankTransactionId == txId && x.Id != id, ct))
-                throw new DomainException("Diese Bankbuchung hat bereits einen Beleg.");
-        }
+        // Checked before the file is copied; the booking gets the receipt in the same transaction.
+        if (linked) await ReceiptLinks.AttachAsync(db, r, new(input.CashEntryId, input.BankTransactionId), category, ct);
 
         // The file is copied, and the original removed only after the commit: whatever fails, the receipt finds its file.
         var (source, target) = (r.StorageKey, await CopyToArchiveAsync(r, input.Date, supplier, input.Amount, ct));
@@ -114,22 +112,8 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
             r.Amount = input.Amount;
             r.Supplier = supplier;
             r.Category = category;
-            r.BankTransactionId = input.BankTransactionId;
             r.Status = ReceiptStatus.Confirmed;
             r.ConfirmedBy = actor.Name;
-
-            // Link the receipt to the cash book lines of that bank transaction (a split payment has two) and take over the category.
-            var entries = input.BankTransactionId is { } bankId
-                ? await db.CashEntries.Where(e => e.BankTransactionId == bankId).ToListAsync(ct)
-                : [];
-            foreach (var entry in entries)
-            {
-                if (await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct)) continue;
-                entry.ReceiptId = r.Id;
-                // A transfer takes the line out of the statement; that is decided in the cash book (four-eyes principle).
-                if (entry.Category == CashCategories.Uncategorized && category is not null and not CashCategories.Transfer)
-                    entry.Category = category;
-            }
             await db.SaveChangesAsync(ct);
         }
         catch
@@ -186,7 +170,9 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
     public async Task<Receipt> RejectAsync(Guid id, CancellationToken ct = default)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await ReceiptLinks.LockAsync(db, ct);
         var r = await LockPendingAsync(id, ct);
+        if (await db.FeePayments.AnyAsync(p => p.ReceiptId == id, ct)) throw new DomainException("Der Beleg gehört zu einer erfassten Beitragszahlung und kann nicht verworfen werden.");
         r.Status = ReceiptStatus.Rejected;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

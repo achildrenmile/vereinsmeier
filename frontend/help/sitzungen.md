@@ -17,6 +17,10 @@ Hier planst du Präsidiumssitzungen und Generalversammlungen, lädst per E-Mail 
 4. Klicke auf **Anlegen**.
 5. Klicke in der Liste auf die Sitzung, lies die Vorschau und sende sie mit **Einladung per E-Mail senden**.
 
+### Anträge zur Generalversammlung
+
+Langt vor der Generalversammlung ein schriftlicher Antrag ein, öffne die Sitzung. Trage unter **Anträge** Titel, Text und **Eingebracht von** ein und klicke auf **Antrag eintragen**. Das geht bis zum Ende der Antragsfrist. Als Datum gilt immer der heutige Tag.
+
 ### Während und nach der Sitzung
 
 1. Öffne die Sitzung in der Liste. Ab dem Beginn der Sitzung hakst du die Anwesenden an und klickst auf **Anwesenheit speichern**.

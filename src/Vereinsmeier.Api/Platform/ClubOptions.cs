@@ -1,3 +1,5 @@
+using Vereinsmeier.Api.Governance;
+
 namespace Vereinsmeier.Api.Platform;
 
 /// <summary>Club-specific configuration (section "Club"). No club data is hard-coded.</summary>
@@ -23,10 +25,14 @@ public sealed class ClubOptions
     public string ChairFunction { get; set; } = "Präsident";
     /// <summary>Rule for circular resolutions in writing (Umlaufbeschluss).</summary>
     public CircularResolutionOptions CircularResolution { get; set; } = new();
+    /// <summary>Majorities for expulsion, changes of the statutes and dissolution.</summary>
+    public MajorityOptions Majorities { get; set; } = new();
     public int GeneralAssemblyNoticeDays { get; set; } = 14;
     public int MotionDeadlineDays { get; set; } = 3;
     /// <summary>Expenses above this amount need approval by a second person (four-eyes principle).</summary>
     public decimal ApprovalThreshold { get; set; } = 100m;
+    /// <summary>Whose approval such an expense needs.</summary>
+    public Cash.ExpenseApprovalOptions ExpenseApproval { get; set; } = new();
     public List<FeeCategoryOption> FeeCategories { get; set; } =
     [
         new() { Key = "single", Label = "Einzel", Amount = 30m },

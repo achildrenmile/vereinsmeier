@@ -1,28 +1,34 @@
-import { Fragment, useState } from 'react'
-import { api, date, eur, openFile } from '../api'
-import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api, date, eur, openFile, today } from '../api'
+import ClaimList, { useFeePeople, type Claim, type WriteOff } from '../fees/ClaimList'
+import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
-import PaymentForm from '../components/PaymentForm'
 
-type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null }
-type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string }
+type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string; categoryLabel: string; withoutEmail: boolean }
+type Suggestion = { claimId: string; memberId: string; number: number | null; name: string; reference: string; outstanding: number; dueDate: string }
 type Notices = { exempt: string[]; warnings: string[] }
 type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
 type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
 
-export default function Fees() {
+export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [year, setYear] = useState(new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear())
   const [due, setDue] = useState('')
   const [preview, setPreview] = useState<PreviewLine[] | null>(null)
   const [claims, error, reload] = useLoad(() => api.get<Claim[]>(`/api/fees/claims?year=${year}`), [year])
   const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
   const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
-  const [suggestions] = useLoad(() => api.get<Claim[]>('/api/fees/termination-suggestions'))
+  const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Suggestion[]>('/api/fees/termination-suggestions'))
+  const [writeOffs, writeOffError, reloadWriteOffs] = useLoad(() => api.get<WriteOff[]>('/api/fees/write-offs'))
   const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
+  const [delivered, setDelivered] = useState({ mark: true, on: today() })
   const [msg, setMsg] = useState<string | null>(null)
-  const [paying, setPaying] = useState<string | null>(null)
-  const [run, actionError, busy] = useAction(() => { reload(); reloadTx(); reloadNotices() })
+  const [people, peopleError, reloadPeople] = useFeePeople(year)
+  const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices() })
   const open = (claims ?? []).filter(c => c.status === 'Open')
+  const toPrint = (people ?? []).filter(p => p.withoutEmail && open.some(c => c.memberId === p.memberId))
+  const unmarked = open.filter(c => !c.notifiedOn && toPrint.some(p => p.memberId === c.memberId))
+  const toMail = open.filter(c => !c.notifiedOn && !toPrint.some(p => p.memberId === c.memberId))
 
   return (
     <>
@@ -34,13 +40,28 @@ export default function Fees() {
         {notices?.warnings.map(w => <p key={w} className="warning">{w} Das Präsidium legt sie beim Mitglied unter „Haushalt“ fest.</p>)}
         {notices != null && notices.exempt.length > 0 && <p className="muted">Laut Mitgliedsart beitragsfrei: {notices.exempt.join(', ')}.</p>}
         {preview && <>
+          <PreviewTable lines={preview} />
           <p>{preview.length} Mitglieder, davon {preview.filter(p => p.amount > 0).length} mit Beitrag, Summe {eur(preview.reduce((s, p) => s + p.amount, 0))}.</p>
           <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Forderungen angelegt.`); setPreview(null) })}>Forderungen anlegen</button>
         </>}
-        {open.some(c => !c.notifiedOn) && <button disabled={busy} onClick={() => run(async () => {
+        {toMail.length > 0 && <button disabled={busy} onClick={() => run(async () => {
           const r = await api.post<{ sent: number; failed: number; withoutEmail: number }>(`/api/fees/runs/${year}/notify`)
           setMsg(`${r.sent} Vorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
-        })}>Vorschreibungen per E-Mail senden ({open.filter(c => !c.notifiedOn).length})</button>}
+        })}>Vorschreibungen per E-Mail senden ({toMail.length})</button>}
+        {toPrint.length > 0 && <>
+          <p>Ohne E-Mail-Adresse, bitte ausdrucken und verschicken: {toPrint.map(p => p.name).join(', ')}.</p>
+          {unmarked.length > 0 && <div className="row">
+            <label className="check"><input type="checkbox" checked={delivered.mark} onChange={e => setDelivered({ ...delivered, mark: e.target.checked })} />als zugestellt vermerken</label>
+            {delivered.mark && <Field label="Datum der Zustellung"><input type="date" max={today()} value={delivered.on} onChange={e => setDelivered({ ...delivered, on: e.target.value })} /></Field>}
+          </div>}
+          <button className="secondary" disabled={busy || (unmarked.length > 0 && delivered.mark && !delivered.on)} onClick={() => run(async () => {
+            await openFile(`/api/fees/runs/${year}/letters.pdf`)
+            if (delivered.mark && unmarked.length > 0) {
+              const r = await api.post<{ marked: number }>(`/api/fees/runs/${year}/letters/delivered`, { date: delivered.on, claimIds: unmarked.map(c => c.id) })
+              setMsg(`${r.marked} ${r.marked === 1 ? 'Brief' : 'Briefe'} als zugestellt vermerkt.`)
+            }
+          })}>Briefe als PDF ({toPrint.length})</button>
+        </>}
         {msg && <p className="ok">{msg}</p>}
         <ErrorBox error={actionError ?? error} />
       </Card>
@@ -63,49 +84,67 @@ export default function Fees() {
       </Card>
 
       {(unmatched ?? []).length > 0 && <Card title="Gutschriften ohne Zuordnung">
-        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked() }} />)}</tbody></table>
+        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} writeOffs={writeOffs ?? []} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked(); reloadWriteOffs() }} />)}</tbody></table>
       </Card>}
 
       {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand (§ 9)">
         <p className="muted">Nur ein Vorschlag. Beendet wird erst mit Präsidiumsbeschluss unter „Mitglieder“.</p>
-        <ul>{suggestions!.map(c => <li key={c.id}>{c.reference}: {eur(c.amount - c.paidAmount)} offen seit {date(c.dueDate)}</li>)}</ul>
+        <ul className="plain">{suggestions!.map(s => <li key={s.claimId} className="choice">
+          <div>{s.name}{s.number != null && ` (Nr. ${s.number})`}: {eur(s.outstanding)} offen seit {date(s.dueDate)} <span className="muted">{s.reference}</span></div>
+          {praesidium && <Link className="tap" to={`/mitglieder?mitglied=${s.memberId}&austritt=Arrears`}>Zum Austritt</Link>}
+        </li>)}</ul>
       </Card>}
 
-      <Card title={`Forderungen ${year}`}>
-        <table>
-          <thead><tr><th>Referenz</th><th>Betrag</th><th>Status</th><th></th></tr></thead>
-          <tbody>{(claims ?? []).map(c => (
-            <Fragment key={c.id}>
-            <tr><td>{c.reference}</td><td>{eur(c.amount)}{c.status === 'Open' && c.paidAmount > 0 && <><br /><span className="muted">offen {eur(c.amount - c.paidAmount)}</span></>}</td>
-              <td>{c.status === 'Paid' ? <Badge tone="ok">bezahlt</Badge> : c.dunningLevel > 0 ? <Badge tone="bad">Mahnstufe {c.dunningLevel}</Badge> : <Badge tone="warn">{c.paidAmount > 0 ? 'teilweise bezahlt' : 'offen'}</Badge>}</td>
-              <td><button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
-                {c.status === 'Open' && <button className="link" onClick={() => setPaying(paying === c.id ? null : c.id)}>Zahlung erfassen</button>}</td></tr>
-            {paying === c.id && <tr><td colSpan={4} style={{ whiteSpace: "normal" }}><PaymentForm claim={c} onCancel={() => setPaying(null)} onDone={() => { setPaying(null); reload(); reloadUnlinked() }} /></td></tr>}
-            </Fragment>
-          ))}</tbody>
-        </table>
-      </Card>
+      <ErrorBox error={peopleError ?? writeOffError} />
+      <ClaimList year={year} claims={claims ?? []} people={people ?? []} writeOffs={writeOffs ?? []} praesidium={praesidium} onChanged={() => { reload(); reloadWriteOffs(); reloadPeople(); reloadUnlinked(); reloadSuggestions() }} />
     </>
   )
 }
 
-function TxRow({ t, claims, payments, refOf, onDone }: { t: Tx; claims: Claim[]; payments: ManualPayment[]; refOf: (claimId: string) => string; onDone: () => void }) {
+/** Number and sum per category, and who needs a letter (UC-F-01). */
+function PreviewTable({ lines }: { lines: PreviewLine[] }) {
+  const groups = new Map<string, PreviewLine[]>()
+  for (const l of lines) groups.set(l.categoryLabel, [...(groups.get(l.categoryLabel) ?? []), l])
+  const letters = lines.filter(l => l.withoutEmail && l.amount > 0)
+  return <>
+    <table>
+      <thead><tr><th>Kategorie</th><th>Mitglieder</th><th>Summe</th></tr></thead>
+      <tbody>{[...groups].map(([label, g]) => <tr key={label}><td className="wrap">{label}</td><td>{g.length}</td><td>{eur(g.reduce((s, l) => s + l.amount, 0))}</td></tr>)}</tbody>
+    </table>
+    {letters.length > 0 && <p className="warning">Ohne E-Mail-Adresse, bekommen einen Brief: {letters.map(l => `${l.name} (Nr. ${l.memberNumber})`).join(', ')}. Das PDF zum Ausdrucken gibt es nach dem Anlegen der Forderungen.</p>}
+  </>
+}
+
+/** Same idea as the matching on the server: only letters and digits count. */
+const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+function TxRow({ t, claims, writeOffs, payments, refOf, onDone }: { t: Tx; claims: Claim[]; writeOffs: WriteOff[]; payments: ManualPayment[]; refOf: (claimId: string) => string; onDone: () => void }) {
   const [claimId, setClaimId] = useState('')
+  const late = writeOffs.find(w => plain(t.remittanceInfo ?? '').includes(plain(w.reference)))
   const [run, error, busy] = useAction(onDone)
-  return (
+  const actions = <>
+    <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
+      {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
+      {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
+        {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
+      </optgroup>}
+      {writeOffs.length > 0 && <optgroup label="Abgeschriebene Forderung">
+        {writeOffs.map(w => <option key={w.claimId} value={'w:' + w.claimId}>{w.reference} {w.name} (abgeschrieben {eur(w.amount)})</option>)}
+      </optgroup>}</select>
+    <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
+      ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
+      : claimId.startsWith('w:') ? api.post(`/api/fees/bank-transactions/${t.id}/assign-written-off`, { claimId: claimId.slice(2) })
+      : api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
+    <ErrorBox error={error} />
+  </>
+  // On a phone the choice gets a line of its own below the credit.
+  return <>
     <tr>
-      <td>{date(t.bookingDate)}</td><td>{eur(t.amount)}</td><td>{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span></td>
-      <td>
-        <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
-          {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
-          {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
-            {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
-          </optgroup>}</select>
-        <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
-          ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
-          : api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
-        <ErrorBox error={error} />
-      </td>
+      <td><span className="hide-sm">{date(t.bookingDate)}</span><span className="only-sm">{eur(t.amount)}<br /><span className="muted">{date(t.bookingDate)}</span></span></td>
+      <td className="hide-sm">{eur(t.amount)}</td><td className="wrap">{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span>
+        {late && <p className="warning">Die Forderung {late.reference} ({late.name}) wurde am {date(late.at)} abgeschrieben. Bitte entscheiden, wohin die Zahlung gehört.</p>}</td>
+      <td className="hide-sm">{actions}</td>
     </tr>
-  )
+    <tr className="only-sm"><td colSpan={2} className="wrap">{actions}</td></tr>
+  </>
 }

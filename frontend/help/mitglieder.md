@@ -27,6 +27,14 @@ Hier führt das Präsidium die Mitgliederliste. Du suchst Mitglieder, siehst ihr
 3. Ein fehlendes oder falsches Eintrittsdatum aus alten Listen trägst du mit **Eintrittsdatum eintragen** oder **Eintrittsdatum korrigieren** nach.
 4. Mit **Schließen** schließt du die Karte.
 
+### Beitragskategorie ändern
+
+1. Öffne in der Karte des Mitglieds **Kategorie oder Nachweis ändern**.
+2. Wähle **Neue Kategorie** und, wenn nötig, **Nachweis gültig bis**. Schreibe die **Begründung** dazu.
+3. Klicke auf **Änderung speichern**. Die Änderung gilt ab dem nächsten Beitragslauf.
+
+Läuft ein Nachweis bald ab, steht das Mitglied im Kasten **Nachweise prüfen**.
+
 ### Eine Mitgliedschaft beenden
 
 1. Öffne bei einem aktiven Mitglied den Abschnitt **Austritt / Beendigung**.
@@ -38,6 +46,7 @@ Hier führt das Präsidium die Mitgliederliste. Du suchst Mitglieder, siehst ihr
 - Nur das Präsidium kann diese Seite nutzen.
 - Neue Mitglieder erscheinen hier erst, wenn der erste Beitrag bezahlt ist.
 - Ein Wechsel der Mitgliedsart und ein Ausschluss brauchen einen angenommenen Beschluss, den du vorher unter **Beschlüsse** erfasst.
+- Für einen Ausschluss müssen alle abstimmungsberechtigten Anwesenden im Präsidium mit Ja gestimmt haben. Eine Enthaltung genügt nicht. Die betroffene Person stimmt nicht mit.
 - Die Mitgliedsart gilt ab dem Tag der Änderung, nichts wird rückdatiert. Offene Forderungen bleiben bestehen.
 - Das Eintrittsdatum trägst du nur ein, wenn du es sicher weißt. Die Änderung wird protokolliert.
 - Alte Anträge aus der Zeit vor dem Online-Antrag findest du über den Status **Anträge (vor dem Online-Antrag)**. Sie werden dort mit einem Beschluss mit **Aufnehmen** oder **Ablehnen** entschieden.

@@ -6,9 +6,9 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
 
-/// <param name="ChangesStatutes">General assembly only: an adopted resolution opens a report to the authority (UC-G-02).</param>
+/// <param name="Kind">Anything but ordinary: general assembly only. An adopted change of the statutes opens a report to the authority (UC-G-02).</param>
 public sealed record ResolutionInput(ResolutionBody Body, string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes,
-    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, bool ChangesStatutes = false);
+    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, ResolutionKind Kind = ResolutionKind.Ordinary);
 
 public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions>? club = null)
 {
@@ -35,7 +35,6 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
     {
         if (string.IsNullOrWhiteSpace(input.Title)) throw new DomainException("Titel ist Pflicht.");
         if (input.Yes < 0 || input.No < 0 || input.Abstain < 0) throw new DomainException("Stimmen dürfen nicht negativ sein.");
-        if (input.ChangesStatutes && input.Body != ResolutionBody.GeneralAssembly) throw new DomainException("Die Statuten ändert nur die Generalversammlung.");
         var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
         var requiresAll = input.RequiresAllPraesidium && input.Body == ResolutionBody.Praesidium;
 
@@ -67,8 +66,9 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
             Yes = input.Yes, No = input.No, Abstain = input.Abstain, Outcome = outcome, CastingVoteUsed = casting,
             RequiresAllPraesidium = requiresAll, ConflictedMemberIds = conflicted,
         };
+        Majorities.Apply(r, input.Kind, club?.Value ?? new ClubOptions());
         await SetLinksAsync(r, input.MemberIds, input.CashEntryIds, ct);
-        if (input.ChangesStatutes && outcome == ResolutionOutcome.Adopted)
+        if (r.Kind == ResolutionKind.StatuteChange && r.Outcome == ResolutionOutcome.Adopted)
         {
             r.Date = ClubTime.Today(clock);
             db.AuthorityReports.Add(AuthorityReportService.ForStatutes(r, clock.GetUtcNow(), "system"));

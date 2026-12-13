@@ -1,18 +1,15 @@
 import { useEffect, useState } from 'react'
-import { api, date, openFile } from '../api'
+import { api, openFile } from '../api'
 import { typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, ErrorBox, Field, useAction, useLoad } from '../ui'
-import { StatutesFlag } from '../offices/Panels'
+import { StatutesWarning } from '../offices/Panels'
 import { ConflictPicker } from './shared'
-import { outcomeText, type ResolutionDetail } from './model'
+import { outcomeText, type Majorities, type ResolutionDetail } from './model'
 
-type Motion = { id: string; title: string; text: string; submittedAt: string }
 type MeetingDetail = {
   meeting: { id: string; body: string; minutes: string | null; closedAt: string | null }
-  motionDeadline: string | null
   present: { id: string; name: string; type: string; canVote: boolean; function: string | null }[]
   resolutions: ResolutionDetail[]
-  motions: Motion[]
 }
 
 const time = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
@@ -36,18 +33,25 @@ export const NotStarted = ({ startsAt, what }: { startsAt: string; what: string 
 
 /** Resolution in a meeting with conflicts of interest and the Präsident's casting vote on a tie. */
 export function MeetingResolutionForm({ meetingId, startsAt, body, votingTypes, onSaved }: { meetingId: string; startsAt: string; body: string; votingTypes: string[] | null; onSaved: () => void }) {
-  const empty = { title: '', text: '', yes: 0, no: 0, abstain: 0, all: false, chair: '', conflicted: [] as string[], statutes: false }
+  const empty = { kind: 'Ordinary', title: '', text: '', yes: 0, no: 0, abstain: 0, all: false, chair: '', conflicted: [] as string[] }
   const [r, setR] = useState(empty)
   const [run, error, busy] = useAction(() => { setR(empty); onSaved() })
   const started = useStarted(startsAt)
-  const tie = r.yes === r.no && r.yes > 0
+  const tie = r.yes === r.no && r.yes > 0 && r.kind === 'Ordinary'
   const praesidium = body === 'Praesidium'
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
+  const [majorities] = useLoad(() => api.get<Majorities>('/api/majorities'))
   // Fixed for the meeting since its first resolution, otherwise from the settings.
   const voting = (votingTypes ?? (types ?? []).filter(t => t.canVote).map(t => t.type)).map(typePlural).join(', ')
   return (
     <>
       <h3>Beschluss</h3>
+      {!praesidium && <Field label="Art des Beschlusses"><select value={r.kind} onChange={e => setR({ ...r, kind: e.target.value, chair: '' })}>
+        <option value="Ordinary">gewöhnlich (einfache Mehrheit)</option>
+        <option value="StatuteChange">Statutenänderung ({majorities?.qualified} der gültigen Stimmen)</option>
+        <option value="Dissolution">Auflösung des Vereins ({majorities?.qualified} der gültigen Stimmen)</option></select></Field>}
+      {r.kind !== 'Ordinary' && <p className="muted">Enthaltungen zählen nicht als gültige Stimmen. Es gibt keine Dirimierung.</p>}
+      {r.kind === 'StatuteChange' && <StatutesWarning />}
       <Field label="Titel"><input value={r.title} onChange={e => setR({ ...r, title: e.target.value })} /></Field>
       <Field label="Wortlaut"><textarea rows={3} value={r.text} onChange={e => setR({ ...r, text: e.target.value })} /></Field>
       <div className="grid3">
@@ -63,13 +67,12 @@ export function MeetingResolutionForm({ meetingId, startsAt, body, votingTypes, 
           Geschäft mit einem Präsidiumsmitglied (§ 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
         <ConflictPicker value={r.conflicted} onChange={ids => setR({ ...r, conflicted: ids })} />
       </>}
-      {!praesidium && <StatutesFlag checked={r.statutes} onChange={statutes => setR({ ...r, statutes })} />}
       {!praesidium && <p className="muted">Stimmberechtigt sind nur Anwesende, deren Mitgliedsart zu Beginn der Sitzung ein Stimmrecht hatte{voting && ` (${voting})`}.</p>}
       <ErrorBox error={error} />
       {!started && <NotStarted startsAt={startsAt} what="Beschlüsse sind" />}
       <button disabled={busy || !started || !r.title} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/resolutions`, {
-        title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
-        chairVotedYes: tie && r.chair ? r.chair === 'yes' : null, requiresAllPraesidium: r.all, conflictedMemberIds: r.conflicted, changesStatutes: r.statutes,
+        kind: r.kind, title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
+        chairVotedYes: tie && r.chair ? r.chair === 'yes' : null, requiresAllPraesidium: r.all, conflictedMemberIds: r.conflicted,
       }))}>Beschluss speichern</button>
     </>
   )
@@ -94,16 +97,10 @@ export function MeetingRecord({ meetingId, startsAt, version, onClosed }: { meet
           const about = [p.function, ga && typeShort(p.type), ga && !p.canVote && 'ohne Stimme'].filter(Boolean)
           return p.name + (about.length ? ` (${about.join(', ')})` : '')
         }).join(', ')}</p>}
-      {ga && <>
-        <h3>Anträge</h3>
-        {d.motionDeadline && <p className="muted">Antragsfrist bis {new Date(d.motionDeadline).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
-        {d.motions.length === 0 ? <p className="muted">Keine Anträge eingelangt.</p> :
-          <ul>{d.motions.map(m => <li key={m.id}><b>{m.title}</b> <span className="muted">({date(m.submittedAt)})</span>{m.text && <div>{m.text}</div>}</li>)}</ul>}
-      </>}
       <h3>Beschlüsse dieser Sitzung</h3>
       {d.resolutions.length === 0 ? <p className="muted">Noch keine.</p> :
         <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
-          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}</span></li>)}</ul>}
+          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}{r.requirement && ` – ${r.requirement}`}</span></li>)}</ul>}
       <h3>Protokoll</h3>
       {closed ? <p className="pre">{d.meeting.minutes}</p> :
         <textarea rows={8} value={text} onChange={e => setMinutes(e.target.value)} />}

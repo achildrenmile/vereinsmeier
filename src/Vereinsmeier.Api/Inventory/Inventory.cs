@@ -22,6 +22,8 @@ public sealed class InventoryItem : IAudited
     public Guid? ResponsibleMemberId { get; set; }
     public string? Notes { get; set; }
     public DateOnly? NextCheckDue { get; set; }
+    /// <summary>The due date the responsible person was reminded of; a new date is reminded of again.</summary>
+    public DateOnly? CheckReminderFor { get; set; }
     /// <summary>Item photo in the file store (UC-I-01); see InventoryPhotoService.</summary>
     public string? PhotoKey { get; set; }
     public string? PhotoContentType { get; set; }
@@ -69,15 +71,11 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
 
     public async Task<InventoryItem> AddAsync(ItemInput input, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(input.Name)) throw new DomainException("Bezeichnung ist Pflicht.");
-        if (input.Value < 0) throw new DomainException("Wert darf nicht negativ sein.");
-        InputRules.RequireAmount(input.Value ?? 0, "Wert");
-        InputRules.RequireDate(input.PurchaseDate, "Kaufdatum");
-        InputRules.RequireDate(input.NextCheckDue, "Nächste Prüfung");
+        input = await InventoryEditing.CheckAsync(db, input, Today, null, ct);
         var item = new InventoryItem
         {
             Number = (await db.InventoryItems.MaxAsync(i => (int?)i.Number, ct) ?? 0) + 1,
-            Name = input.Name.Trim(), Category = input.Category, SerialNumber = input.SerialNumber, Location = input.Location,
+            Name = input.Name, Category = input.Category, SerialNumber = input.SerialNumber, Location = input.Location,
             Value = input.Value, PurchaseDate = input.PurchaseDate, ResponsibleMemberId = input.ResponsibleMemberId,
             Notes = input.Notes, NextCheckDue = input.NextCheckDue,
         };

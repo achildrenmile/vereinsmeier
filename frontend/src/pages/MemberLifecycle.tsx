@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { api, date, eur, openFile } from '../api'
 import { decidedByText, typeLabel } from '../memberTypes'
+import type { WriteOff } from '../fees/ClaimList'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
 type TypeChange = { id: string; from: string; to: string; date: string; resolutionId: string; resolutionLabel: string | null; resolutionTitle: string | null }
 type Lifecycle = {
-  memberId: string; type: string; status: string; exitReason: string | null; exemptionProofUntil: string | null
+  memberId: string; type: string; status: string; exitReason: string | null
   terminationLetterAvailable: boolean; typeChanges: TypeChange[]
   targets: { type: string; label: string; decidedBy: string; warnings: string[] }[]
   openClaims: { id: string; year: number; reference: string; outstanding: number; dueDate: string }[]
@@ -16,6 +17,7 @@ type Lifecycle = {
 /** Member type history and change by resolution (UC-M-04, UC-M-11), payer of the household, termination letter (UC-M-05). */
 export default function MemberLifecycle({ memberId, resolutions, onChanged }: { memberId: string; resolutions: Resolution[]; onChanged: () => void }) {
   const [data, loadError, reload] = useLoad(() => api.get<Lifecycle>(`/api/members/${memberId}/lifecycle`), [memberId])
+  const [writeOffs] = useLoad(() => api.get<WriteOff[]>(`/api/members/${memberId}/write-offs`), [memberId])
   const [targetType, setTarget] = useState('')
   const [resolutionId, setResolutionId] = useState('')
   const [confirmed, setConfirmed] = useState(false)
@@ -29,8 +31,6 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
 
   return (
     <>
-      {data.exemptionProofUntil && <dl className="facts"><dt>Nachweis gültig bis</dt><dd>{date(data.exemptionProofUntil)}</dd></dl>}
-
       {data.household.length > 0 && <>
         <h3>Haushalt</h3>
         {data.householdWarning && <p className="warning">{data.householdWarning}</p>}
@@ -66,6 +66,11 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
         <h3>Offene Forderungen</h3>
         <p className="muted">Ein Wechsel der Mitgliedsart löscht keine bestehende Forderung.</p>
         <ul>{data.openClaims.map(c => <li key={c.id}>{c.reference}: {eur(c.outstanding)} offen, fällig {date(c.dueDate)}</li>)}</ul>
+      </>}
+
+      {writeOffs != null && writeOffs.length > 0 && <>
+        <h3>Abgeschriebene Forderungen</h3>
+        <ul>{writeOffs.map(w => <li key={w.claimId}>{w.reference}: {eur(w.amount)} am {date(w.at)} von {w.by}. <span className="muted">{w.reason}{w.resolution && ` (${w.resolution})`}</span></li>)}</ul>
       </>}
 
       {data.typeChanges.length > 0 && <>

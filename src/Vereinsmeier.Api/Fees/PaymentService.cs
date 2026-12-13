@@ -30,7 +30,8 @@ public sealed class FeePayment : IAudited
     public Guid? BankTransactionId { get; set; }
 }
 
-public sealed record ManualPaymentInput(PaymentKind Kind, DateOnly Date, decimal Amount, string? Note, Guid? AccountId, Guid? ReceiptId);
+/// <param name="WrittenOff">The person knows that the claim was written off and decides that the payment still belongs to it.</param>
+public sealed record ManualPaymentInput(PaymentKind Kind, DateOnly Date, decimal Amount, string? Note, Guid? AccountId, Guid? ReceiptId, bool WrittenOff = false);
 
 /// <summary>Manual and cash payments of fee claims. Partial payments keep the claim open with the remaining amount.</summary>
 public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor actor, TimeProvider clock)
@@ -39,13 +40,17 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await BookingLock.SharedAsync(db, ct);
+        if (input.ReceiptId is { } used) await ReceiptLinks.RequireFreeAsync(db, used, ct);
         var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Forderung nicht gefunden.");
-        if (claim.Status != ClaimStatus.Open) throw new DomainException("Die Forderung ist nicht mehr offen.");
+        if (claim.Status == ClaimStatus.Cancelled && !input.WrittenOff)
+            throw new DomainException("Diese Forderung wurde abgeschrieben. Bitte bestätigen, dass die Zahlung trotzdem dazu gehört.");
+        if (claim.Status != ClaimStatus.Open && !(claim.Status == ClaimStatus.Cancelled && input.WrittenOff)) throw new DomainException("Die Forderung ist nicht mehr offen.");
         if (input.Amount <= 0) throw new DomainException("Betrag muss größer als 0 sein.");
         InputRules.RequireAmount(input.Amount);
         InputRules.RequireDate(input.Date, "Zahlungsdatum");
-        if (input.Amount > claim.Outstanding)
-            throw new DomainException($"Betrag übersteigt den offenen Betrag von {claim.Outstanding:0.00} €.");
+        // After a write-off nothing is owed any more, but the rest can still be paid; the write-off itself stays as it was.
+        var rest = claim.Amount - claim.PaidAmount;
+        if (input.Amount > rest) throw new DomainException($"Betrag übersteigt den offenen Betrag von {rest:0.00} €.");
         var today = ClubTime.Today(clock);
         if (input.Date > today) throw new DomainException("Das Zahlungsdatum darf nicht in der Zukunft liegen.");
         var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();

@@ -6,7 +6,8 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
 
-public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference);
+/// <param name="WithoutEmail">The notice has to be printed.</param>
+public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference, string CategoryLabel, bool WithoutEmail);
 
 /// <param name="Exempt">Members without a fee because of their type.</param>
 public sealed record FeeRunNotices(List<string> Exempt, List<string> Warnings);
@@ -33,7 +34,8 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
             .Select(m =>
             {
                 var cat = FeeRules.EffectiveCategory(m, dueDate, Club);
-                return new FeeRunPreviewLine(m.Id, m.Number!.Value, m.FullName, cat.Key, cat.Amount, FeeRules.Reference(Club, year, m.Number.Value));
+                return new FeeRunPreviewLine(m.Id, m.Number!.Value, m.FullName, cat.Key, cat.Amount, FeeRules.Reference(Club, year, m.Number.Value),
+                    cat.Label, string.IsNullOrWhiteSpace(m.Email));
             })
             .ToList();
     }
@@ -80,7 +82,7 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         var memberIds = open.Select(c => c.MemberId).Distinct().ToList();
         var members = await db.Members.Where(m => memberIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
         var matches = PaymentMatcher.Match(fresh, open, members,
-            await db.MembershipApplications.Where(a => a.Reference != null).Select(a => a.Reference!).ToListAsync(ct));
+            await db.MembershipApplications.Where(a => a.Reference != null).Select(a => a.Reference!).ToListAsync(ct), await ClaimWriteOffService.ReferencesAsync(db, ct));
         matches.ForEach(PaymentMatcher.Apply);
         await cash.BookBankTransactionsAsync(fresh, ct);
         await db.SaveChangesAsync(ct);
@@ -114,12 +116,13 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
     public async Task<List<DunningAction>> DueDunningAsync(DateOnly today, CancellationToken ct = default)
     {
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
-        return Dunning.Due(open, today, Club);
+        return Dunning.Due(open, today, Club, await Dunning.SkipAsync(db, today, ct));
     }
 
     public async Task<List<FeeClaim>> TerminationSuggestionsAsync(DateOnly today, CancellationToken ct = default)
     {
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
-        return open.Where(c => Dunning.SuggestTermination(c, today, Club)).ToList();
+        var skip = await Dunning.SkipAsync(db, today, ct);
+        return open.Where(c => !skip.Contains(c.MemberId) && Dunning.SuggestTermination(c, today, Club)).ToList();
     }
 }

@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
@@ -7,11 +9,12 @@ public sealed record DunningAction(FeeClaim Claim, DunningLevelOption Level);
 public static class Dunning
 {
     /// <summary>Claims that reach a higher dunning level today. Only the highest due level is sent.</summary>
-    public static List<DunningAction> Due(IEnumerable<FeeClaim> claims, DateOnly today, ClubOptions club)
+    /// <param name="skip">Members who get no reminders, see <see cref="SkipAsync"/>.</param>
+    public static List<DunningAction> Due(IEnumerable<FeeClaim> claims, DateOnly today, ClubOptions club, IReadOnlySet<Guid>? skip = null)
     {
         var levels = club.DunningLevels.OrderBy(l => l.Level).ToList();
         var result = new List<DunningAction>();
-        foreach (var c in claims.Where(c => c.Status == ClaimStatus.Open && c.Outstanding > 0 && !c.DunningPaused))
+        foreach (var c in claims.Where(c => c.Status == ClaimStatus.Open && c.Outstanding > 0 && skip?.Contains(c.MemberId) != true))
         {
             var reached = levels.LastOrDefault(l => c.DueDate.AddDays(l.DaysAfterDue) <= today);
             if (reached is not null && reached.Level > c.DunningLevel)
@@ -19,6 +22,14 @@ public static class Dunning
         }
         return result;
     }
+
+    /// <summary>
+    /// People who get neither reminders nor a termination suggestion today: those with a dunning pause and those who
+    /// are no longer members. Their claims stay open; the Kassier decides what happens to them.
+    /// </summary>
+    public static async Task<HashSet<Guid>> SkipAsync(VereinsDb db, DateOnly today, CancellationToken ct = default) =>
+        (await DunningPauseService.InForce(db, today).Select(p => p.MemberId)
+            .Union(db.Members.Where(m => m.Status != MemberStatus.Active).Select(m => m.Id)).ToListAsync(ct)).ToHashSet();
 
     public static void MarkSent(DunningAction a, DateOnly today)
     {

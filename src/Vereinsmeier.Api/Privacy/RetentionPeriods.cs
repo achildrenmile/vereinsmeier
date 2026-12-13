@@ -37,12 +37,13 @@ public static class RetentionPeriods
             ProcessingTemplates.Fees =>
             [
                 $"Zahlername, IBAN und Verwendungszweck zugeordneter Zahlungen: Entfernung nach {Years(financial)} ab Ende des Kalenderjahres (§ 132 BAO), sofern das Mitglied anonymisiert ist.",
-                "Beitragsvorschreibungen bleiben ohne Namen erhalten.",
+                "Beitragsvorschreibungen bleiben ohne Namen erhalten. Mahnpausen und die Begründung einer Abschreibung: Löschung mit der Anonymisierung des Mitglieds.",
                 "Bankzeilen ohne Zuordnung zu einem Mitglied löscht die App nicht automatisch.",
             ],
             ProcessingTemplates.Cash =>
             [
                 $"Buchungen und Belege: Aufbewahrung mindestens {financial} Jahre ab Ende des Kalenderjahres (§ 132 BAO).",
+                "Wer eine Buchung erfasst oder freigegeben hat (Name, Benutzerkonto, Funktion, Zeitpunkt), bleibt als Teil der Buchung erhalten.",
                 "Belege und Buchungen ohne Bezug zu einem Mitglied löscht die App danach nicht automatisch; die Löschung erfolgt von Hand.",
             ],
             ProcessingTemplates.Auditors =>
@@ -78,7 +79,7 @@ public static class RetentionPeriods
             ],
             ProcessingTemplates.Inventory =>
             [
-                $"Ausleihen: Der Bezug zur Person entfällt mit der Anonymisierung des Mitglieds ({Months(club.PersonalDataRetentionMonths)} nach dem Austritt).",
+                $"Ausleihen und Verantwortung für Gegenstände: Der Bezug zur Person entfällt mit der Anonymisierung des Mitglieds ({Months(club.PersonalDataRetentionMonths)} nach dem Austritt).",
             ],
             ProcessingTemplates.Mail =>
             [

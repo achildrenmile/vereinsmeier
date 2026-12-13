@@ -23,13 +23,14 @@ Für das Präsidium:
 - **Mitglieder**: Zahl der aktiven Mitglieder, darunter aufgeteilt nach Mitgliedsart.
 - **Offene Anträge**: Zahl der Anträge, über die noch entschieden werden muss. Darunter siehst du, wie viele angenommen sind und noch auf die Zahlung warten, und wie viele ältere Anträge es noch unter **Mitglieder** gibt.
 - **Übernahme, noch offen**: erscheint nur, solange bei der Übernahme alter Listen noch Daten liegen. Der Hinweis nennt das Datum, an dem nicht übernommene Daten gelöscht werden. Wird es knapp, ist der Text rot.
-- Warnungen zu Funktionen, zur Rechnungsprüfung und zur [Übergabe](/hilfe/uebergabe) erscheinen als eigene Hinweise oben. Ist die [Jahresprüfung](/hilfe/jahrespruefung-datenschutz) des Datenschutzes fällig, steht das auch dort.
+- Warnungen zu Funktionen, zur Rechnungsprüfung und zur [Übergabe](/hilfe/uebergabe) erscheinen als eigene Hinweise oben. Ist die [Jahresprüfung](/hilfe/jahrespruefung-datenschutz) des Datenschutzes fällig, steht das auch dort. Überfällige Ausleihen und fällige Prüfungen aus dem [Inventar](/hilfe/inventar) ebenso.
 
 Für Kassier und Präsidium:
 
 - **Beiträge … offen**: Zahl der offenen Beitragsvorschreibungen und der Betrag, der noch fehlt. Ab Oktober zeigt die Kachel schon das nächste Jahr.
 - **Belege zu prüfen**: Zahl der Belege, die noch auf eine Prüfung warten.
 - **Zahlungen ohne Zuordnung**: Zahl der Bankeingänge, die noch keinem Beitrag zugeordnet sind.
+- **Offene Freigaben**: Ausgaben über der Freigabegrenze, die auf eine Freigabe warten. Die Kachel zeigt, wie viele auf dich warten.
 
 **Offene Aufgaben** zeigt dem Präsidium alle Aufgaben, allen anderen unter **Meine offenen Aufgaben** nur die eigenen. Ohne eigene Aufgabe fehlt die Kachel.
 

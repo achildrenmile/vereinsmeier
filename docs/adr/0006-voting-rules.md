@@ -1,6 +1,6 @@
-# ADR 0006: Voting rules for Präsidium resolutions
+# ADR 0006: Voting rules
 
-Status: accepted (2026-12-11)
+Status: accepted (2026-12-11), extended 2026-12-12 (expulsion, statutes, dissolution)
 
 Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and are unit-tested in `VotingRuleTests`.
 
@@ -13,6 +13,18 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 - Simple majority of yes over no; abstentions do not count.
 - Tie: the vote of the chair (`Club:ChairFunction`, default "Präsident") decides.
 - If the chair is conflicted there is **no casting vote**, and no deputy steps in: a tie means the motion is rejected. The same applies when the chair abstained or did not vote.
+
+## Expulsion of a member
+- The exit reason "expulsion" needs a **unanimous** Präsidium resolution: everybody present who may vote is recorded with yes. A no, an abstention or a missing vote is not unanimous. There is no casting vote in this case, because a tie already has a no. Termination because of arrears keeps the ordinary Präsidium resolution.
+- The member concerned does not vote and does not count, and neither do members with a conflict of interest. If more votes are recorded than others were present, the app refuses and says so.
+- Who was absent is not needed: the quorum was checked when the meeting decided. A circular resolution or a resolution entered without a meeting has no attendance, so the whole Präsidium counts: the group fixed at the start, or whoever held a term on the day of the resolution (ADR 0012).
+- Checked when the exit is recorded; the message shows the counts.
+- Configurable: `Club:Majorities:UnanimousExpulsion` (default `true`).
+
+## Statutes and dissolution (general assembly)
+- Changing the statutes and dissolving the association need two thirds of the valid votes: `3 * yes >= 2 * (yes + no)`. Abstentions do not count, at least one yes is needed, and there is no casting vote.
+- The kind of resolution is chosen when it is recorded; the default is the ordinary one with a simple majority. Kind and majority are stored with the resolution and shown in register, minutes and PDF.
+- Configurable: `Club:Majorities:QualifiedYesParts` and `QualifiedOfParts` (default 2 and 3). Existing resolutions are not evaluated again.
 
 ## § 15.3 business
 - Business between the club and a Präsidium member needs a yes from every Präsidium member without a conflict (`RequiresAllPraesidium`). In a meeting the tool refuses to record it otherwise; in a circular resolution the result is "rejected".

@@ -3,6 +3,7 @@ import { api } from '../api'
 import type { Member } from './Members'
 import { typeShort } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import Motions from '../governance/Motions'
 import { AgendaSuggestions } from '../offices/Panels'
 import { MeetingRecord, MeetingResolutionForm, NotStarted, useStarted } from '../governance/MeetingExtras'
 import { MeetingTasks, TaskAgendaSuggestions } from '../tasks/Panels'
@@ -76,6 +77,7 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
         <button className="secondary" disabled={busy || !started} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
         <MeetingResolutionForm meetingId={m.id} startsAt={m.startsAt} body={m.body} votingTypes={m.votingTypes} onSaved={() => setVersion(v => v + 1)} />
       </>}
+      {m.body === 'GeneralAssembly' && <Motions meetingId={m.id} closed={m.closedAt != null} />}
       {m.invitationSentAt && <MeetingRecord meetingId={m.id} startsAt={m.startsAt} version={version} onClosed={onDone} />}
       {m.invitationSentAt && <MeetingTasks meetingId={m.id} agenda={m.agenda} version={version} />}
       <ErrorBox error={error} />

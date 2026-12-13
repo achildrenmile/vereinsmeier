@@ -35,6 +35,7 @@ internal sealed class TestDatabase
         .AddInterceptors(new AuditInterceptor(new SwitchableActor(actor), Clock)).Options);
 
     public CashService Cash(VereinsDb db, string actor = "kassier") => new(db, new SwitchableActor(actor), Clock, Options.Create(Club));
+    public ExpenseApprovalService Approvals(VereinsDb db, string actor) => new(db, new SwitchableActor(actor), Clock, Options.Create(Club));
     public FeeService Fees(VereinsDb db, string actor = "kassier") => new(db, Options.Create(Club), Cash(db, actor));
     public PaymentService Payments(VereinsDb db, string actor = "kassier") => new(db, Cash(db, actor), new SwitchableActor(actor), Clock);
     public ReceiptService Receipts(VereinsDb db, string actor = "kassier") => new(db, Store, Clock, new SwitchableActor(actor));

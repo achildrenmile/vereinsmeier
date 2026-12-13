@@ -52,12 +52,12 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
     .UseSnakeCaseNamingConvention()
     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 builder.Services.AddScoped<MemberService>();
-builder.Services.AddScoped<ResolutionService>();
+builder.Services.AddScoped<ResolutionService>().AddScoped<DirectResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
-builder.Services.AddScoped<FeeService>();
-builder.Services.AddScoped<CashService>();
+builder.Services.AddScoped<FeeService>().AddFeePeople();
+builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>().AddScoped<ExpenseApprovalService>();
 builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
-builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<InventoryService>().AddInventoryEditing();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
@@ -180,7 +180,7 @@ members.MapPost("/{id:guid}/exit", async (Guid id, ExitInput input, MemberServic
 var resolutions = api.MapGroup("/resolutions").RequireAuthorization(Policies.Praesidium);
 resolutions.MapGet("/", async (VereinsDb db, CancellationToken ct) =>
     (await db.Resolutions.OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
-resolutions.MapPost("/", async (ResolutionInput input, ResolutionService s, CancellationToken ct) =>
+resolutions.MapPost("/", async (DirectResolutionInput input, DirectResolutionService s, CancellationToken ct) =>
     ResolutionDto.From(await s.RecordAsync(input, ct)));
 
 // Meetings
@@ -243,9 +243,7 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
     await s.AssignAsync(id, input.ClaimId, ct);
     return Results.NoContent();
 });
-fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
-    await s.TerminationSuggestionsAsync(ClubTime.Today(clock), ct));
-api.MapPaymentEndpoints();
+api.MapPaymentEndpoints().MapFeePeople();
 
 // Receipts
 var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
@@ -274,9 +272,8 @@ cashRead.MapGet("/accounts", async (HttpContext http, VereinsDb db, Cancellation
 cash.MapPost("/accounts", async (CashAccount input, CashService s, CancellationToken ct) => await s.AddAccountAsync(input, ct));
 cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
     await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct)).FiscalYear(FiscalYearFrom.Query);
-cash.MapPost("/entries", async (EntryInput input, CashService s, CancellationToken ct) => await s.AddAsync(input, ct));
-cash.MapPost("/entries/{id:guid}/approve", async (Guid id, CashService s, CancellationToken ct) => await s.ApproveAsync(id, ct));
-cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, CashService s, CancellationToken ct) =>
+cash.MapPost("/entries", async (EntryInput input, ReceiptLinkService s, CancellationToken ct) => await s.AddEntryAsync(input, ct));
+cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, ReceiptLinkService s, CancellationToken ct) =>
     await s.CategorizeAsync(id, input.Category, input.ReceiptId, ct));
 cashRead.MapGet("/years/{year:int}/report", async (int year, CashService s, CancellationToken ct) => await s.ReportAsync(year, ct));
 cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, CancellationToken ct) =>
@@ -284,6 +281,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
 api.MapCashAudit().MapAuditors().MapOffices().MapHandover();
+api.MapReceiptLinks().MapExpenseApprovals();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
@@ -307,6 +305,7 @@ inventory.MapGet("/{id:guid}/label.png", async (Guid id, VereinsDb db, IConfigur
         ? Results.File(InventoryService.LabelQr(cfg["PublicUrl"] ?? "http://localhost:5173", item), "image/png")
         : Results.NotFound());
 inventory.MapInventoryPhotos();
+api.MapInventoryEditing();
 inventory.MapGet("/overdue", async (InventoryService s, CancellationToken ct) => await s.OverdueAsync(ct));
 inventory.MapGet("/checks-due", async (InventoryService s, int? days, CancellationToken ct) => await s.ChecksDueAsync(days ?? 30, ct));
 
