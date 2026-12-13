@@ -40,8 +40,8 @@ echo "commit;" >&"${SQL[1]}"; echo '\q' >&"${SQL[1]}"
 wait "$SQL_PID" || true; trap - EXIT
 
 # 2. files, after the database: a row of the dump never points to a file that is not in the archive yet
-( cd "$STORAGE_DIR" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sed 's#  \./#\t#; s#^#file\t#' ) >>"$out/manifest.tsv"
-tar -C "$STORAGE_DIR" -czf "$out/storage.tar.gz" .
+( cd "$STORAGE_DIR" && find . -path ./archive-work -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sed 's#  \./#\t#; s#^#file\t#' ) >>"$out/manifest.tsv"
+tar -C "$STORAGE_DIR" --exclude=./archive-work -czf "$out/storage.tar.gz" .
 
 # 3. Keycloak, its own database
 if [ -n "${KC_PGURL:-}" ]; then pg_dump --format=custom --no-owner --no-privileges --file="$out/keycloak.dump" "$KC_PGURL"; fi

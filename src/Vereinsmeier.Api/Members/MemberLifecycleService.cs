@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Members;
@@ -39,7 +40,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         await db.Entry(member).ReloadAsync(ct);
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur bei aktiven Mitgliedern kann die Art geändert werden.");
         if (member.Type == to) throw new DomainException("Das Mitglied hat diese Art bereits.");
-        var resolution = await db.Resolutions.FindAsync([resolutionId], ct);
+        var resolution = await ResolutionLookup.FindAsync(db, resolutionId, ResolutionUse.Decision, ct);
         MemberLifecycleRules.RequireAdoptedResolution(resolution, MemberTypes.DecidedBy(Club, member.Type, to), "Die Änderung der Mitgliedsart");
         if (resolutionId == member.AdmissionResolutionId || resolutionId == member.TakeoverResolutionId || await db.MemberTypeChanges.AnyAsync(c => c.MemberId == memberId && c.ResolutionId == resolutionId, ct))
             throw new DomainException("Dieser Beschluss wurde für dieses Mitglied bereits verwendet.");
@@ -165,7 +166,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
     {
         var m = await db.Members.FindAsync([memberId], ct);
         if (m is null || !MemberLifecycleRules.HasTerminationLetter(m)) return null;
-        var resolution = await db.Resolutions.FindAsync([m.ExitResolutionId!.Value], ct);
+        var resolution = await ResolutionLookup.FindAsync(db, m.ExitResolutionId!.Value, ResolutionUse.HistoricalSource, ct);
         if (resolution is null) return null;
         var open = m.ExitReason == ExitReason.Arrears
             ? await db.FeeClaims.Where(c => c.MemberId == m.Id && c.Status == ClaimStatus.Open).OrderBy(c => c.Year).ToListAsync(ct)

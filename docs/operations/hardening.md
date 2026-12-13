@@ -138,7 +138,8 @@ resources:
   limits:   { memory: 1Gi }
 ```
 
-- [ ] API: writable `emptyDir` on `/tmp` (OCR temporary files); the file store (receipts, photos) is a separate volume.
+- [ ] API: writable `emptyDir` on `/tmp` (OCR temporary files); the file store (receipts, photos, paper archive scans) is a separate volume.
+- [ ] Paper archive: the worker role runs the reading of scans (`Club:Archive`: limits for file, pages and batch, see ADR 0016). Scans are kept unchanged; they contain personal data of third parties, so back them up like receipts and restrict access to the Präsidium. Cutting a scan (anonymisation, retention, discarded pages) needs `pdftoppm` and `pdfinfo` (poppler-utils, called as separate programs; `Club:Archive:RenderCommand` and `InfoCommand`); without them no page can be removed and the open task shows. `prlimit` (util-linux) is required: without it no page is drawn. `Club:Archive:RenderMemoryMiB` (default 512) limits the address space of one run and has to stay below the memory limit of the container. The renderer works in `archive-work` below the file store.
 - [ ] API and worker: PDF receipts are read in extra processes of up to 384 MB each. With the memory limit above set
       `Receipts:Ocr:MaxParallel` to 1, or raise the limit.
 - [ ] Web: writable `emptyDir` on `/tmp` (rendered nginx configuration); `config.json` is mounted read-only.

@@ -110,6 +110,7 @@ public static class PersonalData
                 .Join(db.Meetings, i => i.MeetingId, m => m.Id, (i, m) => new { i, m }).OrderBy(x => x.m.StartsAt)
                 .Select(x => new { x.m.StartsAt, byMail = x.i.SentMailId != null, letterDeliveredOn = x.i.DeliveredOn }).ToListAsync(ct),
             auditReports = await AuditReportsAsync(db, [member.FullName], ct),
+            paperArchive = await Archive.ArchivePersonalData.ExportAsync(db, id, ct),
             recordedPayments = (await db.FeePayments.AsNoTracking().Where(p => claimIds.Contains(p.ClaimId)).OrderBy(p => p.PaymentDate).ToListAsync(ct))
                 .Select(p => new { p.ClaimId, Kind = p.Kind.ToString(), p.PaymentDate, p.Amount, p.Note }),
             circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))

@@ -142,7 +142,7 @@ public sealed class MembershipEndingService(VereinsDb db, ICurrentActor actor, T
     public async Task<EndingDto?> GetAsync(Guid memberId, CancellationToken ct = default)
     {
         var e = await db.MembershipEndings.AsNoTracking().Where(x => x.MemberId == memberId).OrderByDescending(x => x.RecordedAt).FirstOrDefaultAsync(ct);
-        if (e is null || await db.Members.FindAsync([memberId], ct) is not { } m || await db.Resolutions.FindAsync([e.ResolutionId], ct) is not { } r) return null;
+        if (e is null || await db.Members.FindAsync([memberId], ct) is not { } m || await ResolutionLookup.FindAsync(db, e.ResolutionId, ResolutionUse.HistoricalSource, ct) is not { } r) return null;
         var reasons = await db.EndingReasons.AsNoTracking().Where(x => x.EndingId == e.Id).OrderByDescending(x => x.WrittenAt).Select(x => new EndingReasonDto(x.Text, x.WrittenAt, x.WrittenBy)).ToListAsync(ct);
         var failed = e.InformedBy == EndingNotice.Email && (await FailedMailsAsync([memberId], ct)).Contains(memberId);
         return new(e.Reason.ToString(), r.Id, r.Label, r.Date, e.MeetingOn, e.RecordedAt, e.RecordedBy, reasons, e.InformedOn, e.InformedBy?.ToString(), e.InformedRecordedBy,
@@ -172,7 +172,7 @@ public sealed class MembershipEndingService(VereinsDb db, ICurrentActor actor, T
     {
         var (_, ending) = await FindAsync(memberId, ct);
         if (!Enum.IsDefined(input.By)) throw new DomainException("Bitte angeben, wie das Mitglied informiert wurde.");
-        var decided = (await db.Resolutions.FindAsync([ending.ResolutionId], ct))!.Date;
+        var decided = (await ResolutionLookup.FindAsync(db, ending.ResolutionId, ResolutionUse.HistoricalSource, ct))!.Date;
         if (input.On > Today) throw new DomainException("Das Datum der Information darf nicht in der Zukunft liegen.");
         if (input.On < decided) throw new DomainException($"Das Datum der Information liegt vor dem Beschluss vom {decided:dd.MM.yyyy}.");
         Inform(ending, input.On, input.By);

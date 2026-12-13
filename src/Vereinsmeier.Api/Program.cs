@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Archive;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.CircularMails;
@@ -21,6 +22,7 @@ using Vereinsmeier.Api.Tasks;
 
 // Reads one PDF in a process of its own, see PdfContent.
 if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
+if (args is [ArchivePdf.Argument, var page, var archivePixels]) return await ArchivePdf.RunAsync(page, archivePixels);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o =>
@@ -62,6 +64,7 @@ builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
 builder.Services.AddScoped<InventoryService>().AddInventoryEditing();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
+builder.Services.AddOptions<ClubOptions>().PostConfigure<IConfiguration>((o, c) => o.Archive.RenderPath ??= Path.Combine(c["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier"), "archive-work"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
 builder.Services.AddDataProtection()
     .SetApplicationName("vereinsmeier")
@@ -92,7 +95,7 @@ if (role is "worker" or "all")
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors().AddHandover();
-builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails().AddTasks();
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails().AddTasks().AddArchive(runWorker: role is "worker" or "all");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -158,7 +161,7 @@ app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.CheckYear);
 api.MapMemberLifecycle();
-api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
+api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover().MapArchive();
 api.MapGovernance();
 api.MapAssemblyInvitations();
 api.MapPrivacy();
@@ -181,8 +184,9 @@ members.MapPost("/{id:guid}/exit", async (Guid id, ExitInput input, MemberServic
 
 // Resolutions
 var resolutions = api.MapGroup("/resolutions").RequireAuthorization(Policies.Praesidium);
-resolutions.MapGet("/", async (VereinsDb db, CancellationToken ct) =>
-    (await db.Resolutions.OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
+// Taken-over resolutions are listed only for the places where an old decision is the real source (?historic=true).
+resolutions.MapGet("/", async (VereinsDb db, bool? historic, CancellationToken ct) =>
+    (await db.Resolutions.Where(r => historic == true || !r.Historic).OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
 resolutions.MapPost("/", async (DirectResolutionInput input, DirectResolutionService s, CancellationToken ct) =>
     ResolutionDto.From(await s.RecordAsync(input, ct)));
 

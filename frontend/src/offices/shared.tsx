@@ -5,7 +5,7 @@ import type { Resolution } from './model'
 
 /** Adopted resolutions, optionally of one body. */
 export function AdoptedResolution({ body, value, onChange, label }: { body?: 'GeneralAssembly' | 'Praesidium'; value: string; onChange: (id: string, r?: Resolution) => void; label?: string }) {
-  const [list] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
+  const [list] = useLoad(() => api.get<Resolution[]>('/api/resolutions?historic=true'))
   const usable = (list ?? []).filter(r => r.outcome === 'Adopted' && (!body || r.body === body))
   return (
     <>

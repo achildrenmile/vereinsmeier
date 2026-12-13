@@ -24,6 +24,7 @@ public static class ProcessingTemplates
     public const string CircularMails = "circular-mails";
     public const string Login = "login";
     public const string Privacy = "privacy";
+    public const string Archive = "archive";
 
     public const string Todo = "[bitte ergänzen";
 
@@ -130,5 +131,11 @@ public static class ProcessingTemplates
             "Anfragende Personen, Mitglieder, Kontaktperson für Datenschutz",
             "Name, E-Mail, Art und Inhalt der Anfrage, Art der Identitätsprüfung, Antwort, Fristen; Erklärungen mit Textversion, Zeitpunkt und Widerruf",
             "Intern: Präsidium, Kontaktperson für Datenschutz. Extern: im Anlassfall die Datenschutzbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
+        new(Archive, "Papierarchiv: gescannte Unterlagen des Vereins",
+            "Ablage der gescannten Unterlagen aus dem Ordner des Vereins (Beschlüsse, Protokolle, Belege, Anträge, Verträge, Schreiben); Texterkennung auf dem eigenen Server, Vorschlag von Art, Datum, Titel und Personen, Klärung und Ablage durch eine Person",
+            "Art. 6 Abs. 1 lit. c DSGVO (VerG, § 132 BAO); Art. 6 Abs. 1 lit. f DSGVO (Nachweis der Vereinsgeschichte und der Mitgliedschaft)",
+            "Mitglieder, ehemalige Mitglieder, Antragstellende, Vertragspartner, Absender und Empfänger von Schreiben, in Beschlüssen und Protokollen genannte Personen",
+            "Der Scan mit allem, was auf dem Papier steht; der erkannte Text bis zur Entscheidung; Art, Datum, Titel und verknüpfte Personen; Ablage mit Person und Zeitpunkt",
+            "Intern: nur Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting]"),
     ];
 }

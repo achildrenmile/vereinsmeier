@@ -152,7 +152,7 @@ public sealed class TakeoverExecution(VereinsDb db, IOptions<ClubOptions> option
     private async Task RequireResolutionAsync(TakeoverState state, Guid? id, CancellationToken ct)
     {
         if (id is null) return;
-        var r = await db.Resolutions.FindAsync([id.Value], ct);
+        var r = await ResolutionLookup.FindAsync(db, id.Value, ResolutionUse.Decision, ct);
         // Which body has to decide about a member type is checked per person.
         MemberLifecycleRules.RequireAdoptedResolution(r, r?.Body ?? ResolutionBody.Praesidium, "Die Übernahme");
         resolution = r;

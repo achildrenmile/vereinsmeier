@@ -11,7 +11,7 @@ export const Area = ({ label, value, onChange, rows = 3, hint }: { label: string
 
 /** Optional link to an adopted resolution. */
 export function ResolutionSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const [list] = useLoad(() => api.get<{ id: string; label: string; title: string; outcome: string }[]>('/api/resolutions'))
+  const [list] = useLoad(() => api.get<{ id: string; label: string; title: string; outcome: string }[]>('/api/resolutions?historic=true'))
   return (
     <Field label="Beschluss (optional)">
       <select value={value} onChange={e => onChange(e.target.value)}>

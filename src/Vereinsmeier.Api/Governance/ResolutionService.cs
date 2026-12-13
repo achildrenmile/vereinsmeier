@@ -84,7 +84,8 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
         var yearStart = new DateOnly(today.Year, 1, 1);
         r.Date = today;
         r.Number = (await db.Resolutions
-            .Where(x => x.Body == r.Body && x.Date >= yearStart)
+            // Taken-over resolutions have a series of their own and do not count here.
+            .Where(x => x.Body == r.Body && x.Date >= yearStart && !x.Historic)
             .MaxAsync(x => (int?)x.Number, ct) ?? 0) + 1;
         db.Resolutions.Add(r);
         if (r.Outcome == ResolutionOutcome.Adopted) db.TaskQuestions.Add(new() { ResolutionId = r.Id });
@@ -98,6 +99,8 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
         var r = await db.Resolutions.FindAsync([id], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
         if (Majorities.IsEnding(r.Kind) && !r.MemberIds.ToHashSet().SetEquals(memberIds ?? []))
             throw new DomainException("Wen dieser Beschluss betrifft, steht seit der Sitzung fest und kann nicht geändert werden.");
+        // A taken-over resolution cannot be the reason for a booking of today.
+        if (r.Historic && cashEntryIds is { Count: > 0 }) ResolutionLookup.Require(r, ResolutionUse.Decision);
         await SetLinksAsync(r, memberIds, cashEntryIds, ct);
         await db.SaveChangesAsync(ct);
         return r;

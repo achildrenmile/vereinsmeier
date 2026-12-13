@@ -10,7 +10,7 @@ mail outbox), once with one database account and once with two (owner and `vm_ap
 | Part | Where it lives | How |
 |---|---|---|
 | Application database | PostgreSQL | `pg_dump --format=custom --no-owner --no-privileges`, with the owner account or a read-only account (`pg_read_all_data`). `vm_app` cannot dump. |
-| File storage | `Storage__Root` (volume) | Receipts (`inbox/`, `archive/`), application proofs, inventory photos, processor agreements, and `keys/` (the data protection keys). One archive, taken after the database dump. |
+| File storage | `Storage__Root` (volume) | Receipts (`inbox/`, `archive/`), application proofs, inventory photos, processor agreements, and `keys/` (the data protection keys). One archive, taken after the database dump. The folder `archive-work/` (temporary pictures of the paper archive, removed after an hour) is left out of the archive and of the manifest. |
 | Keycloak | its own PostgreSQL database | `pg_dump --format=custom` with Keycloak's own account. Restore into the same Keycloak version. |
 | Configuration and secrets | secret store, deployment files | Connection strings, `Identity__ClientSecret`, SMTP and IMAP settings, club settings in the deployment. Not in the dump, not in the script. |
 | Database accounts | PostgreSQL | Not part of a dump. Keep the commands that create the owner and `vm_app` (see [hardening.md](hardening.md#2-database-one-account-to-migrate-one-to-run)). |

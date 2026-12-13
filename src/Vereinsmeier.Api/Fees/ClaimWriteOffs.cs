@@ -41,7 +41,7 @@ public sealed class ClaimWriteOffService(VereinsDb db, ICurrentActor actor, Time
         var reason = Input.Required(input.Reason, "Begründung", 500);
         if (input.ResolutionId is { } rid)
         {
-            var resolution = await db.Resolutions.FindAsync([rid], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+            var resolution = await ResolutionLookup.FindAsync(db, rid, ResolutionUse.Decision, ct) ?? throw new DomainException("Beschluss nicht gefunden.");
             if (resolution.Outcome != ResolutionOutcome.Adopted) throw new DomainException("Dieser Beschluss wurde nicht angenommen.");
         }
         await using var tx = await db.Database.BeginTransactionAsync(ct);

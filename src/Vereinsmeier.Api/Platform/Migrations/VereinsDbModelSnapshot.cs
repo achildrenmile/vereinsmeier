@@ -397,6 +397,312 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("onboarding_items", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchiveBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_archive_batches");
+
+                    b.ToTable("archive_batches", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchiveDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<DateTimeOffset?>("FiledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("filed_at");
+
+                    b.Property<string>("FiledBy")
+                        .HasColumnType("text")
+                        .HasColumnName("filed_by");
+
+                    b.Property<int>("FirstPage")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_page");
+
+                    b.Property<int>("LastPage")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_page");
+
+                    b.PrimitiveCollection<List<Guid>>("PersonIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("person_ids");
+
+                    b.Property<string>("Reasons")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reasons");
+
+                    b.Property<Guid?>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<bool>("RemovalPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("removal_pending");
+
+                    b.Property<Guid?>("ResolutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolution_id");
+
+                    b.Property<DateOnly?>("RetainUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("retain_until");
+
+                    b.Property<Guid>("ScanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scan_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateOnly?>("SuggestedDate")
+                        .HasColumnType("date")
+                        .HasColumnName("suggested_date");
+
+                    b.PrimitiveCollection<List<Guid>>("SuggestedPersonIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("suggested_person_ids");
+
+                    b.Property<string>("SuggestedTitle")
+                        .HasColumnType("text")
+                        .HasColumnName("suggested_title");
+
+                    b.Property<string>("SuggestedType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("suggested_type");
+
+                    b.Property<string>("Title")
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.Property<string>("UnclearReason")
+                        .HasColumnType("text")
+                        .HasColumnName("unclear_reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_archive_documents");
+
+                    b.HasIndex("ScanId")
+                        .HasDatabaseName("ix_archive_documents_scan_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_archive_documents_status");
+
+                    b.ToTable("archive_documents", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchiveFileDeletion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("FailedDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_days");
+
+                    b.Property<DateOnly?>("LastFailedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_failed_on");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storage_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_archive_file_deletions");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_archive_file_deletions_storage_key");
+
+                    b.ToTable("archive_file_deletions", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchivePage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Letters")
+                        .HasColumnType("integer")
+                        .HasColumnName("letters");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<Guid>("ScanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scan_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_archive_pages");
+
+                    b.HasIndex("ScanId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_archive_pages_scan_id_number");
+
+                    b.ToTable("archive_pages", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchiveScan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid?>("ClaimToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_token");
+
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.PrimitiveCollection<List<int>>("ContentPages")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("content_pages");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("Failure")
+                        .HasColumnType("text")
+                        .HasColumnName("failure");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("file_name");
+
+                    b.Property<int>("PageCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("page_count");
+
+                    b.PrimitiveCollection<List<string>>("PageFingerprints")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("page_fingerprints");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<DateTimeOffset?>("ReducedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reduced_at");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storage_key");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<string>("UploadedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("uploaded_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_archive_scans");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_archive_scans_batch_id");
+
+                    b.HasIndex("Sha256")
+                        .IsUnique()
+                        .HasDatabaseName("ix_archive_scans_sha256");
+
+                    b.HasIndex("Status", "UploadedAt")
+                        .HasDatabaseName("ix_archive_scans_status_uploaded_at");
+
+                    b.ToTable("archive_scans", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Auditors.AuditorTerm", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1948,6 +2254,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("abstain");
 
+                    b.Property<Guid?>("ArchiveDocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("archive_document_id");
+
                     b.Property<string>("Body")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1975,6 +2285,18 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("date")
                         .HasColumnName("date");
 
+                    b.Property<DateTimeOffset?>("EnteredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at");
+
+                    b.Property<string>("EnteredBy")
+                        .HasColumnType("text")
+                        .HasColumnName("entered_by");
+
+                    b.Property<bool>("Historic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("historic");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1998,6 +2320,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("integer")
                         .HasColumnName("number");
+
+                    b.Property<string>("OriginalNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("original_number");
 
                     b.Property<string>("Outcome")
                         .IsRequired()
@@ -2041,9 +2367,14 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.HasKey("Id")
                         .HasName("pk_resolutions");
 
-                    b.HasIndex("Body", "Date", "Number")
+                    b.HasIndex("Body", "Number")
                         .IsUnique()
-                        .HasDatabaseName("ix_resolutions_body_date_number");
+                        .HasDatabaseName("ix_resolutions_body_number")
+                        .HasFilter("historic");
+
+                    b.HasIndex("Body", "Historic", "Date", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_resolutions_body_historic_date_number");
 
                     b.ToTable("resolutions", (string)null);
                 });
@@ -4711,6 +5042,36 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_declarations_membership_applications_application_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchiveDocument", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Archive.ArchiveScan", null)
+                        .WithMany()
+                        .HasForeignKey("ScanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_archive_documents_archive_scans_scan_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchivePage", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Archive.ArchiveScan", null)
+                        .WithMany()
+                        .HasForeignKey("ScanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_archive_pages_archive_scans_scan_id");
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Archive.ArchiveScan", b =>
+                {
+                    b.HasOne("Vereinsmeier.Api.Archive.ArchiveBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_archive_scans_archive_batches_batch_id");
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.CircularMails.CircularAttachment", b =>

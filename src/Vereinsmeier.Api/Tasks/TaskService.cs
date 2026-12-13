@@ -70,7 +70,7 @@ public sealed class TaskService(VereinsDb db, TaskPeople people, TaskMails mails
         if (input.ResolutionId is { } resolutionId)
         {
             if (input.MeetingId is not null) throw new DomainException("Eine Aufgabe gehört zu einem Beschluss oder zu einem Punkt der Tagesordnung, nicht zu beidem.");
-            var r = await db.Resolutions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == resolutionId, ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+            var r = await ResolutionLookup.FindAsync(db, resolutionId, ResolutionUse.Decision, ct) ?? throw new DomainException("Beschluss nicht gefunden.");
             if (r.Outcome != ResolutionOutcome.Adopted) throw new DomainException("Aus einem abgelehnten Beschluss folgt keine Aufgabe.");
             t.ResolutionId = r.Id;
             await AnswerAsync(r.Id, TaskAnswer.Task, ct);
@@ -192,7 +192,7 @@ public sealed class TaskService(VereinsDb db, TaskPeople people, TaskMails mails
     }
 
     public static async Task<string?> ResolutionLabelAsync(VereinsDb db, ClubTask t, CancellationToken ct) =>
-        t.ResolutionId is { } id ? (await db.Resolutions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct))?.Label : null;
+        t.ResolutionId is { } id ? (await ResolutionLookup.FindAsync(db, id, ResolutionUse.HistoricalSource, ct))?.Label : null;
 
     /// <summary>The row stays locked until the commit: of two people only the first one can change the state both have seen.</summary>
     public static async Task<ClubTask?> LockAsync(VereinsDb db, Guid id, CancellationToken ct) =>

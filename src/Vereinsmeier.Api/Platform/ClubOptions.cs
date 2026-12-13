@@ -98,6 +98,7 @@ public sealed class ClubOptions
     public Takeover.TakeoverOptions Takeover { get; set; } = new();
     /// <summary>Circular mails to members (UC-N-01).</summary>
     public CircularMails.CircularMailOptions CircularMail { get; set; } = new();
+    public Archive.ArchiveOptions Archive { get; set; } = new();
 }
 
 public sealed class ApplicationOptions

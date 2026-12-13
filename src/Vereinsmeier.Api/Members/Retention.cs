@@ -159,7 +159,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await RemoveAuditorDataAsync(terms, ct);
-        await tx.CommitAsync(ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     private async Task RemoveAuditorDataAsync(List<AuditorTerm> terms, CancellationToken ct)
@@ -193,7 +193,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
     /// <summary>
     /// Anonymises a former member before the period ends, after a person confirmed an erasure request (UC-P-03).
-    /// The caller holds the transaction and the locks of <see cref="LockAsync"/>, and deletes the returned files.
+    /// The caller holds the transaction and the locks of <see cref="LockAsync"/>, and deletes the returned files
+    /// and drains <see cref="Archive.ArchiveFiles"/>.
     /// </summary>
     public async Task<List<string>> AnonymiseNowAsync(Guid memberId, CancellationToken ct = default)
     {
@@ -202,6 +203,10 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         if (await BlockedAsync(m, ct) is { } reason) throw new DomainException(reason);
         return await RemovePersonalDataAsync(m, ct);
     }
+
+    /// <summary>For a caller that holds its own transaction: draws the archive scans of the person first, and says afterwards whether the transaction committed.</summary>
+    public Task PrepareArchiveAsync(Guid memberId, CancellationToken ct = default) => Archive.ArchivePersonalData.PrepareAsync(db, files, club.Value.Archive, log, memberId, ct);
+    public Task FinishArchiveAsync(bool committed) => Archive.ArchiveWork.FinishAsync(db, files, clock, log, committed);
 
     /// <summary>Why the terms of an external auditor cannot be anonymised on request now; null: nothing stands in the way.</summary>
     public async Task<string?> AuditorBlockedAsync(IReadOnlyCollection<AuditorTerm> terms, CancellationToken ct = default)
@@ -225,19 +230,33 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     public static async Task LockAsync(VereinsDb db, CancellationToken ct = default)
     {
         await TakeoverModel.LockAsync(db, ct);
+        await Archive.ArchiveModel.LockAsync(db, ct);
         await Handover.HandoverService.LockAsync(db, ct);
     }
 
     /// <summary>False: something came up since the candidates were read, e.g. a handover was started.</summary>
     private async Task<bool> AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await LockAsync(db, ct);
-        if (await BlockerAsync(m, ct) is not null) return false;
-        var proofs = await RemovePersonalDataAsync(m, ct);
-        await tx.CommitAsync(ct);
+        // Drawn before the transaction: nobody waits for the renderer while locks are held.
+        await Archive.ArchivePersonalData.PrepareAsync(db, files, club.Value.Archive, log, m.Id, ct);
+        List<string> proofs;
+        var committed = false;
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await LockAsync(db, ct);
+            if (await BlockerAsync(m, ct) is not null) return false;
+            proofs = await RemovePersonalDataAsync(m, ct);
+            await tx.CommitAsync(CancellationToken.None);
+            committed = true;
+        }
+        finally
+        {
+            await Archive.ArchiveWork.FinishAsync(db, files, clock, log, committed);
+        }
         if (files is not null)
             foreach (var key in proofs) await files.DeleteAsync(key, ct);
+        await Archive.ArchiveFiles.DrainAsync(db, files, clock, log, ct: ct);
         return true;
     }
 
@@ -318,6 +337,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         await Handover.HandoverPersonalData.AnonymiseAsync(db, m.Id, handoverIdentity, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
+        // Last: it saves on its own (the stored scans are cut), and the steps above look for the links that are removed here.
+        await Archive.ArchivePersonalData.AnonymiseAsync(db, files, clock, club.Value.Archive, m.Id, ct);
         await db.SaveChangesAsync(ct);
         return proofs;
     }

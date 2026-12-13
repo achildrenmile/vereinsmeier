@@ -58,8 +58,8 @@ function RegisterRow({ r, open, onToggle, onChanged }: { r: ResolutionDetail; op
   return <>
     <tr className="clickable" onClick={onToggle}>
       <td>{r.label}<div className="only-sm muted">{date(r.date)}</div><div className="only-sm">{outcome}</div></td><td className="hide-sm">{date(r.date)}</td>
-      <td className="wrap">{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.withoutMeetingReason && <> <Badge tone="warn">ohne Sitzung erfasst</Badge></>}{r.requirement && <div className="muted">{r.requirement}</div>}{r.quorumNote && <div><Badge tone="warn">Beschlussfähigkeit prüfen</Badge></div>}</td>
-      <td className="hide-sm">{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</td>
+      <td className="wrap">{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.withoutMeetingReason && <> <Badge tone="warn">ohne Sitzung erfasst</Badge></>}{r.historic && <div><Badge tone="neutral">übernommen</Badge></div>}{r.requirement && <div className="muted">{r.requirement}</div>}{r.quorumNote && <div><Badge tone="warn">Beschlussfähigkeit prüfen</Badge></div>}</td>
+      <td className="hide-sm">{r.historic ? '–' : <>{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</>}</td>
       <td className="hide-sm">{outcome}</td>
     </tr>
     {open && <tr><td colSpan={5} className="wrap"><ResolutionDetails r={r} onChanged={onChanged} /></td></tr>}
@@ -73,8 +73,9 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
   return (
     <div className="detail">
       <dl className="facts">
-        <dt>Organ</dt><dd>{bodyLabel(r.body)}, {date(r.date)}</dd>
-        <dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – Dirimierung durch den Präsidenten'}</dd>
+        <dt>Organ</dt><dd>{bodyLabel(r.body)}, {date(r.date)}{r.historic && ' (Originaldatum)'}</dd>
+        {r.historic && <><dt>Übernommen</dt><dd>eingetragen am {date(r.enteredAt)} von {r.enteredBy}{r.originalNumber && `, Nummer auf dem Papier: ${r.originalNumber}`}</dd></>}
+        {!r.historic && <><dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – Dirimierung durch den Präsidenten'}</dd></>}
         {r.requirement && <><dt>Art</dt><dd>{r.requirement}</dd></>}
         {r.withoutMeetingReason && <><dt>Ohne Sitzung erfasst</dt><dd>{r.withoutMeetingReason}</dd></>}
         {r.requiresAllPraesidium && <><dt>Erfordernis</dt><dd>§ 15.3 – Zustimmung aller nicht befangenen Präsidiumsmitglieder</dd></>}
@@ -89,10 +90,11 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
       <ErrorBox error={error} />
       <div className="row">
         <button className="secondary" onClick={() => run(() => openFile(`/api/resolutions/${r.id}/pdf`))}>PDF</button>
+        {r.scanId && <button className="secondary" onClick={() => run(() => openFile(`/api/archive/scans/${r.scanId}/file`))}>Scan ansehen</button>}
         {!edit && <button className="link" onClick={() => setEdit(true)}>Verknüpfungen bearbeiten</button>}
         {edit && <button disabled={busy} onClick={() => run(() => api.put(`/api/resolutions/${r.id}/links`, { memberIds: links.members, cashEntryIds: links.cashEntries }))}>Verknüpfungen speichern</button>}
       </div>
-      <ResolutionTasks resolutionId={r.id} adopted={r.outcome === 'Adopted'} />
+      {!r.historic && <ResolutionTasks resolutionId={r.id} adopted={r.outcome === 'Adopted'} />}
     </div>
   )
 }

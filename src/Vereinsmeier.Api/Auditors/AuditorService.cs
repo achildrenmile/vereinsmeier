@@ -128,7 +128,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
     {
         if (!input.RecordedLater)
         {
-            if (input.ResolutionId is not { } id || await db.Resolutions.FindAsync([id], ct) is not { } r)
+            if (input.ResolutionId is not { } id || await ResolutionLookup.FindAsync(db, id, ResolutionUse.HistoricalSource, ct) is not { } r)
             {
                 errors.Add("Bitte den Beschluss der Bestellung wählen.");
                 return;
@@ -150,7 +150,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
         }
         term.AppointedOn = on;
         if (on > today) errors.Add("Das Datum der Bestellung liegt in der Zukunft.");
-        if (await db.Resolutions.MinAsync(r => (DateOnly?)r.Date, ct) is { } first && on >= first)
+        if (await db.Resolutions.Where(r => !r.Historic).MinAsync(r => (DateOnly?)r.Date, ct) is { } first && on >= first)
             errors.Add($"Ab {first:dd.MM.yyyy} gibt es ein Beschlussregister. Bitte den Beschluss der Bestellung wählen.");
     }
 

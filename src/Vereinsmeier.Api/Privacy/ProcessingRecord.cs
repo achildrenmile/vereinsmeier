@@ -165,7 +165,7 @@ public sealed class ProcessingRecord(VereinsDb db, IOptionsSnapshot<ClubOptions>
     public static async Task<string?> ResolutionLabelAsync(VereinsDb db, Guid? id, CancellationToken ct)
     {
         if (id is null) return null;
-        var r = await db.Resolutions.FindAsync([id.Value], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+        var r = await ResolutionLookup.FindAsync(db, id.Value, ResolutionUse.HistoricalSource, ct) ?? throw new DomainException("Beschluss nicht gefunden.");
         return r.Outcome == ResolutionOutcome.Adopted ? r.Label : throw new DomainException("Der Beschluss wurde nicht angenommen.");
     }
 

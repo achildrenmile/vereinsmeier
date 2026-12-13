@@ -12,6 +12,7 @@ export type ResolutionDetail = {
   quorumNote: string | null
   /** Why a membership ended by this resolution. */
   endingReasons: { memberId: string; member: string; text: string }[]
+  historic: boolean; originalNumber: string | null; enteredAt: string | null; enteredBy: string | null; scanId: string | null
 }
 export type CashEntry = { id: string; date: string; amount: number; text: string; counterparty: string | null }
 
