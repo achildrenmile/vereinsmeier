@@ -17,8 +17,8 @@ Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue
 
 ### Die Kästen im Überblick
 
-- **Einstellungen**: **Vereinsname**, **Freigabegrenze Ausgaben** (Ausgaben darüber bleiben ein **Entwurf**, bis eine andere Person sie freigibt), **IBAN** und **BIC (optional)**. Die App prüft die IBAN beim Tippen.
-- **Beitragskategorien**: Bezeichnung, **Jahresbeitrag (€)**, **Höchstalter** und **Nachweis nötig**. Mit **Kategorie hinzufügen** legst du eine neue an.
+- **Einstellungen**: **Vereinsname**, **Freigabegrenze Ausgaben (€)** (Ausgaben darüber bleiben ein **Entwurf**, bis eine andere Person sie freigibt), **IBAN** und **BIC (optional)**. Die App prüft die IBAN beim Tippen.
+- **Beitragskategorien**: **Schlüssel** (Kurzname der Kategorie), **Bezeichnung**, **Jahresbeitrag (€)**, **Höchstalter**, **Ersatzkategorie** (wer das Höchstalter überschreitet oder den Nachweis nicht mehr hat, zahlt deren Beitrag) und **Nachweis nötig**. Mit **Kategorie hinzufügen** legst du eine neue an.
 - **Mitgliedsarten**: Für jede Art legst du fest, wer über den Wechsel beschließt, ob sie in der Generalversammlung stimmen darf und ob sie Beitrag zahlt.
 - **Präsidium und Vereinsbehörde**: Funktionen laut Statuten, Dauer der Funktionsperiode und Erinnerungen. Mehr dazu unter [Funktionen & Meldungen](/hilfe/funktionen).
 - **Rechnungsprüfer/innen**: Dauer der Funktionsperiode und Erinnerung. Mehr dazu unter [Rechnungsprüfer/innen](/hilfe/rechnungspruefer).
@@ -33,5 +33,5 @@ Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue
 - Jede Änderung wird im Änderungsprotokoll festgehalten, mit Datum und Name.
 - Ändert sich ein Erklärungstext im Online-Antrag, musst du eine neue **Textversion** vergeben. Sonst lässt sich **Speichern** nicht klicken. So bleibt nachvollziehbar, wer welchem Text zugestimmt hat.
 - Was über die Statuten oder das Vereinsgesetz festgelegt ist, kannst du nicht ändern. Die Seite nennt es in grauer Schrift.
-- Der Kasten **Erscheinungsbild** zeigt nur an, was für Logo, Farben und Links verwendet wird. Geändert wird das nicht hier, sondern von der Person, die die App betreut.
+- Der Kasten **Erscheinungsbild** zeigt nur an, was für Logo, Farben und Links verwendet wird. Geändert wird das nicht hier, sondern von der Person, die die App betreut (vom Betreiber festgelegt).
 - Mehr zu den Beiträgen findest du unter [Beiträge](/hilfe/beitraege).
