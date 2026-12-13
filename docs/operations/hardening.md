@@ -18,6 +18,9 @@ Tick every line or write down why it does not apply.
       through the public host name. Block `/admin` and `/realms/master` on the public proxy.
 - [ ] `/metrics` and `/health` of Keycloak (management port) are not routed publicly.
 - [ ] The proxy sets a request body limit and timeouts that are not larger than the application's own limits.
+- [ ] `RateLimit:TrustedProxies` names the address or network from which the proxy connects to the API, and the proxy
+      passes on `CF-Connecting-IP` only as set by the CDN.
+- [ ] `Mail:ReceiptAuthServId` is set to the name in the `Authentication-Results` header of the own mail server (ADR 0004).
 
 ## 2. Database: one account to migrate, one to run
 
@@ -136,6 +139,8 @@ resources:
 ```
 
 - [ ] API: writable `emptyDir` on `/tmp` (OCR temporary files); the file store (receipts, photos) is a separate volume.
+- [ ] API and worker: PDF receipts are read in extra processes of up to 384 MB each. With the memory limit above set
+      `Receipts:Ocr:MaxParallel` to 1, or raise the limit.
 - [ ] Web: writable `emptyDir` on `/tmp` (rendered nginx configuration); `config.json` is mounted read-only.
 - [ ] Namespace enforces the Pod Security Standard `restricted`.
 - [ ] Images are referenced by digest, not by tag. Pull from a registry you control; verify the signature and the

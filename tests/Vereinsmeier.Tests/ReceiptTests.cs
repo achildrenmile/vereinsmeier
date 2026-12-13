@@ -55,12 +55,6 @@ public class ReceiptRuleTests
         var c = new BankTransaction { Amount = -12.90m, BookingDate = new DateOnly(2026, 12, 8) };
         Assert.Null(ReceiptRules.MatchBankLine([a, c], new DateOnly(2026, 12, 3), 12.90m));
     }
-
-    [Theory]
-    [InlineData("image/jpeg", "x.jpg", true)]
-    [InlineData("application/octet-stream", "IMG_1.HEIC", true)]
-    [InlineData("application/zip", "x.zip", false)]
-    public void Allowed_types(string type, string name, bool ok) => Assert.Equal(ok, ReceiptRules.IsAllowed(type, name));
 }
 
 public sealed class GreenMailFixture : IAsyncLifetime
@@ -119,6 +113,7 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
 
         var photo = new byte[30_000];
         new Random(42).NextBytes(photo);
+        photo[0] = 0xFF; photo[1] = 0xD8; photo[2] = 0xFF;
         await SendAsync("kassier@club.example", "Baumarkt 12,90", photo);
         await SendAsync("kassier@club.example", "Nochmal", photo);       // same file → duplicate
         await SendAsync("stranger@example.org", "Spam 99,00", [1, 2, 3]); // not whitelisted

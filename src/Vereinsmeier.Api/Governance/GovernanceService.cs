@@ -217,7 +217,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         try { await mail.SendAsync(to, subject, body, ct: ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.LogWarning(ex, "Mail to a member failed");
+            log.LogWarning("Mail to a member failed: {Error}", LogText.Describe(ex));
             entry.Error = ex.Message;
         }
         db.SentMails.Add(entry);

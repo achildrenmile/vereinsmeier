@@ -37,10 +37,13 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
 {
     public async Task<FeePayment> RecordAsync(Guid claimId, ManualPaymentInput input, CancellationToken ct = default)
     {
-        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Forderung nicht gefunden.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await BookingLock.SharedAsync(db, ct);
+        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Forderung nicht gefunden.");
         if (claim.Status != ClaimStatus.Open) throw new DomainException("Die Forderung ist nicht mehr offen.");
         if (input.Amount <= 0) throw new DomainException("Betrag muss größer als 0 sein.");
-        if (decimal.Round(input.Amount, 2) != input.Amount) throw new DomainException("Betrag hat mehr als zwei Nachkommastellen.");
+        InputRules.RequireAmount(input.Amount);
+        InputRules.RequireDate(input.Date, "Zahlungsdatum");
         if (input.Amount > claim.Outstanding)
             throw new DomainException($"Betrag übersteigt den offenen Betrag von {claim.Outstanding:0.00} €.");
         var today = ClubTime.Today(clock);
@@ -58,7 +61,6 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
             RecordedAt = clock.GetUtcNow(), RecordedBy = actor.Name, ReceiptId = input.ReceiptId,
         };
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (input.Kind == PaymentKind.Cash)
         {
             var account = await CashAccountAsync(db, input.AccountId, ct);
@@ -101,9 +103,10 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
     public async Task LinkBankTransactionAsync(Guid transactionId, Guid paymentId, CancellationToken ct = default)
     {
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
-        // Same locks in the same order as the payment of an application (AdmissionService): admission, bank line, audit.
+        // Same locks in the same order as the payment of an application (AdmissionService): admission, bookings, bank line, audit.
         // Both can link the recorded payment, and only the lock in front keeps them from doing it twice.
         await MemberNumbers.LockAsync(db, ct);
+        await BookingLock.SharedAsync(db, ct);
         var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
         var payment = await db.FeePayments.FindAsync([paymentId], ct) ?? throw new DomainException("Zahlung nicht gefunden.");
         await db.Entry(payment).ReloadAsync(ct);

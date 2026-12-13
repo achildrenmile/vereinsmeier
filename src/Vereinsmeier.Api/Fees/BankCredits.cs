@@ -20,4 +20,12 @@ public static class BankCredits
         if (tx is not null) await set.Entry(tx).ReloadAsync(ct);
         return tx;
     }
+
+    /// <summary>Loads the claim with a row lock, so that the outstanding amount cannot change until the end of the transaction.</summary>
+    public static async Task<FeeClaim?> LockAsync(this DbSet<FeeClaim> set, Guid id, CancellationToken ct = default)
+    {
+        var claim = (await set.FromSql($"SELECT * FROM fee_claims WHERE id = {id} FOR UPDATE").ToListAsync(ct)).SingleOrDefault();
+        if (claim is not null) await set.Entry(claim).ReloadAsync(ct);
+        return claim;
+    }
 }

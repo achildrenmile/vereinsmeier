@@ -34,7 +34,7 @@ public sealed class YearEndService(VereinsDb db, ICurrentActor actor, TimeProvid
     }
 
     /// <summary>Records the balance according to the bank statement (or cash count) at year end, typed in or taken from the last import.</summary>
-    public async Task<BalanceCheckLine> RecordAsync(int year, Guid accountId, BalanceInput input, CancellationToken ct = default)
+    public Task<BalanceCheckLine> RecordAsync(int year, Guid accountId, BalanceInput input, CancellationToken ct = default) => BookingLock.BookAsync(db, async () =>
     {
         await EnsureOpenAsync(year, ct);
         var statement = await StatementAsync(year, ct);
@@ -52,6 +52,7 @@ public sealed class YearEndService(VereinsDb db, ICurrentActor actor, TimeProvid
         else
         {
             amount = input.StatementBalance ?? throw new DomainException("Kontostand laut Auszug ist Pflicht.");
+            InputRules.RequireAmount(amount, "Kontostand");
             (date, source) = (new DateOnly(year, 12, 31), BalanceSource.Manual);
         }
 
@@ -73,10 +74,10 @@ public sealed class YearEndService(VereinsDb db, ICurrentActor actor, TimeProvid
         check.AcknowledgedAt = null;
         await db.SaveChangesAsync(ct);
         return BalanceCheck.Line(account, check, null);
-    }
+    }, ct);
 
     /// <summary>Accepts the current difference with an explanation, so the year can be closed nonetheless.</summary>
-    public async Task<BalanceCheckLine> AcknowledgeAsync(int year, Guid accountId, string note, CancellationToken ct = default)
+    public Task<BalanceCheckLine> AcknowledgeAsync(int year, Guid accountId, string note, CancellationToken ct = default) => BookingLock.BookAsync(db, async () =>
     {
         if (string.IsNullOrWhiteSpace(note)) throw new DomainException("Bitte die Differenz begründen.");
         await EnsureOpenAsync(year, ct);
@@ -92,16 +93,18 @@ public sealed class YearEndService(VereinsDb db, ICurrentActor actor, TimeProvid
         check.AcknowledgedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         return BalanceCheck.Line(account, check, null);
-    }
+    }, ct);
 
     /// <summary>Stores closing balances from an imported camt.053 for the main bank account (the account imports are booked to).</summary>
-    public async Task<int> RecordStatementBalancesAsync(IEnumerable<StatementBalance> balances, CancellationToken ct = default)
+    public Task<int> RecordStatementBalancesAsync(IEnumerable<StatementBalance> balances, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
     {
         var bank = await db.CashAccounts.FirstOrDefaultAsync(a => a.IsMainBank, ct);
         if (bank is null) return 0;
         var n = 0;
         foreach (var b in balances)
         {
+            InputRules.RequireAmount(b.Amount, "Kontostand");
+            InputRules.RequireDate(b.Date, "Datum des Kontostands");
             if (await db.BankStatementBalances.AnyAsync(x => x.AccountId == bank.Id && x.Date == b.Date, ct)
                 || db.BankStatementBalances.Local.Any(x => x.AccountId == bank.Id && x.Date == b.Date))
                 continue;
@@ -113,7 +116,7 @@ public sealed class YearEndService(VereinsDb db, ICurrentActor actor, TimeProvid
         }
         await db.SaveChangesAsync(ct);
         return n;
-    }
+    }, ct);
 
     private async Task<Dictionary<Guid, ImportedBalance>> LatestImportedAsync(int year, CancellationToken ct)
     {

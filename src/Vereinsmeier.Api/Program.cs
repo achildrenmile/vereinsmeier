@@ -16,7 +16,16 @@ using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
 using Vereinsmeier.Api.Takeover;
 
+// Reads one PDF in a process of its own, see PdfContent.
+if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
+
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.AddServerHeader = false;
+    // Enough for every JSON request; endpoints that take files have their own limit.
+    o.Limits.MaxRequestBodySize = RequestLimits.Default;
+});
 
 builder.Services.Configure<ClubOptions>(o =>
 {
@@ -110,28 +119,14 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 var app = builder.Build();
 ClubTime.UseZone(app.Configuration["Club:TimeZone"]);
 
+if (role is "api" or "all" && !app.Services.GetRequiredService<TrustedProxies>().IsConfigured)
+    app.Logger.LogWarning("RateLimit:TrustedProxies is not set. Set the addresses or networks of the reverse proxy, so that only "
+        + "the proxy names the client address for the rate limits (README).");
+
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
-    // Rejected input is an ordinary answer, not a crash; visitors must not be able to fill the error log with it.
-    SuppressDiagnosticsCallback = c => c.Exception is DomainException or BadHttpRequestException,
-    ExceptionHandler = async ctx =>
-    {
-        var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-        if (ex is BadHttpRequestException bad)
-        {
-            ctx.Response.StatusCode = bad.StatusCode;
-            await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
-            return;
-        }
-        if (ex is DomainException)
-        {
-            ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
-            return;
-        }
-        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
-    },
+    SuppressDiagnosticsCallback = c => ApiErrors.IsExpected(c.Exception),
+    ExceptionHandler = ApiErrors.WriteAsync,
 });
 app.Use(async (ctx, next) =>
 {
@@ -141,6 +136,9 @@ app.Use(async (ctx, next) =>
         h.XContentTypeOptions = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
         h.XFrameOptions = "DENY";
+        // The API never answers with a page; if a browser opens a file of it directly, nothing in it may run or be embedded.
+        h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+        h["Cross-Origin-Resource-Policy"] = "same-origin";
         if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
         return Task.CompletedTask;
     });
@@ -152,7 +150,7 @@ app.UseAuthorization();
 
 app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
-var api = app.MapGroup("/api");
+var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.CheckYear);
 api.MapMemberLifecycle();
 api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
 api.MapGovernance();
@@ -231,7 +229,7 @@ fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEn
     stream.Position = 0;
     await y.RecordStatementBalancesAsync(Camt053.ParseClosingBalances(stream), ct);
     return result;
-}).DisableAntiforgery();
+}).DisableAntiforgery().WithMetadata(RequestLimits.File(Camt053.MaxBytes));
 fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
     await db.BankTransactions.Where(BankCredits.Unassigned).OrderBy(t => t.BookingDate).ToListAsync(ct));
 fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput input, FeeService s, CancellationToken ct) =>
@@ -253,13 +251,9 @@ receipts.MapPost("/", async (IFormFile file, string? note, ReceiptService s, ICu
     await file.CopyToAsync(ms, ct);
     var r = await s.IngestAsync(new IncomingFile(file.FileName, file.ContentType, ms.ToArray()), ReceiptSource.Upload, actor.Name, note, ct);
     return r.Rejected is not null ? Results.UnprocessableEntity(new { error = r.Rejected }) : Results.Ok(new { r.Receipt, r.Duplicate });
-}).DisableAntiforgery();
+}).DisableAntiforgery().WithMetadata(RequestLimits.File(ReceiptService.MaxSize));
 receipts.MapGet("/{id:guid}/file", async (Guid id, VereinsDb db, IFileStore store, CancellationToken ct) =>
-{
-    var r = await db.Receipts.FindAsync([id], ct);
-    if (r is null || await store.OpenAsync(r.StorageKey, ct) is not { } stream) return Results.NotFound();
-    return Results.File(stream, r.ContentType, r.FiledName is null ? r.OriginalFileName : Path.GetFileName(r.FiledName));
-});
+    await ReceiptFiles.ServeAsync(await db.Receipts.FindAsync([id], ct), store, ct));
 receipts.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmInput input, ReceiptService s, CancellationToken ct) => await s.ConfirmAsync(id, input, ct));
 receipts.MapPost("/{id:guid}/reject", async (Guid id, ReceiptService s, CancellationToken ct) => await s.RejectAsync(id, ct));
 
@@ -271,15 +265,7 @@ cashRead.MapGet("/accounts", async (HttpContext http, VereinsDb db, Cancellation
     var max = AuditorAuthorization.MaxYear(http);
     return await db.CashAccounts.Where(a => max == null || a.OpeningDate.Year <= max).OrderBy(a => a.Name).ToListAsync(ct);
 }).FiscalYear(FiscalYearFrom.AnyTerm);
-cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationToken ct) =>
-{
-    var a = new CashAccount { Name = input.Name, Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
-    if (a.IsMainBank && a.Kind != AccountKind.Bank) throw new DomainException("Nur ein Bankkonto kann das Hauptkonto sein.");
-    if (a.IsMainBank && await db.CashAccounts.AnyAsync(x => x.IsMainBank, ct)) throw new DomainException("Es gibt bereits ein Hauptbankkonto.");
-    db.CashAccounts.Add(a);
-    await db.SaveChangesAsync(ct);
-    return a;
-});
+cash.MapPost("/accounts", async (CashAccount input, CashService s, CancellationToken ct) => await s.AddAccountAsync(input, ct));
 cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
     await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct)).FiscalYear(FiscalYearFrom.Query);
 cash.MapPost("/entries", async (EntryInput input, CashService s, CancellationToken ct) => await s.AddAsync(input, ct));
@@ -336,10 +322,11 @@ if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))
 {
     using var scope = app.Services.CreateScope();
     await DatabaseAccounts.MigrateAsync(scope.ServiceProvider.GetRequiredService<VereinsDb>(), app.Configuration, app.Logger);
-    if (role == "migrate") return;
+    if (role == "migrate") return 0;
 }
 
 app.Run();
+return 0;
 
 public sealed record AdmitInput(Guid ResolutionId, MemberType Type);
 public sealed record ResolutionRef(Guid ResolutionId);

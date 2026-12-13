@@ -107,7 +107,7 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var store = new LocalFileStore(Directory.CreateTempSubdirectory("vm-cash").FullName);
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.Zero));
         var receipts = new Vereinsmeier.Api.Receipts.ReceiptService(db, store, clock, new SystemActor());
-        var ingest = await receipts.IngestAsync(new("bank.pdf", "application/pdf", [1, 2, 3, 4]), Vereinsmeier.Api.Receipts.ReceiptSource.Upload, "kassier", "Bank 12,50");
+        var ingest = await receipts.IngestAsync(new("bank.pdf", "application/pdf", "%PDF-1.4"u8.ToArray()), Vereinsmeier.Api.Receipts.ReceiptSource.Upload, "kassier", "Bank 12,50");
         Assert.Equal(debit.Id, ingest.Receipt!.SuggestedBankTransactionId);
         await receipts.ConfirmAsync(ingest.Receipt.Id, new(new DateOnly(2026, 12, 9), 12.5m, "Bank", "Bankspesen", debit.Id));
         var line = await db.CashEntries.SingleAsync(e => e.BankTransactionId == debit.Id);
@@ -119,8 +119,7 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     public void Formula_injection_in_csv_is_defused()
     {
         // Covered indirectly: values starting with '=' get a leading apostrophe.
-        var m = typeof(CashService).GetMethod("Csv", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        Assert.Equal("'=HYPERLINK(1)", m.Invoke(null, ["=HYPERLINK(1)"]));
-        Assert.Equal("\"a;b\"", m.Invoke(null, ["a;b"]));
+        Assert.Equal("'=HYPERLINK(1)", CashService.Csv("=HYPERLINK(1)"));
+        Assert.Equal("\"a;b\"", CashService.Csv("a;b"));
     }
 }

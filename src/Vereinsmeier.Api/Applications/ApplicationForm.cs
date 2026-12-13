@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using MimeKit;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Members;
@@ -41,8 +40,6 @@ public static partial class ApplicationRules
     [GeneratedRegex(@"^(?!.*\.\p{L}{2})[\p{L}\p{M}][\p{L}\p{M} .,'’´`()\-]*$")]
     private static partial Regex NameFormat();
 
-    [GeneratedRegex(@"^[^\s@<>()\[\],;:\\""]+@[^\s@<>()\[\],;:\\""]+\.[^\s@<>()\[\],;:\\"".]{2,}$")]
-    private static partial Regex EmailFormat();
 
     [GeneratedRegex(@"^\+?[0-9 ()/.\-]+$")]
     private static partial Regex PhoneFormat();
@@ -177,9 +174,8 @@ public static partial class ApplicationRules
 
     internal static string? Email(string? value, string label, List<string> errors)
     {
-        if (Text(value, label, 254, errors)?.ToLowerInvariant() is not { } v) return null;
-        // The mail queue parses with MimeKit; what it would change or reject is not a plain address.
-        if (EmailFormat().IsMatch(v) && MailboxAddress.TryParse(v, out var parsed) && parsed.Address == v) return v;
+        if (Text(value, label, EmailAddress.MaxLength, errors) is not { } v) return null;
+        if (EmailAddress.Normalize(v) is { } address) return address;
         errors.Add($"{label} ist ungültig.");
         return null;
     }
