@@ -14,7 +14,7 @@ Hier legst du die Mitgliedsbeiträge für ein Jahr an, schickst die Beitragsvors
 1. Öffne im Menü **Beiträge**.
 2. Prüfe oben im Feld neben **Beitragslauf** das Jahr. Vor Oktober ist das laufende Jahr eingestellt, ab Oktober das nächste.
 3. Wähle bei **Zahlungsziel** das Datum, bis zu dem bezahlt werden soll.
-4. Klicke auf **Vorschau**. Du siehst, für wie viele Mitglieder ein Beitrag entsteht und die Summe.
+4. Klicke auf **Vorschau**. Du siehst, für wie viele Mitglieder ein Beitrag entsteht, die Summe und darunter die Liste mit Nummer, Name, Kategorie und Betrag. Prüfe die Liste, bevor du weitermachst.
 5. Passt alles, klicke auf **Beiträge anlegen**.
 6. Klicke auf **Beitragsvorschreibungen per E-Mail senden**. Die Zahl in Klammern zeigt, wie viele noch offen sind. Mitglieder ohne E-Mail-Adresse bekommen nichts, die App zählt sie dir danach auf.
 

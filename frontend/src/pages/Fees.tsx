@@ -35,6 +35,10 @@ export default function Fees() {
         {notices != null && notices.exempt.length > 0 && <p className="muted">Laut Mitgliedsart beitragsfrei: {notices.exempt.join(', ')}.</p>}
         {preview && <>
           <p>{preview.length} Mitglieder, davon {preview.filter(p => p.amount > 0).length} mit Beitrag, Summe {eur(preview.reduce((s, p) => s + p.amount, 0))}.</p>
+          {preview.some(p => p.amount > 0) && <table>
+            <thead><tr><th>Nr.</th><th>Name</th><th>Kategorie</th><th>Betrag</th></tr></thead>
+            <tbody>{preview.filter(p => p.amount > 0).map(p => <tr key={p.memberId}><td>{p.memberNumber}</td><td>{p.name}</td><td>{p.category}</td><td>{eur(p.amount)}</td></tr>)}</tbody>
+          </table>}
           <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Beiträge angelegt.`); setPreview(null) })}>Beiträge anlegen</button>
         </>}
         {open.some(c => !c.notifiedOn) && <button disabled={busy} onClick={() => run(async () => {
