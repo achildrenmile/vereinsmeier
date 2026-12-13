@@ -16,7 +16,7 @@ namespace Vereinsmeier.Tests;
 
 /// <summary>Two database accounts: the owner migrates, the app can only add to the audit log. All persons are invented.</summary>
 [Trait("Category", "Integration")]
-public class DatabaseAccountTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+public class DatabaseAccountTests(DedicatedPostgresFixture pg) : IClassFixture<DedicatedPostgresFixture>
 {
     private static VereinsDb Db(string connection) =>
         new(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
