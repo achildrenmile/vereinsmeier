@@ -119,7 +119,8 @@ public static partial class ArchiveRules
         else if (NeedsDate(best) && date is null) unclear = manyDates ? Unclear.ManyDates : Unclear.NoDate;
         if (bestScore == 0) best = ArchiveType.Other;
 
-        return new(best, date, Title(original, best), reasons, unclear);
+        // A birth date on an application is no date of the document.
+        return new(best, NeedsDate(best) || best == ArchiveType.Other ? date : null, Title(original, best), reasons, unclear);
     }
 
     public static bool NeedsDate(ArchiveType type) => type is ArchiveType.Resolution or ArchiveType.Minutes or ArchiveType.Receipt or ArchiveType.Contract or ArchiveType.Letter;

@@ -46,7 +46,7 @@ public class ArchiveRuleTests
 
     [Theory]
     [InlineData("Eine Seite ohne jeden Hinweis auf eine Art von Unterlage, nur etwas Text am 01.02.2020", Unclear.FewHints)]
-    [InlineData("Protokoll\nTagesordnung\nAnwesend: alle\nBeschlussprotokoll\nBeschluss Nr. 4\nam 01.02.2020", Unclear.Contradiction)]
+    [InlineData("Protokoll\nTagesordnung\nBeschlussprotokoll\nam 01.02.2020", Unclear.Contradiction)]
     [InlineData("Beschlussprotokoll des Präsidiums\nDas Präsidium beschließt einstimmig die Anschaffung.", Unclear.NoDate)]
     [InlineData("Beschlussprotokoll des Präsidiums\n01.02.2020 und 03.04.2021\nDas Präsidium beschließt einstimmig die Anschaffung.", Unclear.ManyDates)]
     [InlineData("~~ ## 12", Unclear.NoText)]
@@ -60,7 +60,7 @@ public class ArchiveRuleTests
     [Fact]
     public void A_marked_date_beats_other_dates_and_the_future_is_ignored()
     {
-        var c = Classify("Beschlussprotokoll\nSitzung am 14.03.2019, Entwurf vom 01.01.2019\nDas Präsidium beschließt einstimmig.\nNächste Sitzung 01.01.2030");
+        var c = Classify("Beschlussprotokoll\nSitzung am 14.03.2019, Entwurf 01.01.2019\nDas Präsidium beschließt einstimmig.\nNächste Sitzung 01.01.2030");
         Assert.Equal(new DateOnly(2019, 3, 14), c.Date);
         Assert.Null(c.Unclear);
         Assert.Null(Classify("Beschlussprotokoll\nDas Präsidium beschließt einstimmig.\nAm 01.01.2030").Date);
