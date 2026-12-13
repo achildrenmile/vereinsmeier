@@ -2,27 +2,24 @@
   "id": "papierantrag-erfassen",
   "title": "Einen Papierantrag erfassen",
   "article": "antraege",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/antraege",
+  "sources": ["src/applications/PaperForm.tsx", "src/pages/Applications.tsx"],
   "steps": [
-    {
-      "say": "Hast du einen Antrag auf Papier bekommen, klicke auf „Papierantrag erfassen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Papierantrag erfassen"
-    },
-    {
-      "say": "Fülle die Felder aus. Felder mit Stern sind Pflicht, zum Beispiel der Vorname.",
-      "do": "fill",
-      "label": "Vorname",
-      "value": "Beispiel"
-    },
-    {
-      "say": "Mit „Antrag speichern“ ist der Antrag bereit zur Entscheidung. Es geht keine Bestätigungsmail hinaus.",
-      "do": "click",
-      "role": "button",
-      "name": "Antrag speichern"
-    }
+    { "say": "Manche Mitglieder geben ihren Antrag auf Papier ab. Du tippst ihn in die App ab, damit er geprüft und angenommen werden kann." },
+    { "say": "Klicke auf „Papierantrag erfassen“.", "do": "click", "role": "button", "name": "Papierantrag erfassen" },
+    { "say": "Schreibe Vorname und Nachname so, wie sie auf dem Antrag stehen.", "do": "fill", "label": "Vorname *", "value": "Emil" },
+    { "say": "Der Nachname folgt gleich darunter.", "do": "fill", "label": "Nachname *", "value": "Beispiel" },
+    { "say": "Das Geburtsdatum bestimmt die Beitragskategorie.", "do": "fill", "label": "Geburtsdatum *", "value": "1990-05-17" },
+    { "say": "Die E-Mail-Adresse ist nötig, damit die Person ihre Zusage bekommt.", "do": "fill", "label": "E-Mail *", "value": "emil@example.org" },
+    { "say": "Auch die Handynummer ist ein Pflichtfeld. Alle Pflichtfelder haben einen Stern.", "do": "fill", "label": "Handynummer *", "value": "+43 660 0000002" },
+    { "say": "Dann folgt die Anschrift: zuerst Straße und Hausnummer.", "do": "fill", "label": "Straße und Hausnummer *", "value": "Beispielgasse 2" },
+    { "say": "Dazu gehören die Postleitzahl.", "do": "fill", "label": "PLZ *", "value": "9020" },
+    { "say": "Und der Ort.", "do": "fill", "label": "Ort *", "value": "Klagenfurt" },
+    { "say": "Wähle die Beitragskategorie, die auf dem Antrag angekreuzt ist.", "do": "select", "label": "Beitragskategorie *", "value": "Einzel" },
+    { "say": "Hake nur an, was auf dem unterschriebenen Antrag angekreuzt ist: zuerst den Beitritt und die Statuten.", "do": "check", "label": "Ich beantrage die Mitgliedschaft" },
+    { "say": "Dann die Kenntnis der Datenschutzinformation.", "do": "check", "label": "Ich habe die Datenschutzinformation" },
+    { "say": "Mit „Antrag speichern“ steht der Antrag in der Liste. Angenommen ist er damit noch nicht.", "do": "click", "role": "button", "name": "Antrag speichern" }
   ]
 }

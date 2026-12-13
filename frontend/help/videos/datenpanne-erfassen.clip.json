@@ -2,33 +2,18 @@
   "id": "datenpanne-erfassen",
   "title": "Eine Datenpanne erfassen",
   "article": "datenschutz",
-  "status": "draft",
-  "login": "kassier",
+  "status": "ready",
+  "login": "praesident",
   "start": "/datenschutz",
-  "sources": [
-    "src/pages/Privacy.tsx"
-  ],
+  "sources": ["src/privacy/BreachesTab.tsx"],
   "steps": [
-    {
-      "say": "Klicke auf „Vorfall erfassen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Vorfall erfassen"
-    },
-    {
-      "say": "Gib dem Vorfall eine Bezeichnung und beschreibe, was passiert ist.",
-      "do": "fill",
-      "label": "Bezeichnung",
-      "value": "Beispielvorfall"
-    },
-    {
-      "say": "Mit „Speichern“ läuft die Uhr für die 72 Stunden mit.",
-      "do": "click",
-      "role": "button",
-      "name": "Speichern"
-    },
-    {
-      "say": "Unter „Nächste Schritte“ siehst du, was noch fehlt. Die App meldet nie von selbst."
-    }
+    { "say": "Ist ein Fehler mit Daten passiert, etwa eine Mail an die falsche Person, trägst du ihn in das Register der Vorfälle ein." },
+    { "say": "Öffne oben den Reiter „Vorfälle“.", "do": "click", "role": "link", "name": "Vorfälle" },
+    { "say": "Klicke auf „Vorfall erfassen“.", "do": "click", "role": "button", "name": "Vorfall erfassen" },
+    { "say": "Gib bei „Bezeichnung“ einen kurzen Titel an. Schreib keine Namen hinein: Das Register bleibt dauerhaft gespeichert.", "do": "fill", "label": "Bezeichnung", "value": "Mail an falschen Verteiler" },
+    { "say": "Bei „Dem Verein bekannt seit“ steht der Zeitpunkt, an dem der Verein es bemerkt hat. Ab dann laufen die 72 Stunden für die Meldung.", "do": "fill", "label": "Dem Verein bekannt seit", "value": "2026-12-12T09:30" },
+    { "say": "Beschreibe bei „Was ist passiert?“ in einfachen Worten, was geschehen ist.", "do": "fill", "label": "Was ist passiert?", "value": "Eine Rundmail ging versehentlich an einen alten Verteiler." },
+    { "say": "Bei „Welche Daten sind betroffen?“ nennst du die Arten von Daten, nicht die Personen.", "do": "fill", "label": "Welche Daten sind betroffen?", "value": "E-Mail-Adressen" },
+    { "say": "Mit „Speichern“ steht der Vorfall im Register. Fehlende Angaben kannst du später ergänzen.", "do": "click", "role": "button", "name": "Speichern" }
   ]
 }

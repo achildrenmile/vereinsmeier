@@ -1,28 +1,19 @@
 {
   "id": "funktion-erfassen",
-  "title": "Eine Funktionsperiode erfassen",
+  "title": "Eine Funktion im Präsidium nachtragen",
   "article": "funktionen",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/funktionen",
-  "sources": [
-    "src/pages/Offices.tsx"
-  ],
+  "sources": ["src/offices/TermsTab.tsx", "src/offices/NewTerm.tsx"],
   "steps": [
-    {
-      "say": "Klicke auf „Funktionsperiode erfassen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Funktionsperiode erfassen"
-    },
-    {
-      "say": "Wähle die Funktion, das Mitglied und die Bestellung, dazu den Beschluss aus dem Register."
-    },
-    {
-      "say": "Klicke auf „Prüfen“, lies die Hinweise und speichere.",
-      "do": "click",
-      "role": "button",
-      "name": "Prüfen"
-    }
+    { "say": "Das Präsidium braucht für jede Funktion eine Funktionsperiode mit dem wahren Datum der Wahl. Hier trägst du sie nach." },
+    { "say": "Die App zeigt, wer noch ohne Funktionsperiode eingetragen ist. Das Datum der Wahl fehlt noch.", "do": "show", "role": "text", "name": "Paula Präsidentin: Präsident ohne Funktionsperiode eingetragen" },
+    { "say": "Klicke bei der Person auf „Nachtragen“.", "do": "click", "role": "button", "name": "Nachtragen" },
+    { "say": "Das Formular ist schon mit Person und Funktion vorbereitet.", "hold": 1 },
+    { "say": "Trage bei „Tatsächliches Datum der Bestellung“ den Tag ein, an dem die Person wirklich gewählt wurde. Nichts wird rückdatiert.", "do": "fill", "label": "Tatsächliches Datum der Bestellung", "value": "2025-05-10" },
+    { "say": "Beginn und geplantes Ende ergeben sich aus dem Datum und der Dauer laut Statuten. Du kannst sie ändern.", "hold": 1 },
+    { "say": "Klicke auf „Prüfen“. Die App meldet Fehler und Warnungen, bevor etwas gespeichert wird.", "do": "click", "role": "button", "name": "Prüfen" },
+    { "say": "Passt alles, speichere die Funktionsperiode.", "do": "click", "role": "button", "name": "Speichern" }
   ]
 }

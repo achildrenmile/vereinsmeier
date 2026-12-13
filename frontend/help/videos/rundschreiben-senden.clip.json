@@ -1,37 +1,20 @@
 {
   "id": "rundschreiben-senden",
-  "title": "Ein Rundschreiben verschicken",
+  "title": "Ein Rundschreiben senden",
   "article": "rundschreiben",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/rundschreiben",
-  "sources": [
-    "src/pages/CircularMails.tsx"
-  ],
+  "sources": ["src/circular/Editor.tsx", "src/circular/PreviewCards.tsx"],
   "steps": [
-    {
-      "say": "Klicke auf „Neues Rundschreiben“.",
-      "do": "click",
-      "role": "button",
-      "name": "Neues Rundschreiben"
-    },
-    {
-      "say": "Gib den Betreff ein.",
-      "do": "fill",
-      "label": "Betreff",
-      "value": "Beispielbetreff"
-    },
-    {
-      "say": "Wähle die Empfängergruppe und klicke auf „Speichern und Vorschau zeigen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Speichern und Vorschau zeigen"
-    },
-    {
-      "say": "Schicke dir zuerst einen Test. Dann klickst du auf „Verschicken“ und bestätigst die Anzahl.",
-      "do": "click",
-      "role": "button",
-      "name": "Test an mich schicken"
-    }
+    { "say": "Willst du allen Mitgliedern etwas mitteilen, schreibst du ein Rundschreiben. Jede Person bekommt eine eigene Mail." },
+    { "say": "Klicke auf „Neues Rundschreiben“.", "do": "click", "role": "button", "name": "Neues Rundschreiben" },
+    { "say": "Oben wählst du die Art: „Vereinsinformation“ geht an alle, „Werbung“ nur an Mitglieder mit Einwilligung.", "do": "show", "role": "text", "name": "Vereinsinformation" },
+    { "say": "Schreibe bei „Betreff“, worum es geht.", "do": "fill", "label": "Betreff", "value": "Sommerfest im Vereinsheim" },
+    { "say": "Im „Text“ steht die Nachricht. Den Platzhalter „{vorname}“ ersetzt die App für jede Person durch ihren Vornamen.", "do": "fill", "label": "Text", "value": "Hallo {vorname},\n\nwir feiern am 20. Juni. Bitte meldet euch bis Ende Mai an." },
+    { "say": "Wähle bei „Empfängergruppe“, wer die Mail bekommen soll.", "do": "select", "label": "Empfängergruppe", "value": "Alle" },
+    { "say": "Klicke auf „Speichern und Vorschau zeigen“. Die App legt einen Entwurf an und zeigt dir die Mail.", "do": "click", "role": "button", "name": "Speichern und Vorschau zeigen" },
+    { "say": "Die Vorschau zeigt die Mail so, wie eine Person sie bekommt, und die Zahl der Empfänger.", "do": "show", "role": "heading", "name": "Vorschau" },
+    { "say": "Erst „Verschicken …“ schickt die Mails ab. Davor fragt die App noch einmal nach.", "do": "show", "role": "heading", "name": "Verschicken" }
   ]
 }

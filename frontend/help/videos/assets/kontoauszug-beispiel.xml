@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented statement for a help clip: one credit that carries the reference of the invented fee claim in seed/fee-claim-offen.sql. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <Stmt>
+      <Ntry>
+        <Amt Ccy="EUR">30.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-05</Dt></BookgDt>
+        <AcctSvcrRef>REF-0001</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <Dbtr><Pty><Nm>Anna Beispiel</Nm></Pty></Dbtr>
+            <DbtrAcct><Id><IBAN>AT611904300234573201</IBAN></Id></DbtrAcct>
+          </RltdPties>
+          <RmtInf><Ustrd>Mitgliedsbeitrag 2027 MV-2027-0003</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

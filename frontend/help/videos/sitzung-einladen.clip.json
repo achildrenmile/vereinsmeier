@@ -2,36 +2,19 @@
   "id": "sitzung-einladen",
   "title": "Eine Sitzung anlegen und einladen",
   "article": "sitzungen",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/sitzungen",
-  "sources": [
-    "src/pages/Meetings.tsx"
-  ],
+  "sources": ["src/pages/Meetings.tsx", "src/governance/AssemblyLetters.tsx"],
   "steps": [
-    {
-      "say": "Im Kasten „Neue Sitzung“ legst du eine Sitzung an.",
-      "do": "show",
-      "role": "heading",
-      "name": "Neue Sitzung"
-    },
-    {
-      "say": "Wähle den Beginn und schreibe Ort und Tagesordnung auf, ein Punkt pro Zeile.",
-      "do": "fill",
-      "label": "Ort",
-      "value": "Vereinsheim"
-    },
-    {
-      "say": "Klicke auf „Anlegen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Anlegen"
-    },
-    {
-      "say": "Öffne die Sitzung, lies die Vorschau und sende die Einladung mit „Einladung per E-Mail senden“.",
-      "do": "click",
-      "role": "button",
-      "name": "Einladung per E-Mail senden"
-    }
+    { "say": "Bevor das Präsidium sich trifft, legst du die Sitzung an und lädst die Mitglieder ein." },
+    { "say": "Wähle bei „Art“, ob es eine Präsidiumssitzung oder eine Generalversammlung ist.", "do": "select", "label": "Art", "value": "Präsidiumssitzung" },
+    { "say": "Bei „Beginn“ trägst du Tag und Uhrzeit ein.", "do": "fill", "label": "Beginn", "value": "2027-03-20T19:00" },
+    { "say": "Bei „Ort“ steht, wo ihr euch trefft.", "do": "fill", "label": "Ort", "value": "Vereinsheim" },
+    { "say": "In die „Tagesordnung“ schreibst du jeden Punkt in eine eigene Zeile.", "do": "fill", "label": "Tagesordnung (ein Punkt pro Zeile)", "value": "Begrüßung\nBeamer für das Vereinsheim\nAllfälliges" },
+    { "say": "Mit „Anlegen“ steht die Sitzung in der Liste.", "do": "click", "role": "button", "name": "Anlegen" },
+    { "say": "Klicke die Sitzung in der Liste an. Darunter siehst du die Einladung mit dem Text und der Zahl der Empfänger.", "do": "click", "role": "text", "name": "nicht eingeladen" },
+    { "say": "Klicke auf „Einladung per E-Mail senden“. Jede eingeladene Person bekommt eine eigene Mail mit der Tagesordnung.", "do": "click", "role": "button", "name": "Einladung per E-Mail senden" },
+    { "say": "Bei der Generalversammlung kommen die Einladungen für Mitglieder ohne E-Mail-Adresse als Brief. Dafür gibt es „Briefe drucken (PDF)“.", "hold": 1 }
   ]
 }

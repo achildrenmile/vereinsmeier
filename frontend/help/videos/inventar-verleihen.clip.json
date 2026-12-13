@@ -1,34 +1,19 @@
 {
   "id": "inventar-verleihen",
-  "title": "Einen Gegenstand anlegen und verleihen",
+  "title": "Einen Gegenstand verleihen",
   "article": "inventar",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/inventar",
-  "sources": [
-    "src/pages/Inventory.tsx"
-  ],
+  "seed": ["inventar-beamer.sql"],
+  "sources": ["src/pages/Inventory.tsx"],
   "steps": [
-    {
-      "say": "Gib dem Gegenstand im Kasten „Gegenstand anlegen“ eine Bezeichnung.",
-      "do": "fill",
-      "label": "Bezeichnung",
-      "value": "Beispiel-Messgerät"
-    },
-    {
-      "say": "Klicke auf „Anlegen“. Der Gegenstand bekommt eine Nummer wie INV-0001.",
-      "do": "click",
-      "role": "button",
-      "name": "Anlegen"
-    },
-    {
-      "say": "Öffne den Gegenstand in der Liste.",
-      "do": "click",
-      "role": "text",
-      "name": "Beispiel-Messgerät"
-    },
-    {
-      "say": "Wähle unter „Verleih“ das Mitglied und das Rückgabedatum und klicke auf „Verleihen“."
-    }
+    { "say": "Im Inventar steht, was dem Verein gehört und wer es gerade hat." },
+    { "say": "Klicke auf den Gegenstand, den jemand ausleihen möchte.", "do": "click", "role": "text", "name": "Beispiel-Beamer" },
+    { "say": "Oben stehen Nummer, Standort und Zustand. Unter „Verleih“ siehst du, ob der Gegenstand gerade verliehen ist.", "hold": 1 },
+    { "say": "Wähle bei „Mitglied“, wer den Gegenstand bekommt.", "do": "select", "label": "Mitglied", "value": "Anna Beispiel" },
+    { "say": "Trage bei „Rückgabe bis“ den Tag ein, bis zu dem er zurück sein soll.", "do": "fill", "label": "Rückgabe bis", "value": "2027-03-01" },
+    { "say": "Mit „Verleihen“ ist der Gegenstand verliehen. Das Mitglied sieht ihn unter „Mein Bereich“.", "do": "click", "role": "button", "name": "Verleihen" },
+    { "say": "Kommt er zurück, wählst du den Zustand und klickst auf „Zurückgegeben“. Defekte Gegenstände fallen so sofort auf.", "hold": 1 }
   ]
 }

@@ -1,28 +1,18 @@
 {
   "id": "einstellungen-aendern",
-  "title": "Einstellungen des Vereins ändern",
+  "title": "Einstellungen ändern",
   "article": "einstellungen",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/einstellungen",
-  "sources": [
-    "src/pages/Settings.tsx"
-  ],
+  "sources": ["src/pages/Settings.tsx"],
   "steps": [
-    {
-      "say": "Unter „Einstellungen“ stehen die Werte des Vereins in Kästen.",
-      "do": "show",
-      "role": "heading",
-      "name": "Einstellungen"
-    },
-    {
-      "say": "Ändere einen Wert, zum Beispiel die Freigabegrenze für Ausgaben."
-    },
-    {
-      "say": "Klicke ganz unten auf „Speichern“. Mit „Verwerfen“ lädst du die gespeicherten Werte neu.",
-      "do": "click",
-      "role": "button",
-      "name": "Speichern"
-    }
+    { "say": "Unter „Einstellungen“ stellst du ein, wie die App für euren Verein arbeitet." },
+    { "say": "Oben stehen Vereinsname, Freigabegrenze und Bankverbindung.", "do": "show", "role": "textbox", "name": "Freigabegrenze Ausgaben (€)" },
+    { "say": "Ausgaben über der Freigabegrenze bleiben ein Entwurf, bis eine andere Person sie freigibt. Ändere den Betrag nach Bedarf.", "do": "fill", "label": "Freigabegrenze Ausgaben (€)", "value": "250" },
+    { "say": "Darunter stehen die Beitragskategorien mit Jahresbeitrag, Höchstalter und Ersatzkategorie.", "do": "show", "role": "heading", "name": "Beitragskategorien" },
+    { "say": "Im Kasten „Online-Antrag“ schaltest du das Formular für neue Mitglieder frei.", "do": "show", "role": "heading", "name": "Online-Antrag" },
+    { "say": "Die Liste darunter zeigt, was vorher fertig sein muss. Öffnen geht erst, wenn alle Punkte mit „nötig“ erledigt sind.", "do": "show", "role": "checkbox", "name": "Online-Antrag offen" },
+    { "say": "Mit „Speichern“ übernimmt die App die Änderungen.", "do": "click", "role": "button", "name": "Speichern" }
   ]
 }

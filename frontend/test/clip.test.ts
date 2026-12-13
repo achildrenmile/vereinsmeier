@@ -135,3 +135,18 @@ test('check:help: a draft may be short, a clip that is meant to be rendered may 
   assert.deepEqual(checkClips(clipInput(script({ status: 'draft' })), ['belege']), [])
   assert.match(checkClips(clipInput(script()), ['belege'])[0], /too short/)
 })
+
+test('zoom and prepare: optional, and checked when given', () => {
+  assert.deepEqual(validateScript(script({ zoom: 480 })), [])
+  assert.match(validateScript(script({ zoom: 100 })).join(' '), /zoom/)
+  assert.match(validateScript(script({ zoom: 1.5 as number })).join(' '), /zoom/)
+  const prepare = [{ login: 'kassier', steps: [{ do: 'goto' as const, path: '/mein-bereich' }, { do: 'click' as const, name: 'Verknüpfung anfragen' }, { do: 'see' as const, text: 'Anfrage' }] }]
+  assert.deepEqual(validateScript(script({ prepare })), [])
+  assert.match(validateScript(script({ prepare: [{ login: 'kassier', steps: [{ do: 'goto', path: 'https://example.org' }] }] })).join(' '), /prepare/)
+  assert.match(validateScript(script({ prepare: [{ login: 'x y', steps: [] }] })).join(' '), /prepare/)
+})
+
+test('the status does not change the hash: marking a clip as looked at does not render it again', () => {
+  assert.equal(clipHash(script({ status: 'draft' })), clipHash(script({ status: 'ready' })))
+  assert.notEqual(clipHash(script()), clipHash(script({ title: 'Anders' })))
+})

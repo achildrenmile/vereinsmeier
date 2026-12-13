@@ -37,6 +37,10 @@ export type ClipScript = {
   /** User of the development realm that is signed in before the recording starts; the login itself is never shown. */
   login: string
   viewport?: { width: number; height: number }
+  /** Done before the recording, by other (or the same) logins, and not shown: for example the request that the clip then confirms. */
+  prepare?: { login: string; steps: ({ do: 'goto'; path: string } | { do: 'click'; name: string } | { do: 'fill'; label: string; value: string } | { do: 'see'; text: string })[] }[]
+  /** Width in CSS pixels of the part of the page the video zooms to (default 480: readable on a phone). */
+  zoom?: number
   /** Route the clip starts on. */
   start: string
   /** Files in help/videos/seed/ with the invented data this clip needs on top of help/tools/seed.sql (the members). Only this clip is stale when one changes. */
@@ -46,7 +50,7 @@ export type ClipScript = {
   steps: Step[]
 }
 
-export const RENDERER_VERSION = 2
+export const RENDERER_VERSION = 3
 /** Part of the hash: a change of the encoder settings changes every clip. */
 export const ENCODING = 'h264-high-crf30-10fps-yuv420p-mp4-faststart-no-audio'
 
@@ -81,6 +85,11 @@ export function validateScript(input: unknown, fileName?: string): string[] {
   const v = s.viewport as { width?: unknown; height?: unknown } | undefined
   if (v !== undefined && !(Number.isInteger(v?.width) && Number.isInteger(v?.height) && (v!.width as number) >= 360 && (v!.width as number) <= 1920
     && (v!.height as number) >= 360 && (v!.height as number) <= 1080 && (v!.width as number) % 2 === 0 && (v!.height as number) % 2 === 0)) e.push('viewport: even width 360–1920 and height 360–1080.')
+  if (s.prepare !== undefined && !(Array.isArray(s.prepare) && s.prepare.every(x => x && LOGIN.test(x.login) && Array.isArray(x.steps) && x.steps.every((t: Record<string, unknown>) =>
+    (t.do === 'goto' && typeof t.path === 'string' && PATH.test(t.path)) || (t.do === 'click' && typeof t.name === 'string')
+    || (t.do === 'fill' && typeof t.label === 'string' && typeof t.value === 'string') || (t.do === 'see' && typeof t.text === 'string')))))
+    e.push('prepare: a list of { login, steps } with the steps goto, click, fill, see.')
+  if (s.zoom !== undefined && !(Number.isInteger(s.zoom) && (s.zoom as number) >= 320 && (s.zoom as number) <= 1280)) e.push('zoom: 320 to 1280.')
   if (s.sources !== undefined && !(Array.isArray(s.sources) && s.sources.every(x => typeof x === 'string' && SOURCE.test(x) && !x.includes('..') && !x.startsWith('/'))))
     e.push('sources: relative file names below frontend/.')
   if (s.seed !== undefined && !(Array.isArray(s.seed) && s.seed.every(x => typeof x === 'string' && SEED.test(x)))) e.push('seed: names of .sql files in help/videos/seed/.')

@@ -20,7 +20,9 @@ export const sha256 = data => createHash('sha256').update(data).digest('hex')
  */
 export function clipHash(script, inputs = {}) {
   const digests = Object.fromEntries(Object.entries(inputs).map(([name, content]) => [name, sha256(content)]))
-  return sha256(canonical({ renderer: RENDERER_VERSION, encoding: ENCODING, script, inputs: digests })).slice(0, 32)
+  // The status (draft, ready) says whether a person has looked at the clip. It does not change the video, so it is not part of the hash.
+  const { status: _status, ...content } = script
+  return sha256(canonical({ renderer: RENDERER_VERSION, encoding: ENCODING, script: content, inputs: digests })).slice(0, 32)
 }
 
 /** Names of the input files of a script, relative to frontend/. A missing file is not an error here: it is hashed as absent. */

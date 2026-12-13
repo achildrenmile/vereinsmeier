@@ -1,28 +1,18 @@
 {
   "id": "papierarchiv-ablegen",
-  "title": "Papierscans ablegen",
+  "title": "Scans im Papierarchiv ablegen",
   "article": "papierarchiv",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/papierarchiv",
-  "sources": [
-    "src/pages/Archive.tsx"
-  ],
+  "sources": ["src/archive/Batches.tsx", "src/archive/Documents.tsx"],
   "steps": [
-    {
-      "say": "Klicke auf „Neuer Stapel“ und gib einen Namen ein.",
-      "do": "click",
-      "role": "button",
-      "name": "Neuer Stapel"
-    },
-    {
-      "say": "Wähle die Scans aus. Die App liest sie im Hintergrund und macht Vorschläge."
-    },
-    {
-      "say": "Prüfe Art, Datum und Titel jeder Unterlage und klicke auf „Ablegen“.",
-      "do": "click",
-      "role": "button",
-      "name": "Ablegen"
-    }
+    { "say": "Im Vereinsordner liegen alte Unterlagen auf Papier. Du scannst sie und legst sie im Papierarchiv ab." },
+    { "say": "Ein Stapel ist ein Ordner oder ein Packen Scans. Erlaubt sind PDF, JPEG und PNG. Anträge und Schreiben legst du in eigene Scans.", "hold": 1 },
+    { "say": "Gib dem Stapel einen Namen, zum Beispiel den Ordner, aus dem die Scans stammen.", "do": "fill", "label": "Name", "value": "Ordner Belege 2024" },
+    { "say": "Mit „Anlegen“ gibt es den Stapel. Er öffnet sich darunter.", "do": "click", "role": "button", "name": "Anlegen" },
+    { "say": "Wähle bei „Dateien hochladen“ die Scans aus. Hier ist es ein einzelnes Bild.", "do": "upload", "file": "beleg-musterbaumarkt.png" },
+    { "say": "Der Scan steht jetzt im Stapel und wartet darauf, dass die App ihn auf dem eigenen Server liest.", "do": "show", "role": "text", "name": "beleg-musterbaumarkt.png: hochgeladen" },
+    { "say": "Danach macht die App Vorschläge. Abgelegt wird erst, wenn du bestätigst. Was sie nicht lesen kann, steht unter „Fragen“.", "hold": 1 }
   ]
 }

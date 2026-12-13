@@ -2,36 +2,18 @@
   "id": "antrag-ablehnen",
   "title": "Einen Antrag ablehnen",
   "article": "antraege",
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/antraege",
-  "sources": [
-    "src/applications/Decision.tsx"
-  ],
+  "seed": ["antrag-offen.sql"],
+  "sources": ["src/applications/Decision.tsx", "src/pages/ApplicationDetail.tsx"],
   "steps": [
-    {
-      "say": "Öffne den Antrag, über den entschieden wird.",
-      "do": "click",
-      "role": "text",
-      "name": "Dora Probe"
-    },
-    {
-      "say": "Klicke auf „Ablehnen“. Die App fragt, warum.",
-      "do": "click",
-      "role": "button",
-      "name": "Ablehnen"
-    },
-    {
-      "say": "Schreibe die interne Notiz. Sie ist Pflicht und steht nicht in der E-Mail an die Person.",
-      "do": "fill",
-      "label": "Interne Notiz",
-      "value": "Beispieltext zur Ablehnung"
-    },
-    {
-      "say": "Prüfe die E-Mail und klicke auf „Ablehnen und E-Mail senden“. Das lässt sich nicht rückgängig machen.",
-      "do": "click",
-      "role": "button",
-      "name": "Ablehnen und E-Mail senden"
-    }
+    { "say": "Nicht jeder Antrag wird angenommen. Wie du einen Antrag ablehnst, siehst du hier." },
+    { "say": "Öffne den Antrag mit einem Klick auf den Namen.", "do": "click", "role": "link", "name": "Dora Probe" },
+    { "say": "Klicke auf „Ablehnen“. Die App fragt nach dem Grund.", "do": "click", "role": "button", "name": "Ablehnen" },
+    { "say": "Schreibe die interne Notiz. Sie ist Pflicht, sieht nur das Präsidium und steht nicht in der E-Mail an die Person.", "do": "fill", "label": "Interne Notiz", "value": "Beispielbegründung: Der Antrag ist unvollständig." },
+    { "say": "Darunter siehst du die E-Mail an die Person. Betreff und Text kannst du ändern, bevor sie rausgeht.", "hold": 2 },
+    { "say": "Mit „Ablehnen und E-Mail senden“ ist die Entscheidung getroffen. Sie lässt sich nicht rückgängig machen.", "do": "click", "role": "button", "name": "Ablehnen und E-Mail senden", "hold": 2 },
+    { "say": "Der Antrag hat jetzt den Status „abgelehnt“. Die Person bekommt die E-Mail.", "hold": 1 }
   ]
 }

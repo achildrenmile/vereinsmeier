@@ -4,33 +4,17 @@
   "article": "uebersicht",
   "playlist": "einfuehrung",
   "order": 10,
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/",
-  "sources": [
-    "src/pages/Dashboard.tsx"
-  ],
+  "sources": ["src/pages/Dashboard.tsx", "src/App.tsx"],
   "steps": [
-    {
-      "say": "Nach der Anmeldung landest du auf der Übersicht. Jede Kachel zeigt eine große Zahl und einen kurzen Hinweis.",
-      "do": "show",
-      "role": "heading",
-      "name": "Übersicht"
-    },
-    {
-      "say": "Die Kacheln zeigen, was heute wichtig ist: offene Anträge, fällige Beiträge, Aufgaben."
-    },
-    {
-      "say": "Ein Klick auf den Link in einer Kachel führt dich direkt zur passenden Seite.",
-      "do": "click",
-      "role": "link",
-      "name": "Zu den Anträgen"
-    },
-    {
-      "say": "Zurück zur Übersicht kommst du jederzeit über den Menüpunkt „Übersicht“.",
-      "do": "click",
-      "role": "link",
-      "name": "Übersicht"
-    }
+    { "say": "Nach der Anmeldung landest du auf der Übersicht. Sie zeigt auf einen Blick, was im Verein gerade wichtig ist." },
+    { "say": "Jede Kachel hat eine Überschrift und eine große Zahl. Hier sind es die Mitglieder des Vereins.", "do": "show", "role": "heading", "name": "Mitglieder" },
+    { "say": "Offene Anträge auf Mitgliedschaft stehen in dieser Kachel. Null heißt: Hier ist nichts zu tun.", "do": "show", "role": "heading", "name": "Offene Anträge" },
+    { "say": "Auch die Beiträge des Jahres haben eine Kachel: wie viele noch offen sind und wie viel Geld das ist.", "do": "show", "role": "heading", "name": "Beiträge 2027" },
+    { "say": "Offene Freigaben, Belege zum Prüfen und Aufgaben, die auf dich warten, stehen ebenfalls hier.", "do": "show", "role": "heading", "name": "Offene Aufgaben" },
+    { "say": "Ein Klick auf den Link in einer Kachel führt dich direkt zur passenden Seite, zum Beispiel „Zu den Anträgen“.", "do": "click", "role": "link", "name": "Zu den Anträgen" },
+    { "say": "Zurück zur Übersicht kommst du jederzeit über den Menüpunkt „Übersicht“ links.", "do": "click", "role": "link", "name": "Übersicht" }
   ]
 }

@@ -2,33 +2,18 @@
   "id": "beleg-verknuepfen",
   "title": "Einen Beleg mit einer Buchung verknüpfen",
   "article": "belege",
-  "status": "draft",
+  "status": "ready",
   "login": "kassier",
   "start": "/belege",
+  "seed": ["beleg-abgelegt.sql"],
+  "sources": ["src/pages/Receipts.tsx", "src/cash/ReceiptLink.tsx"],
   "steps": [
-    {
-      "say": "Wähle in der Liste den Filter „abgelegt“.",
-      "do": "select",
-      "label": "Status",
-      "value": "Confirmed"
-    },
-    {
-      "say": "Öffne einen abgelegten Beleg.",
-      "do": "click",
-      "role": "text",
-      "name": "Musterbaumarkt"
-    },
-    {
-      "say": "Wähle bei „Gehört zu“ die passende Buchung.",
-      "do": "show",
-      "role": "combobox",
-      "name": "Gehört zu"
-    },
-    {
-      "say": "Klicke auf „Verknüpfen“. War es die falsche, löst „Verknüpfung lösen“ sie wieder.",
-      "do": "click",
-      "role": "button",
-      "name": "Verknüpfen"
-    }
+    { "say": "Ein Beleg gehört zu einer Buchung im Kassabuch. Fehlt die Verbindung noch, stellst du sie später her." },
+    { "say": "Wähle oben in der Liste den Filter „abgelegt“. Dann siehst du die Belege, die schon geprüft sind.", "do": "select", "label": "Status", "value": "abgelegt" },
+    { "say": "Klicke auf den Beleg. Darunter öffnet sich „Beleg prüfen“.", "do": "click", "role": "text", "name": "Musterbaumarkt" },
+    { "say": "Unter „Buchung“ steht, ob der Beleg schon zu einer Buchung gehört. Hier noch nicht.", "hold": 1 },
+    { "say": "Wähle bei „Gehört zu“ die passende Buchung. Betrag und Gegenpartei helfen dir dabei.", "do": "select", "label": "Gehört zu", "value": "Musterbaumarkt", "nth": 0 },
+    { "say": "Klicke auf „Beleg verknüpfen“. Die Buchung hat jetzt ihren Beleg.", "do": "click", "role": "button", "name": "Beleg verknüpfen" },
+    { "say": "War es die falsche Buchung, löst „Verknüpfung lösen“ die Verbindung wieder. Beleg und Buchung bleiben erhalten.", "hold": 1 }
   ]
 }

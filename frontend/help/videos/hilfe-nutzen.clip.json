@@ -4,33 +4,17 @@
   "article": "hilfe",
   "playlist": "einfuehrung",
   "order": 20,
-  "status": "draft",
+  "status": "ready",
   "login": "praesident",
   "start": "/mitglieder",
-  "sources": [
-    "src/help/Help.tsx"
-  ],
+  "sources": ["src/help/Help.tsx"],
   "steps": [
-    {
-      "say": "Oben auf jeder Seite steht „Hilfe“. Ein Klick öffnet den Hilfetext der Seite, auf der du gerade bist.",
-      "do": "click",
-      "role": "link",
-      "name": "Hilfe"
-    },
-    {
-      "say": "Alle Hilfetexte findest du in der Liste. Zurück geht es mit „Alle Hilfetexte“.",
-      "do": "click",
-      "role": "link",
-      "name": "Alle Hilfetexte"
-    },
-    {
-      "say": "Im Feld „Suchen“ tippst du ein Wort, zum Beispiel „Beitrag“. Die Liste zeigt nur passende Hilfetexte.",
-      "do": "fill",
-      "label": "Suchen",
-      "value": "Beitrag"
-    },
-    {
-      "say": "Mit „Drucken“ druckst du einen Hilfetext ohne Menü aus."
-    }
+    { "say": "Du bist auf einer Seite und weißt nicht weiter? Oben steht auf jeder Seite der Knopf „Hilfe“." },
+    { "say": "Ein Klick darauf öffnet den Hilfetext genau zu der Seite, auf der du gerade bist.", "do": "click", "role": "link", "name": "Hilfe zu dieser Seite" },
+    { "say": "Der Hilfetext erklärt Schritt für Schritt, was du tun kannst. Die Bilder zeigen die Seite mit erfundenen Daten.", "hold": 1 },
+    { "say": "Über „Alle Hilfetexte“ oben kommst du zur Liste aller Hilfetexte, die zu deiner Funktion passen.", "do": "click", "role": "link", "name": "‹ Alle Hilfetexte" },
+    { "say": "Im Feld „Suchen“ tippst du ein Wort, zum Beispiel „Beitrag“. Die Liste zeigt nur Hilfetexte, in denen das Wort vorkommt.", "do": "fill", "label": "Suchen", "value": "Beitrag" },
+    { "say": "Umlaute musst du nicht genau schreiben: „pruefung“ findet auch „Prüfung“.", "hold": 1 },
+    { "say": "Mit „Drucken“ unten im Hilfetext druckst du ihn ohne Menü und Kopfzeile aus.", "hold": 1 }
   ]
 }
