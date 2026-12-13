@@ -19,7 +19,7 @@ export default function PaymentForm({ claim, onDone, onCancel }: { claim: ClaimR
 
   return (
     <div>
-      <p className="muted">{claim.reference}: offen {eur(outstanding)}. Teilzahlungen sind möglich, die Forderung bleibt dann mit dem Rest offen.</p>
+      <p className="muted">{claim.reference}: offen {eur(outstanding)}. Teilzahlungen sind möglich, der Beitrag bleibt dann mit dem Rest offen.</p>
       <div className="grid2">
         <Field label="Art">
           <select value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}>
@@ -45,7 +45,7 @@ export default function PaymentForm({ claim, onDone, onCancel }: { claim: ClaimR
         <Field label="Notiz"><input value={f.note} maxLength={500} onChange={e => setF({ ...f, note: e.target.value })} placeholder={cash ? 'z. B. beim Clubabend bezahlt' : 'z. B. Überweisung vom Zweitkonto'} /></Field>
       </div>
       {cash && boxes.length === 0 && accounts && <p className="error">Es gibt keine Kassa. Bitte zuerst im Kassabuch eine Handkassa anlegen.</p>}
-      {!cash && <p className="muted">Wird nur bei der Forderung vermerkt. Die Kontobuchung kommt mit dem nächsten Kontoauszug ins Kassabuch.</p>}
+      {!cash && <p className="muted">Wird nur beim Beitrag vermerkt. Die Kontobuchung kommt mit dem nächsten Kontoauszug ins Kassabuch.</p>}
       <div className="row">
         <button disabled={busy || !(amount > 0) || amount > outstanding + 1e-9 || !f.date || (cash && (boxes.length === 0 || (boxes.length > 1 && !f.accountId)))}
           onClick={() => run(() => api.post(`/api/fees/claims/${claim.id}/payments`, {

@@ -35,12 +35,12 @@ export default function Fees() {
         {notices != null && notices.exempt.length > 0 && <p className="muted">Laut Mitgliedsart beitragsfrei: {notices.exempt.join(', ')}.</p>}
         {preview && <>
           <p>{preview.length} Mitglieder, davon {preview.filter(p => p.amount > 0).length} mit Beitrag, Summe {eur(preview.reduce((s, p) => s + p.amount, 0))}.</p>
-          <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Forderungen angelegt.`); setPreview(null) })}>Forderungen anlegen</button>
+          <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Beiträge angelegt.`); setPreview(null) })}>Beiträge anlegen</button>
         </>}
         {open.some(c => !c.notifiedOn) && <button disabled={busy} onClick={() => run(async () => {
           const r = await api.post<{ sent: number; failed: number; withoutEmail: number }>(`/api/fees/runs/${year}/notify`)
-          setMsg(`${r.sent} Vorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
-        })}>Vorschreibungen per E-Mail senden ({open.filter(c => !c.notifiedOn).length})</button>}
+          setMsg(`${r.sent} Beitragsvorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
+        })}>Beitragsvorschreibungen per E-Mail senden ({open.filter(c => !c.notifiedOn).length})</button>}
         {msg && <p className="ok">{msg}</p>}
         <ErrorBox error={actionError ?? error} />
       </Card>
@@ -52,7 +52,7 @@ export default function Fees() {
           const fd = new FormData(); fd.append('file', file)
           run(async () => {
             const r = await api.post<{ read: number; new: number; duplicates: number; matched: number; unmatched: number }>('/api/fees/bank-import/camt053', fd)
-            setMsg(`${r.read} Buchungen gelesen, ${r.new} neu, ${r.duplicates} schon bekannt, ${r.matched} Beiträge zugeordnet, ${r.unmatched} Gutschriften offen.`)
+            setMsg(`${r.read} Buchungen gelesen, ${r.new} neu, ${r.duplicates} schon bekannt, ${r.matched} Beiträge zugeordnet, ${r.unmatched} Gutschriften noch ohne Zuordnung (siehe unten).`)
           })
           e.target.value = ''
         }} />
@@ -71,9 +71,9 @@ export default function Fees() {
         <ul>{suggestions!.map(c => <li key={c.id}>{c.reference}: {eur(c.amount - c.paidAmount)} offen seit {date(c.dueDate)}</li>)}</ul>
       </Card>}
 
-      <Card title={`Forderungen ${year}`}>
+      <Card title={`Beiträge ${year}`}>
         <table>
-          <thead><tr><th>Referenz</th><th>Betrag</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Zahlungsreferenz</th><th>Betrag</th><th>Status</th><th></th></tr></thead>
           <tbody>{(claims ?? []).map(c => (
             <Fragment key={c.id}>
             <tr><td>{c.reference}</td><td>{eur(c.amount)}{c.status === 'Open' && c.paidAmount > 0 && <><br /><span className="muted">offen {eur(c.amount - c.paidAmount)}</span></>}</td>
@@ -96,10 +96,10 @@ function TxRow({ t, claims, payments, refOf, onDone }: { t: Tx; claims: Claim[];
     <tr>
       <td>{date(t.bookingDate)}</td><td>{eur(t.amount)}</td><td>{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span></td>
       <td>
-        <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
+        <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Beitrag wählen …</option>
           {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
           {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
-            {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
+            {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Beitrag'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
           </optgroup>}</select>
         <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
           ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
