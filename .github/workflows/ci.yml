@@ -5,8 +5,13 @@ on:
 permissions:
   contents: read
 jobs:
-  build-test:
+  test-shard:
+    # The tests run on four runners at the same time (one runner took 30 to 40 minutes). Every test class is in exactly one shard
+    # (.github/scripts/test-shards.py) and each shard checks that it ran as many tests as its classes have.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { shard: [0, 1, 2, 3] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -23,10 +28,28 @@ jobs:
             sudo apt-get update -q
             sudo apt-get install -y -q --no-install-recommends poppler-utils
           fi
-      - run: dotnet test -c Release --no-build --logger "trx;LogFileName=results.trx" --results-directory "$RUNNER_TEMP/trx"
+      - name: Tests of this shard
+        env: { SHARD: "${{ matrix.shard }}" }
+        run: |
+          dotnet test -c Release --no-build --list-tests >"$RUNNER_TEMP/list.txt"
+          filter=$(python3 .github/scripts/test-shards.py filter "$RUNNER_TEMP/list.txt" 4 "$SHARD")
+          dotnet test -c Release --no-build --filter "$filter" --logger "trx;LogFileName=results.trx" --results-directory "$RUNNER_TEMP/trx"
+      - name: Did the shard run all its tests
+        if: always()
+        env: { SHARD: "${{ matrix.shard }}" }
+        run: python3 .github/scripts/test-shards.py verify "$RUNNER_TEMP/list.txt" 4 "$RUNNER_TEMP/trx/results.trx" "$SHARD"
       - name: Slowest test classes
         if: always()
         run: python3 .github/scripts/slowest-tests.py "$RUNNER_TEMP"/trx/*.trx
+  build-test:
+    # Keeps the name of the former single job (required check): passes only if every shard passed.
+    needs: test-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All shards passed
+        env: { RESULT: "${{ needs.test-shard.result }}" }
+        run: '[ "$RESULT" = success ] || { echo "test shards: $RESULT"; exit 1; }'
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
