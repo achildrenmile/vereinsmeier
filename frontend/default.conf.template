@@ -19,8 +19,9 @@ server {
   # style-src keeps 'unsafe-inline' on purpose: with 'self' only, login, dashboard and the cash page rendered without CSP
   # violations, but the PDF viewer tab (blob) could not be checked in the test browser. Switch it to 'self' after
   # opening a generated PDF once in a normal browser without console errors.
+  # media-src: the help clips are loaded with the login of the user and played from memory (blob:), see ADR 0018.
   # connect-src: the OIDC provider comes from config.json; set per club via CSP_CONNECT (envsubst).
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ${CSP_CONNECT}; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' ${CSP_CONNECT}" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ${CSP_CONNECT}; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' ${CSP_CONNECT}" always;
 
   # No add_header inside locations: it would drop the security headers above.
   # expires -1 sends "Cache-Control: no-cache": the shell and the club's configuration are revalidated on every load,

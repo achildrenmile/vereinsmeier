@@ -34,7 +34,7 @@ export default function Receipts() {
         }} />
         <ErrorBox error={actionError} />
       </Card>
-      <Card title="Belege" actions={<select value={status} onChange={e => setStatus(e.target.value)}>
+      <Card title="Belege" actions={<select aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}>
         <option value="Pending">zu prüfen</option><option value="Confirmed">abgelegt</option><option value="Rejected">verworfen</option><option value="">alle</option></select>}>
         <ErrorBox error={error} />
         <table><tbody>{(list ?? []).map(r => (

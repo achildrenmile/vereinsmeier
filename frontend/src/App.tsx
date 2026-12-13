@@ -31,6 +31,7 @@ import Takeover from './pages/Takeover'
 import Archive from './pages/Archive'
 import CompleteData from './pages/CompleteData'
 import Help, { HelpButton } from './help/Help'
+import Videos, { VideosNavLink } from './help/Clips'
 import CircularMails from './pages/CircularMails'
 import StopMails from './pages/StopMails'
 
@@ -129,6 +130,7 @@ export default function App() {
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
         {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={!['/antraege', '/datenschutz', '/funktionen', '/uebergabe', '/rundschreiben'].includes(to)}>{label}</NavLink>)}
+        <VideosNavLink roles={r} />
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -165,6 +167,7 @@ export default function App() {
           <Route path="/einstellungen" element={<Settings />} />
           <Route path="/hilfe" element={<Help roles={r} />} />
           <Route path="/hilfe/:id" element={<Help roles={r} />} />
+          <Route path="/videos" element={<Videos roles={r} />} />
         </Routes>
       </main>
     </div>

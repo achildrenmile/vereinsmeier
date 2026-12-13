@@ -223,3 +223,16 @@ ul.list > li .row { margin-top: .4rem; }
 .person-entry { margin: .5rem 0; padding: .5rem; border: 1px solid var(--line); }
 .image-row { border-bottom: 1px solid var(--line); }
 @media (max-width: 760px) { .enter { grid-template-columns: 1fr; } .enter-image { position: static; } }
+
+/* Help clips (UC-H-02) */
+.clip { margin: .6rem 0; max-width: 46rem; }
+.clip .help-video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+.clip .help-video:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.clip figcaption { font-size: .9rem; margin-top: .3rem; }
+.clip-transcript-title { margin-bottom: .2rem; }
+.clip-transcript { list-style: none; padding-left: 0; margin: .3rem 0; }
+.clip-transcript li { margin: .3rem 0; overflow-wrap: anywhere; }
+.clip-transcript button.link { font-variant-numeric: tabular-nums; min-width: 2.6rem; text-align: left; }
+.clip-list { list-style: none; padding-left: 0; }
+.clip-list button[aria-current="true"] { font-weight: 700; }
+@media print { .clip .help-video, .clip figcaption { display: none; } }
