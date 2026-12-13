@@ -41,6 +41,12 @@ public sealed class RecognitionOptions
     public int MaxUploadBytes { get; set; } = 10 * 1024 * 1024;
     public int MaxImagesPerSource { get; set; } = 100;
 
+    /// <summary>
+    /// The SDK could add headers of its own from <c>ANTHROPIC_CUSTOM_HEADERS</c>; if that is set the function does not run.
+    /// Read from the environment when the options are created; only a test sets it by hand.
+    /// </summary>
+    public bool CustomHeadersInEnvironment { get; set; } = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_CUSTOM_HEADERS"));
+
     public int PollSeconds { get; set; } = 5;
     public int MaxParallel { get; set; } = 1;
 

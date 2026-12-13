@@ -224,18 +224,14 @@ public class RecognitionSafetyTests(PostgresFixture pg) : IClassFixture<Postgres
     [Fact]
     public async Task extra_headers_from_the_environment_stop_the_function()
     {
-        Environment.SetEnvironmentVariable("ANTHROPIC_CUSTOM_HEADERS", "x-env: env-value");
-        try
-        {
-            var (app, fake) = await StartAsync();
-            await using var a = app; await using var f = fake;
-            var id = await app.UploadedAsync(await app.SourceAsync());
-            Assert.Contains("ANTHROPIC_CUSTOM_HEADERS", await app.ErrorAsync(HttpMethod.Post, "/api/takeover/images/release", new { ids = new[] { id }, destination = app.Destination }));
-            await app.QueueAsync(id);
-            await app.RunWorkerAsync();
-            Assert.Equal(0, fake.Count);
-        }
-        finally { Environment.SetEnvironmentVariable("ANTHROPIC_CUSTOM_HEADERS", null); }
+        // The option is read from ANTHROPIC_CUSTOM_HEADERS when the options are created; a test sets it directly, not the process environment.
+        var (app, fake) = await StartAsync(new() { ["Recognition:CustomHeadersInEnvironment"] = "true" });
+        await using var a = app; await using var f = fake;
+        var id = await app.UploadedAsync(await app.SourceAsync());
+        Assert.Contains("ANTHROPIC_CUSTOM_HEADERS", await app.ErrorAsync(HttpMethod.Post, "/api/takeover/images/release", new { ids = new[] { id }, destination = app.Destination }));
+        await app.QueueAsync(id);
+        await app.RunWorkerAsync();
+        Assert.Equal(0, fake.Count);
     }
 
     [Theory]

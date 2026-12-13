@@ -72,7 +72,7 @@ public sealed class RecognitionGate(VereinsDb db, ExternalServiceGate services, 
         if (!options.Value.KeyConfigured) missing.Add("Der Schlüssel des Dienstes ist auf dem Server nicht eingerichtet");
         if (!Destination.Valid) missing.Add("Das Ziel (Server oder Modell) ist in der Konfiguration ungültig");
         // The SDK could add headers of its own from the environment; the function does not run if that is set.
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_CUSTOM_HEADERS"))) missing.Add("Auf dem Server sind zusätzliche Kopfzeilen für den Dienst eingestellt (ANTHROPIC_CUSTOM_HEADERS)");
+        if (options.Value.CustomHeadersInEnvironment) missing.Add("Auf dem Server sind zusätzliche Kopfzeilen für den Dienst eingestellt (ANTHROPIC_CUSTOM_HEADERS)");
     }
 
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
