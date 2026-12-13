@@ -207,7 +207,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             },
             further = await Privacy.PersonalData.ForMemberAsync(db, member, readByPraesidium, ct),
             onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, DoneBy = Who(i.DoneBy) }),
-            accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
+            accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail, l.RolesRemovedOn }),
             feeClaims = claims.Select(c => new
             {
                 c.Id, c.Year, c.Category, c.Amount, c.PaidAmount, c.Outstanding, c.DueDate, c.Reference, Status = c.Status.ToString(),

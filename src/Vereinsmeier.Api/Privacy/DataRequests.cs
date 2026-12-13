@@ -218,7 +218,7 @@ public sealed class DataRequestReminderJob(VereinsDb db, PrivacySettingsService 
     };
 }
 
-/// <summary>Deletes answered requests after the configured period, with the mails about them.</summary>
+/// <summary>Deletes answered requests after the configured period, with the mails about them, and the notes about deleted logins.</summary>
 public sealed class DataRequestDeletionJob(VereinsDb db, TimeProvider clock) : IDailyMemberJob
 {
     public string Name => "data-request-deletion";
@@ -228,7 +228,9 @@ public sealed class DataRequestDeletionJob(VereinsDb db, TimeProvider clock) : I
         var today = ClubTime.Today(clock);
         var months = (await PrivacySettingsService.LoadAsync(db, ct)).RequestRetentionMonths;
         var old = (await db.DataSubjectRequests.Where(r => r.AnsweredOn != null).ToListAsync(ct)).Where(r => r.AnsweredOn!.Value.AddMonths(months) <= today).ToList();
-        if (old.Count == 0) return 0;
+        var logins = (await db.LoginRemovals.Where(r => r.ConfirmedOn != null).ToListAsync(ct)).Where(r => r.ConfirmedOn!.Value.AddMonths(months) <= today).ToList();
+        if (old.Count + logins.Count == 0) return 0;
+        db.LoginRemovals.RemoveRange(logins);
         var ids = old.Select(r => r.Id).ToList();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.SentMails.Where(m => m.RelatedId != null && ids.Contains(m.RelatedId.Value)).ExecuteDeleteAsync(ct);
@@ -236,6 +238,6 @@ public sealed class DataRequestDeletionJob(VereinsDb db, TimeProvider clock) : I
         db.DataSubjectRequests.RemoveRange(old);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return old.Count;
+        return old.Count + logins.Count;
     }
 }

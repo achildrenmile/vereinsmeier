@@ -25,9 +25,16 @@ Für das Präsidium:
 - **Noch nicht übernommene Personen**: erscheint nur, solange bei der Übernahme alter Listen noch Daten liegen. Die Zahl nennt die Personen aus den alten Listen, die noch nicht übernommen sind. Der Hinweis nennt das Datum, an dem nicht übernommene Daten gelöscht werden. Wird es knapp, ist der Text rot.
 - Warnungen zu Funktionen, zur Rechnungsprüfung und zur [Übergabe](/hilfe/uebergabe) erscheinen als eigene Hinweise oben. Ist die [Jahresprüfung](/hilfe/jahrespruefung-datenschutz) des Datenschutzes fällig, steht das auch dort. Überfällige Ausleihen und fällige Prüfungen aus dem [Inventar](/hilfe/inventar) ebenso, dazu offene Beiträge nach der letzten Mahnung und Ausschlüsse, über die das Mitglied noch nicht informiert ist. Vor einer Generalversammlung siehst du, wie viele Mitglieder noch einen Brief brauchen.
 
+Diese Hinweise sieht das Präsidium nur, wenn etwas zu tun ist:
+
+- **Datenschutz**: Die Jahresprüfung, der Sicherheitstest oder der Härtungscheck ist fällig.
+- **Logins ehemaliger Mitglieder**: Im Anmeldedienst ist noch ein Konto zu sperren oder zu löschen. Mehr dazu unter [Zugänge & DSGVO](/hilfe/zugaenge).
+- **Papierarchiv**: Eine Datei konnte noch nicht gelöscht werden, oder ein Stapel wartet seit mehr als 30 Tagen auf eine Entscheidung.
+
 Für Kassier und Präsidium:
 
 - **Beiträge … offen**: Zahl der offenen Beitragsvorschreibungen und der Betrag, der noch fehlt. Unter der Zahl steht das Beitragsjahr. Ab Oktober zeigt die Kachel schon das nächste Jahr.
+- **Vorschreibung nicht versendet**: erscheint nur, wenn Beiträge angelegt, aber noch nicht vorgeschrieben sind. Mit **Versenden** kommst du direkt zur richtigen Stelle.
 - **Belege zu prüfen**: Zahl der Belege, die noch auf eine Prüfung warten.
 - **Zahlungen ohne Zuordnung**: Zahl der Bankeingänge, die noch keinem Beitrag zugeordnet sind.
 - **Offene Freigaben**: Ausgaben über der Freigabegrenze, die auf eine Freigabe warten. Die Kachel zeigt, wie viele auf dich warten.

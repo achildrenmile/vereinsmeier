@@ -70,7 +70,7 @@ public sealed class PrivacyReview : IAudited, IFinishable
 public static class ReviewItems
 {
     public const string Record = "record", Processors = "processors", Accounts = "accounts", Deletions = "deletions",
-        Requests = "requests", Information = "information", Entrusted = "entrusted", Backup = "backup";
+        Requests = "requests", Information = "information", Entrusted = "entrusted", Security = "security", Backup = "backup";
 
     public sealed record Item(string Key, string Title, string Question, string? Link);
 
@@ -83,6 +83,7 @@ public static class ReviewItems
         new(Requests, "Offene Anfragen", "Sind alle Anfragen von Betroffenen beantwortet oder in Arbeit, und wurden die Fristen eingehalten?", "/datenschutz/anfragen"),
         new(Information, "Datenschutzinformation", "Entspricht die veröffentlichte Datenschutzinformation dem aktuellen Stand?", "/datenschutz/information"),
         new(Entrusted, "Anvertraute Zugänge", "Stimmt die Liste noch: Halter, Vertretung und wo der Zugang verwahrt wird? Fehlt ein Zugang, ein Schlüssel oder eine Unterlage?", "/uebergabe/zugaenge"),
+        new(Security, "Sicherheitstest und Härtungscheck", "Wurde die App im letzten Jahr auf Sicherheit getestet, und wurden die Einstellungen des Servers überprüft? Das kann die App nicht sehen: Die Daten trägt eine Person ein.", null),
         new(Backup, "Test der Datenwiederherstellung", "Wurde eine Sicherung zurückgespielt und geprüft, dass die App mit den Daten läuft? Das kann die App nicht sehen: Datum und Ergebnis trägt eine Person ein.", null),
     ];
 
@@ -97,7 +98,9 @@ public static class ReviewSubjects
 
 public static class ReviewMapping
 {
-    public static void AddReviews(this ModelBuilder b) =>
+    public static void AddReviews(this ModelBuilder b)
+    {
+        b.Entity<SecurityCheck>().Property(c => c.Kind).HasConversion<string>();
         b.Entity<PrivacyReview>(e =>
         {
             e.HasIndex(r => r.Number).IsUnique();
@@ -106,4 +109,5 @@ public static class ReviewMapping
             e.Property(r => r.Facts).HasColumnType("text");
             e.Property<uint>("RowVersion").IsRowVersion();
         });
+    }
 }

@@ -157,7 +157,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         result.AddRange((await db.Tasks.AsNoTracking().Where(t => t.ResponsibleId == m.Id && t.Status == Tasks.ClubTaskStatus.Open).OrderBy(t => t.DueOn).ThenBy(t => t.Title).Select(t => t.Title).ToListAsync(ct)).Select(t => $"Aufgabe „{t}“: neue Person festlegen"));
         result.AddRange((await db.EntrustedEntries.AsNoTracking().Where(e => e.HolderIds.Contains(m.Id)).OrderBy(e => e.Name).Select(e => e.Name).ToListAsync(ct)).Select(n => $"Anvertraut: „{n}“, siehe Übergabe"));
         result.AddRange((await db.OfficeTerms.AsNoTracking().Where(t => t.MemberId == m.Id && t.EndedOn == null).ToListAsync(ct)).Select(t => $"Funktion {t.Function}: Ende eintragen und Rolle im Anmeldedienst entziehen"));
-        result.AddRange((await db.AccountLinks.AsNoTracking().Where(l => l.MemberId == m.Id && l.Status == LinkStatus.Confirmed).ToListAsync(ct)).Select(l => $"Login „{l.Username}“: Rollen entziehen und Konto im Anmeldedienst sperren"));
+        result.AddRange((await db.AccountLinks.AsNoTracking().Where(l => l.MemberId == m.Id && l.Status == LinkStatus.Confirmed && l.RolesRemovedOn == null).ToListAsync(ct)).Select(l => $"Login „{l.Username}“: Rollen entziehen und Konto im Anmeldedienst sperren, dann unter „Zugänge & DSGVO“ bestätigen"));
         return result;
     }
 

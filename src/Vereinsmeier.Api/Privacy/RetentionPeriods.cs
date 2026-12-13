@@ -98,12 +98,14 @@ public static class RetentionPeriods
             ProcessingTemplates.Login =>
             [
                 "Verknüpfung zwischen Login und Mitglied: Löschung mit der Anonymisierung des Mitglieds. Das Konto im Anmeldedienst löscht die App nicht, das erfolgt von Hand.",
+                "Offener Punkt „Login löschen“ mit Benutzername und Kontokennung: bis eine Person die Löschung des Kontos bestätigt, dann werden beide entfernt. "
+                    + $"Der Vermerk, wer wann bestätigt hat: Löschung {Months(privacy.RequestRetentionMonths)} danach.",
                 "Änderungsprotokoll: dauerhaft, damit es unverändert nachweisbar bleibt. Bei Anträgen und Betroffenenanfragen enthält es keine Personendaten, bei Mitgliedern auch frühere Werte.",
             ],
             ProcessingTemplates.Privacy =>
             [
                 $"Betroffenenanfragen: Löschung {Months(privacy.RequestRetentionMonths)} nach der Beantwortung.",
-                "Datenpannen-Register, Verarbeitungsverzeichnis und Datenschutzinformation: dauerhaft als Nachweis (Art. 5 Abs. 2 DSGVO).",
+                "Datenpannen-Register, Verarbeitungsverzeichnis, Datenschutzinformation, Jahresprüfungen und Vermerke über Sicherheitstests: dauerhaft als Nachweis (Art. 5 Abs. 2 DSGVO).",
                 "Einwilligungen und Erklärungen: Löschung mit der Anonymisierung des Mitglieds.",
             ],
             ProcessingTemplates.Archive =>

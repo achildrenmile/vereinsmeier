@@ -83,6 +83,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 applications = PersonalData.Export(found),
                 internalNotes = PersonalData.InternalNotes(found.Staged.HasNote || found.Applications.Any(a => a.InternalNote is not null)),
                 accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt }),
+                loginsToDelete = email == "" ? [] : await db.LoginRemovals.AsNoTracking().Where(l => l.Username != null && l.Username.ToLower() == email).Select(l => new { l.Username, since = l.CreatedAt }).ToListAsync(ct),
                 receiptsSent = email == "" ? [] : await PersonalData.ReceiptsAsync(db, email, ct),
                 mailsAndReceipts = email == "" ? "Nicht enthalten, weil keine E-Mail-Adresse angegeben ist oder auch andere Personen sie verwenden." : null,
                 auditReports = found.AuditorTerms.Count == 0 ? [] : await PersonalData.AuditReportsAsync(db, [r.Name], ct),
@@ -247,7 +248,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Beschlüsse, Protokolle und Anträge an Sitzungen", "Nachweis der Vereinsgebarung (Art. 6 Abs. 1 lit. f, Art. 17 Abs. 3 lit. e DSGVO).", null));
             stays.Add(new("Frühere Werte im Änderungsprotokoll", "Das Protokoll ist unveränderbar, damit Änderungen an Mitglieds- und Finanzdaten nachweisbar bleiben (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO).", null));
             if (await Offices.OfficePersonalData.LivesAtServiceAddressAsync(db, member, ct)) manual.Add("Die Zustellanschrift des Vereins scheint die Adresse dieser Person zu sein: bitte prüfen und ändern (Funktionen & Meldungen).");
-            if (await db.AccountLinks.AnyAsync(l => l.MemberId == member.Id, ct)) manual.Add("Zugang (Konto) im Anmeldedienst löschen.");
+            if (await db.AccountLinks.Where(l => l.MemberId == member.Id).Select(l => l.Username).FirstOrDefaultAsync(ct) is { } login)
+                manual.Add($"Login „{login}“ im Anmeldedienst löschen: Dort gibt es das Konto mit Name und E-Mail-Adresse noch. Es bleibt nach der Löschung hier ein offener Punkt unter „Zugänge & DSGVO“, bis jemand das bestätigt.");
         }
         var years = club.Value.FinancialRetentionYears;
         var dates = await db.BankTransactions.Where(t => (t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value))
@@ -266,6 +268,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         if ((await PersonalData.AuditReportsAsync(db, member is null ? [r.Name] : [r.Name, member.FullName], ct)).Count > 0)
             stays.Add(new("Name in Prüfberichten der Rechnungsprüfung", "Der Name der prüfenden Person ist Teil des Berichts (§ 21 VerG).", null));
         var senders = new[] { r.Email, member?.Email }.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!.ToLowerInvariant()).ToList();
+        if (await db.LoginRemovals.Where(x => x.Username != null && senders.Contains(x.Username.ToLower())).Select(x => x.Username).FirstOrDefaultAsync(ct) is { } kept)
+            manual.Add($"Login „{kept}“ ist im Anmeldedienst noch zu löschen und danach unter „Zugänge & DSGVO“ zu bestätigen.");
         // Not deleted by this function and only known by the address: the person deciding gives the reason or removes it by hand.
         if (member is null && senders.Count > 0 && found.Others.Count == 0 && !await db.Members.AnyAsync(m => senders.Contains(m.Email.ToLower()), ct))
         {

@@ -87,4 +87,5 @@ export type Review = {
   suggestions: { subject: string; reason: string; assessed: boolean }[]; open: string[]; summary: string | null
 }
 export type ReviewListItem = { id: string; number: number; startedOn: string; completed: boolean; completedOn: string | null; completedBy: string | null; validUntil: string | null }
-export type ReviewStatus = { state: 'Never' | 'Current' | 'Due'; lastCompletedOn: string | null; validUntil: string | null; draftId: string | null; message: string }
+export type ReviewStatus = { state: 'Never' | 'Current' | 'Due'; lastCompletedOn: string | null; validUntil: string | null; draftId: string | null; message: string; security: SecurityCheck[] }
+export type SecurityCheck = { kind: 'SecurityTest' | 'Hardening'; label: string; doneOn: string | null; validUntil: string | null; overdue: boolean; note: string | null; recordedAt: string | null; recordedBy: string | null; message: string }

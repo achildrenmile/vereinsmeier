@@ -45,8 +45,9 @@ public static class RetentionRules
 }
 
 /// <param name="MemberId">For <see cref="RetentionService.ActionAuditor"/> the id of the latest term.</param>
+/// <param name="Login">User name of an account that still exists; it has to be deleted by hand at the login service.</param>
 public sealed record RetentionCandidate(Guid MemberId, int? Number, string Name, string Status, DateOnly? ReferenceDate,
-    DateOnly DueOn, string Action, bool Due, int Records, string? BlockedBy);
+    DateOnly DueOn, string Action, bool Due, int Records, string? BlockedBy, string? Login = null);
 
 public sealed record RetentionRunResult(int MembersAnonymised, int FinancialRecordsAnonymised, int Blocked, int AuditorsAnonymised = 0);
 
@@ -78,7 +79,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
         foreach (var (m, reference, due) in await PersonalCandidatesAsync(horizon, ct))
             result.Add(new(m.Id, m.Number, m.FullName, m.Status.ToString(), reference, due, ActionPersonal, RetentionRules.IsDue(due, today),
-                1, await BlockerAsync(m, ct)));
+                1, await BlockerAsync(m, ct), await db.AccountLinks.Where(l => l.MemberId == m.Id).Select(l => l.Username).FirstOrDefaultAsync(ct)));
 
         foreach (var group in (await FinancialRecordsAsync(horizon, ct)).GroupBy(r => r.Member))
         {
@@ -180,6 +181,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             && !await db.AuditorTerms.AnyAsync(t => !ids.Contains(t.Id) && t.Email == address, ct))
             foreach (var link in await db.AccountLinks.Where(l => l.MemberId == null && l.Email.ToLower() == address).ToListAsync(ct))
             {
+                LoginRemovalService.Keep(db, link, LoginRemovalReason.Auditor, clock.GetUtcNow());
                 AuditRedaction.Mark(link);
                 db.AccountLinks.Remove(link);
             }
@@ -285,6 +287,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
         foreach (var link in await db.AccountLinks.Where(l => l.MemberId == m.Id).ToListAsync(ct))
         {
+            // The account itself is not ours to delete: it stays an open point until a person confirms that it is gone.
+            LoginRemovalService.Keep(db, link, LoginRemovalReason.Anonymised, clock.GetUtcNow());
             AuditRedaction.Mark(link);
             db.AccountLinks.Remove(link);
         }

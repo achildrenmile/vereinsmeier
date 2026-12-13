@@ -80,6 +80,7 @@ builder.Services.AddReceiptOcr(builder.Configuration);
 builder.Services.AddScoped<InventoryPhotoService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
 builder.Services.AddScoped<AccountLinkService>();
+builder.Services.AddScoped<LoginRemovalService>();
 builder.Services.AddScoped<SelfService>();
 builder.Services.AddScoped<RetentionService>();
 
