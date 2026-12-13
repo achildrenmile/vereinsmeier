@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
+      # Parser and check tests, then: every page of the app needs a help article (frontend/help), see README "In-app help".
+      - run: npm test
+      - run: npm run check:help
       - run: npm run build
       - run: npm audit --audit-level=high
   images:
@@ -43,6 +46,7 @@ jobs:
       - name: Web headers
         run: |
           mkdir "$RUNNER_TEMP/club" && printf x > "$RUNNER_TEMP/club/logo.png" && printf '{}' > "$RUNNER_TEMP/club/config.json"
+          mkdir "$RUNNER_TEMP/club/help" && printf -- '---\ntitle: T\nroles: [mitglied]\npage:\norder: 1\n---\nText\n' > "$RUNNER_TEMP/club/help/test.md"
           docker run -d --name web -p 8080:8080 --read-only --tmpfs /tmp -v "$RUNNER_TEMP/club:/usr/share/nginx/html/club:ro" vereinsmeier-web:ci
           for _ in $(seq 20); do curl -fs -o /dev/null http://localhost:8080/ && break; sleep 1; done
           asset=$(docker exec web ls /usr/share/nginx/html/assets | grep '\.js$' | head -n1)

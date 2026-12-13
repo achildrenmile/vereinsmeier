@@ -31,6 +31,10 @@ server {
   location = /club/config.json { expires -1; try_files $uri =404; }
   location /assets/ { expires 1y; }
   # A missing club file answers 404 instead of falling back to index.html.
+  # Help articles of the club (Markdown files and their images below club/help/). The directory is listed as JSON, so that a
+  # new file is enough: the app reads this list. Files are revalidated like config.json. A missing directory answers 404.
+  location = /club/help/ { autoindex on; autoindex_format json; expires -1; }
+  location /club/help/ { expires -1; try_files $uri =404; }
   location /club/ { try_files $uri =404; }
   location / { try_files $uri /index.html; }
 }

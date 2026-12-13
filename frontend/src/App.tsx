@@ -28,6 +28,7 @@ import PrivacyInformation from './pages/PrivacyInformation'
 import Takeover from './pages/Takeover'
 import Archive from './pages/Archive'
 import CompleteData from './pages/CompleteData'
+import Help, { HelpButton } from './help/Help'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -105,6 +106,7 @@ export default function App() {
     ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
     ['/datenschutz', 'Datenschutz', isFinance(r)],
     ['/einstellungen', 'Einstellungen', isPraesidium(r)],
+    ['/hilfe', 'Hilfe', true],
   ]
 
   return (
@@ -113,6 +115,7 @@ export default function App() {
         <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>☰</button>
         <BrandGroup />
         <span className="spacer" />
+        <HelpButton roles={r} />
         <span className="muted user">{user.profile.name ?? user.profile.preferred_username}</span>
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
@@ -149,6 +152,8 @@ export default function App() {
           <Route path="/zugaenge" element={<AccountLinks />} />
           <Route path="/datenschutz/*" element={isFinance(r) ? <Privacy praesidium={isPraesidium(r)} /> : <p>Diese Seite ist nur für das Präsidium.</p>} />
           <Route path="/einstellungen" element={<Settings />} />
+          <Route path="/hilfe" element={<Help roles={r} />} />
+          <Route path="/hilfe/:id" element={<Help roles={r} />} />
         </Routes>
       </main>
     </div>

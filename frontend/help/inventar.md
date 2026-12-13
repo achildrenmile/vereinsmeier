@@ -1,0 +1,44 @@
+---
+title: Inventar
+roles: [praesidium]
+page: /inventar
+order: 250
+---
+
+Hier führst du die Liste der Dinge, die dem Verein gehören: mit Foto, Standort und Zustand. Du kannst sie an Mitglieder verleihen und Wartungen eintragen.
+
+## So geht's
+
+### Gegenstand anlegen
+
+1. Öffne im Menü **Inventar**.
+2. Fülle im Kasten **Gegenstand anlegen** mindestens die **Bezeichnung** aus. **Kategorie**, **Seriennummer**, **Standort** und **Wert** sind freiwillig.
+3. Klicke auf **Anlegen**. Der Gegenstand bekommt eine Nummer wie INV-0001.
+
+Zum Suchen tippst du in der Liste unter **Inventar** in das Feld **Suchen …**. Ein Klick auf eine Zeile öffnet den Gegenstand.
+
+### Foto und Etikett
+
+1. Klicke im Gegenstand auf **Foto aufnehmen oder wählen**. Am Handy öffnet sich die Kamera.
+2. Mit **QR-Etikett** öffnest du ein Etikett zum Ausdrucken und Aufkleben.
+
+### Verleihen und zurücknehmen
+
+1. Wähle unter **Verleih** das Mitglied und das Rückgabedatum.
+2. Klicke auf **Verleihen**.
+3. Kommt der Gegenstand zurück, wähle den Zustand (**gut**, **abgenutzt** oder **defekt**) und klicke auf **Zurückgegeben**.
+
+### Wartung eintragen
+
+1. Schreibe unter **Wartung** bei **Was wurde gemacht?** den Text.
+2. Trage optional das Datum der nächsten Prüfung ein.
+3. Klicke auf **Eintragen**.
+
+## Was du wissen solltest
+
+- Defekte und ausgemusterte Gegenstände kann man nicht verleihen. Ein Gegenstand kann nur an eine Person gleichzeitig verliehen sein.
+- Ausleihen können nur aktive Mitglieder. Das Rückgabedatum darf nicht in der Vergangenheit liegen.
+- Beim Zurückgeben setzt du den Zustand neu. Das Datum der Ausleihe und der Rückgabe ist immer heute.
+- Die Wartung wird mit deinem Namen und dem Datum gespeichert.
+- Mitglieder sehen ihre eigenen Ausleihen unter [Mein Bereich](/hilfe/mein-bereich).
+- Die Mailtexte für die Rückgabe-Erinnerung stellst du unter [Einstellungen](/hilfe/einstellungen) ein.
