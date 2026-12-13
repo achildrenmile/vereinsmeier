@@ -212,7 +212,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         term.AppointedOn = on;
         if (on > today) errors.Add("Das Datum der Bestellung liegt in der Zukunft.");
         if (on < today.AddYears(-100)) errors.Add("Das Datum der Bestellung liegt zu weit zurück.");
-        var first = await db.Resolutions.MinAsync(r => (DateOnly?)r.Date, ct);
+        var first = await db.Resolutions.Where(r => !r.Historic).MinAsync(r => (DateOnly?)r.Date, ct);
         if (on >= first) warnings.Add($"Ab {ClubTime.Text(first.Value)} gibt es ein Beschlussregister. Diese Bestellung wird ohne Beschluss gespeichert und als „nachgetragen“ gekennzeichnet.");
         if (input.ConfirmedOn is { } confirmed)
         {

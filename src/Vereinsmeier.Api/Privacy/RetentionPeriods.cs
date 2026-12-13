@@ -85,6 +85,14 @@ public static class RetentionPeriods
                 "Datenpannen-Register, Verarbeitungsverzeichnis und Datenschutzinformation: dauerhaft als Nachweis (Art. 5 Abs. 2 DSGVO).",
                 "Einwilligungen und Erklärungen: Löschung mit der Anonymisierung des Mitglieds.",
             ],
+            ProcessingTemplates.Archive =>
+            [
+                "Erkannter Text der Seiten: Löschung, sobald jede Unterlage der Datei abgelegt oder verworfen ist.",
+                $"Anträge, Schreiben und Sonstiges: {Kept(club.Archive.ApplicationYears)} bzw. {Kept(club.Archive.LetterYears)} bzw. {Kept(club.Archive.OtherYears)} ab dem späteren von Datum der Unterlage und Ablage; "
+                    + "danach löscht die App sie, außer jemand, mit dem sie verknüpft sind, ist noch Mitglied oder Antragsteller. Bei der Anonymisierung eines Mitglieds gehen seine Anträge mit dem Scan.",
+                $"Verträge: {Kept(club.Archive.ContractYears)} ab dem späteren von Datum der Unterlage und Ablage; danach nur der Hinweis \"fällig\", die Löschung erfolgt von Hand.",
+                "Beschlüsse und Protokolle: dauerhaft. Belege: wie in der Kassaführung. Das Original der Datei bleibt, solange eine Unterlage daraus aufbewahrt wird.",
+            ],
             _ => [],
         };
         return string.Join("\n", lines);
@@ -92,5 +100,6 @@ public static class RetentionPeriods
 
     private static string Days(int n) => n == 1 ? "1 Tag" : $"{n} Tage";
     private static string Months(int n) => n == 1 ? "1 Monat" : $"{n} Monate";
+    private static string Kept(int n) => n == 0 ? "dauerhaft" : $"{n} {(n == 1 ? "Jahr" : "Jahre")}";
     private static string Years(int n) => $"{n} Jahren";
 }

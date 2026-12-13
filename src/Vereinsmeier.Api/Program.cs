@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Archive;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
@@ -18,6 +19,7 @@ using Vereinsmeier.Api.Takeover;
 
 // Reads one PDF in a process of its own, see PdfContent.
 if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
+if (args is [ArchivePdf.Argument, var page, var archivePixels]) return await ArchivePdf.RunAsync(page, archivePixels);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o =>
@@ -86,7 +88,7 @@ if (role is "worker" or "all")
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors();
-builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy();
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddArchive(runWorker: role is "worker" or "all");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -152,7 +154,7 @@ app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
 var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.CheckYear);
 api.MapMemberLifecycle();
-api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
+api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover().MapArchive();
 api.MapGovernance();
 api.MapPrivacy();
 

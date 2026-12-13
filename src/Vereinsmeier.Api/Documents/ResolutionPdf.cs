@@ -56,7 +56,7 @@ public static class ResolutionPdf
             row.BottomPadding = Unit.FromPoint(2);
             row.Cells[0].AddParagraph(r.Label);
             row.Cells[1].AddParagraph(r.Date.ToString("dd.MM.yyyy", De));
-            row.Cells[2].AddParagraph(BodyText(r.Body) + (r.CircularId is null ? "" : " (Umlauf)"));
+            row.Cells[2].AddParagraph(BodyText(r.Body) + (r.CircularId is null ? "" : " (Umlauf)") + (r.Historic ? " (übernommen)" : ""));
             var subject = row.Cells[3].AddParagraph(r.Title);
             subject.Format.Font.Bold = true;
             if (!string.IsNullOrWhiteSpace(r.Text))
@@ -91,6 +91,8 @@ public static class ResolutionPdf
         Row("Gegenstand", r.Title, true);
         Row("Organ", BodyText(r.Body));
         Row("Datum der Beschlussfassung", r.Date.ToString("dd.MM.yyyy", De));
+        if (r.Historic)
+            Row("Übernommen", $"Aus dem Papierarchiv, eingetragen am {ClubTime.Text(r.EnteredAt!.Value)}{(r.OriginalNumber is null ? "" : $", Nummer auf dem Papier: {r.OriginalNumber}")}");
         if (ctx.Origin is not null) Row("Zustandekommen", ctx.Origin);
         Row("Stimmen", $"Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}");
         Row("Ergebnis", OutcomeText(r.Outcome) + (r.CastingVoteUsed ? " (Dirimierung durch den Präsidenten)" : ""), true);

@@ -13,7 +13,8 @@ public sealed record NamedRef(Guid Id, string Label);
 
 public sealed record ResolutionDetailDto(Guid Id, string Label, string Body, DateOnly Date, string Title, string Text, int Yes, int No, int Abstain,
     string Outcome, bool CastingVoteUsed, bool RequiresAllPraesidium, Guid? MeetingId, Guid? CircularId,
-    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries);
+    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries,
+    bool Historic = false, string? OriginalNumber = null, DateTimeOffset? EnteredAt = null, string? EnteredBy = null, Guid? ScanId = null);
 
 public sealed record LinksInput(List<Guid>? MemberIds, List<Guid>? CashEntryIds);
 
@@ -158,9 +159,13 @@ public static class GovernanceEndpoints
     {
         var (members, entries) = await NamesAsync(db, rs, ct);
         foreach (var p in kept?.Values ?? []) members[p.MemberId] = p.Name;
+        // The scan of a taken-over resolution, for the link in the register.
+        var documentIds = rs.Where(r => r.ArchiveDocumentId != null).Select(r => r.ArchiveDocumentId!.Value).ToList();
+        var scans = documentIds.Count == 0 ? [] : await db.ArchiveDocuments.AsNoTracking().Where(d => documentIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.ScanId, ct);
         return rs.Select(r => new ResolutionDetailDto(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Text, r.Yes, r.No, r.Abstain,
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
-            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries))).ToList();
+            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries),
+            r.Historic, r.OriginalNumber, r.EnteredAt, r.EnteredBy, r.ArchiveDocumentId is { } d ? scans.GetValueOrDefault(d) : null)).ToList();
     }
 
     private static async Task<List<CircularDto>> CircularsAsync(VereinsDb db, IReadOnlyCollection<CircularResolution> cs, CancellationToken ct)

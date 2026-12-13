@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Archive;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Fees;
@@ -67,6 +68,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AuthorityReport> AuthorityReports => Set<AuthorityReport>();
     public DbSet<ClubServiceAddress> ClubServiceAddresses => Set<ClubServiceAddress>();
 
+    public DbSet<ArchiveBatch> ArchiveBatches => Set<ArchiveBatch>();
+    public DbSet<ArchiveScan> ArchiveScans => Set<ArchiveScan>();
+    public DbSet<ArchivePage> ArchivePages => Set<ArchivePage>();
+    public DbSet<ArchiveDocument> ArchiveDocuments => Set<ArchiveDocument>();
+
     private const long AuditLock = 7300802;
 
     /// <summary>
@@ -100,7 +106,9 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         });
         b.Entity<Resolution>(e =>
         {
-            e.HasIndex(r => new { r.Body, r.Date, r.Number }).IsUnique();
+            e.HasIndex(r => new { r.Body, r.Historic, r.Date, r.Number }).IsUnique();
+            // The own series of taken-over resolutions (UC-T-06) counts up without repeating a number.
+            e.HasIndex(r => new { r.Body, r.Number }).IsUnique().HasFilter("historic");
             e.Property(r => r.Body).HasConversion<string>();
             e.Property(r => r.Outcome).HasConversion<string>();
             e.Ignore(r => r.Label);
@@ -286,6 +294,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(c => c.To).HasConversion<string>();
         });
         TakeoverModel.Configure(b);
+        ArchiveModel.Configure(b);
         b.Entity<AccountLink>(e =>
         {
             e.HasIndex(l => l.Subject).IsUnique();

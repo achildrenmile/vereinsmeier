@@ -32,8 +32,22 @@ public sealed class Resolution : IAudited
     /// <summary>Cash book entries the resolution concerns (approval of expenses, …).</summary>
     public List<Guid> CashEntryIds { get; set; } = [];
 
-    /// <summary>Register label, e.g. "P-2026-003".</summary>
-    public string Label => $"{(Body == ResolutionBody.Praesidium ? "P" : "GV")}-{Date.Year}-{Number:000}";
+    /// <summary>
+    /// Taken over from the paper archive (UC-T-06). <see cref="Date"/> is the original date of the decision, <see cref="EnteredAt"/> the day
+    /// it was entered; <see cref="Number"/> comes from a series of its own, so the numbers of the current register stay without gaps.
+    /// </summary>
+    public bool Historic { get; set; }
+    /// <summary>The number on the paper, as written there; only for <see cref="Historic"/> entries.</summary>
+    public string? OriginalNumber { get; set; }
+    public DateTimeOffset? EnteredAt { get; set; }
+    public string? EnteredBy { get; set; }
+    /// <summary>The scan the entry was taken from.</summary>
+    public Guid? ArchiveDocumentId { get; set; }
+
+    public const string HistoricText = "Aus dem Papierarchiv übernommen. Der Wortlaut steht im Scan.";
+
+    /// <summary>Register label, e.g. "P-2026-003"; taken-over resolutions "P-Ü-003" (own series, no year).</summary>
+    public string Label => $"{(Body == ResolutionBody.Praesidium ? "P" : "GV")}-{(Historic ? "Ü" : Date.Year.ToString())}-{Number:000}";
 }
 
 public static class Voting

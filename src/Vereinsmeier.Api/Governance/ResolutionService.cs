@@ -83,7 +83,8 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
         var yearStart = new DateOnly(today.Year, 1, 1);
         r.Date = today;
         r.Number = (await db.Resolutions
-            .Where(x => x.Body == r.Body && x.Date >= yearStart)
+            // Taken-over resolutions have a series of their own and do not count here.
+            .Where(x => x.Body == r.Body && x.Date >= yearStart && !x.Historic)
             .MaxAsync(x => (int?)x.Number, ct) ?? 0) + 1;
         db.Resolutions.Add(r);
         await db.SaveChangesAsync(ct);
