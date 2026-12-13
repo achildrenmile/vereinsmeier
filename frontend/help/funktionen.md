@@ -12,7 +12,7 @@ Hier hältst du fest, wer im Präsidium welche Funktion hat und von wann bis wan
 ### Eine Funktionsperiode erfassen
 
 1. Öffne im Menü **Funktionen & Meldungen** und bleibe im Reiter **Funktionen**.
-2. Klicke auf **Funktionsperiode erfassen**.
+2. Klicke auf **Funktionsperiode erfassen**. Es öffnet sich der Kasten **Neue Funktionsperiode**.
 3. Wähle die **Funktion**, das **Mitglied** und die **Bestellung** (Wahl durch die Generalversammlung oder Kooptierung durch das Präsidium).
 4. Wähle den passenden Beschluss aus dem Register. Beginn und geplantes Ende füllt die App aus; du kannst sie ändern.
 5. Klicke auf **Prüfen**. Lies die Hinweise, hake bei Warnungen das Kästchen zum Weiterspeichern an und klicke auf **Speichern**.

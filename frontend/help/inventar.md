@@ -20,7 +20,7 @@ Zum Suchen tippst du in der Liste unter **Inventar** in das Feld **Suchen …**.
 ### Foto und Etikett
 
 1. Klicke im Gegenstand auf **Foto aufnehmen oder wählen**. Am Handy öffnet sich die Kamera.
-2. Mit **QR-Etikett** öffnest du ein Etikett zum Ausdrucken und Aufkleben.
+2. Mit **QR-Etikett als Bilddatei öffnen** öffnest du ein Etikett zum Ausdrucken und Aufkleben.
 
 ### Verleihen und zurücknehmen
 
@@ -31,7 +31,7 @@ Zum Suchen tippst du in der Liste unter **Inventar** in das Feld **Suchen …**.
 ### Wartung eintragen
 
 1. Schreibe unter **Wartung** bei **Was wurde gemacht?** den Text.
-2. Trage optional das Datum der nächsten Prüfung ein.
+2. Trage optional bei **Nächste Prüfung** das Datum der nächsten Prüfung ein.
 3. Klicke auf **Eintragen**.
 
 ## Was du wissen solltest

@@ -13,7 +13,7 @@ Hier siehst du, wie du dich anmeldest, was du im Menü findest und wo du deine D
 2. Melde dich mit deinen Zugangsdaten an. Verlangt die App einen Code aus der Authenticator-App, folge den Hinweisen auf dem Bildschirm und klicke auf **Neu anmelden**.
 3. Du landest auf der **Übersicht**. Dort steht dein Willkommensgruß.
 4. Öffne im Menü **Mein Bereich**.
-5. Siehst du dort noch keine Daten, klicke auf **Verknüpfung anfragen**. Das Präsidium prüft einmal, ob dein Login zu deinem Mitgliedseintrag gehört. Sobald es bestätigt hat, siehst du deine Daten.
+5. Siehst du dort noch keine Daten, klicke auf **Verknüpfung anfragen**. Das Präsidium prüft einmal, ob dein Zugang zu deinem Mitgliedseintrag gehört. Sobald es bestätigt hat, siehst du deine Daten.
 
 ### Das Menü
 

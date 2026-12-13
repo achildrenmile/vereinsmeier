@@ -146,7 +146,7 @@ function NewTerm({ termYears, onClose, onSaved }: { termYears: number; onClose: 
   const complete = (f.external ? f.name.trim() && f.email.trim() : f.memberId) && (f.recordedLater ? f.appointedOn : f.resolutionId) && f.startsOn && f.plannedEnd
 
   return (
-    <Card title="Funktionsperiode erfassen" actions={<button className="link" onClick={onClose}>Schließen</button>}>
+    <Card title="Neue Funktionsperiode" actions={<button className="link" onClick={onClose}>Schließen</button>}>
       <p className="muted">Auch eine Wiederwahl ist eine neue Funktionsperiode; die alte bleibt erhalten.</p>
       <div className="grid2">
         <Field label="Person ist"><select value={f.external ? 'x' : 'm'} onChange={e => set({ external: e.target.value === 'x' })}>

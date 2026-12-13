@@ -16,7 +16,7 @@ Diese Reihenfolge hilft dir, wenn ihr die App neu einrichtet. Jeder Schritt hat 
 5. **Anträge bearbeiten.** Neue Anträge liegen unter **Anträge**. Mehr dazu: [Anträge](/hilfe/antraege).
 6. **Beiträge vorschreiben.** Das machen Kassier oder Präsidium unter **Beiträge**. Mehr dazu: [Beiträge](/hilfe/beitraege).
 7. **Sitzungen und Beschlüsse festhalten.** Beschlüsse brauchst du zum Beispiel für Funktionen. Mehr dazu: [Sitzungen](/hilfe/sitzungen) und [Beschlüsse](/hilfe/beschluesse).
-8. **Zugänge bestätigen.** Wenn sich Mitglieder anmelden, bestätigst du unter **Zugänge & DSGVO**, dass ihr Login zu ihnen gehört. Mehr dazu: [Zugänge & DSGVO](/hilfe/zugaenge).
+8. **Zugänge bestätigen.** Wenn sich Mitglieder anmelden, bestätigst du unter **Zugänge & DSGVO**, dass ihr Zugang zu ihnen gehört. Mehr dazu: [Zugänge & DSGVO](/hilfe/zugaenge).
 
 > Tipp: Schau regelmäßig auf die **Übersicht**. Dort stehen offene Meldungen, offene Anträge und Warnungen zu Funktionen und Rechnungsprüfung.
 

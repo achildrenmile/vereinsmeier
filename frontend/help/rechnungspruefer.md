@@ -12,7 +12,7 @@ Hier erfasst du, wer die Rechnungsprüfung macht und für welche Rechnungsjahre.
 ### Eine Person eintragen
 
 1. Öffne im Menü **Rechnungsprüfer/innen**.
-2. Klicke auf **Funktionsperiode erfassen**.
+2. Klicke auf **Funktionsperiode erfassen**. Es öffnet sich der Kasten **Neue Funktionsperiode**.
 3. Wähle bei **Person ist**, ob die Person **Mitglied** oder **extern (kein Mitglied)** ist. Externe brauchen Name und **E-Mail des Zugangs**.
 4. Wähle die **Bestellung** und den passenden Beschluss aus dem Register.
 5. Kontrolliere Beginn, Ende und das erste und letzte zu prüfende Rechnungsjahr.

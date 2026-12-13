@@ -83,7 +83,7 @@ function ItemDetail({ id, onBack }: { id: string; onBack: () => void }) {
         {item.value != null && <><dt>Wert</dt><dd>{eur(item.value)}</dd></>}
         {item.nextCheckDue && <><dt>Nächste Prüfung</dt><dd>{date(item.nextCheckDue)}</dd></>}
       </dl>
-      <button className="link" onClick={() => openFile(`/api/inventory/${item.id}/label.png`)}>QR-Etikett</button>
+      <button className="link" onClick={() => openFile(`/api/inventory/${item.id}/label.png`)}>QR-Etikett als Bilddatei öffnen</button>
       <h3>Foto</h3>
       {item.photoKey && (photo
         ? <img className="item-photo" src={photo} alt={item.name} />
@@ -117,7 +117,7 @@ function ItemDetail({ id, onBack }: { id: string; onBack: () => void }) {
       <h3>Wartung</h3>
       <div className="row">
         <input placeholder="Was wurde gemacht?" value={m.text} onChange={e => setM({ ...m, text: e.target.value })} />
-        <input type="date" title="Nächste Prüfung" value={m.next} onChange={e => setM({ ...m, next: e.target.value })} />
+        <label className="muted">Nächste Prüfung <input type="date" value={m.next} onChange={e => setM({ ...m, next: e.target.value })} /></label>
         <button className="secondary" disabled={busy || !m.text} onClick={() => run(async () => {
           await api.post(`/api/inventory/${id}/maintenance`, { date: today(), text: m.text, nextCheckDue: m.next || null }); setM({ text: '', next: '' })
         })}>Eintragen</button>
