@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { ApiError, publicRequest } from '../api'
-import type { ApplicationStatus, DeclarationKind } from '../applications/model'
+import { useFormOpen, type ApplicationStatus, type DeclarationKind } from '../applications/model'
 import { ErrorBox, LegalLinks, BrandGroup } from '../ui'
 
 type Info = {
@@ -42,6 +42,7 @@ export default function ConfirmApplication() {
 }
 
 function Confirmation({ token }: { token: string }) {
+  const formOpen = useFormOpen()
   const [info, setInfo] = useState<Info | null>(null)
   const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
@@ -67,7 +68,7 @@ function Confirmation({ token }: { token: string }) {
       <div role="alert">
         <h1>Link abgelaufen oder ungültig</h1>
         <p>{error.message}</p>
-        <p>Ein Antrag, der nicht rechtzeitig bestätigt wird, wird automatisch gelöscht. Du kannst jederzeit <a className="tap" href="/antrag">einen neuen stellen</a>.</p>
+        <p>Ein Antrag, der nicht rechtzeitig bestätigt wird, wird automatisch gelöscht. {formOpen ? <>Du kannst jederzeit <a className="tap" href="/antrag">einen neuen stellen</a>.</> : 'Melde dich bitte beim Verein, wenn du weiterhin Mitglied werden möchtest.'}</p>
       </div>
     )
   if (!info)
@@ -96,7 +97,7 @@ function Confirmation({ token }: { token: string }) {
         <h2>Abgegebene Erklärungen</h2>
         <ul>{info.declarations.map(d => <li key={d.kind}>{d.text}</li>)}</ul>
       </>}
-      <p className="muted">Etwas stimmt nicht? {guardian ? 'Dann bestätige nicht und bitte die antragstellende Person, den Antrag neu zu stellen.' : <>Dann <a href="/antrag">stelle den Antrag neu</a>; er ersetzt diesen.</>} Du kennst diesen Antrag nicht? Dann schließ die Seite einfach. Ohne Bestätigung wird er automatisch gelöscht.</p>
+      <p className="muted">Etwas stimmt nicht? {guardian ? 'Dann bestätige nicht und bitte die antragstellende Person, den Antrag neu zu stellen.' : formOpen ? <>Dann <a href="/antrag">stelle den Antrag neu</a>; er ersetzt diesen.</> : 'Dann melde dich bitte beim Verein.'} Du kennst diesen Antrag nicht? Dann schließ die Seite einfach. Ohne Bestätigung wird er automatisch gelöscht.</p>
       <ErrorBox error={error?.message ?? null} />
       <button disabled={busy} onClick={confirm}>{busy ? 'Wird bestätigt …' : 'Jetzt bestätigen'}</button>
     </>

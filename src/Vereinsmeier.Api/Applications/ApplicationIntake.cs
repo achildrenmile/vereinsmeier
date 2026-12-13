@@ -70,6 +70,14 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
 
     public static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
+    public const string ClosedMessage = "Der Online-Antrag ist derzeit nicht geöffnet. Bitte melde dich beim Verein.";
+
+    /// <summary>Refuses everything that only serves a new online application while the club has not opened the form.</summary>
+    public static void EnsureOpen(ClubOptions club)
+    {
+        if (!club.Application.OnlineOpen) throw new ApplicationLimitException(StatusCodes.Status403Forbidden, ClosedMessage);
+    }
+
     public ApplicationDraft Validate(ApplicationForm form, bool paper = false) =>
         ApplicationRules.Validate(form, Club, ClubTime.Today(clock), clock.GetUtcNow(), paper);
 
