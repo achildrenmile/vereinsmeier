@@ -17,6 +17,7 @@ type Templates = {
   rejectionSubject: string; rejectionBody: string
 }
 type ApplicationOptions = {
+  onlineOpen: boolean
   frameworkResolution: string | null; statutesUrl: string | null; privacyUrl: string | null
   textVersion: string; statutesText: string; privacyText: string; photoText: string
   confirmationDays: number; paymentReminderDays: number; paymentLapseDays: number; closedRetentionMonths: number; onboardingReminderDays: number
@@ -239,6 +240,11 @@ export default function Settings() {
       </Card>
 
       <Card title="Online-Antrag">
+        <label className="check">
+          <input type="checkbox" checked={s.application.onlineOpen} onChange={e => setApp({ onlineOpen: e.target.checked })} />
+          Online-Antrag offen
+        </label>
+        <p className="muted">Solange das nicht angehakt ist, zeigt die Seite /antrag nur einen Hinweis, und der Server nimmt keine neuen Online-Anträge an. Bereits gestellte Anträge, ihre Bestätigung und Papieranträge funktionieren immer. Die Adresse /antrag verlinkt nur die Website des Vereins, die App selbst bietet sie nicht an.</p>
         <Field label="Rahmenbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">
           <input value={s.application.frameworkResolution ?? ''} onChange={e => setApp({ frameworkResolution: e.target.value || null })} />
         </Field>

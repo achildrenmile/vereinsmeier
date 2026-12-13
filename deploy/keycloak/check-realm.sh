@@ -6,6 +6,7 @@
 #
 # The token needs read access to the realm (e.g. the realm-management roles view-realm, view-clients, view-users,
 # view-events, or realm-admin). Optional: MFA_ROLES (as for configure-mfa.sh), MFA_FLOW (default browser-mfa),
+# REQUIRE_LEVEL=1 (fail if the realm is not prepared for Auth__SecondFactor=Enforce, see configure-level.sh),
 # MAX_ACCESS_TOKEN_SECONDS (900), MAX_SSO_IDLE_SECONDS (3600), MAX_SSO_MAX_SECONDS (43200), MIN_PASSWORD_LENGTH (12).
 set -eu
 : "${KC_URL:?}" "${KC_REALM:?}" "${KC_TOKEN:?}"
@@ -35,10 +36,15 @@ then
   for c in $(py -c "
 import sys,json
 for e in json.load(open(sys.argv[1])):
-    if e.get('providerId')=='conditional-user-role' and e.get('authenticationConfig'): print(e['authenticationConfig'])" "$T/exec.json"); do
+    if (e.get('providerId') or '').startswith('conditional-') and e.get('authenticationConfig'): print(e['authenticationConfig'])" "$T/exec.json"); do
     get "/authentication/config/$c" "$T/cfg/$c.json"
   done
 fi
+# Second factor in the token (configure-level.sh)
+case "$FLOW" in *-level)
+  get "/client-scopes" "$T/scopes.json"
+  for a in delete_credential CONFIGURE_TOTP; do get "/authentication/required-actions/$a/config" "$T/action-$a.json"; done;;
+esac
 # Roles that must be part of mfa-pflicht (same list as configure-mfa.sh)
 mkdir "$T/comp"
 for r in ${MFA_ROLES:-praesident vizepraesident kassier rechnungspruefer admin}; do
@@ -152,7 +158,11 @@ check('sslRequired', [] if realm.get('sslRequired') in ('all', 'external') else 
 # MFA: flow bound, structure, composite role, no client override
 mfa = []
 flow = realm.get('browserFlow', '')
-if flow != WANT_FLOW: mfa.append('browser flow of the realm is "%s", not "%s"' % (flow, WANT_FLOW))
+# configure-level.sh binds a copy of the flow; a copy puts its own name before the names of the subflows.
+LEVEL_FLOW = WANT_FLOW + '-level'
+px = LEVEL_FLOW + ' ' if flow == LEVEL_FLOW else ''
+base = WANT_FLOW if px else flow
+if flow not in (WANT_FLOW, LEVEL_FLOW): mfa.append('browser flow of the realm is "%s", not "%s"' % (flow, WANT_FLOW))
 over = [c['clientId'] for c in clients if (c.get('authenticationFlowBindingOverrides') or {}).get('browser')]
 if over: mfa.append('browser flow overridden on client(s): ' + ', '.join(sorted(over)))
 if os.path.exists(os.path.join(T, 'exec.json')) and flow:
@@ -165,11 +175,11 @@ if os.path.exists(os.path.join(T, 'exec.json')) and flow:
         del path[e['level'] + 1:]; path[-1]['children'].append(node); path.append(node)
     child = lambda n, **w: next((c for c in n['children'] if all(c[k] == v for k, v in w.items())), None)
     cond = lambda n, neg: any(c['provider'] == 'conditional-user-role' and c['req'] == 'REQUIRED' and c['config'].get('condUserRole') == 'mfa-pflicht' and (c['config'].get('negate') == 'true') == neg for c in n['children'])
-    forms = child(root, name=flow + ' forms')
+    forms = child(root, name=px + base + ' forms')
     if not forms or forms['req'] not in ('ALTERNATIVE', 'REQUIRED'): mfa.append('login forms subflow missing or disabled'); forms = {'children': []}
     pw = child(forms, provider='auth-username-password-form', req='REQUIRED')
     if not pw: mfa.append('password form missing or not REQUIRED')
-    sub = child(forms, name='MFA by role')
+    sub = child(forms, name=px + 'MFA by role')
     if not sub: mfa.append('subflow "MFA by role" missing')
     else:
         if sub['req'] != 'CONDITIONAL': mfa.append('"MFA by role" is not CONDITIONAL')
@@ -177,7 +187,7 @@ if os.path.exists(os.path.join(T, 'exec.json')) and flow:
         if not cond(sub, False): mfa.append('"MFA by role" lacks a REQUIRED condition for the role mfa-pflicht')
         if sum(1 for c in sub['children'] if (c['provider'] or '').startswith('conditional-')) != 1: mfa.append('"MFA by role" must have exactly one condition')
         if not child(sub, provider='auth-otp-form', req='REQUIRED'): mfa.append('OTP form in "MFA by role" missing or not REQUIRED')
-    opt = next((c for c in forms['children'] if c['name'] in (flow + ' Browser - Conditional 2FA', flow + ' Browser - Conditional OTP')), None)
+    opt = next((c for c in forms['children'] if c['name'] in (px + base + ' Browser - Conditional 2FA', px + base + ' Browser - Conditional OTP')), None)
     if opt and opt['req'] != 'DISABLED' and not cond(opt, True): mfa.append('optional OTP subflow does not exclude mfa-pflicht')
 elif flow:
     mfa.append('cannot read the executions of flow "%s"' % flow)
@@ -187,6 +197,33 @@ for r in ROLES:
     if not any(c['name'] == 'mfa-pflicht' for c in (load('comp/' + r + '.json') if os.path.exists(p) else [])):
         mfa.append('role %s is not covered by mfa-pflicht (or does not exist)' % r)
 check('MFA flow bound and enforced, no client override', mfa)
+
+# Second factor in the token: the level is given only after a TOTP code was entered (configure-level.sh)
+lv, title = [], 'second factor in the token (Auth__SecondFactor)'
+if flow != LEVEL_FLOW:
+    if os.environ.get('REQUIRE_LEVEL', '') not in ('', '0'): check(title, ['flow "%s" is not bound: with Enforce the API refuses every privileged user' % LEVEL_FLOW])
+    else: print('INFO  %s is not set up: the API setting must stay Off or Report (see configure-level.sh)' % title)
+else:
+    mark = child(forms, name=LEVEL_FLOW + ' code entered')
+    have = [(c['provider'], c['config']) for c in mark['children'] if c['req'] == 'REQUIRED'] if mark and mark['req'] == 'CONDITIONAL' else []
+    age = max([int(c.get('loa-max-age') or 0) for p, c in have if p == 'conditional-level-of-authentication'] or [0])
+    want = [('conditional-credential', {'credentials': 'otp', 'included': 'true'}), ('conditional-level-of-authentication', {'loa-condition-level': '2', 'loa-max-age': str(age)}), ('allow-access-authenticator', {})]
+    if not have or len(have) != len(mark['children']) or sorted(have, key=str) != sorted(want, key=str): lv.append('subflow "%s code entered" missing or not as expected' % LEVEL_FLOW)
+    elif [c for c in forms['children'] if c['req'] != 'DISABLED'][-1] is not mark: lv.append('subflow "%s code entered" is not the last step' % LEVEL_FLOW)
+    elif age < max(realm.get(k) or 0 for k in ('ssoSessionMaxLifespan', 'ssoSessionMaxLifespanRememberMe')): lv.append('the level ends after %d s, before the session' % age)
+    if sum(e.get('providerId') == 'conditional-level-of-authentication' for e in rows) > 1: lv.append('more than one condition for the level of authentication')
+    def names_of(o):
+        try: return {k: int(v) for k, v in json.loads((o.get('attributes') or {}).get('acr.loa.map') or '{}').items()}
+        except (ValueError, AttributeError): return {'unreadable': 0}
+    if [(k, v) for k, v in names_of(realm).items() if k == 'mfa' or v == 2] != [('mfa', 2)]: lv.append('the realm does not name level 2, and only level 2, "mfa" (acr.loa.map)')
+    for c in own_public:
+        if 'acr' not in (c.get('defaultClientScopes') or []): lv.append('%s lacks the default scope "acr"' % c['clientId'])
+        if names_of(c): lv.append('%s has level names of its own' % c['clientId'])
+    scope = next((x for x in load('scopes.json') if x['name'] == 'acr'), {})
+    if not any(m.get('protocolMapper') == 'oidc-acr-mapper' and (m.get('config') or {}).get('access.token.claim') == 'true' for m in scope.get('protocolMappers') or []): lv.append('the scope "acr" does not write the level into the access token')
+    for a in ('delete_credential', 'CONFIGURE_TOTP'):
+        if (load('action-%s.json' % a).get('config') or {}).get('max_auth_age') != '0': lv.append('the action %s does not ask for a new login' % a)
+    check(title, lv)
 
 # Password reset: off, or a flow in which the mailbox alone never replaces the second factor (configure-reset.sh)
 rp = []

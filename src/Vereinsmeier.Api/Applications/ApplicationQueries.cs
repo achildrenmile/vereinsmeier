@@ -10,7 +10,7 @@ public sealed record FormCategoryDto(string Key, string Label, decimal Amount, i
 public sealed record FormDeclarationDto(DeclarationKind Kind, string Text, bool Required, string? Url);
 public sealed record FormCourseDto(string Name, decimal Fee, DateOnly? StartsOn);
 public sealed record FormDto(List<FormCategoryDto> FeeCategories, List<FormDeclarationDto> Declarations, string TextVersion, FormCourseDto? Course,
-    int ConfirmationDays, int? PrivacyInformation)
+    int ConfirmationDays, int? PrivacyInformation, bool Open = true)
 {
     /// <param name="privacyInformation">Published version shown with the form; it replaces the configured link, because its number is stored with the declaration.</param>
     public static FormDto From(ClubOptions club, int? privacyInformation = null)
@@ -25,7 +25,7 @@ public sealed record FormDto(List<FormCategoryDto> FeeCategories, List<FormDecla
             ],
             o.TextVersion,
             club.Course is { } c ? new(c.Name, c.Fee, c.StartsOn) : null,
-            o.ConfirmationDays, privacyInformation);
+            o.ConfirmationDays, privacyInformation, o.OnlineOpen);
     }
 }
 

@@ -81,6 +81,10 @@ Two images are possible: `branding.logo` (square, left of the club name; may hav
 
 `Club__LogoPath`, `Club__PrimaryColor` and the name saved in "Einstellungen" still win where set, so existing installations do not change. A missing, unreadable or too small logo never breaks a PDF or mail; it is logged once at start and shown on the settings page. The Keycloak realm needs its own display name (it is shown in authenticator apps next to the TOTP entry).
 
+## Online application
+
+The public form at `/antrag` is closed by default, and the app does not link it before login: it is reached from the club's website only. At go-live the Präsidium ticks "Online-Antrag offen" in the settings (or the operator sets `Club__Application__OnlineOpen=true`); a saved setting wins over the environment. While it is closed, `/antrag` shows a hint with the link to the imprint, new online submissions are refused by the API, and confirmation links, guardian confirmations and paper applications keep working. The development configuration opens it.
+
 ## Documentation
 - `docs/use-cases/` – use cases with acceptance criteria
 - `docs/adr/` – architecture decisions

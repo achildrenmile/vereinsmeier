@@ -1,4 +1,4 @@
-import { signIn, userManager } from './auth'
+import { reportLevelMissing, signIn, userManager } from './auth'
 
 export class ApiError extends Error {
   /** HTTP status; undefined when no answer arrived. */
@@ -10,8 +10,10 @@ export class ApiError extends Error {
 }
 
 /** Only refusals that tell the user what to do are shown as they are. */
-const refusal = (err: { code?: string; error?: string } | null) =>
-  (err?.code === 'mfa_required' || err?.code === 'auditor_term') && err.error ? err.error : 'Keine Berechtigung'
+const refusal = (err: { code?: string; error?: string } | null) => {
+  if (err?.code === 'mfa_required') reportLevelMissing()
+  return (err?.code === 'mfa_required' || err?.code === 'auditor_term') && err.error ? err.error : 'Keine Berechtigung'
+}
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const user = await userManager().getUser()
