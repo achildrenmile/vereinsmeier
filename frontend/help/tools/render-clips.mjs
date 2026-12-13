@@ -73,12 +73,12 @@ const OVERLAY = `(() => {
   const shown = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
   const label = e => {
     const l = e.closest('label'); const own = l && !l.matches('.check') ? l.querySelector('span') : null
-    return norm(e.getAttribute('aria-label') ?? own?.innerText ?? (e.id && document.querySelector('label[for="' + e.id + '"]')?.innerText) ?? e.placeholder ?? '')
+    return norm(e.getAttribute('aria-label') ?? own?.innerText ?? (l?.matches('.check') ? l.innerText : null) ?? (e.id && document.querySelector('label[for="' + e.id + '"]')?.innerText) ?? e.placeholder ?? '')
   }
   const textOf = e => norm(e.getAttribute('aria-label') || e.innerText || e.value || e.title || e.alt)
   const SELECT = { button: 'button,[role=button],input[type=submit],input[type=button]', link: 'a[href],[role=link]',
     textbox: 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([type=hidden]),textarea', combobox: 'select',
-    checkbox: 'input[type=checkbox]', radio: 'input[type=radio]', heading: 'h1,h2,h3,h4,[role=heading]', file: 'input[type=file]', text: 'a,button,td,th,li,p,span,div,label,strong,em' }
+    checkbox: 'input[type=checkbox]', radio: 'input[type=radio]', heading: 'h1,h2,h3,h4,[role=heading]', file: 'input[type=file]', text: 'a,button,td,th,li,p,span,div,label,strong,em,h1,h2,h3,h4' }
   window.__vm = {
     // The element a person would point at: by role and visible name (exact, else the name at its start). "text" is the smallest element holding the text.
     find(role, name, nth = 0) {
@@ -91,6 +91,7 @@ const OVERLAY = `(() => {
       if (role === 'text') hits = hits.filter(e => ![...e.children].some(c => shown(c) && textOf(c).includes(name)))
       return hits[nth] ?? null
     },
+    hidePointer() { dot.style.display = 'none' },
     point(x, y, pressed) { dot.style.display = 'block'; dot.style.left = x + 'px'; dot.style.top = y + 'px'; dot.style.transform = pressed ? 'scale(.7)' : ''; dot.style.outline = pressed ? '8px solid rgba(232,89,12,.3)' : '' },
     frame(r) { if (!r) { ring.style.display = 'none'; return }; ring.style.display = 'block'; Object.assign(ring.style, { left: r.x - 5 + 'px', top: r.y - 4 + 'px', width: r.width + 10 + 'px', height: r.height + 8 + 'px' }) },
     reveal(e) { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } },
@@ -103,6 +104,23 @@ async function renderClip({ script, hash }, browser, sessions) {
   if (arg('reset')) { const seeds = seedPaths(script).map(f => join(frontendDir, f)).join(' ') // for the command: the data this clip needs, on top of the members
     const r = spawnSync('sh', ['-c', arg('reset')], { stdio: 'inherit', cwd: frontendDir, env: { ...process.env, CLIP_SEEDS: seeds } }); if (r.status !== 0) fail('--reset failed') }
   if (!sessions.has(script.login)) sessions.set(script.login, await signIn(browser, web, script.login, password))
+  // Things that have to be there before the clip starts and are not part of it (a request made by another login, for example).
+  for (const prep of script.prepare ?? []) {
+    if (!sessions.has(prep.login)) sessions.set(prep.login, await signIn(browser, web, prep.login, password))
+    const q = sessions.get(prep.login)
+    for (const st of prep.steps) {
+      if (st.do === 'goto') await q.goto(web + st.path)
+      else if (st.do === 'click') await q.click(st.name)
+      else if (st.do === 'fill') {
+        // a field with a visible label, or one with an aria-label only
+        const aria = `document.querySelector('[aria-label=${JSON.stringify(st.label)}]')`
+        await q.wait(`!!(${aria} || document.querySelector('label'))`, 45000, `field "${st.label}"`); await sleep(300)
+        if (await q.eval(`!!${aria}`)) await q.eval(`__t.set(${aria}, ${JSON.stringify(st.value)})`); else await q.fill(st.label, st.value)
+      }
+      else if (st.do === 'see') await q.see(st.text, 30000)
+      await sleep(400)
+    }
+  }
   const p = sessions.get(script.login)
   const { width, height } = script.viewport ?? { width: 1280, height: 720 }
   await p.size(width, height)
@@ -110,39 +128,65 @@ async function renderClip({ script, hash }, browser, sessions) {
   await p.wait(`document.querySelector('main, .shell') && !document.body.innerText.includes('Laden')`, 30000, 'start page').catch(() => {})
   await p.eval(OVERLAY)
   const frames = []
-  const snap = async ms => {
-    const { data } = await p.send('Page.captureScreenshot', { format: 'png' })
+  // The part of the page that is shown, in CSS pixels of the window. A phone shows the video about 316 px wide, so the picture
+  // zooms (smoothly, in a few pictures) to what the step is about: the field with its label, the button.
+  const full = { x: 0, y: 0, w: width }
+  let view = full
+  const zoomW = Math.min(width, script.zoom ?? 480)
+  const viewFor = r => {
+    const w = zoomW, h = w * height / width
+    const wide = r.width > w - 60
+    const x = Math.max(0, Math.min(width - w, wide ? r.x - 30 : r.x + r.width / 2 - w / 2))
+    const y = Math.max(0, Math.min(height - h, r.height > h - 90 ? r.y - 50 : r.y + r.height / 2 - h * 0.55))
+    return { x, y, w }
+  }
+  const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t })
+  const snap = async (ms, v = view) => {
+    const [sx, sy] = await p.eval(`[scrollX, scrollY]`)
+    const { data } = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: v.x + sx, y: v.y + sy, width: v.w, height: v.w * height / width, scale: width / v.w } })
     const file = join(dir, `f${String(frames.length).padStart(4, '0')}.png`)
     writeFileSync(file, Buffer.from(data, 'base64')); frames.push({ file, ms })
   }
   let pointer = { x: width * 0.8, y: height * 0.4 }
   const finder = s => `__vm.find(${JSON.stringify(s.role)}, ${JSON.stringify(s.name ?? '')}, ${s.nth ?? 0})`
 
+  try {
   for (const [i, step] of script.steps.entries()) {
     const total = stepMillis(step); let used = 0
-    const take = async ms => { await snap(ms); used += ms }
+    const take = async (ms, v) => { await snap(ms, v); used += ms }
+    // Moves the shown part to `to` in a few pictures (ease in and out), 150 ms each.
+    const glide = async to => {
+      if (to.x === view.x && to.y === view.y && to.w === view.w) return
+      for (const t of [0.2, 0.55, 0.85, 1]) { const e = t * t * (3 - 2 * t); await take(150, mix(view, to, e)) }
+      view = to
+    }
     const point = async (expr, what, press) => {
       await p.wait(`!!(${expr})`, 45000, what)
       const r = await p.eval(`__vm.reveal(${expr})`); await sleep(250)
-      const target = { x: r.x + Math.min(r.width / 2, 120), y: r.y + r.height / 2 }
+      // The pointer rests at (or just behind) the right end of the element, so that it does not cover the words in it.
+      const target = { x: r.width < 300 ? r.x + r.width + 14 : r.x + Math.min(r.width - 12, 400), y: r.y + Math.min(r.height * 0.75, 40) }
       await p.eval(`__vm.frame(${JSON.stringify(r)})`)
-      for (const t of [0.4, 0.75, 1]) {
+      const to = viewFor(r), from = view
+      for (const t of [0.25, 0.5, 0.75, 1]) {
         await p.eval(`__vm.point(${pointer.x + (target.x - pointer.x) * t}, ${pointer.y + (target.y - pointer.y) * t})`)
-        await take(t === 1 && !press ? 600 : 200)
+        const e = t * t * (3 - 2 * t)
+        // Pointing at something without a click: the frame marks it, a pointer on top would cover the words.
+        if (!press && t === 1) await p.eval(`__vm.hidePointer()`)
+        await take(t === 1 && !press ? 500 : 150, mix(from, to, e)); view = mix(from, to, e)
       }
       pointer = target
       if (press) { await p.eval(`__vm.point(${target.x}, ${target.y}, true)`); await take(250) }
     }
     switch (step.do) {
-      case undefined: break
-      case 'goto': await p.goto(web + step.path); await p.eval(OVERLAY); break
+      case undefined: await glide(full); break
+      case 'goto': await p.goto(web + step.path); await p.eval(OVERLAY); view = full; break
       case 'show': await point(finder(step), `${step.role} "${step.name}"`, false); break
-      case 'click': await point(finder(step), `${step.role} "${step.name}"`, true); await p.eval(`__vm.frame(null)`); await p.clickExpr(finder(step), `${step.role} "${step.name}"`); break
+      case 'click': await point(finder(step), `${step.role} "${step.name}"`, true); await p.eval(`__vm.frame(null)`); await p.clickExpr(finder(step), `${step.role} "${step.name}"`); await sleep(500); await glide(full); break // after a click the whole page shows what happened
       case 'fill': case 'select': {
         const field = `__vm.find(${JSON.stringify(step.do === 'select' ? 'combobox' : 'textbox')}, ${JSON.stringify(step.label)}, ${step.nth ?? 0})`
         await point(field, `field "${step.label}"`, false)
         const type = async value => {
-          if (step.do === 'select' || await p.eval(`${field}.type === 'date'`)) return p.eval(`__t.set(${field}, ${JSON.stringify(value)})`)
+          if (step.do === 'select' || ['date', 'datetime-local', 'time'].includes(await p.eval(`${field}.type`))) return p.eval(`__t.set(${field}, ${JSON.stringify(value)})`)
           await p.eval(`(() => { const e = ${field}; e.focus(); e.select?.() })()`)
           if (value === '') await p.key('Delete'); else await p.send('Input.insertText', { text: value })
         }
@@ -159,9 +203,14 @@ async function renderClip({ script, hash }, browser, sessions) {
     await sleep(500); if (step.do !== 'show') await p.eval(`__vm.frame(null)`) // a pointed-at thing stays framed while the subtitle is read
     const rest = total - used
     if (rest < 500) throw new Error(`step ${i + 1} of ${script.id}: the movements take ${used} ms, longer than the subtitle (${total} ms); add "hold"`)
-    await snap(rest); used = total
+    await snap(rest, view); used = total
     if (stills) { mkdirSync(stills, { recursive: true }); copyFileSync(frames.at(-1).file, join(stills, `${script.id}-${String(i + 1).padStart(2, '0')}.png`)) }
     console.log(`  step ${i + 1}/${script.steps.length}: ${step.say.slice(0, 60)}`)
+  }
+  } catch (e) {
+    // What the page showed when a step failed, for the person who writes the script.
+    if (stills) { try { mkdirSync(stills, { recursive: true }); const { data } = await p.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(stills, `${script.id}-FAILED.png`), Buffer.from(data, 'base64')) } catch {} }
+    throw e
   }
 
   // Encode. The concat list repeats the last file, which ffmpeg needs to honour its duration.
@@ -186,5 +235,11 @@ mkdirSync(work, { recursive: true })
 const browser = await Browser.launch(work)
 const sessions = new Map()
 try {
-  for (const item of todo) { await waitForLoad(); console.log(`rendering  ${item.script.id}`); await renderClip(item, browser, sessions) }
+  const failed = []
+  for (const item of todo) {
+    await waitForLoad(); console.log(`rendering  ${item.script.id}`)
+    // A clip that cannot be rendered does not stop the others; the message says which step and what the page showed.
+    try { await renderClip(item, browser, sessions) } catch (e) { failed.push(item.script.id); console.error(`FAILED     ${item.script.id}: ${e.message.slice(0, 500)}`) }
+  }
+  if (failed.length) { console.error(`${failed.length} clip(s) failed: ${failed.join(', ')}`); process.exitCode = 1 }
 } finally { await browser.close(); rmSync(work, { recursive: true, force: true }) }

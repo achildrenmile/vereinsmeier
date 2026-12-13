@@ -25,6 +25,8 @@ const HELPERS = `(() => {
       return list[nth] ?? null
     },
     set(e, v) {
+      // A select is chosen by the value of the option or by the text a person reads (the beginning is enough).
+      if (e instanceof HTMLSelectElement) { const o = [...e.options].find(o => o.value === v) ?? [...e.options].find(o => norm(o.text) === v) ?? [...e.options].find(o => v && norm(o.text).startsWith(v)) ?? [...e.options].find(o => v && norm(o.text).includes(v)); if (o) v = o.value }
       const p = e instanceof HTMLTextAreaElement ? HTMLTextAreaElement : e instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement
       Object.getOwnPropertyDescriptor(p.prototype, 'value').set.call(e, v)
       e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }))
