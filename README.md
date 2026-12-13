@@ -81,6 +81,28 @@ Two images are possible: `branding.logo` (square, left of the club name; may hav
 
 `Club__LogoPath`, `Club__PrimaryColor` and the name saved in "Einstellungen" still win where set, so existing installations do not change. A missing, unreadable or too small logo never breaks a PDF or mail; it is logged once at start and shown on the settings page. The Keycloak realm needs its own display name (it is shown in authenticator apps next to the TOTP entry).
 
+## In-app help
+
+Every page has a **Hilfe** button in the header that opens the article of that page; the menu entry **Hilfe** lists and searches all articles that fit the user's function (UC-H-01). Articles are Markdown files in German, one per file, in [`frontend/help/`](frontend/help). Adding a file is enough, there is no code to change:
+
+```
+---
+title: Mitglieder
+roles: [praesidium]      # mitglied, kassier, praesidium, rechnungspruefer (a Präsidium login also gets "kassier" articles)
+page: /mitglieder        # the route; also covers its sub-routes (/mitglieder/…); empty for a general article like "Erste Schritte"
+order: 30                # position in the list
+video: /club/help/x.mp4  # optional, a video of the same origin below /club/
+---
+```
+
+A template is in [`frontend/help/TEMPLATE.md.txt`](frontend/help/TEMPLATE.md.txt); screenshots are WebP files in `frontend/help/img/` (invented data, small, with alt text), made by `frontend/help/tools/screenshots.mjs`.
+
+**CI check.** `npm run check:help` (run by CI before the build) fails if a `<Route path="…">` of `frontend/src/App.tsx` is not covered by an article's `page`, if an article's front matter is wrong, or if an image is missing, has no alt text or the images together exceed 3 MB. The message names the page and prints the template. So a pull request that adds a page has to add its article. `npm test` runs the tests of the parser and the check.
+
+**Markdown.** A small own subset (`frontend/src/help/markdown.ts`): `##`/`###` headings, paragraphs, numbered and bulleted lists, `>` tips, code blocks, bold, italic, code, links and images. The renderer builds React elements and never inserts HTML, so raw HTML and `<script>` in an article show as text; links are only internal (`/…`) or `https://` (no `javascript:`, `data:`, `http:` or `//host`), images only plain relative PNG/JPEG/WebP/GIF files (no SVG, no URLs). A general library (marked, markdown-it) would need a sanitizer on top and more code to trust, for features the articles do not use; the CSP stays unchanged.
+
+**Articles of a club.** Files in the `help/` folder of the club directory (`/usr/share/nginx/html/club/help/*.md`, images below `club/help/` as well, referenced like `![Beschreibung](img/ablauf.png)`) are listed in the app next to the built-in ones, marked "Verein", with the same front matter. The web server lists that folder as JSON (`autoindex`, see `frontend/default.conf.template`); files are revalidated on every load like `config.json`, so a new file shows up on the next page load without a new image. A file whose front matter is wrong is skipped and named on the help page. Mounted articles are untrusted content (same Markdown rules), but **not secret: like the logo, they can be read by everybody who can reach the web address, also without login**, and the role filter only decides what is listed in the app. Do not put internal information in them.
+
 ## Online application
 
 The public form at `/antrag` is closed by default, and the app does not link it before login: it is reached from the club's website only. At go-live the Präsidium ticks "Online-Antrag offen" in the settings (or the operator sets `Club__Application__OnlineOpen=true`); a saved setting wins over the environment. While it is closed, `/antrag` shows a hint with the link to the imprint, new online submissions are refused by the API, and confirmation links, guardian confirmations and paper applications keep working. The development configuration opens it.
