@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test \"test/*.test.ts\"",
+    "check:help": "node scripts/check-help.ts"
   },
   "dependencies": {
     "oidc-client-ts": "^3.5.0",

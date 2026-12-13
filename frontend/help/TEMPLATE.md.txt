@@ -1,0 +1,23 @@
+---
+title: Name der Seite, wie im Menü
+roles: [praesidium]
+page: /pfad-der-seite
+order: 100
+---
+
+Ein bis zwei Sätze: Wofür ist die Seite da und wer braucht sie?
+
+## So geht's
+
+1. Öffne im Menü **Name der Seite**.
+2. Klicke auf **Beschriftung des Knopfes**, genau so, wie sie in der App steht.
+3. Fülle die Felder aus und klicke auf **Speichern**.
+
+> Tipp: Ein Hinweis, der oft hilft.
+
+## Was du wissen solltest
+
+- Eine kurze Regel oder Einschränkung der Seite.
+- Was die App nur vorschlägt und was eine Person entscheidet.
+
+![Beschreibung des Bildes für Menschen, die es nicht sehen](img/name-der-seite.webp)
