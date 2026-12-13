@@ -11,7 +11,7 @@ export function ConflictPicker({ value, onChange }: { value: string[]; onChange:
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
   return (
     <fieldset className="plain">
-      <legend className="muted">Befangen (stimmt nicht mit, zählt nicht für Beschlussfähigkeit und Mehrheit)</legend>
+      <legend className="muted">Befangen (stimmt nicht mit und zählt nicht für die Mehrheit; wer in der Sitzung anwesend ist, zählt für die Beschlussfähigkeit)</legend>
       <div className="checks">{(list ?? []).map(p => (
         <label key={p.id} className="check"><input type="checkbox" checked={value.includes(p.id)} onChange={() => toggle(p.id)} />
           {p.name} <span className="muted">{p.function}</span></label>))}</div>
@@ -20,8 +20,8 @@ export function ConflictPicker({ value, onChange }: { value: string[]; onChange:
 }
 
 /** Links to members and cash book entries. Cash entries need read access to the cash book. */
-export function LinkPicker({ members, cashEntries, onChange }: {
-  members: string[]; cashEntries: string[]; onChange: (members: string[], cashEntries: string[]) => void
+export function LinkPicker({ members, cashEntries, onChange, membersFixed = false }: {
+  membersFixed?: boolean; members: string[]; cashEntries: string[]; onChange: (members: string[], cashEntries: string[]) => void
 }) {
   const [allMembers] = useLoad(() => api.get<Member[]>('/api/members'))
   const [year, setYear] = useState(() => new Date().getFullYear())
@@ -31,13 +31,13 @@ export function LinkPicker({ members, cashEntries, onChange }: {
 
   return (
     <div className="grid2">
-      <Field label="Betrifft Mitglieder">
+      {!membersFixed && <Field label="Betrifft Mitglieder">
         <select value="" onChange={e => e.target.value && onChange([...new Set([...members, e.target.value])], cashEntries)}>
           <option value="">Mitglied hinzufügen …</option>
           {(allMembers ?? []).map(m => <option key={m.id} value={m.id}>{m.number ? `${m.number} ` : ''}{m.firstName} {m.lastName}</option>)}
         </select>
         <Chips ids={members} name={memberName} onRemove={id => onChange(members.filter(x => x !== id), cashEntries)} />
-      </Field>
+      </Field>}
       <Field label="Betrifft Buchungen">
         <div className="row">
           <input type="number" value={year} onChange={e => setYear(+e.target.value)} style={{ maxWidth: '6rem' }} aria-label="Jahr" />

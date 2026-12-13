@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
@@ -6,19 +8,48 @@ public sealed record DunningAction(FeeClaim Claim, DunningLevelOption Level);
 
 public static class Dunning
 {
-    /// <summary>Claims that reach a higher dunning level today. Only the highest due level is sent.</summary>
-    public static List<DunningAction> Due(IEnumerable<FeeClaim> claims, DateOnly today, ClubOptions club)
+    /// <summary>A level never follows the one before sooner than this, unless the settings plan a shorter time.</summary>
+    public const int MinimumGapDays = 14;
+
+    /// <summary>The periods run from the due date, or from the day of the notice if it went out later. Without a recorded notice no period runs, see <see cref="Due"/>.</summary>
+    public static DateOnly Start(FeeClaim c) => c.NotifiedOn is { } on && on > c.DueDate ? on : c.DueDate;
+
+    public static DateOnly After(DateOnly start, DunningLevelOption l) => start.AddMonths(l.MonthsAfterDue).AddDays(l.DaysAfterDue);
+
+    public static List<DunningLevelOption> Levels(ClubOptions club) => club.DunningLevels.OrderBy(l => l.Level).ToList();
+
+    /// <summary>True if <paramref name="a"/> comes after <paramref name="b"/> for every due date, also around short months.</summary>
+    public static bool Later(DunningLevelOption a, DunningLevelOption b) =>
+        Enumerable.Range(0, 366).Select(new DateOnly(2027, 3, 1).AddDays).All(d => After(d, a) > After(d, b));
+
+    /// <summary>Days that have to pass after a reminder was really sent before a higher level follows.</summary>
+    private static int Gap(FeeClaim c, List<DunningLevelOption> levels, DunningLevelOption next) =>
+        levels.LastOrDefault(l => l.Level <= c.DunningLevel) is { } before
+            ? Math.Min(MinimumGapDays, After(Start(c), next).DayNumber - After(Start(c), before).DayNumber) : MinimumGapDays;
+
+    /// <summary>Claims that reach a higher dunning level today. Only the highest due level is sent. Nobody is reminded of a claim whose notice was never sent.</summary>
+    /// <param name="skip">Members who get no reminders, see <see cref="SkipAsync"/>.</param>
+    public static List<DunningAction> Due(IEnumerable<FeeClaim> claims, DateOnly today, ClubOptions club, IReadOnlySet<Guid>? skip = null)
     {
-        var levels = club.DunningLevels.OrderBy(l => l.Level).ToList();
+        var levels = Levels(club);
         var result = new List<DunningAction>();
-        foreach (var c in claims.Where(c => c.Status == ClaimStatus.Open && c.Outstanding > 0 && !c.DunningPaused))
+        foreach (var c in claims.Where(c => c.Status == ClaimStatus.Open && c.Outstanding > 0 && c.NotifiedOn is not null && skip?.Contains(c.MemberId) != true))
         {
-            var reached = levels.LastOrDefault(l => c.DueDate.AddDays(l.DaysAfterDue) <= today);
-            if (reached is not null && reached.Level > c.DunningLevel)
-                result.Add(new DunningAction(c, reached));
+            var reached = levels.LastOrDefault(l => After(Start(c), l) <= today);
+            if (reached is null || reached.Level <= c.DunningLevel) continue;
+            if (c is { DunningLevel: > 0, LastDunningOn: { } last } && today < last.AddDays(Gap(c, levels, reached))) continue;
+            result.Add(new DunningAction(c, reached));
         }
         return result;
     }
+
+    /// <summary>
+    /// People who get neither reminders nor a termination suggestion today: those with a dunning pause and those who
+    /// are no longer members. Their claims stay open; the Kassier decides what happens to them.
+    /// </summary>
+    public static async Task<HashSet<Guid>> SkipAsync(VereinsDb db, DateOnly today, CancellationToken ct = default) =>
+        (await DunningPauseService.InForce(db, today).Select(p => p.MemberId)
+            .Union(db.Members.Where(m => m.Status != MemberStatus.Active).Select(m => m.Id)).ToListAsync(ct)).ToHashSet();
 
     public static void MarkSent(DunningAction a, DateOnly today)
     {
@@ -26,10 +57,21 @@ public static class Dunning
         a.Claim.LastDunningOn = today;
     }
 
+    /// <summary>Marks the reminder and keeps it in the history; the caller saves.</summary>
+    public static void Record(VereinsDb db, DunningAction a, DateOnly on, bool byLetter, DateTimeOffset now, string by)
+    {
+        MarkSent(a, on);
+        db.FeeReminders.Add(new FeeReminder { ClaimId = a.Claim.Id, Level = a.Level.Level, Label = a.Level.Label, SentOn = on, ByLetter = byLetter, RecordedAt = now, RecordedBy = by });
+    }
+
     /// <summary>
-    /// Arrears longer than the configured months: the member is suggested for termination.
-    /// The suggestion starts the day after the period has fully elapsed. Nothing ends automatically.
+    /// First day on which the statutes allow ending the membership: the day after the configured months have fully
+    /// elapsed. Null while no notice is recorded, for every member: nobody is in arrears with a fee the club never asked for.
     /// </summary>
+    public static DateOnly? EndingFrom(FeeClaim c, ClubOptions club) =>
+        c.NotifiedOn is null ? null : Start(c).AddMonths(club.TerminationSuggestionMonths).AddDays(1);
+
+    /// <summary>The statutes allow ending the membership because of this claim. Only a suggestion; nothing ends automatically.</summary>
     public static bool SuggestTermination(FeeClaim c, DateOnly today, ClubOptions club) =>
-        c.Status == ClaimStatus.Open && c.Outstanding > 0 && today > c.DueDate.AddMonths(club.TerminationSuggestionMonths);
+        c.Status == ClaimStatus.Open && c.Outstanding > 0 && today >= EndingFrom(c, club);
 }

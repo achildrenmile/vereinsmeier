@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
 
@@ -69,6 +70,9 @@ public sealed record BankCsvResult(
 /// <summary>Reads bank CSV exports with a configurable <see cref="BankCsvFormat"/>.</summary>
 public static class BankCsv
 {
+    public const int MaxRows = 10_000;
+    public const int MaxColumns = 500;
+
     static BankCsv() => System.Text.Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     public static Encoding GetEncoding(string name)
@@ -91,7 +95,10 @@ public static class BankCsv
         return GetEncoding(f.Encoding).GetString(data);
     }
 
-    /// <summary>Splits CSV text into records (RFC 4180 quoting, quoted delimiters and line breaks, CRLF or LF).</summary>
+    /// <summary>
+    /// Splits CSV text into records (RFC 4180 quoting, quoted delimiters and line breaks, CRLF or LF). Stops with a
+    /// message at <see cref="MaxRows"/> (plus the lines that a format may skip) and <see cref="MaxColumns"/>.
+    /// </summary>
     public static List<List<string>> ReadRecords(string text, char delimiter)
     {
         var records = new List<List<string>>();
@@ -113,11 +120,18 @@ public static class BankCsv
                 continue;
             }
             if (c == '"' && field.Length == 0 && !fieldStarted) { quoted = true; fieldStarted = true; }
-            else if (c == delimiter) { record.Add(field.ToString()); field.Clear(); fieldStarted = false; }
+            else if (c == delimiter)
+            {
+                if (record.Count >= MaxColumns - 1) throw new DomainException($"Die Datei hat mehr als {MaxColumns} Spalten. Bitte Trennzeichen prüfen.");
+                record.Add(field.ToString());
+                field.Clear();
+                fieldStarted = false;
+            }
             else if (c is '\r' or '\n')
             {
                 if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
                 record.Add(field.ToString());
+                if (records.Count > MaxRows + 100) throw new DomainException($"Die Datei hat mehr als {MaxRows} Zeilen. Bitte aufteilen.");
                 records.Add(record);
                 record = [];
                 field.Clear();
@@ -185,7 +199,7 @@ public static class BankCsv
         foreach (var raw in body)
         {
             lineNo++;
-            var row = raw.Select(v => v.Trim()).ToList();
+            var row = raw.Select(v => v.Replace("\0", "").Trim()).ToList();
             if (row.All(string.IsNullOrEmpty)) continue;
             rows.Add(row);
             string? Get(int? i) => i is { } x && x < row.Count && row[x].Length > 0 ? row[x] : null;
@@ -208,6 +222,12 @@ public static class BankCsv
                 if (debitMarkers.Contains(indicator, StringComparer.OrdinalIgnoreCase)) value = -value;
             }
 
+            if (!InputRules.IsYear(booking.Year) || !InputRules.IsAmount(value))
+            {
+                errors.Add(new(lineNo, $"Datum „{dateText}“ oder Betrag „{amountText}“ liegt außerhalb des gültigen Bereichs."));
+                continue;
+            }
+
             var remittance = string.Join(" ", refs.Select(i => Get(i)).Where(s => s is not null));
             var tx = new BankTransaction
             {
@@ -218,7 +238,7 @@ public static class BankCsv
                 RemittanceInfo = remittance.Length == 0 ? null : remittance,
             };
             if (Get(txId) is { } bankId)
-                tx.ExternalId = bankId;
+                tx.ExternalId = Camt053.ShortId(bankId);
             else
             {
                 // Stable across re-imports of the same or an overlapping export. Identical rows in one file

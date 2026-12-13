@@ -29,7 +29,7 @@ export default function CircularResolutions({ onDecided }: { onDecided?: () => v
     + `${rule.requireUnanimity ? 'nur einstimmig' : 'einfache Mehrheit (bei Gleichstand entscheidet der Präsident)'}.`
 
   return (
-    <Card title="Umlaufbeschlüsse" actions={!showForm && data?.me && <button className="secondary" onClick={() => setShowForm(true)}>Neuer Umlaufbeschluss</button>}>
+    <Card title="Umlaufbeschlüsse" actions={!showForm && (data?.me ? <button className="secondary" onClick={() => setShowForm(true)}>Neuer Umlaufbeschluss</button> : data?.notice && <span className="muted">Neuer Umlaufbeschluss: noch nicht möglich, siehe Hinweis unten.</span>)}>
       <ErrorBox error={error} />
       {ruleText && <p className="muted">{ruleText} Das Beschlussdatum ist der Tag, an dem das Ergebnis feststeht.</p>}
       {data?.notice && <div className="notice"><p>{data.notice}</p></div>}
@@ -62,7 +62,7 @@ function StartForm({ rule, onDone }: { rule: Rule; onDone: () => void }) {
       <Field label="Antragstext"><textarea rows={4} value={f.text} onChange={e => setF({ ...f, text: e.target.value })} /></Field>
       <Field label="Frist"><input type="datetime-local" value={f.deadline} onChange={e => setF({ ...f, deadline: e.target.value })} /></Field>
       <label className="check"><input type="checkbox" checked={f.all} onChange={e => setF({ ...f, all: e.target.checked })} />
-        Geschäft mit einem Präsidiumsmitglied (§ 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
+        Geschäft mit einem Präsidiumsmitglied (Statuten § 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>
       <ConflictPicker value={f.conflicted} onChange={ids => setF({ ...f, conflicted: ids })} />
       <LinkPicker members={f.members} cashEntries={f.cashEntries} onChange={(members, cashEntries) => setF({ ...f, members, cashEntries })} />
       <ErrorBox error={error} />
@@ -87,7 +87,7 @@ function OpenCircular({ c, me, onVoted }: { c: Circular; me: string | null; onVo
 
   return (
     <div className="panel">
-      <h3>{c.title} {c.requiresAllPraesidium && <Badge tone="warn">§ 15.3</Badge>}</h3>
+      <h3>{c.title} {c.requiresAllPraesidium && <Badge tone="warn">Statuten § 15.3</Badge>}</h3>
       <p className="pre">{c.text}</p>
       <p className="muted">Gestartet {dt(c.startedAt)} von {c.startedBy} · Frist {dt(c.deadline)}
         {c.conflicted.length > 0 && <> · befangen: {c.conflicted.map(x => x.label).join(', ')}</>}</p>

@@ -109,6 +109,10 @@ export function RequestDetail() {
           <Export url={url} />}
         {checked && r.kind === 'ConsentWithdrawal' && r.memberId && <Confirm label="Foto-Einwilligung widerrufen" yes="Ja, widerrufen" disabled={busy}
           question="Die Foto-Einwilligung dieses Mitglieds jetzt widerrufen?" onYes={() => run(async () => { await api.post(`${url}/withdraw-photo-consent`); setInfo('Die Einwilligung ist widerrufen.') })} />}
+        {checked && r.kind === 'ConsentWithdrawal' && r.memberId && <Confirm label="Einwilligung zu Werbung widerrufen" yes="Ja, widerrufen" disabled={busy}
+          question="Die Einwilligung dieses Mitglieds zu Werbung per E-Mail jetzt widerrufen?" onYes={() => run(async () => { await api.post(`${url}/stop-mails`); setInfo('Die Einwilligung ist widerrufen.') })} />}
+        {checked && r.kind === 'Objection' && r.memberId && <Confirm label="Rundschreiben abstellen" yes="Ja, abstellen" disabled={busy}
+          question="Diesem Mitglied keine Vereinsinformationen und keine Werbung mehr schicken? Einladungen zur Generalversammlung und Vorschreibungen gehen weiter hinaus." onYes={() => run(async () => { await api.post(`${url}/stop-mails`); setInfo('Das Mitglied bekommt keine Rundschreiben mehr.') })} />}
         {info && <p className="ok" role="status">{info}</p>}
         {checked && r.kind === 'Erasure' && !r.erasedAt && <Erasure url={url} onDone={reload} />}
         {r.canExtend && <Extension r={r} url={url} onDone={reload} />}
@@ -125,10 +129,11 @@ export function RequestDetail() {
 }
 
 function Export({ url }: { url: string }) {
-  const [h, error] = useLoad(() => api.get<HintLists>(`${url}/hints`), [url])
+  const [h, error] = useLoad(() => api.get<HintLists & { taskTexts: boolean }>(`${url}/hints`), [url])
   const [run, actionError, busy] = useAction()
   return <>
     {h && <Hints h={h} />}
+    {h?.taskTexts && <div className="notice"><p>Die Datei enthält Texte aus Aufgaben. Namen anderer Personen, die die App kennt, sind darin ersetzt. Bitte lies die Texte vor dem Weitergeben: Andere Namen erkennt die App nicht.</p></div>}
     <ErrorBox error={error ?? actionError} />
     <button className="secondary" disabled={busy} onClick={() => run(() => download(`${url}/export`, 'datenauskunft.json'))}>Daten herunterladen (JSON)</button>
   </>
@@ -139,7 +144,7 @@ type HintLists = Pick<ErasurePreview, 'others' | 'unclear'>
 /** Records that are not part of the request, because the app cannot tell whose they are. */
 const Hints = ({ h }: { h: HintLists }) => <>
   {h.others.length > 0 && <div className="notice"><p>Dieselbe E-Mail-Adresse, aber ein anderer Name. Diese Daten gehören nicht zur Anfrage: {h.others.join(', ')}</p></div>}
-  {h.unclear.length > 0 && <div className="notice"><p>Bitte prüfe diese Einträge unter „Übernahme“. Die App kann nicht entscheiden, ob sie zu dieser Person gehören:</p>
+  {h.unclear.length > 0 && <div className="notice"><p>Bitte prüfe diese Einträge unter „Übernahme“ oder „Aufgaben“. Die App kann nicht entscheiden, ob sie zu dieser Person gehören:</p>
     <ul>{h.unclear.map(x => <li key={x}>{x}</li>)}</ul></div>}
 </>
 

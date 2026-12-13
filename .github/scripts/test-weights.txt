@@ -1,0 +1,21 @@
+# Minutes of test time per class (CI, 2026-12-13); only to balance the shards, see test-shards.py. Classes not listed count as 0.4.
+9.4 ArchiveApiTests
+7.3 RecognitionSafetyTests
+6.3 ApplicationIntakeTests
+5.9 CircularMailTests
+5.8 TakeoverTests
+5.5 OfficeApiTests
+4.8 HandoverApiTests
+3.3 ImageRecognitionTests
+3.3 TaskTests
+3.0 OnboardingInvitationTests
+2.9 PrivacySafetyTests
+2.7 MemberTypeApiTests
+2.3 YearlyReviewTests
+2.2 PrivacyTests
+1.9 AuditorApiTests
+1.6 ExpenseApprovalTests
+1.6 AssemblyInvitationTests
+1.5 ClaimWriteOffTests
+1.2 PrivacyTakeoverTests
+1.2 EndpointAccessTests

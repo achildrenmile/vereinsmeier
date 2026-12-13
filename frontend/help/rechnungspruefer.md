@@ -12,8 +12,8 @@ Hier erfasst du, wer die Rechnungsprüfung macht und für welche Rechnungsjahre.
 ### Eine Person eintragen
 
 1. Öffne im Menü **Rechnungsprüfer/innen**.
-2. Klicke auf **Funktionsperiode erfassen**.
-3. Wähle bei **Person ist**, ob die Person **Mitglied** oder **extern (kein Mitglied)** ist. Externe brauchen Name und **E-Mail des Login-Kontos**.
+2. Klicke auf **Funktionsperiode erfassen**. Es öffnet sich der Kasten **Neue Funktionsperiode**.
+3. Wähle bei **Person ist**, ob die Person **Mitglied** oder **extern (kein Mitglied)** ist. Externe brauchen Name und **E-Mail des Zugangs**.
 4. Wähle die **Bestellung** und den passenden Beschluss aus dem Register.
 5. Kontrolliere Beginn, Ende und das erste und letzte zu prüfende Rechnungsjahr.
 6. Klicke auf **Prüfen**. Lies den Kasten zur Unabhängigkeit, hake **Ich habe die Unabhängigkeit geprüft.** an und klicke auf **Speichern**.
@@ -29,8 +29,8 @@ Hier erfasst du, wer die Rechnungsprüfung macht und für welche Rechnungsjahre.
 
 - Es sind mindestens zwei Rechnungsprüfer/innen nötig. Die App zeigt oben, wie viele gültig sind, und warnt bei zu wenigen.
 - Die App prüft nur, ob die Person eine Funktion im Präsidium hat. Ob sie wirklich unabhängig ist, entscheidest du. Darum musst du das selbst bestätigen.
-- Die App vergibt keine Rollen im Anmeldesystem. Im Kasten **Rollen im Login-System** steht, was zu tun ist. Klicke danach auf **Ist vergeben** oder **Ist entzogen**. Entziehe die Rolle erst, wenn die letzte Prüfung erledigt ist.
-- Ohne eingetragene Funktionsperiode sieht ein Konto mit dieser Rolle keine Finanzdaten.
+- Die App vergibt keine Rollen im Zugang. Im Kasten **Rollen im Zugang** steht, was zu tun ist. Klicke danach auf **Ist vergeben** oder **Ist entzogen**. Entziehe die Rolle erst, wenn die letzte Prüfung erledigt ist.
+- Ohne eingetragene Funktionsperiode hat ein Zugang mit dieser Rolle keinen Einblick in Finanzdaten.
 - Bei externen Personen kannst du den Kontakt ändern und mit **Datenauskunft (JSON)** die gespeicherten Daten herunterladen.
 - Eine Wiederwahl ist eine neue Funktionsperiode, die alte bleibt erhalten. Einen Irrtum entfernst du mit **Fehleintrag löschen**.
 - Dauer und Erinnerung stellst du unter [Einstellungen](/hilfe/einstellungen) ein.

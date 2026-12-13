@@ -97,7 +97,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
     /// GDPR Art. 15/20: what is stored about the member, as one JSON document. The text of the Präsidium's internal
     /// note on the application is not included.
     /// </summary>
-    public async Task<object> ExportAsync(Member member, CancellationToken ct = default)
+    /// <param name="readByPraesidium">Somebody reads the document before it goes out; only then it holds the free texts of tasks.</param>
+    public async Task<object> ExportAsync(Member member, CancellationToken ct = default, bool readByPraesidium = false)
     {
         var claims = await db.FeeClaims.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Year).ToListAsync(ct);
         var claimIds = claims.Select(c => c.Id).ToList();
@@ -126,7 +127,22 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 || (applicationId != null && e.ApplicationId == applicationId)).OrderBy(e => e.Date).ToListAsync(ct);
         var auditorTerms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == member.Id).OrderBy(t => t.StartsOn).ToListAsync(ct);
         var offices = await Offices.OfficePersonalData.ExportAsync(db, member.Id, ct);
+        var handover = await Handover.HandoverPersonalData.ExportAsync(db, member, ct);
         var typeChanges = await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Date).ToListAsync(ct);
+        var feeChanges = await db.MemberFeeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.RecordedAt).ToListAsync(ct);
+        var writeOffs = await db.ClaimWriteOffs.AsNoTracking().Where(w => claimIds.Contains(w.ClaimId)).OrderBy(w => w.At).ToListAsync(ct);
+        var pauses = await db.DunningPauses.AsNoTracking().Where(p => p.MemberId == member.Id).OrderBy(p => p.StartedAt).ToListAsync(ct);
+        var reminders = await db.FeeReminders.AsNoTracking().Where(r => claimIds.Contains(r.ClaimId)).OrderBy(r => r.SentOn).ToListAsync(ct);
+        var accounts = links.Where(l => l.Status == LinkStatus.Confirmed).Select(l => l.Subject).ToList();
+        var approvals = await (from a in db.ExpenseApprovals.AsNoTracking() join e in db.CashEntries.AsNoTracking() on a.EntryId equals e.Id
+            where a.MemberId == member.Id || accounts.Contains(a.Account) orderby a.At select new { a.Function, a.By, a.At, e.Date, e.Amount }).ToListAsync(ct);
+        var entered = await db.CashEntries.AsNoTracking().Where(e => e.CreatedByMemberId == member.Id || (e.CreatedByAccount != null && accounts.Contains(e.CreatedByAccount))).OrderBy(e => e.Date)
+            .Select(e => new { e.Date, e.Amount, e.Text, e.CreatedBy, e.CreatedByFunction }).ToListAsync(ct);
+        var recategorized = await db.CashEntries.AsNoTracking().Where(e => e.CategoryChangedByMemberId == member.Id || (e.CategoryChangedByAccount != null && accounts.Contains(e.CategoryChangedByAccount))).OrderBy(e => e.Date)
+            .Select(e => new { e.Date, e.Amount, e.Text, e.CategoryChangedBy, e.CategoryChangedByFunction }).ToListAsync(ct);
+        // Whose claim it was is data about that other person.
+        var decidedWriteOffs = await db.ClaimWriteOffs.AsNoTracking().Where(w => w.ByMemberId == member.Id || (w.ByAccount != null && accounts.Contains(w.ByAccount))).OrderBy(w => w.At)
+            .Select(w => new { w.At, w.Amount, w.By }).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
         // With an address that somebody else uses too, only mails known to be about this member belong here.
@@ -139,7 +155,9 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .OrderBy(m => m.At).ToListAsync(ct);
         // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
         var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id))
-            .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).ToList();
+            .Concat(feeChanges.Select(c => c.Id)).Concat(pauses.Select(p => p.Id)).Concat(writeOffs.Select(w => w.Id)).Concat(reminders.Select(r => r.Id))
+            .Concat(await MembershipEndings.IdsAsync(db, member.Id, ct))
+            .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).Concat(await Handover.HandoverPersonalData.IdsAsync(db, member.Id, ct)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
             .Where(a => historyIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
         // Who else worked on the record is data about that other person, not about the member.
@@ -164,10 +182,12 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 member.AdmissionResolutionId, member.ExitDate, ExitReason = member.ExitReason?.ToString(), member.ExitResolutionId,
             },
             typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
+            feeCategoryChanges = feeChanges.Select(c => new { c.FromCategory, c.ToCategory, c.FromProofUntil, c.ToProofUntil, c.Reason, c.RecordedAt }),
             auditorTerms = auditorTerms.Select(AuditorService.Describe),
             officeTerms = offices.Terms,
             authorityReports = offices.Reports,
-            consents = new { privacyPolicy = member.PrivacyConsentAt },
+            consents = new { privacyPolicy = member.PrivacyConsentAt, informationMailsOffSince = member.InformationMailsOffAt },
+            handover,
             declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.PrivacyInformationNumber, d.GivenAt, d.RevokedAt }),
             application = application is null ? null : new
             {
@@ -185,19 +205,27 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             {
                 householdEntry.FirstName, householdEntry.LastName, householdEntry.BirthDate, householdEntry.Email, householdEntry.Phone, householdEntry.CallSign,
             },
-            further = await Privacy.PersonalData.ForMemberAsync(db, member, ct),
+            further = await Privacy.PersonalData.ForMemberAsync(db, member, readByPraesidium, ct),
             onboarding = onboarding.Select(i => new { Kind = i.Kind.ToString(), i.CreatedAt, i.DoneAt, DoneBy = Who(i.DoneBy) }),
-            accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail }),
+            accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt, l.DecidedAt, l.RequestedEmail, l.RolesRemovedOn }),
             feeClaims = claims.Select(c => new
             {
                 c.Id, c.Year, c.Category, c.Amount, c.PaidAmount, c.Outstanding, c.DueDate, c.Reference, Status = c.Status.ToString(),
-                c.NotifiedOn, c.DunningLevel, c.LastDunningOn, c.DunningPaused,
+                c.NotifiedOn, c.NotifiedByLetter, c.DunningLevel, c.LastDunningOn,
             }),
+            feeReminders = reminders.Select(r => new { r.ClaimId, r.Level, r.Label, r.SentOn, r.ByLetter }),
+            membershipEndings = await MembershipEndings.ExportAsync(db, member.Id, ct),
+            writeOffs = writeOffs.Select(w => new { w.ClaimId, w.Amount, w.Reason, w.At, w.ResolutionId }),
+            dunningPauses = pauses.Select(p => new { p.StartsOn, p.Until, p.Reason, p.EndedAt, p.EndReason }),
             payments = new
             {
                 bankTransactions = bank.Select(t => new { t.BookingDate, t.Amount, t.CounterpartyName, t.CounterpartyIban, t.RemittanceInfo, t.MatchedClaimId, t.MatchedApplicationId }),
                 bookings = bookings.Select(e => new { e.Date, e.Amount, e.Category, e.Counterparty, e.Text, e.FeeClaimId, e.ApplicationId }),
             },
+            expenseApprovals = approvals,
+            enteredBookings = entered,
+            changedCategories = recategorized,
+            decidedWriteOffs,
             loans,
             motions = motions.Select(m => new { m.MeetingId, m.Title, m.Text, m.SubmittedAt }),
             meetingsAttended = meetings.Select(m => new { m.Id, Body = m.Body.ToString(), m.StartsAt, m.Location }),

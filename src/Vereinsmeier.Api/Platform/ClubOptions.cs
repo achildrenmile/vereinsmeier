@@ -1,3 +1,5 @@
+using Vereinsmeier.Api.Governance;
+
 namespace Vereinsmeier.Api.Platform;
 
 /// <summary>Club-specific configuration (section "Club"). No club data is hard-coded.</summary>
@@ -18,15 +20,22 @@ public sealed class ClubOptions
     public string? EmblemPath { get; set; }
     /// <summary>Primary colour for PDF documents and mails as hex, e.g. "#1d4ed8". Empty or invalid: neutral dark grey.</summary>
     public string? PrimaryColor { get; set; }
-    public int PraesidiumQuorum { get; set; } = 3;
+    /// <summary>Share of the Präsidium that has to be present (ADR 0006).</summary>
+    public QuorumOptions Quorum { get; set; } = new();
+    /// <summary>Fixed number from before <see cref="Quorum"/>. Not used any more, only shown and logged if it is still configured.</summary>
+    public int? PraesidiumQuorum { get; set; }
     /// <summary>Präsidium function whose vote decides a tie (casting vote).</summary>
     public string ChairFunction { get; set; } = "Präsident";
     /// <summary>Rule for circular resolutions in writing (Umlaufbeschluss).</summary>
     public CircularResolutionOptions CircularResolution { get; set; } = new();
+    /// <summary>Majorities for expulsion, changes of the statutes and dissolution.</summary>
+    public MajorityOptions Majorities { get; set; } = new();
     public int GeneralAssemblyNoticeDays { get; set; } = 14;
     public int MotionDeadlineDays { get; set; } = 3;
     /// <summary>Expenses above this amount need approval by a second person (four-eyes principle).</summary>
     public decimal ApprovalThreshold { get; set; } = 100m;
+    /// <summary>Whose approval such an expense needs.</summary>
+    public Cash.ExpenseApprovalOptions ExpenseApproval { get; set; } = new();
     public List<FeeCategoryOption> FeeCategories { get; set; } =
     [
         new() { Key = "single", Label = "Einzel", Amount = 30m },
@@ -36,11 +45,13 @@ public sealed class ClubOptions
     ];
     public List<DunningLevelOption> DunningLevels { get; set; } =
     [
-        new() { Level = 1, DaysAfterDue = 14, Label = "Zahlungserinnerung" },
-        new() { Level = 2, DaysAfterDue = 30, Label = "Mahnung" },
+        new() { Level = 1, MonthsAfterDue = 1, Label = "Zahlungserinnerung" },
+        new() { Level = 2, MonthsAfterDue = 1, DaysAfterDue = 14, Label = "Mahnung" },
     ];
-    /// <summary>Arrears after which termination is suggested (statutes: 2 months).</summary>
+    /// <summary>Full months of arrears after which the statutes allow ending the membership; from then on it is suggested.</summary>
     public int TerminationSuggestionMonths { get; set; } = 2;
+    /// <summary>Days after the last reminder after which the Präsidium is told about an open claim.</summary>
+    public int ArrearsReportDays { get; set; } = 14;
 
     /// <summary>Recipients of new-application notices. Empty: Präsident and Vizepräsidenten.</summary>
     public List<string> ApplicationNotificationEmails { get; set; } = [];
@@ -48,10 +59,19 @@ public sealed class ClubOptions
     public List<string> KassierEmails { get; set; } = [];
     /// <summary>Days before an exemption proof expires that the Kassier is warned.</summary>
     public int ExemptionProofWarningDays { get; set; } = 30;
-    /// <summary>Statutes clause for termination because of arrears, quoted in the termination letter.</summary>
+    /// <summary>The Präsidium has answered the hint about the suggested reminder periods; it is not shown again.</summary>
+    public bool DunningHintDone { get; set; }
+    /// <summary>Statutes clause for ending a membership because of arrears, quoted in the letter. Empty: "den Statuten".</summary>
     public string ArrearsTerminationClause { get; set; } = "§ 9.4";
-    /// <summary>Statutes clause for expulsion by the Präsidium, quoted in the termination letter.</summary>
-    public string ExpulsionClause { get; set; } = "§ 9.5";
+    /// <summary>
+    /// Statutes clause for the expulsion because of conduct, quoted in the letter. Empty by default: the letter then refers to
+    /// the statutes without a number, because a wrong clause in an expulsion is worse than none.
+    /// </summary>
+    public string ExpulsionClause { get; set; } = "";
+    /// <summary>When the statutes allow an expulsion; shown above the field for the reason.</summary>
+    public string ExpulsionGround { get; set; } = "Ein Ausschluss ist nur möglich, wenn das Mitglied durch sein Verhalten das Ansehen oder die Interessen des Vereins geschädigt oder gefährdet hat.";
+    /// <summary>Hint to the internal arbitration body in the letter about an expulsion. Empty: no hint.</summary>
+    public string ArbitrationText { get; set; } = "Wenn du mit dem Beschluss nicht einverstanden bist, kannst du dich an die Schlichtungseinrichtung des Vereins wenden.";
     /// <summary>Column mappings for bank CSV exports; empty means the built-in defaults (BankCsvFormat.Defaults).</summary>
     public List<Fees.BankCsvFormat> BankCsvFormats { get; set; } = [];
     /// <summary>Months after exit (or rejection) after which personal data is anonymised (GDPR storage limitation).</summary>
@@ -66,12 +86,19 @@ public sealed class ClubOptions
     public AuditorOptions Auditors { get; set; } = new();
     /// <summary>Functions and terms of the Präsidium, reports to the authority (UC-G-01, UC-G-02).</summary>
     public Offices.OfficeOptions Offices { get; set; } = new();
+    /// <summary>Tasks from resolutions and meetings (UC-B-05).</summary>
+    public Tasks.TaskOptions Tasks { get; set; } = new();
+    /// <summary>What is entrusted to people and the handover when somebody leaves (UC-G-03).</summary>
+    public Handover.HandoverOptions Handover { get; set; } = new();
     /// <summary>Online application: declarations and deadlines (UC-M-01, M-02).</summary>
     public ApplicationOptions Application { get; set; } = new();
     /// <summary>Course open for booking; null: no course open (UC-M-09).</summary>
     public CourseOptions? Course { get; set; }
     /// <summary>Taking over existing member data (UC-T-01 to UC-T-04).</summary>
     public Takeover.TakeoverOptions Takeover { get; set; } = new();
+    /// <summary>Circular mails to members (UC-N-01).</summary>
+    public CircularMails.CircularMailOptions CircularMail { get; set; } = new();
+    public Archive.ArchiveOptions Archive { get; set; } = new();
 }
 
 public sealed class ApplicationOptions
@@ -134,6 +161,8 @@ public sealed class FeeCategoryOption
 public sealed class DunningLevelOption
 {
     public int Level { get; set; }
+    /// <summary>Calendar months after the due date; the days are added to them. The end of a shorter month counts (31 January → 28 February).</summary>
+    public int MonthsAfterDue { get; set; }
     public int DaysAfterDue { get; set; }
     public string Label { get; set; } = "";
     /// <summary>Own mail text for this level; empty: <see cref="MailTemplateOptions.DunningBody"/>.</summary>
@@ -173,6 +202,13 @@ public sealed class MailTemplateOptions
         "Liebe/r {vorname},\n\ndanke für dein Interesse an {verein}. "
         + "Wir können deinen Antrag auf Mitgliedschaft leider nicht annehmen.\n\n"
         + "Wir wünschen dir alles Gute!\nDas Präsidium von {verein}";
+}
+
+/// <summary>At least this share of the Präsidium has to be present: 2 of 3, rounded up.</summary>
+public sealed class QuorumOptions
+{
+    public int Parts { get; set; } = 2;
+    public int OfParts { get; set; } = 3;
 }
 
 public sealed class CircularResolutionOptions

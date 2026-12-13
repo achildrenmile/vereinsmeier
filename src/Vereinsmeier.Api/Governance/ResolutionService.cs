@@ -6,9 +6,10 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
 
-/// <param name="ChangesStatutes">General assembly only: an adopted resolution opens a report to the authority (UC-G-02).</param>
+/// <param name="Voters">Präsidium meeting: how many were present and may vote.</param>
+/// <param name="Kind">Statutes and dissolution: general assembly only. Ending a membership: Präsidium meeting only. An adopted change of the statutes opens a report to the authority (UC-G-02).</param>
 public sealed record ResolutionInput(ResolutionBody Body, string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes,
-    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, bool ChangesStatutes = false);
+    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, ResolutionKind Kind = ResolutionKind.Ordinary, int? Voters = null);
 
 public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions>? club = null)
 {
@@ -35,7 +36,6 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
     {
         if (string.IsNullOrWhiteSpace(input.Title)) throw new DomainException("Titel ist Pflicht.");
         if (input.Yes < 0 || input.No < 0 || input.Abstain < 0) throw new DomainException("Stimmen dürfen nicht negativ sein.");
-        if (input.ChangesStatutes && input.Body != ResolutionBody.GeneralAssembly) throw new DomainException("Die Statuten ändert nur die Generalversammlung.");
         var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
         var requiresAll = input.RequiresAllPraesidium && input.Body == ResolutionBody.Praesidium;
 
@@ -67,8 +67,9 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
             Yes = input.Yes, No = input.No, Abstain = input.Abstain, Outcome = outcome, CastingVoteUsed = casting,
             RequiresAllPraesidium = requiresAll, ConflictedMemberIds = conflicted,
         };
+        Majorities.Apply(r, input.Kind, club?.Value ?? new ClubOptions(), input.Voters);
         await SetLinksAsync(r, input.MemberIds, input.CashEntryIds, ct);
-        if (input.ChangesStatutes && outcome == ResolutionOutcome.Adopted)
+        if (r.Kind == ResolutionKind.StatuteChange && r.Outcome == ResolutionOutcome.Adopted)
         {
             r.Date = ClubTime.Today(clock);
             db.AuthorityReports.Add(AuthorityReportService.ForStatutes(r, clock.GetUtcNow(), "system"));
@@ -83,9 +84,11 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
         var yearStart = new DateOnly(today.Year, 1, 1);
         r.Date = today;
         r.Number = (await db.Resolutions
-            .Where(x => x.Body == r.Body && x.Date >= yearStart)
+            // Taken-over resolutions have a series of their own and do not count here.
+            .Where(x => x.Body == r.Body && x.Date >= yearStart && !x.Historic)
             .MaxAsync(x => (int?)x.Number, ct) ?? 0) + 1;
         db.Resolutions.Add(r);
+        if (r.Outcome == ResolutionOutcome.Adopted) db.TaskQuestions.Add(new() { ResolutionId = r.Id });
         await db.SaveChangesAsync(ct);
         return r;
     }
@@ -94,6 +97,10 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
     public async Task<Resolution> LinkAsync(Guid id, List<Guid>? memberIds, List<Guid>? cashEntryIds, CancellationToken ct = default)
     {
         var r = await db.Resolutions.FindAsync([id], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+        if (Majorities.IsEnding(r.Kind) && !r.MemberIds.ToHashSet().SetEquals(memberIds ?? []))
+            throw new DomainException("Wen dieser Beschluss betrifft, steht seit der Sitzung fest und kann nicht geändert werden.");
+        // A taken-over resolution cannot be the reason for a booking of today.
+        if (r.Historic && cashEntryIds is { Count: > 0 }) ResolutionLookup.Require(r, ResolutionUse.Decision);
         await SetLinksAsync(r, memberIds, cashEntryIds, ct);
         await db.SaveChangesAsync(ct);
         return r;

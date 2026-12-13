@@ -13,7 +13,11 @@ public sealed record NamedRef(Guid Id, string Label);
 
 public sealed record ResolutionDetailDto(Guid Id, string Label, string Body, DateOnly Date, string Title, string Text, int Yes, int No, int Abstain,
     string Outcome, bool CastingVoteUsed, bool RequiresAllPraesidium, Guid? MeetingId, Guid? CircularId,
-    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries);
+    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries, string? WithoutMeetingReason, string? Requirement, string Kind, List<EndingReasonRef> EndingReasons,
+    string? QuorumNote, bool Historic = false, string? OriginalNumber = null, DateTimeOffset? EnteredAt = null, string? EnteredBy = null, Guid? ScanId = null);
+
+/// <summary>Why the membership of the member ended by this resolution. Only for the Präsidium.</summary>
+public sealed record EndingReasonRef(Guid MemberId, string Member, string Text);
 
 public sealed record LinksInput(List<Guid>? MemberIds, List<Guid>? CashEntryIds);
 
@@ -38,6 +42,9 @@ public static class GovernanceEndpoints
 
         g.MapGet("/praesidium", async (ResolutionService s, CancellationToken ct) =>
             (await s.PraesidiumAsync(ct)).Select(m => new { m.Id, name = m.FullName, function = m.PraesidiumFunction }));
+
+        g.MapGet("/majorities", (IOptions<ClubOptions> club) => new MajoritiesDto(club.Value.Majorities.UnanimousExpulsion, club.Value.Majorities.Qualified,
+            club.Value.ExpulsionGround, club.Value.TerminationSuggestionMonths));
 
         // Register (UC-B-03)
         g.MapGet("/resolutions/search", async ([AsParameters] ResolutionQuery q, VereinsDb db, CancellationToken ct) =>
@@ -66,6 +73,7 @@ public static class GovernanceEndpoints
             }
             else if (r.MeetingId is { } mid && await db.Meetings.FindAsync([mid], ct) is { } m)
                 origin = $"{(m.Body == ResolutionBody.Praesidium ? "Präsidiumssitzung" : "Generalversammlung")} am {Local(m.StartsAt):dd.MM.yyyy}";
+            else if (r.WithoutMeetingReason is { } reason) origin = $"{DirectResolutionService.Mark}: {reason}";
             var pdf = ResolutionPdf.RenderSingle(club.Value, r, new ResolutionContext(names, entries, votes, origin), Today(clock));
             return Results.File(pdf, "application/pdf", $"Beschluss-{r.Label}.pdf");
         });
@@ -94,9 +102,11 @@ public static class GovernanceEndpoints
         });
 
         // Meetings: details, minutes (UC-B-01, UC-B-04)
+        g.MapGet("/meetings/rules", (IOptions<ClubOptions> club) => new { generalAssemblyNoticeDays = club.Value.GeneralAssemblyNoticeDays });
         g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
+            await gov.WithInvitedCountAsync(m, ct);
             var kept = await MinutesPeople.KeptAsync(db, id, ct);
             var present = await MinutesPeople.PresentAsync(db, m, kept, ct, club.Value.Offices);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
@@ -105,21 +115,27 @@ public static class GovernanceEndpoints
             return Results.Ok(new
             {
                 meeting = m,
+                agenda = await MeetingAgenda.LinesAsync(db, m, ct),
+                notInvited = (await gov.NotInvitedAsync(m, ct)).Select(p => new { p.Member.Id, label = p.Member.FullName, mailFailed = p.Failed is not null }),
                 motionDeadline = m.Body == ResolutionBody.GeneralAssembly ? gov.MotionDeadline(m) : (DateTimeOffset?)null,
                 present = present.Select(p => new { p.Id, name = p.Name, type = p.Type.ToString(), canVote = voting.Contains(p.Type), function = p.Function }),
                 resolutions = await DetailsAsync(db, resolutions, ct, kept),
                 motions,
             });
         });
+        g.MapGet("/meetings/arrears-suggestions", (Fees.ArrearsService s, CancellationToken ct) => s.AgendaAsync(ct));
+        g.MapPost("/meetings/{id:guid}/invited", async (Guid id, InvitedInput input, GovernanceService gov, CancellationToken ct) => await gov.RecordInvitedAsync(id, input.MemberIds, ct));
+        g.MapPost("/meetings/{id:guid}/invite-again", async (Guid id, InvitedInput input, GovernanceService gov, CancellationToken ct) => await gov.ResendInvitationAsync(id, input.MemberIds, ct));
         g.MapPut("/meetings/{id:guid}/minutes", async (Guid id, MinutesInput input, GovernanceService gov, CancellationToken ct) =>
             await gov.SaveMinutesAsync(id, input.Minutes, ct));
-        g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
+        g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
+            await gov.WithInvitedCountAsync(m, ct);
             var present = await MinutesPeople.PresentAsync(db, m, await MinutesPeople.KeptAsync(db, id, ct), ct, club.Value.Offices);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
-            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock));
+            var pdf = MinutesPdf.Render(club.Value, m, present, motions, resolutions, Today(clock), await MeetingAgenda.LinesAsync(db, m, ct));
             return Results.File(pdf, "application/pdf", $"Protokoll-{Local(m.StartsAt):yyyy-MM-dd}.pdf");
         });
         return api;
@@ -158,9 +174,15 @@ public static class GovernanceEndpoints
     {
         var (members, entries) = await NamesAsync(db, rs, ct);
         foreach (var p in kept?.Values ?? []) members[p.MemberId] = p.Name;
+        // The scan of a taken-over resolution, for the link in the register.
+        var documentIds = rs.Where(r => r.ArchiveDocumentId != null).Select(r => r.ArchiveDocumentId!.Value).ToList();
+        var scans = documentIds.Count == 0 ? [] : await db.ArchiveDocuments.AsNoTracking().Where(d => documentIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.ScanId, ct);
+        var reasons = await MembershipEndings.CurrentReasonsAsync(db, rs.Select(r => r.Id).ToList(), ct);
         return rs.Select(r => new ResolutionDetailDto(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Text, r.Yes, r.No, r.Abstain,
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
-            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries))).ToList();
+            Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries), r.WithoutMeetingReason, Majorities.Text(r), r.Kind.ToString(),
+            reasons[r.Id].Select(x => new EndingReasonRef(x.MemberId, members.GetValueOrDefault(x.MemberId, "(unbekannt)"), x.Text)).ToList(), r.QuorumNote,
+            r.Historic, r.OriginalNumber, r.EnteredAt, r.EnteredBy, r.ArchiveDocumentId is { } d ? scans.GetValueOrDefault(d) : null)).ToList();
     }
 
     private static async Task<List<CircularDto>> CircularsAsync(VereinsDb db, IReadOnlyCollection<CircularResolution> cs, CancellationToken ct)

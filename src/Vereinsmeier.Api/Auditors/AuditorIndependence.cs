@@ -39,7 +39,7 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
             var roles = await accounts.RolesAsync(subject, address, ct);
             if (roles is null) return (null, false);
             return roles.Any(ConflictingRoles.Contains)
-                ? ("Das Login-Konto dieser Person hat eine Präsidiums- oder Kassier-Rolle. Rechnungsprüfer/innen müssen unabhängig sein.", true)
+                ? ("Der Zugang dieser Person hat eine Präsidiums- oder Kassier-Rolle. Rechnungsprüfer/innen müssen unabhängig sein.", true)
                 : (null, true);
         }
         catch (LoginServiceException ex)
@@ -83,7 +83,8 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
         if (praesidium) result.Add($"{member.FullName} hat in diesem Zeitraum an Sitzungen oder Umlaufbeschlüssen des Präsidiums teilgenommen.");
 
         var users = await db.AccountLinks.Where(l => l.MemberId == id && l.Status == LinkStatus.Confirmed).Select(l => l.Username).ToListAsync(ct);
-        if (users.Count > 0 && await db.CashEntries.AnyAsync(e => e.Date >= from && e.Date <= to && (users.Contains(e.CreatedBy) || users.Contains(e.ApprovedBy!)), ct))
+        if (users.Count > 0 && await db.CashEntries.AnyAsync(e => e.Date >= from && e.Date <= to && (users.Contains(e.CreatedBy) || users.Contains(e.ApprovedBy!) || users.Contains(e.CategoryChangedBy!)
+            || db.ExpenseApprovals.Any(a => a.EntryId == e.Id && users.Contains(a.By))), ct))
             result.Add($"{member.FullName} hat in diesem Zeitraum Buchungen im Kassabuch erfasst oder freigegeben.");
         return result;
     }

@@ -146,7 +146,7 @@ public sealed partial class GovernanceService
             _ => null,
         };
 
-        var result = Voting.DecideCircular(Club.CircularResolution, Club.PraesidiumQuorum, c.PraesidiumMemberIds.Count, eligible.Count,
+        var result = Voting.DecideCircular(Club.CircularResolution, Club.Quorum, c.PraesidiumMemberIds.Count, eligible.Count,
             Count(VoteChoice.Yes), Count(VoteChoice.No), Count(VoteChoice.Abstain), chairVotedYes, chairConflicted, c.RequiresAllPraesidium);
         if (result.IsValid && chairs.Count > 1 && !c.RequiresAllPraesidium && !Club.CircularResolution.RequireUnanimity && Count(VoteChoice.Yes) > 0 && Count(VoteChoice.Yes) == Count(VoteChoice.No))
             result = CircularOutcome.Invalid(resolutions.ChairConflict);

@@ -43,7 +43,7 @@ Wer nach der Annahme doch nicht Mitglied wird: Klicke bei **Antrag schließen** 
 
 ## Was du wissen solltest
 
-- Bei einem Online-Antrag kannst du erst entscheiden, wenn die Person ihre E-Mail-Adresse bestätigt hat (Status **unbestätigt**). Hat der Antrag eine erziehungsberechtigte Person, bekommt auch sie eine E-Mail und muss bestätigen (die App gibt ihr dafür drei Tage ab der ersten Bestätigung).
+- Bei einem Online-Antrag kannst du erst entscheiden, wenn die Person ihre E-Mail-Adresse bestätigt hat (Status **unbestätigt**). Hat der Antrag eine erziehungsberechtigte Person, bekommt auch sie eine E-Mail und muss bestätigen (die App gibt ihr dafür drei Tage ab der ersten Bestätigung). Die Seite des Antrags sagt dir das auch. Die Bestätigungsmail lässt sich von hier aus nicht erneut senden. Kommt sie nicht an, bitte die Person, auch im Spam-Ordner nachzusehen.
 - Die App schlägt zu Bankeingängen nur Treffer vor. Jede Zahlung bestätigt eine Person.
 - Weicht ein Betrag ab, musst du eine **Notiz** zur Begründung schreiben.
 - Nach der Zusage schickt die App eine Zahlungserinnerung und setzt den Antrag auf **verfallen**, wenn bis zum letzten Tag keine Zahlung mit der richtigen Referenz gefunden wurde. Wann das ist, stellst du unter **Einstellungen** bei **Zahlungserinnerung nach (Tagen)** und **Aufnahme verfällt ohne Zahlung nach (Tagen)** ein. Voreingestellt sind 30 Tage bis zum Verfall. Liegt ein Eingang mit der Referenz vor, verfällt der Antrag nicht, sondern wartet auf deine Bestätigung.

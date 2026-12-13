@@ -30,19 +30,27 @@ public sealed class FeePayment : IAudited
     public Guid? BankTransactionId { get; set; }
 }
 
-public sealed record ManualPaymentInput(PaymentKind Kind, DateOnly Date, decimal Amount, string? Note, Guid? AccountId, Guid? ReceiptId);
+/// <param name="WrittenOff">The person knows that the claim was written off and decides that the payment still belongs to it.</param>
+public sealed record ManualPaymentInput(PaymentKind Kind, DateOnly Date, decimal Amount, string? Note, Guid? AccountId, Guid? ReceiptId, bool WrittenOff = false);
 
 /// <summary>Manual and cash payments of fee claims. Partial payments keep the claim open with the remaining amount.</summary>
 public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor actor, TimeProvider clock)
 {
     public async Task<FeePayment> RecordAsync(Guid claimId, ManualPaymentInput input, CancellationToken ct = default)
     {
-        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Forderung nicht gefunden.");
-        if (claim.Status != ClaimStatus.Open) throw new DomainException("Die Forderung ist nicht mehr offen.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await BookingLock.SharedAsync(db, ct);
+        if (input.ReceiptId is { } used) await ReceiptLinks.RequireFreeAsync(db, used, ct);
+        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Beitrag nicht gefunden.");
+        if (claim.Status == ClaimStatus.Cancelled && !input.WrittenOff)
+            throw new DomainException("Dieser Beitrag wurde abgeschrieben. Bitte bestätigen, dass die Zahlung trotzdem dazu gehört.");
+        if (claim.Status != ClaimStatus.Open && !(claim.Status == ClaimStatus.Cancelled && input.WrittenOff)) throw new DomainException("Der Beitrag ist nicht mehr offen.");
         if (input.Amount <= 0) throw new DomainException("Betrag muss größer als 0 sein.");
-        if (decimal.Round(input.Amount, 2) != input.Amount) throw new DomainException("Betrag hat mehr als zwei Nachkommastellen.");
-        if (input.Amount > claim.Outstanding)
-            throw new DomainException($"Betrag übersteigt den offenen Betrag von {claim.Outstanding:0.00} €.");
+        InputRules.RequireAmount(input.Amount);
+        InputRules.RequireDate(input.Date, "Zahlungsdatum");
+        // After a write-off nothing is owed any more, but the rest can still be paid; the write-off itself stays as it was.
+        var rest = claim.Amount - claim.PaidAmount;
+        if (input.Amount > rest) throw new DomainException($"Betrag übersteigt den offenen Betrag von {rest:0.00} €.");
         var today = ClubTime.Today(clock);
         if (input.Date > today) throw new DomainException("Das Zahlungsdatum darf nicht in der Zukunft liegen.");
         var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
@@ -58,7 +66,6 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
             RecordedAt = clock.GetUtcNow(), RecordedBy = actor.Name, ReceiptId = input.ReceiptId,
         };
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (input.Kind == PaymentKind.Cash)
         {
             var account = await CashAccountAsync(db, input.AccountId, ct);
@@ -101,9 +108,10 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
     public async Task LinkBankTransactionAsync(Guid transactionId, Guid paymentId, CancellationToken ct = default)
     {
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
-        // Same locks in the same order as the payment of an application (AdmissionService): admission, bank line, audit.
+        // Same locks in the same order as the payment of an application (AdmissionService): admission, bookings, bank line, audit.
         // Both can link the recorded payment, and only the lock in front keeps them from doing it twice.
         await MemberNumbers.LockAsync(db, ct);
+        await BookingLock.SharedAsync(db, ct);
         var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
         var payment = await db.FeePayments.FindAsync([paymentId], ct) ?? throw new DomainException("Zahlung nicht gefunden.");
         await db.Entry(payment).ReloadAsync(ct);

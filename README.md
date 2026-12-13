@@ -55,8 +55,27 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:OutboxMaxAttempts` | 8 | Attempts before a mail is marked failed |
 | `Mail:OutboxRetryBaseSeconds` | 60 | First retry delay, doubled per attempt (max. 6 h) |
 | `Mail:OutboxPollSeconds` | 15 | Worker poll interval |
+| `Mail:ReceiptFailedFolder` | `Fehlerhaft` | Mailbox folder for receipt mails that could not be processed; somebody should look at it now and then |
+| `Mail:ReceiptMaxMessageMegabytes`, `Mail:ReceiptMaxAttachments` | 50, 20 | Larger receipt mails are not loaded; more attachments are not read |
+| `Mail:ReceiptAuthServId` | – | Name of the own mail server in its `Authentication-Results` header, e.g. `mx.example.org`. Recommended: then only senders confirmed by that server count (ADR 0004) |
+| `Receipts:Ocr:MaxPixels` | 50000000 | Larger pictures are stored without text recognition |
+| `Recognition__ApiKey` | – | **Secret.** Key of the Claude API for the optional image recognition (UC-T-05, ADR 0017). Without it the function stays off. Never commit it |
+| `Recognition:Model` | claude-haiku-5-5 | Model, without date suffix |
+| `Recognition:DailyImageLimit`, `Recognition:MonthlyCostLimit` | 50, 5 | Images per day and US dollars per month; nothing is sent beyond them |
+| `Recognition:InputPricePerMillion`, `Recognition:OutputPricePerMillion` | 0.10, 0.50 | US dollars per million tokens, for the cost limit; check the provider's price list |
+| `Recognition:BaseUrl`, `Recognition:TimeoutSeconds`, `Recognition:MaxAttempts` | api.anthropic.com, 60, 2 | Destination (only tests change it), timeout and requests per release |
+| `RateLimit:TrustedProxies` | – | Addresses or networks (CIDR, comma-separated or as list) of the reverse proxy that connects to the API. Recommended: only from there the header `CF-Connecting-IP` is accepted as client address; the app reminds of a missing value at start |
+| `RateLimit:PerMinute` | 300 | Requests per user, or per client address without login |
+| `RateLimit:ApplicationsPerHour`, `RateLimit:ApplicationsPerDay` | 5, four times the hourly value | Submissions of the public form per client and hour, and per network and day |
+| `RateLimit:ConfirmationsPerHour` | 60 | Requests with the links from mails per client |
+| `Mail:CircularMailsPerHour` | 100 | Circular mails per hour; set it below the limit of the mail provider (ADR 0013) |
+| `Mail:CircularTestMailsPerHour` | 10 | Test mails of circular mails per account and hour |
+| `Mail:CircularAttachmentsMaxMb` | 5 | All attachments of one circular mail together (at most 25) |
+| `RateLimit:MailPreferencesPerHour` | 60 | Requests per address and hour to the links that switch circular mails off |
 | `ConnectionStrings:Migrations`, `Db:AppRole`, `Db:RequireLimitedAccount` | – | Separate database accounts for migration and operation, see [hardening.md](docs/operations/hardening.md#2-database-one-account-to-migrate-one-to-run) |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
+| `Club:PersonalDataRetentionMonths` | 12 | Months after the exit (rejected applicants: after the rejection resolution; external auditors: after the last day of the last term) after which the daily worker job anonymises the person (ADR 0005, ADR 0009). `0` means: as soon as the day has passed. Open fee claims, unreturned items, open data subject requests and running terms block it. Environment only, not in "Einstellungen"; a shorter value also applies to people whose period has already passed, at the next daily run. The record of processing (Datenschutz) quotes the value in force |
+| `Club:FinancialRetentionYears` | 7 | Years after the end of the calendar year that bank lines and cash entries of anonymised members stay unchanged (§ 132 BAO). Values below 7 count as 7 |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |
 | `Club:Takeover:WarningDays` | 14 | The app warns this many days before that deletion |
 | `Club:Takeover:CompletionDays` | 14 | Validity of the personal link for completing the own data |
@@ -66,6 +85,7 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Club:Offices:ReportDetailMonths` | 6 | Months after which place of birth and address of a report that is still open are deleted (1 to 24) |
 | `Club:Offices:ResignationNeedsSuccessor` | `true` | A resignation takes effect only with a successor |
 | `Club:Offices:RegisterNumber` | – | Number in the register of associations (ZVR-Zahl) for reports |
+| `Club:Tasks:RetentionMonths` | 24 | Done and dropped tasks without a resolution are deleted after this time; editable in the app (ADR 0014) |
 | `Club:TimeZone` | `Europe/Vienna` | Time zone (IANA name) for "today", deadlines and daily jobs, independent of the server; read at start |
 
 ### Club branding: one place
@@ -103,9 +123,29 @@ A template is in [`frontend/help/TEMPLATE.md.txt`](frontend/help/TEMPLATE.md.txt
 
 **Articles of a club.** Files in the `help/` folder of the club directory (`/usr/share/nginx/html/club/help/*.md`, images below `club/help/` as well, referenced like `![Beschreibung](img/ablauf.png)`) are listed in the app next to the built-in ones, marked "Verein", with the same front matter. The web server lists that folder as JSON (`autoindex`, see `frontend/default.conf.template`); files are revalidated on every load like `config.json`, so a new file shows up on the next page load without a new image. A file whose front matter is wrong is skipped and named on the help page. Mounted articles are untrusted content (same Markdown rules), but **not secret: like the logo, they can be read by everybody who can reach the web address, also without login**, and the role filter only decides what is listed in the app. Do not put internal information in them.
 
+## Help clips
+
+Short videos with German subtitles (UC-H-02, [ADR 0018](docs/adr/0018-help-clips.md)): one clip per task, about one to two minutes, produced from a script in the repository. A clip is shown in the help article it belongs to, and the page **Videos** lists them as a playlist ("Einführung" first). **The repository and the image hold no videos.** Without a directory of clips the app shows no menu entry, no player and no empty frame.
+
+**For an operator.** Set `Help__VideosPath` to a directory with `<id>.mp4`, `<id>.vtt` and `<id>.json` per clip (read-only is enough, mount it like the branding directory). Where the files come from: render them yourself (below), or take a rendered set from a release, if the maintainers attached one (`help-clips-<version>.tar`). The files are served to signed-in accounts only, with range requests and an ETag; a new rendering replaces a clip at once. Nothing else to configure: the web server's CSP already allows `media-src 'self' blob:`.
+
+**A script** (`frontend/help/videos/<id>.clip.json`) is data: title, `article` (the help article it belongs to), `playlist` and `order`, the dev-realm `login`, the `start` route, `sources` (files of the pages it shows; a change makes the clip stale), `seed` (its own invented data in `help/videos/seed/`) and `steps`. Each step has the German subtitle `say` and may act: `goto`, `click`, `show`, `fill`, `select`, `check`, `upload`, with the target named by role and visible name. The subtitle file is generated from the same steps, so they cannot drift apart. `"status": "draft"` marks a script that is written down but not checked against the real pages and not rendered yet; all clips except the first three are drafts. `npm run check:help` checks scripts (valid, existing article, sources and uploads exist, one task of 20 to 150 s).
+
+**Rendering** needs a local test instance with invented data (never a real club), Chromium and ffmpeg (tools of the person who renders, not shipped, not part of the build):
+
+```
+# the dev stack of deploy/dev, the API and `npm run dev`; then, in frontend/ (--reset runs before every clip, with $CLIP_SEEDS set to the seed files that clip names; here it empties the test database and seeds it again):
+node help/tools/render-clips.mjs --web http://localhost:5173 --out ../help-clips \
+  --reset "cat help/videos/reset.sql help/tools/seed.sql $CLIP_SEEDS | docker exec -i <postgres container> psql -U vereinsmeier -d vereinsmeier -v ON_ERROR_STOP=1"
+node help/tools/render-clips.mjs --list --out ../help-clips        # missing / stale / unchanged / draft
+node help/tools/render-clips.mjs --only beleg-ablegen --out ../help-clips --force
+```
+
+Only clips whose hash changed (script, renderer version, uploaded files, `sources`, its own seed files and the members seed) are rendered again; the files of the others are not touched. `--check` fails if a clip is stale or missing. Output: H.264 in MP4 (plays in Safari on iPhone, Chrome and Firefox), no audio, subtitles in a separate WebVTT file. No narration yet. `node --test` (in `frontend/`) tests hash and subtitle generation.
+
 ## Online application
 
-The public form at `/antrag` is closed by default, and the app does not link it before login: it is reached from the club's website only. At go-live the Präsidium ticks "Online-Antrag offen" in the settings (or the operator sets `Club__Application__OnlineOpen=true`); a saved setting wins over the environment. While it is closed, `/antrag` shows a hint with the link to the imprint, new online submissions are refused by the API, and confirmation links, guardian confirmations and paper applications keep working. The development configuration opens it.
+The public form at `/antrag` is closed by default, and the app does not link it before login: it is reached from the club's website only. At go-live the Präsidium ticks "Online-Antrag offen" in the settings (or the operator sets `Club__Application__OnlineOpen=true`); a saved setting wins over the environment. The app refuses to open it in the settings until the privacy information is published and the record of processing with the entry about admission is approved; the environment variable is not checked, but the settings page shows what is missing. While it is closed, `/antrag` shows a hint with the link to the imprint, new online submissions are refused by the API, and confirmation links, guardian confirmations and paper applications keep working. The development configuration opens it.
 
 ## Documentation
 - `docs/use-cases/` – use cases with acceptance criteria

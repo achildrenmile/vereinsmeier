@@ -23,7 +23,7 @@ export default function Takeover() {
   ]
   return (
     <>
-      <h1>Mitglieder übernehmen</h1>
+      <h1>Übernahme von Mitgliedern</h1>
       <p className="muted">Hier sammelst du Daten aus alten Listen und klärst sie. Bis zur Übernahme ist niemand davon Mitglied: keine Beiträge, keine Einladungen, keine E-Mails.</p>
       <ErrorBox error={error} />
       {o?.deletesAt && <p className={o.deletionSoon ? 'error' : 'muted'} role={o.deletionSoon ? 'alert' : undefined}>

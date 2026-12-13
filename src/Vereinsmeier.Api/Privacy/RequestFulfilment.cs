@@ -16,7 +16,7 @@ public sealed record ErasableDto(Guid Id, string Name, string Text, string? Bloc
 
 /// <param name="Auditor">Terms of an external auditor (UC-K-05).</param>
 /// <param name="Takeover">Records in the staging area of the takeover (UC-T-01).</param>
-/// <param name="Unclear">Staged records that may belong to the person; somebody has to look at them.</param>
+/// <param name="Unclear">Staged records that may belong to the person and tasks that name them; somebody has to look at them.</param>
 /// <param name="Removed">What the erasure removes.</param>
 /// <param name="Manual">What a person has to do outside this function.</param>
 /// <param name="Others">Records with the same address but another name; they are not part of the request.</param>
@@ -25,7 +25,8 @@ public sealed record ErasurePreviewDto(ErasableDto? Member, ErasableDto? Auditor
     string AnswerText, ErasableDto? Takeover, List<string> Unclear);
 
 /// <summary>For the person handling an access request: what the export leaves out on purpose.</summary>
-public sealed record ExportHintsDto(List<string> Others, List<string> Unclear);
+/// <param name="TaskTexts">The export holds free texts of tasks; names the app does not know are not masked in them.</param>
+public sealed record ExportHintsDto(List<string> Others, List<string> Unclear, bool TaskTexts);
 
 /// <param name="Member">Anonymise the member record of the request.</param>
 /// <param name="ApplicationIds">Applications to delete, from the preview.</param>
@@ -65,7 +66,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         {
             // The request may name an earlier address; the member export only knows the current one.
             var other = string.Equals(r.Email, member.Email, StringComparison.OrdinalIgnoreCase) ? null : await PersonalData.FindAsync(db, [r.Email], [r.Name, member.FullName], ct, member.Id);
-            return new { exportedAt = clock.GetUtcNow(), information = info, data = await self.ExportAsync(member, ct), otherAddress = other is null ? null : PersonalData.Export(other) };
+            return new { exportedAt = clock.GetUtcNow(), information = info, data = await self.ExportAsync(member, ct, readByPraesidium: true), otherAddress = other is null ? null : PersonalData.Export(other) };
         }
 
         var found = await FindAsync(r, member, ct);
@@ -82,6 +83,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 applications = PersonalData.Export(found),
                 internalNotes = PersonalData.InternalNotes(found.Staged.HasNote || found.Applications.Any(a => a.InternalNote is not null)),
                 accountLinks = links.Select(l => new { l.Username, l.Email, Status = l.Status.ToString(), l.RequestedAt }),
+                loginsToDelete = email == "" ? [] : await db.LoginRemovals.AsNoTracking().Where(l => l.Username != null && l.Username.ToLower() == email).Select(l => new { l.Username, since = l.CreatedAt }).ToListAsync(ct),
                 receiptsSent = email == "" ? [] : await PersonalData.ReceiptsAsync(db, email, ct),
                 mailsAndReceipts = email == "" ? "Nicht enthalten, weil keine E-Mail-Adresse angegeben ist oder auch andere Personen sie verwenden." : null,
                 auditReports = found.AuditorTerms.Count == 0 ? [] : await PersonalData.AuditReportsAsync(db, [r.Name], ct),
@@ -96,7 +98,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     {
         var (r, member) = await LoadAsync(id, ct);
         var found = await FindAsync(r, member, ct);
-        return new(found.Others, found.Staged.Unclear);
+        return new(found.Others, await UnclearAsync(r, member, found, ct), member is not null && await Tasks.TaskPersonalData.InvolvedAsync(db, member.Id, ct));
     }
 
     public async Task<ErasurePreviewDto> PreviewAsync(Guid id, CancellationToken ct = default)
@@ -112,10 +114,28 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     /// </summary>
     public async Task<string> EraseAsync(Guid id, EraseInput input, CancellationToken ct = default)
     {
+        // Archive scans are drawn before the transaction: nobody waits for the renderer while locks are held.
+        if (input.Member && await db.DataSubjectRequests.AsNoTracking().Where(r => r.Id == id).Select(r => r.MemberId).FirstOrDefaultAsync(ct) is { } person)
+            await retention.PrepareArchiveAsync(person, ct);
+        var committed = false;
+        try
+        {
+            var answer = await EraseUnderLockAsync(id, input, ct);
+            committed = true;
+            return answer;
+        }
+        finally
+        {
+            await retention.FinishArchiveAsync(committed);
+        }
+    }
+
+    private async Task<string> EraseUnderLockAsync(Guid id, EraseInput input, CancellationToken ct)
+    {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // A second erasure waits here and then sees that the first one is done; nobody can confirm an application meanwhile.
         await ApplicationIntake.LockAsync(db, ct);
-        await TakeoverModel.LockAsync(db, ct);
+        await RetentionService.LockAsync(db, ct);
         var (r, member) = await LoadAsync(id, ct);
         RequireErasure(r);
         var chosen = (input.ApplicationIds ?? []).Distinct().ToList();
@@ -143,6 +163,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         await db.SaveChangesAsync(ct);
         foreach (var key in keys) await files.DeleteAsync(key, CancellationToken.None);
         await tx.CommitAsync(CancellationToken.None);
+        await Archive.ArchiveFiles.DrainAsync(db, files, clock, null, ct: CancellationToken.None);
         return preview.AnswerText;
     }
 
@@ -189,6 +210,12 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Prüfwerte (Hash) der Einträge aus früheren Listen", "Damit ein erneuter Import dieser Listen dich nicht wieder anlegt (Art. 6 Abs. 1 lit. f DSGVO).", staged.DeletesOn));
             }
         }
+        // Pictures of lists may show this person, and what was read from them too. They are not searched by name, so a person has to look.
+        if (found.Staged.Own.Count > 0 && await db.RecognitionJobs.AsNoTracking().CountAsync(j => j.OwnerKind == Recognition.RecognitionOwners.TakeoverSource, ct) is var pictures and > 0)
+        {
+            manual.Add($"Bilder von Listen in der Übernahme ({pictures}) und die daraus gelesenen Vorschläge prüfen: Sie können Angaben dieser Person zeigen und bleiben bis zur Löschung der Übernahme. Bei Bedarf unter Übernahme, Fotos und Scans löschen.");
+            stays.Add(new("Bilder von Listen in der Übernahme und gelesene Vorschläge", $"{ProcessingTemplates.Todo}: Sie zeigen oft viele Personen und können nicht einzeln gelöscht werden. Bitte prüfen, ob sie diese Person zeigen, und gegebenenfalls das Bild löschen. Sonst werden sie mit der Übernahme gelöscht.]", found.Staged.DeletesOn));
+        }
         if (found.Staged.GuardianIn.Count > 0)
             stays.Add(new("Angaben als erziehungsberechtigte Person in der Übernahme", "Sie gehören zu den Angaben der minderjährigen Person und werden mit diesen gelöscht.", found.Staged.DeletesOn));
 
@@ -203,11 +230,17 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             {
                 removed.Add("Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen und Haushalt im Mitgliedseintrag");
                 removed.Add("Mitgliedsantrag, Erklärungen, Einwilligungen, Verknüpfung mit dem Login und E-Mails");
+                removed.Add("Einträge in den Empfängerlisten von Rundschreiben und die Einstellung dazu");
                 stays.Add(new("Mitgliedsnummer, Mitgliedsart, Daten der Mitgliedschaft, Funktionsperioden im Präsidium und als Rechnungsprüfer/in, Meldungen an die Vereinsbehörde und Ausleihen",
                     "Im Mitgliedseintrag steht danach kein Name mehr. Ein Bezug zu dir ist nur noch über die hier genannten Aufzeichnungen möglich.", null));
             }
             if (erases && await db.MeetingPersons.AnyAsync(p => p.MemberId == member.Id, ct))
                 removed.Add("Name und Funktion in den Anwesenheitslisten abgeschlossener Protokolle und bei Befangenheit");
+            if (erases && await Tasks.TaskPersonalData.InvolvedAsync(db, member.Id, ct))
+            {
+                removed.Add("Bezug zu dir und dein voller Name bei Aufgaben des Vereins, E-Mails dazu");
+                stays.Add(new("Aufgaben des Vereins ohne Bezug zu dir", "Nachweis, wie Beschlüsse umgesetzt wurden (Art. 6 Abs. 1 lit. f DSGVO).", null));
+            }
             claimIds = await db.FeeClaims.Where(c => c.MemberId == member.Id).Select(c => c.Id).ToListAsync(ct);
             applicationIds.AddRange(await db.MembershipApplications.Where(a => a.MemberId == member.Id).Select(a => a.Id).ToListAsync(ct));
             if (await db.Resolutions.AnyAsync(x => x.MemberIds.Contains(member.Id) || x.ConflictedMemberIds.Contains(member.Id), ct)
@@ -215,7 +248,8 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Beschlüsse, Protokolle und Anträge an Sitzungen", "Nachweis der Vereinsgebarung (Art. 6 Abs. 1 lit. f, Art. 17 Abs. 3 lit. e DSGVO).", null));
             stays.Add(new("Frühere Werte im Änderungsprotokoll", "Das Protokoll ist unveränderbar, damit Änderungen an Mitglieds- und Finanzdaten nachweisbar bleiben (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO).", null));
             if (await Offices.OfficePersonalData.LivesAtServiceAddressAsync(db, member, ct)) manual.Add("Die Zustellanschrift des Vereins scheint die Adresse dieser Person zu sein: bitte prüfen und ändern (Funktionen & Meldungen).");
-            if (await db.AccountLinks.AnyAsync(l => l.MemberId == member.Id, ct)) manual.Add("Login-Konto im Anmeldedienst löschen.");
+            if (await db.AccountLinks.Where(l => l.MemberId == member.Id).Select(l => l.Username).FirstOrDefaultAsync(ct) is { } login)
+                manual.Add($"Login „{login}“ im Anmeldedienst löschen: Dort gibt es das Konto mit Name und E-Mail-Adresse noch. Es bleibt nach der Löschung hier ein offener Punkt unter „Zugänge & DSGVO“, bis jemand das bestätigt.");
         }
         var years = club.Value.FinancialRetentionYears;
         var dates = await db.BankTransactions.Where(t => (t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value))
@@ -234,11 +268,13 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         if ((await PersonalData.AuditReportsAsync(db, member is null ? [r.Name] : [r.Name, member.FullName], ct)).Count > 0)
             stays.Add(new("Name in Prüfberichten der Rechnungsprüfung", "Der Name der prüfenden Person ist Teil des Berichts (§ 21 VerG).", null));
         var senders = new[] { r.Email, member?.Email }.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!.ToLowerInvariant()).ToList();
+        if (await db.LoginRemovals.Where(x => x.Username != null && senders.Contains(x.Username.ToLower())).Select(x => x.Username).FirstOrDefaultAsync(ct) is { } kept)
+            manual.Add($"Login „{kept}“ ist im Anmeldedienst noch zu löschen und danach unter „Zugänge & DSGVO“ zu bestätigen.");
         // Not deleted by this function and only known by the address: the person deciding gives the reason or removes it by hand.
         if (member is null && senders.Count > 0 && found.Others.Count == 0 && !await db.Members.AnyAsync(m => senders.Contains(m.Email.ToLower()), ct))
         {
             if (!erasesAuditor && await db.AccountLinks.AnyAsync(l => l.MemberId == null && senders.Contains(l.Email.ToLower()), ct))
-                stays.Add(new("Anfrage zur Verknüpfung eines Login-Kontos", $"{ProcessingTemplates.Todo}: Grund]", null));
+                stays.Add(new("Anfrage zur Verknüpfung eines Zugangs", $"{ProcessingTemplates.Todo}: Grund]", null));
             if (await db.SentMails.AnyAsync(m => senders.Contains(m.To.ToLower()) && (m.RelatedId == null || !applicationIds.Contains(m.RelatedId.Value)), ct))
                 stays.Add(new("Zeitpunkt, Adresse und Betreff weiterer E-Mails an dich", $"{ProcessingTemplates.Todo}: Grund]", null));
         }
@@ -246,7 +282,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
             stays.Add(new("Eingesandte Belege", "Belege sind mindestens sieben Jahre aufzubewahren (§ 132 BAO).", null));
         stays.Add(new("Diese Anfrage samt Antwort", "Nachweis, dass die Anfrage beantwortet wurde (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO). "
             + $"Löschung {settings.RequestRetentionMonths} Monate nach der Antwort.", null));
-        return new(erasable, auditor, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays), takeover, found.Staged.Unclear);
+        return new(erasable, auditor, apps, removed, stays, manual, found.Others, AnswerText(r, removed, stays), takeover, await UnclearAsync(r, member, found, ct));
     }
 
     private string AnswerText(DataSubjectRequest r, List<string> removed, List<StaysDto> stays) =>
@@ -258,6 +294,10 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
 
     private Task<PersonalData.Found> FindAsync(DataSubjectRequest r, Member? m, CancellationToken ct) =>
         PersonalData.FindAsync(db, [r.Email, m?.Email], m is null ? [r.Name] : [r.Name, m.FullName], ct, m?.Id, club.Value.Takeover);
+
+    /// <summary>Records that may be about the person; the app cannot tell, somebody has to look at them.</summary>
+    private async Task<List<string>> UnclearAsync(DataSubjectRequest r, Member? m, PersonalData.Found found, CancellationToken ct) =>
+        [.. found.Staged.Unclear, .. await Tasks.TaskPersonalData.MentionsAsync(db, [r.Name, m?.FullName ?? ""], ct)];
 
     private static void RequireErasure(DataSubjectRequest r)
     {

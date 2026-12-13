@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Cash;
@@ -34,7 +35,26 @@ public sealed class CashEntry : IAudited
     public Guid? ApplicationId { get; set; }
     public EntryStatus Status { get; set; }
     public string CreatedBy { get; set; } = "";
+    /// <summary>Account (sub) of the person who entered it. Null for older entries and imports.</summary>
+    [AuditRedacted, JsonIgnore]
+    public string? CreatedByAccount { get; set; }
+    /// <summary>The member this account was linked to, if any, and the function from the term of that day.</summary>
+    [JsonIgnore]
+    public Guid? CreatedByMemberId { get; set; }
+    public string? CreatedByFunction { get; set; }
+    /// <summary>The last person who approved; all of them are in <see cref="ExpenseApproval"/>.</summary>
     public string? ApprovedBy { get; set; }
+    /// <summary>Who made an approved line a transfer, or stopped it being one; that needs the approvals again, and this person counts like the one who entered it.</summary>
+    public string? CategoryChangedBy { get; set; }
+    [AuditRedacted, JsonIgnore]
+    public string? CategoryChangedByAccount { get; set; }
+    [JsonIgnore]
+    public Guid? CategoryChangedByMemberId { get; set; }
+    public string? CategoryChangedByFunction { get; set; }
+    /// <summary>Goes up with every such change. Earlier approvals stay, but only those of this round count.</summary>
+    public int ApprovalRound { get; set; }
+    /// <summary>Bank debit above the limit, booked by the import and to be confirmed afterwards ("nachträglich zu prüfen").</summary>
+    public bool ReviewPending { get; set; }
 }
 
 public sealed class FiscalYear : IAudited

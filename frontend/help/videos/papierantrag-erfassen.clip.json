@@ -1,0 +1,28 @@
+{
+  "id": "papierantrag-erfassen",
+  "title": "Einen Papierantrag erfassen",
+  "article": "antraege",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/antraege",
+  "steps": [
+    {
+      "say": "Hast du einen Antrag auf Papier bekommen, klicke auf „Papierantrag erfassen“.",
+      "do": "click",
+      "role": "button",
+      "name": "Papierantrag erfassen"
+    },
+    {
+      "say": "Fülle die Felder aus. Felder mit Stern sind Pflicht, zum Beispiel der Vorname.",
+      "do": "fill",
+      "label": "Vorname",
+      "value": "Beispiel"
+    },
+    {
+      "say": "Mit „Antrag speichern“ ist der Antrag bereit zur Entscheidung. Es geht keine Bestätigungsmail hinaus.",
+      "do": "click",
+      "role": "button",
+      "name": "Antrag speichern"
+    }
+  ]
+}

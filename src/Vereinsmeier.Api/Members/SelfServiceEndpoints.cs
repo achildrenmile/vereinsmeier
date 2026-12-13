@@ -63,6 +63,7 @@ public static class SelfServiceEndpoints
 
         // Präsidium: confirm links and email changes once.
         var admin = api.MapGroup("/account-links").RequireAuthorization(Policies.Praesidium);
+        admin.MapLoginRemovals();
         admin.MapGet("/pending", (AccountLinkService s, CancellationToken ct) => s.PendingAsync(ct));
         admin.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmLinkInput input, AccountLinkService s, CancellationToken ct) =>
             new { status = (await s.ConfirmAsync(id, input.MemberId, ct)).Status.ToString() });

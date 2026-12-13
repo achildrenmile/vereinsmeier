@@ -14,7 +14,7 @@ public sealed record ResolutionQuery(string? Q = null, int? Year = null, Resolut
 
 public static partial class ResolutionRegister
 {
-    [GeneratedRegex(@"^\s*(P|GV)-(\d{4})-(\d+)\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(P|GV)-(\d{4}|Ü)-(\d+)\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex LabelPattern();
 
     /// <summary>
@@ -30,9 +30,14 @@ public static partial class ResolutionRegister
             if (label.Success)
             {
                 var body = label.Groups[1].Value.Equals("P", StringComparison.OrdinalIgnoreCase) ? ResolutionBody.Praesidium : ResolutionBody.GeneralAssembly;
-                var (from, to) = YearRange(int.Parse(label.Groups[2].Value, CultureInfo.InvariantCulture));
                 var number = int.Parse(label.Groups[3].Value, CultureInfo.InvariantCulture);
-                query = query.Where(r => r.Body == body && r.Date >= from && r.Date <= to && r.Number == number);
+                if (label.Groups[2].Value.Equals("Ü", StringComparison.OrdinalIgnoreCase))
+                    query = query.Where(r => r.Body == body && r.Historic && r.Number == number);
+                else
+                {
+                    var (from, to) = YearRange(int.Parse(label.Groups[2].Value, CultureInfo.InvariantCulture));
+                    query = query.Where(r => r.Body == body && !r.Historic && r.Date >= from && r.Date <= to && r.Number == number);
+                }
             }
             else
             {

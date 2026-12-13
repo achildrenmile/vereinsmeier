@@ -210,7 +210,7 @@ public class PrivacySafetyTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Contains("Laufende Funktionsperiode", S(preview.GetProperty("auditor"), "blocker"));
         // Also what the app does not erase on its own is named, and the person deciding has to give the reason.
         Assert.Contains(ProcessingTemplates.Todo, S(preview, "answerText"));
-        Assert.Contains("Login", S(preview, "answerText"));
+        Assert.Contains("Verknüpfung eines Zugangs", S(preview, "answerText"));
         Assert.Contains("Laufende Funktionsperiode", await OnboardingApp.ErrorAsync(await app.SendAsync(Post, url, P, new { member = false, auditor = true })));
 
         url = $"/api/privacy/requests/{await RequestAsync(app, "Erasure", name: "Erika Extern", email: "erika@example.org")}/erasure";

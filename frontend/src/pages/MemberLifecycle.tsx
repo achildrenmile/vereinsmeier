@@ -1,21 +1,25 @@
 import { useState } from 'react'
-import { api, date, eur, openFile } from '../api'
+import { Link } from 'react-router-dom'
+import { api, date, eur } from '../api'
 import { decidedByText, typeLabel } from '../memberTypes'
+import type { WriteOff } from '../fees/ClaimList'
+import Ending from '../members/Ending'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
 type TypeChange = { id: string; from: string; to: string; date: string; resolutionId: string; resolutionLabel: string | null; resolutionTitle: string | null }
 type Lifecycle = {
-  memberId: string; type: string; status: string; exitReason: string | null; exemptionProofUntil: string | null
+  memberId: string; type: string; status: string; exitReason: string | null
   terminationLetterAvailable: boolean; typeChanges: TypeChange[]
   targets: { type: string; label: string; decidedBy: string; warnings: string[] }[]
   openClaims: { id: string; year: number; reference: string; outstanding: number; dueDate: string }[]
-  household: { id: string; name: string; type: string; payer: boolean; canPay: boolean }[]; householdWarning: string | null
+  household: { id: string; name: string; type: string; payer: boolean; canPay: boolean }[]; householdWarning: string | null; afterExit: string[]
 }
 
 /** Member type history and change by resolution (UC-M-04, UC-M-11), payer of the household, termination letter (UC-M-05). */
 export default function MemberLifecycle({ memberId, resolutions, onChanged }: { memberId: string; resolutions: Resolution[]; onChanged: () => void }) {
   const [data, loadError, reload] = useLoad(() => api.get<Lifecycle>(`/api/members/${memberId}/lifecycle`), [memberId])
+  const [writeOffs] = useLoad(() => api.get<WriteOff[]>(`/api/members/${memberId}/write-offs`), [memberId])
   const [targetType, setTarget] = useState('')
   const [resolutionId, setResolutionId] = useState('')
   const [confirmed, setConfirmed] = useState(false)
@@ -29,8 +33,6 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
 
   return (
     <>
-      {data.exemptionProofUntil && <dl className="facts"><dt>Nachweis gültig bis</dt><dd>{date(data.exemptionProofUntil)}</dd></dl>}
-
       {data.household.length > 0 && <>
         <h3>Haushalt</h3>
         {data.householdWarning && <p className="warning">{data.householdWarning}</p>}
@@ -39,7 +41,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
             <div>{p.name} <span className="muted">{typeLabel(p.type)}{p.payer && ', zahlt den Beitrag'}</span></div>
             {p.canPay && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${p.id}/household-payer`))}>Zahlt ab jetzt</button>}
           </li>))}</ul>
-        <p className="muted">Der Beitragslauf verrechnet den Haushalt über die zahlende Person. Bestehende Forderungen bleiben, wo sie sind.</p>
+        <p className="muted">Der Beitragslauf verrechnet den Haushalt über die zahlende Person. Bestehende Beiträge bleiben, wo sie sind.</p>
       </>}
 
       {data.status === 'Active' && <>
@@ -54,7 +56,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
             {usable.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
         </div>
         {target && <>
-          {usable.length === 0 && <p className="muted">Nötig ist ein {decidedByText(target.decidedBy)}. Bitte zuerst unter „Sitzungen“ oder „Beschlüsse“ erfassen.</p>}
+          {usable.length === 0 && <p className="muted">Nötig ist ein {decidedByText(target.decidedBy)}. Bitte zuerst unter <Link to="/sitzungen">Sitzungen</Link> oder <Link to="/beschluesse">Beschlüsse</Link> erfassen.</p>}
           {target.warnings.map(w => <p key={w} className="warning">{w}</p>)}
           {target.warnings.length > 0 && <label className="check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Ich habe die Hinweise gelesen und möchte die Art trotzdem ändern.</label>}
           <button disabled={busy || !chosen || (target.warnings.length > 0 && !confirmed)}
@@ -63,9 +65,19 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
       </>}
 
       {data.openClaims.length > 0 && <>
-        <h3>Offene Forderungen</h3>
-        <p className="muted">Ein Wechsel der Mitgliedsart löscht keine bestehende Forderung.</p>
+        <h3>Offene Beiträge</h3>
+        <p className="muted">{data.status === 'Left' ? 'Offene Beiträge bleiben nach dem Austritt bestehen. Es gehen keine Erinnerungen mehr hinaus.' : 'Ein Wechsel der Mitgliedsart löscht keinen bestehenden Beitrag.'}</p>
         <ul>{data.openClaims.map(c => <li key={c.id}>{c.reference}: {eur(c.outstanding)} offen, fällig {date(c.dueDate)}</li>)}</ul>
+      </>}
+
+      {data.afterExit.length > 0 && <>
+        <h3>Nach dem Austritt zu erledigen</h3>
+        <ul>{data.afterExit.map(t => <li key={t}>{t}</li>)}</ul>
+      </>}
+
+      {writeOffs != null && writeOffs.length > 0 && <>
+        <h3>Abgeschriebene Beiträge</h3>
+        <ul>{writeOffs.map(w => <li key={w.claimId}>{w.reference}: {eur(w.amount)} am {date(w.at)} von {w.by}. <span className="muted">{w.reason}{w.resolution && ` (${w.resolution})`}</span></li>)}</ul>
       </>}
 
       {data.typeChanges.length > 0 && <>
@@ -85,9 +97,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
       </>}
 
       {data.terminationLetterAvailable && <>
-        <h3>Beendigung</h3>
-        <p className="muted">Die Mitgliedschaft wurde per Beschluss beendet. Das Schreiben an das Mitglied:</p>
-        <button className="secondary" onClick={() => run(() => openFile(`/api/members/${memberId}/termination-letter.pdf`))}>Kündigungsschreiben (PDF)</button>
+        <Ending memberId={memberId} />
       </>}
       <ErrorBox error={error ?? loadError} />
     </>

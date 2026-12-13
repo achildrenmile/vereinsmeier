@@ -1,4 +1,3 @@
-using MimeKit;
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Members;
@@ -6,7 +5,7 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Privacy;
 
-public sealed record PrivacySettingsInput(string? ControllerDetails, string? ContactName, string? ContactEmail, string? ContactPhone, int RequestRetentionMonths);
+public sealed record PrivacySettingsInput(string? ControllerDetails, string? ContactName, string? ContactEmail, string? ContactPhone, int RequestRetentionMonths, int? ReviewReminderMonths = null);
 
 /// <summary>Reads and stores the contact person and the other data protection settings.</summary>
 public sealed class PrivacySettingsService(VereinsDb db, PraesidiumMail mail, ICurrentActor actor, TimeProvider clock)
@@ -23,6 +22,7 @@ public sealed class PrivacySettingsService(VereinsDb db, PraesidiumMail mail, IC
         var email = Input.Email(input.ContactEmail);
         if (name is null != email is null) throw new DomainException("Die Kontaktperson braucht Name und E-Mail-Adresse.");
         if (input.RequestRetentionMonths is < 1 or > 120) throw new DomainException("Die Aufbewahrung beantworteter Anfragen muss zwischen 1 und 120 Monaten liegen.");
+        if (input.ReviewReminderMonths is < 1 or > 12) throw new DomainException("Die Erinnerung an die Jahresprüfung muss zwischen 1 und 12 Monaten liegen.");
         var row = await db.PrivacySettings.SingleOrDefaultAsync(s => s.Id == PrivacySettings.SingletonId, ct);
         if (row is null) db.PrivacySettings.Add(row = new PrivacySettings());
         row.ControllerDetails = Input.Optional(input.ControllerDetails, "Angaben zum Verein", 1000) ?? "";
@@ -30,6 +30,8 @@ public sealed class PrivacySettingsService(VereinsDb db, PraesidiumMail mail, IC
         row.ContactEmail = email;
         row.ContactPhone = name is null ? null : Input.Optional(input.ContactPhone, "Telefon", 40);
         row.RequestRetentionMonths = input.RequestRetentionMonths;
+        // Not sent (an older page): the stored value stays.
+        if (input.ReviewReminderMonths is { } reminder) row.ReviewReminderMonths = reminder;
         row.UpdatedAt = clock.GetUtcNow();
         row.UpdatedBy = actor.Name;
         await db.SaveChangesAsync(ct);
@@ -62,9 +64,8 @@ internal static class Input
 
     public static string? Email(string? value)
     {
-        if (Optional(value, "E-Mail-Adresse", 254)?.ToLowerInvariant() is not { } v) return null;
-        return MailboxAddress.TryParse(v, out var parsed) && parsed.Address == v && v.IndexOf('@') > 0 && !v.EndsWith('@')
-            ? v : throw new DomainException("Die E-Mail-Adresse ist ungültig.");
+        if (Optional(value, "E-Mail-Adresse", EmailAddress.MaxLength) is not { } v) return null;
+        return EmailAddress.Normalize(v) ?? throw new DomainException("Die E-Mail-Adresse ist ungültig.");
     }
 
     public static string? WebLink(string? value, string label)

@@ -14,10 +14,16 @@ Tick every line or write down why it does not apply.
       web to nothing; ingress to web, API and Keycloak; API to database, Keycloak and mail server; worker to database,
       Keycloak, mail and IMAP; Keycloak to its database and mail server.
 - [ ] Outbound traffic of the API and the worker is limited to those targets (no general internet access).
+- [ ] Image recognition (UC-T-05, ADR 0017) is off until the Präsidium switches it on. If the club does not use it, leave
+      `Recognition__ApiKey` unset. If it does: the key is a secret of the deployment (secret store, not the repo), and outbound
+      traffic to the provider (`api.anthropic.com`, port 443) is allowed for the worker only, not for the API or other workloads.
 - [ ] The Keycloak admin console (`/admin`, realm `master`) is reachable only from an admin network or by VPN, not
       through the public host name. Block `/admin` and `/realms/master` on the public proxy.
 - [ ] `/metrics` and `/health` of Keycloak (management port) are not routed publicly.
 - [ ] The proxy sets a request body limit and timeouts that are not larger than the application's own limits.
+- [ ] `RateLimit:TrustedProxies` names the address or network from which the proxy connects to the API, and the proxy
+      passes on `CF-Connecting-IP` only as set by the CDN.
+- [ ] `Mail:ReceiptAuthServId` is set to the name in the `Authentication-Results` header of the own mail server (ADR 0004).
 
 ## 2. Database: one account to migrate, one to run
 
@@ -135,7 +141,10 @@ resources:
   limits:   { memory: 1Gi }
 ```
 
-- [ ] API: writable `emptyDir` on `/tmp` (OCR temporary files); the file store (receipts, photos) is a separate volume.
+- [ ] API: writable `emptyDir` on `/tmp` (OCR temporary files); the file store (receipts, photos, paper archive scans) is a separate volume.
+- [ ] Paper archive: the worker role runs the reading of scans (`Club:Archive`: limits for file, pages and batch, see ADR 0016). Scans are kept unchanged; they contain personal data of third parties, so back them up like receipts and restrict access to the Präsidium. Cutting a scan (anonymisation, retention, discarded pages) needs `pdftoppm` and `pdfinfo` (poppler-utils, called as separate programs; `Club:Archive:RenderCommand` and `InfoCommand`); without them no page can be removed and the open task shows. `prlimit` (util-linux) is required: without it no page is drawn. `Club:Archive:RenderMemoryMiB` (default 512) limits the address space of one run and has to stay below the memory limit of the container. The renderer works in `archive-work` below the file store.
+- [ ] API and worker: PDF receipts are read in extra processes of up to 384 MB each. With the memory limit above set
+      `Receipts:Ocr:MaxParallel` to 1, or raise the limit.
 - [ ] Web: writable `emptyDir` on `/tmp` (rendered nginx configuration); `config.json` is mounted read-only.
 - [ ] Namespace enforces the Pod Security Standard `restricted`.
 - [ ] Images are referenced by digest, not by tag. Pull from a registry you control; verify the signature and the
@@ -262,6 +271,15 @@ are normally built outside of this repository. The builder must:
 - [ ] Store the SBOM and the provenance with the release for as long as the version may run.
 - [ ] Deploy by digest and keep the previous digest for a rollback.
 - [ ] Rebuild at least monthly, also without code changes, to pick up base image fixes.
+
+### Scheduled checks in this repository
+
+Besides the checks on every change (`ci.yml`), two workflows run on a schedule on the main branch:
+
+- `scheduled.yml` (daily): the two images with Trivy (fixable HIGH and CRITICAL), NuGet packages (every severity, indirect ones included) and npm packages (high and critical). A finding fails the run.
+- `zap-baseline.yml` (weekly): an OWASP ZAP baseline (passive scan) of the web and the API image, started in the runner with the dev stack and invented data. ZAP has the two containers of the run as its only targets. Accepted findings are in `deploy/zap/baseline.conf`, each with its reason and limited to one rule and one page; a new finding fails the run.
+
+Both logs print counts only, because the repository and its logs are public and a list of open findings would be a list of open weaknesses of every installation of the same version. A failed run is the signal: GitHub mails the people who maintain the workflow. For details run the same command locally (`trivy image`, `dotnet list package --vulnerable --include-transitive`, `npm audit` in `frontend/`, and for ZAP the baseline against the locally built web image with the same pinned ZAP image and `-c deploy/zap/baseline.conf`), and keep what you find private until it is fixed (SECURITY.md).
 
 ## 9. Admin hygiene
 

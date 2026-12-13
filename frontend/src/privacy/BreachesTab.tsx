@@ -16,8 +16,8 @@ export default function BreachesTab() {
   const [adding, setAdding] = useState(false)
   return (
     <>
-      <Card title="Datenpannen" actions={!adding && <button onClick={() => setAdding(true)}>Vorfall erfassen</button>}>
-        <p>Zum Beispiel: E-Mail an die falsche Person, verlorenes Notebook, fremder Zugriff. Erfass jeden Vorfall, auch wenn er nicht gemeldet wird. Ab dem Bekanntwerden bleiben 72 Stunden für die Meldung an die Österreichische Datenschutzbehörde.</p>
+      <Card title="Vorfälle" actions={!adding && <button onClick={() => setAdding(true)}>Vorfall erfassen</button>}>
+        <p>Zum Beispiel: E-Mail an die falsche Person, verlorenes Notebook, fremder Zugriff. Erfasse jeden Vorfall, auch wenn er nicht gemeldet wird. Besteht ein Risiko für die betroffenen Personen, musst du ihn der Österreichischen Datenschutzbehörde melden, und zwar innerhalb von 72 Stunden ab dem Bekanntwerden.</p>
         {adding && <BreachForm initial={{ ...empty, knownAt: nowLocal() }} onCancel={() => setAdding(false)} onSave={async f => { await api.post('/api/privacy/breaches', f); setAdding(false); reload() }} />}
         <ErrorBox error={error} />
         {list?.length === 0 && <p className="muted">Keine Vorfälle erfasst.</p>}
@@ -82,11 +82,21 @@ function Entry({ b, onSaved }: { b: Breach; onSaved: () => void }) {
   )
 }
 
+const fieldLabels: Record<string, string> = {
+  title: 'Bezeichnung', description: 'Was ist passiert', knownat: 'Bekannt seit', occurredtext: 'Zeitpunkt des Vorfalls',
+  datacategories: 'Betroffene Daten', personcategories: 'Betroffene Personen', personcount: 'Zahl der Personen', recordcount: 'Zahl der Datensätze',
+  consequences: 'Folgen', measures: 'Maßnahmen', risk: 'Risiko', riskreason: 'Begründung des Risikos', assessedby: 'Bewertet von', assessedat: 'Bewertet am',
+  reportedat: 'Gemeldet am', reportreference: 'Geschäftszahl', latereason: 'Grund der Verspätung', noreportreason: 'Grund für keine Meldung',
+  personsinformedon: 'Personen informiert am', personsnotinformedreason: 'Grund, warum Personen nicht informiert wurden', closedat: 'Abgeschlossen am', closedby: 'Abgeschlossen von',
+}
+
 function History({ items }: { items: Change[] }) {
-  const show = (v: unknown) => Array.isArray(v) ? `${v[0] ?? 'leer'} → ${v[1] ?? 'leer'}` : String(v ?? 'leer')
+  const one = (v: unknown) => v == null || v === '' ? 'leer' : typeof v === 'string' && v in riskText ? riskText[v as Risk][0] : String(v)
+  const show = (v: unknown) => Array.isArray(v) ? `${one(v[0])} → ${one(v[1])}` : one(v)
+  const label = (k: string) => fieldLabels[k.toLowerCase()] ?? k
   return <div className="panel"><h3>Verlauf</h3>{items.map((c, i) => <details key={i} className="entry">
     <summary>{dateTime(c.at)}, {c.actor}: {c.action === 'Added' ? 'angelegt' : 'geändert'}</summary>
-    <ul>{Object.entries(c.changes).map(([k, v]) => <li key={k}>{k}: {show(v)}</li>)}</ul></details>)}</div>
+    <ul>{Object.entries(c.changes).map(([k, v]) => <li key={k}>{label(k)}: {show(v)}</li>)}</ul></details>)}</div>
 }
 
 function RiskForm({ b, url, onDone }: { b: Breach; url: string; onDone: () => void }) {

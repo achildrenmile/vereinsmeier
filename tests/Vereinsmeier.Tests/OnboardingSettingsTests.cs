@@ -35,6 +35,27 @@ public class OnboardingSettingsTests(PostgresFixture pg) : IClassFixture<Postgre
     private static ClubOptions Club(OnboardingApp app) => app.Services.GetRequiredService<IOptions<ClubOptions>>().Value;
 
     [Fact]
+    public async Task Different_saved_reminder_periods_get_a_suggestion_until_somebody_answers_it()
+    {
+        await using var app = new OnboardingApp(pg);
+        Assert.Equal(JsonValueKind.Null, (await app.JsonAsync(HttpMethod.Get, "/api/settings", "praesident")).GetProperty("dunningSuggestion").ValueKind);
+
+        var input = OldInput();
+        input["dunningLevels"]![0]!["daysAfterDue"] = 5;
+        (await PutAsync(app, input)).EnsureSuccessStatusCode();
+        var settings = await app.JsonAsync(HttpMethod.Get, "/api/settings", "praesident");
+        Assert.Equal(new ClubOptions().DunningLevels.Count, settings.GetProperty("dunningSuggestion").GetArrayLength());
+        // Only shown: the saved period still applies.
+        Assert.Equal(5, settings.GetProperty("dunningLevels")[0].GetProperty("daysAfterDue").GetInt32());
+
+        input["statutes"] = JsonSerializer.SerializeToNode(new StatuteSettings { DunningHintDone = true }, Web);
+        (await PutAsync(app, input)).EnsureSuccessStatusCode();
+        settings = await app.JsonAsync(HttpMethod.Get, "/api/settings", "praesident");
+        Assert.Equal(JsonValueKind.Null, settings.GetProperty("dunningSuggestion").ValueKind);
+        Assert.Equal(5, settings.GetProperty("dunningLevels")[0].GetProperty("daysAfterDue").GetInt32());
+    }
+
+    [Fact]
     public async Task Application_and_course_round_trip_and_omitted_parts_keep_their_value()
     {
         await using var app = new OnboardingApp(pg);

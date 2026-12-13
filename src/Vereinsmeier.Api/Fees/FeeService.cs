@@ -6,7 +6,8 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
 
-public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference);
+/// <param name="WithoutEmail">The notice has to be printed.</param>
+public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference, string CategoryLabel, bool WithoutEmail);
 
 /// <param name="Exempt">Members without a fee because of their type.</param>
 public sealed record FeeRunNotices(List<string> Exempt, List<string> Warnings);
@@ -19,6 +20,8 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
 
     public async Task<List<FeeRunPreviewLine>> PreviewAsync(int year, DateOnly dueDate, CancellationToken ct = default)
     {
+        InputRules.RequireYear(year);
+        InputRules.RequireDate(dueDate, "Fälligkeitsdatum");
         var existing = await db.FeeClaims.Where(c => c.Year == year).Select(c => c.MemberId).ToListAsync(ct);
         // The first fee of an online application is for its fee year; earlier years are never charged (UC-M-02).
         existing.AddRange(await db.MembershipApplications.Where(a => a.MemberId != null && a.FeeYear > year).Select(a => a.MemberId!.Value).ToListAsync(ct));
@@ -31,7 +34,8 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
             .Select(m =>
             {
                 var cat = FeeRules.EffectiveCategory(m, dueDate, Club);
-                return new FeeRunPreviewLine(m.Id, m.Number!.Value, m.FullName, cat.Key, cat.Amount, FeeRules.Reference(Club, year, m.Number.Value));
+                return new FeeRunPreviewLine(m.Id, m.Number!.Value, m.FullName, cat.Key, cat.Amount, FeeRules.Reference(Club, year, m.Number.Value),
+                    cat.Label, string.IsNullOrWhiteSpace(m.Email));
             })
             .ToList();
     }
@@ -58,8 +62,17 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         return claims;
     }
 
-    public async Task<ImportResult> ImportAsync(IReadOnlyCollection<BankTransaction> read, CancellationToken ct = default)
+    /// <summary>
+    /// Stores new bank lines, matches credits to open claims and books everything. Runs while nobody else books, so two
+    /// imports of the same file and a payment recorded at the same time are told apart.
+    /// </summary>
+    public Task<ImportResult> ImportAsync(IReadOnlyCollection<BankTransaction> read, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
     {
+        foreach (var t in read)
+        {
+            InputRules.RequireAmount(t.Amount, $"Betrag der Buchung vom {t.BookingDate:dd.MM.yyyy}");
+            InputRules.RequireDate(t.BookingDate, "Buchungsdatum");
+        }
         var ids = read.Select(t => t.ExternalId).ToList();
         var known = (await db.BankTransactions.Where(t => ids.Contains(t.ExternalId)).Select(t => t.ExternalId).ToListAsync(ct)).ToHashSet();
         var fresh = read.Where(t => known.Add(t.ExternalId)).ToList();
@@ -69,25 +82,29 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         var memberIds = open.Select(c => c.MemberId).Distinct().ToList();
         var members = await db.Members.Where(m => memberIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
         var matches = PaymentMatcher.Match(fresh, open, members,
-            await db.MembershipApplications.Where(a => a.Reference != null).Select(a => a.Reference!).ToListAsync(ct));
+            await db.MembershipApplications.Where(a => a.Reference != null).Select(a => a.Reference!).ToListAsync(ct), await ClaimWriteOffService.ReferencesAsync(db, ct));
         matches.ForEach(PaymentMatcher.Apply);
         await cash.BookBankTransactionsAsync(fresh, ct);
         await db.SaveChangesAsync(ct);
 
         var credits = fresh.Count(t => t.Amount > 0);
         return new ImportResult(read.Count, fresh.Count, read.Count - fresh.Count, matches.Count, credits - matches.Count);
-    }
+    }, ct);
 
     /// <summary>Manual assignment from the unmatched queue.</summary>
     public async Task AssignAsync(Guid transactionId, Guid claimId, CancellationToken ct = default)
     {
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
+        await BookingLock.SharedAsync(db, ct);
         var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
-        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Forderung nicht gefunden.");
+        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Beitrag nicht gefunden.");
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (tx.Amount <= 0) throw new DomainException("Nur Gutschriften können zugeordnet werden.");
+        if (claim.Status != ClaimStatus.Open) throw new DomainException("Der Beitrag ist nicht mehr offen.");
         PaymentMatcher.Apply(new MatchResult(tx, claim, MatchKind.Reference));
-        if (await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry)
+        // The books of a closed year stay as they are; the claim is paid nonetheless.
+        if (await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry
+            && !await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct))
         {
             entry.Category = CashCategories.Fees;
             entry.FeeClaimId = claim.Id;
@@ -99,12 +116,13 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
     public async Task<List<DunningAction>> DueDunningAsync(DateOnly today, CancellationToken ct = default)
     {
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
-        return Dunning.Due(open, today, Club);
+        return Dunning.Due(open, today, Club, await Dunning.SkipAsync(db, today, ct));
     }
 
     public async Task<List<FeeClaim>> TerminationSuggestionsAsync(DateOnly today, CancellationToken ct = default)
     {
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
-        return open.Where(c => Dunning.SuggestTermination(c, today, Club)).ToList();
+        var skip = await Dunning.SkipAsync(db, today, ct);
+        return open.Where(c => !skip.Contains(c.MemberId) && Dunning.SuggestTermination(c, today, Club)).ToList();
     }
 }

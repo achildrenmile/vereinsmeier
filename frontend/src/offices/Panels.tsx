@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { Card, Field, useLoad } from '../ui'
-import type { OfficeFunction, OfficeSettings } from './model'
+import { roleName, type OfficeFunction, type OfficeSettings } from './model'
 
 /** Dashboard: what is open around functions and reports. */
 export function OfficeWarnings() {
@@ -46,7 +46,7 @@ export function AgendaSuggestions({ on, agenda, onAdd }: { on: string; agenda: s
   )
 }
 
-const roleNames: [string, string][] = [['', 'keine'], ['praesident', 'praesident'], ['vizepraesident', 'vizepraesident'], ['kassier', 'kassier']]
+const roleNames: [string, string][] = [['', 'keine'], ...['praesident', 'vizepraesident', 'kassier'].map((k): [string, string] => [k, roleName(k)])]
 
 export function OfficeSettingsCard({ value: o, onChange }: { value: OfficeSettings; onChange: (o: OfficeSettings) => void }) {
   const setFunction = (i: number, patch: Partial<OfficeFunction>) => onChange({ ...o, functions: o.functions.map((f, n) => (n === i ? { ...f, ...patch } : f)) })
@@ -57,7 +57,7 @@ export function OfficeSettingsCard({ value: o, onChange }: { value: OfficeSettin
           <div className="grid3">
             <Field label="Funktion laut Statuten"><input maxLength={100} value={f.name} onChange={e => setFunction(i, { name: e.target.value })} /></Field>
             <Field label="Personen gleichzeitig"><input type="number" min="1" max="20" value={f.seats} onChange={e => setFunction(i, { seats: +e.target.value })} /></Field>
-            <Field label="Rolle im Login-System (Vorschlag)"><select value={f.role ?? ''} onChange={e => setFunction(i, { role: e.target.value || null })}>
+            <Field label="Rolle im Zugang (Vorschlag)"><select value={f.role ?? ''} onChange={e => setFunction(i, { role: e.target.value || null })}>
               {roleNames.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></Field>
           </div>
           <button className="link" onClick={() => onChange({ ...o, functions: o.functions.filter((_, n) => n !== i) })}>Funktion entfernen</button>
@@ -77,9 +77,6 @@ export function OfficeSettingsCard({ value: o, onChange }: { value: OfficeSettin
 }
 
 /** Resolution of the general assembly: marks a change of the statutes, which has to be reported. */
-export const StatutesFlag = ({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) => (
-  <>
-    <label className="check"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />Dieser Beschluss ändert die Statuten</label>
-    {checked && <p className="warning">Wird er angenommen, entsteht eine offene Meldung an die Vereinsbehörde. Der Verein darf auf Grundlage der geänderten Statuten erst tätig werden, wenn die Behörde das erlaubt hat oder die gesetzliche Wartefrist abgelaufen ist.</p>}
-  </>
+export const StatutesWarning = () => (
+  <p className="warning">Wird er angenommen, entsteht eine offene Meldung an die Vereinsbehörde. Der Verein darf auf Grundlage der geänderten Statuten erst tätig werden, wenn die Behörde das erlaubt hat oder die gesetzliche Wartefrist abgelaufen ist.</p>
 )

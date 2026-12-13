@@ -11,3 +11,7 @@ TestResults/
 
 # dotnet-ef in the Linux container can create literal "bin\\Debug" folders
 *\\Debug/
+
+# Rendered help clips and the work files of the renderer
+/help-clips/
+frontend/help/videos/.out/

@@ -5,8 +5,13 @@ on:
 permissions:
   contents: read
 jobs:
-  build-test:
+  test-shard:
+    # The tests run on four runners at the same time (one runner took 30 to 40 minutes). Every test class is in exactly one shard
+    # (.github/scripts/test-shards.py) and each shard checks that it ran as many tests as its classes have.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { shard: [0, 1, 2, 3] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -16,7 +21,35 @@ jobs:
       - name: NuGet audit
         run: dotnet restore --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low
       - run: dotnet build -c Release
-      - run: dotnet test -c Release --no-build
+      # The paper archive draws the pages of a cut scan with pdftoppm (as the container image does).
+      - name: Page renderer for the paper archive tests
+        run: |
+          if ! command -v pdftoppm >/dev/null || ! command -v pdfinfo >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends poppler-utils
+          fi
+      - name: Tests of this shard
+        env: { SHARD: "${{ matrix.shard }}" }
+        run: |
+          dotnet test -c Release --no-build --list-tests >"$RUNNER_TEMP/list.txt"
+          filter=$(python3 .github/scripts/test-shards.py filter "$RUNNER_TEMP/list.txt" 4 "$SHARD")
+          dotnet test -c Release --no-build --filter "$filter" --logger "trx;LogFileName=results.trx" --results-directory "$RUNNER_TEMP/trx"
+      - name: Did the shard run all its tests
+        if: always()
+        env: { SHARD: "${{ matrix.shard }}" }
+        run: python3 .github/scripts/test-shards.py verify "$RUNNER_TEMP/list.txt" 4 "$RUNNER_TEMP/trx/results.trx" "$SHARD"
+      - name: Slowest test classes
+        if: always()
+        run: python3 .github/scripts/slowest-tests.py "$RUNNER_TEMP"/trx/*.trx
+  build-test:
+    # Keeps the name of the former single job (required check): passes only if every shard passed.
+    needs: test-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All shards passed
+        env: { RESULT: "${{ needs.test-shard.result }}" }
+        run: '[ "$RESULT" = success ] || { echo "test shards: $RESULT"; exit 1; }'
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
@@ -55,6 +88,23 @@ jobs:
               aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
               --ignorefile /trivyignore.yaml "$i"
           done
+  keycloak-scripts:
+    # The realm scripts of deploy/keycloak run against a real Keycloak (the version of the dev stack) with the dev realm:
+    # configure-mfa, configure-reset, configure-level, then check-realm passes; it must fail for a realm changed on purpose.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Start Keycloak with the dev realm
+        run: |
+          docker run -d --name kc -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-admin \
+            -v "$PWD/deploy/dev/realm-musterverein.json:/opt/keycloak/data/import/realm-musterverein.json:ro" \
+            quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43 start-dev --import-realm
+          for _ in $(seq 90); do curl -fs -o /dev/null http://localhost:8180/realms/musterverein && exit 0; sleep 2; done
+          docker logs kc | tail -n 30; exit 1
+      - name: Realm scripts
+        env: { KC_URL: "http://localhost:8180", KC_REALM: musterverein, KC_ADMIN_USER: admin, KC_ADMIN_PASSWORD: ci-only-admin }
+        run: deploy/keycloak/test-scripts.sh
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

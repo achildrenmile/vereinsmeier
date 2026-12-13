@@ -142,9 +142,15 @@ public static class ClubBranding
         if (color is not null && DocumentBranding.ParseColor(color) is null) problems.Add($"primary colour '{color}' is not a hex colour; PDFs and mails use dark grey");
         if (config?.BrandColor is not null && DocumentBranding.ParseColor(config.BrandColor) is null)
             problems.Add($"branding.colors.brand '{config.BrandColor}' is not a hex colour");
+        // Required by law on every page (§ 5 ECG, § 25 MedienG); the web app takes the link from the same config.json.
+        if ((dir is null || config is not null) && !IsLink(config?.ImprintUrl)) problems.Add(MissingImprint);
         return new(dir, config is not null, config?.ClubName, logo.File, logo.Source, logo.State, logo.Width, logo.Height, emblem, logo.MailTooLarge,
             color, colorSource, config?.ImprintUrl, config?.PrivacyUrl, problems);
     }
+
+    public const string MissingImprint = "Impressum fehlt: \"imprintUrl\" in config.json is empty or not a web address";
+
+    private static bool IsLink(string? url) => url is not null && Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
 
     private static BrandingImage InspectImage(string what, string? effectivePath, string? configPath, string? dir, bool shorterSide, List<string> problems)
     {

@@ -27,6 +27,8 @@ function Form({ initial }: { initial: PrivacySettings }) {
         <Area label="Angaben zum Verein (Anschrift, ZVR-Zahl, E-Mail, Vertretung)" value={f.controllerDetails} onChange={controllerDetails => set({ controllerDetails })} />
         <Field label="Beantwortete Anfragen löschen nach (Monaten)">
           <input className="short" type="number" min={1} max={120} required value={f.requestRetentionMonths} onChange={e => set({ requestRetentionMonths: +e.target.value })} /></Field>
+        <Field label="Erinnerung an die überfällige Jahresprüfung höchstens alle (Monate)">
+          <input className="short" type="number" min={1} max={12} required value={f.reviewReminderMonths} onChange={e => set({ reviewReminderMonths: +e.target.value })} /></Field>
         <ErrorBox error={error} />
         <button disabled={busy}>Speichern</button> {saved && <span className="ok" role="status">Gespeichert.</span>}
       </form>

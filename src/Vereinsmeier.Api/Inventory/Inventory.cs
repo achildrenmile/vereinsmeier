@@ -22,6 +22,8 @@ public sealed class InventoryItem : IAudited
     public Guid? ResponsibleMemberId { get; set; }
     public string? Notes { get; set; }
     public DateOnly? NextCheckDue { get; set; }
+    /// <summary>The due date the responsible person was reminded of; a new date is reminded of again.</summary>
+    public DateOnly? CheckReminderFor { get; set; }
     /// <summary>Item photo in the file store (UC-I-01); see InventoryPhotoService.</summary>
     public string? PhotoKey { get; set; }
     public string? PhotoContentType { get; set; }
@@ -69,12 +71,11 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
 
     public async Task<InventoryItem> AddAsync(ItemInput input, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(input.Name)) throw new DomainException("Bezeichnung ist Pflicht.");
-        if (input.Value < 0) throw new DomainException("Wert darf nicht negativ sein.");
+        input = await InventoryEditing.CheckAsync(db, input, Today, null, ct);
         var item = new InventoryItem
         {
             Number = (await db.InventoryItems.MaxAsync(i => (int?)i.Number, ct) ?? 0) + 1,
-            Name = input.Name.Trim(), Category = input.Category, SerialNumber = input.SerialNumber, Location = input.Location,
+            Name = input.Name, Category = input.Category, SerialNumber = input.SerialNumber, Location = input.Location,
             Value = input.Value, PurchaseDate = input.PurchaseDate, ResponsibleMemberId = input.ResponsibleMemberId,
             Notes = input.Notes, NextCheckDue = input.NextCheckDue,
         };
@@ -91,6 +92,7 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
         var member = await db.Members.FindAsync([input.MemberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur aktive Mitglieder können ausleihen.");
         if (input.DueOn < Today) throw new DomainException("Das Rückgabedatum liegt in der Vergangenheit.");
+        InputRules.RequireDate(input.DueOn, "Rückgabedatum");
         var loan = new Loan { ItemId = itemId, MemberId = member.Id, LentOn = Today, DueOn = input.DueOn };
         db.Loans.Add(loan);
         await db.SaveChangesAsync(ct);
@@ -113,6 +115,8 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
     {
         var item = await db.InventoryItems.FindAsync([itemId], ct) ?? throw new DomainException("Gegenstand nicht gefunden.");
         if (string.IsNullOrWhiteSpace(input.Text)) throw new DomainException("Beschreibung ist Pflicht.");
+        InputRules.RequireDate(input.Date);
+        InputRules.RequireDate(input.NextCheckDue, "Nächste Prüfung");
         var rec = new MaintenanceRecord { ItemId = itemId, Date = input.Date, Text = input.Text, By = actor.Name, NextCheckDue = input.NextCheckDue };
         item.NextCheckDue = input.NextCheckDue;
         db.MaintenanceRecords.Add(rec);
@@ -129,7 +133,7 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
 
     public Task<List<InventoryItem>> ChecksDueAsync(int withinDays, CancellationToken ct = default)
     {
-        var limit = Today.AddDays(withinDays);
+        var limit = Today.AddDays(Math.Clamp(withinDays, 0, 3650));
         return db.InventoryItems.Where(i => i.NextCheckDue != null && i.NextCheckDue <= limit && i.Condition != ItemCondition.Retired)
             .OrderBy(i => i.NextCheckDue).ToListAsync(ct);
     }

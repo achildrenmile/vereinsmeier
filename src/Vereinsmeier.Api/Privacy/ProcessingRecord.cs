@@ -114,12 +114,15 @@ public sealed class ProcessingRecord(VereinsDb db, IOptionsSnapshot<ClubOptions>
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         db.ProcessingActivities.Remove(await FindAsync(id, ct));
+        var endsReleases = false;
         foreach (var p in await db.Processors.Where(p => p.ActivityIds.Contains(id)).ToListAsync(ct))
         {
             p.ActivityIds = p.ActivityIds.Where(x => x != id).ToList();
             ProcessorService.Changed(p, clock, actor);
+            if (p.ServiceKey == ExternalServices.AiRecognition) { await Recognition.RecognitionService.EndReleasesAsync(db, ct); endsReleases = true; }
         }
-        await db.SaveChangesAsync(ct);
+        if (endsReleases) await Recognition.RecognitionService.SaveEndingReleasesAsync(db, ct);
+        else await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Stores the record as a new version with today's date.</summary>
@@ -165,7 +168,7 @@ public sealed class ProcessingRecord(VereinsDb db, IOptionsSnapshot<ClubOptions>
     public static async Task<string?> ResolutionLabelAsync(VereinsDb db, Guid? id, CancellationToken ct)
     {
         if (id is null) return null;
-        var r = await db.Resolutions.FindAsync([id.Value], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+        var r = await ResolutionLookup.FindAsync(db, id.Value, ResolutionUse.HistoricalSource, ct) ?? throw new DomainException("Beschluss nicht gefunden.");
         return r.Outcome == ResolutionOutcome.Adopted ? r.Label : throw new DomainException("Der Beschluss wurde nicht angenommen.");
     }
 

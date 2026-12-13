@@ -1,7 +1,7 @@
-using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using Microsoft.Extensions.Options;
-using UglyToad.PdfPig;
-using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Receipts;
 
@@ -15,7 +15,10 @@ public sealed class ReceiptOcrOptions
     public string Languages { get; set; } = "deu+eng";
     /// <summary>Tesseract page segmentation mode; 4 (single column) keeps "SUMME … 12,90" on one line.</summary>
     public int PageSegmentationMode { get; set; } = 4;
+    /// <summary>For one receipt, including the wait for a free slot and the reading of a PDF.</summary>
     public int TimeoutSeconds { get; set; } = 30;
+    /// <summary>Larger pictures are stored, but not read. A small file can hold a picture that needs gigabytes of memory.</summary>
+    public long MaxPixels { get; set; } = 50_000_000;
     public int MaxParallel { get; set; } = 2;
     /// <summary>Writable directory for the temporary image; default is the system temp directory (TMPDIR).</summary>
     public string? TempPath { get; set; }
@@ -40,51 +43,30 @@ public static class ReceiptOcrRegistration
 /// <summary>
 /// Text recognition with the <c>tesseract</c> CLI. PDFs use their text layer if they have one; scanned PDFs
 /// give their largest page-1 image to Tesseract. HEIC is not supported by Tesseract and is skipped.
-/// Every run is time-boxed; failures are logged and yield null, so ingest never fails because of OCR.
+/// Every run is limited in time and picture size and works in processes of its own, which are gone before the
+/// slot is free again. Failures are logged and yield null, so ingest never fails because of OCR.
 /// </summary>
 public sealed class TesseractReceiptOcr(IOptions<ReceiptOcrOptions> options, ILogger<TesseractReceiptOcr> log) : IReceiptOcr
 {
     private const int MaxTextLength = 20_000;
+    private const int MaxOutputBytes = 4 * 1024 * 1024;
     private readonly SemaphoreSlim gate = new(Math.Max(1, options.Value.MaxParallel));
 
     public async Task<string?> ReadTextAsync(IncomingFile file, CancellationToken ct = default)
     {
         var o = options.Value;
+        var type = ReceiptFiles.Type(file.Content);
         if (!o.Enabled) return null;
-        try
+        if (type is null or "image/heic")
         {
-            var content = file.Content;
-            var ext = ImageExtension(content);
-            if (IsPdf(content))
-            {
-                var (text, image) = FromPdf(content);
-                if (text is not null) return Truncate(text);
-                if (image is null) return null;
-                content = image;
-                ext = ImageExtension(image);
-            }
-            if (ext is null)
-            {
-                log.LogInformation("OCR skipped: unsupported file type {ContentType}", file.ContentType);
-                return null;
-            }
-            return Truncate(await RunTesseractAsync(content, ext, o, ct));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            log.LogWarning(ex, "OCR failed; receipt is stored without recognised values");
+            log.LogInformation("OCR skipped: unsupported file type {ContentType}", type ?? "unknown");
             return null;
         }
-    }
-
-    private async Task<string?> RunTesseractAsync(byte[] image, string ext, ReceiptOcrOptions o, CancellationToken ct)
-    {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, o.TimeoutSeconds)));
-        var temp = Path.Combine(o.TempPath ?? Path.GetTempPath(), $"vm-ocr-{Guid.NewGuid():N}{ext}");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, o.TimeoutSeconds)));
         try
         {
-            await gate.WaitAsync(cts.Token);
+            await gate.WaitAsync(deadline.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -93,73 +75,60 @@ public sealed class TesseractReceiptOcr(IOptions<ReceiptOcrOptions> options, ILo
         }
         try
         {
-            await using (var f = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
-                await f.WriteAsync(image, cts.Token);
-
-            var psi = new ProcessStartInfo(o.Command)
-            {
-                RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-            };
-            foreach (var a in new[] { temp, "stdout", "-l", o.Languages, "--psm", o.PageSegmentationMode.ToString(System.Globalization.CultureInfo.InvariantCulture) })
-                psi.ArgumentList.Add(a);
-            psi.Environment["OMP_THREAD_LIMIT"] = "1";
-
-            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("tesseract did not start");
-            var stdout = proc.StandardOutput.ReadToEndAsync(cts.Token);
-            var stderr = proc.StandardError.ReadToEndAsync(cts.Token);
-            try
-            {
-                await proc.WaitForExitAsync(cts.Token);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { /* already exited */ }
-                log.LogWarning("OCR timed out after {Seconds} s", o.TimeoutSeconds);
-                return null;
-            }
-            var text = await stdout;
-            if (proc.ExitCode != 0)
-            {
-                log.LogWarning("OCR exited with code {Code}: {Error}", proc.ExitCode, Truncate(await stderr, 500));
-                return null;
-            }
-            return text;
+            return Truncate(await ReadAsync(file.Content, type, o, deadline.Token));
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning("OCR timed out after {Seconds} s", o.TimeoutSeconds);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning("OCR failed, the receipt is stored without recognised values: {Error}", LogText.Describe(ex));
+            return null;
         }
         finally
         {
             gate.Release();
+        }
+    }
+
+    private async Task<string?> ReadAsync(byte[] content, string type, ReceiptOcrOptions o, CancellationToken ct)
+    {
+        if (type == "application/pdf")
+        {
+            var (text, image) = await PdfContent.ReadAsync(content, o.MaxPixels, ct);
+            if (text is not null) return text;
+            if (image is null || ReceiptFiles.Type(image) is not ("image/jpeg" or "image/png")) return null;
+            content = image;
+        }
+        if (ImageSize.Pixels(content) is not { } pixels || pixels == 0 || pixels > o.MaxPixels)
+        {
+            log.LogInformation("OCR skipped: size of the picture unknown or above {Max} pixels", o.MaxPixels);
+            return null;
+        }
+        return await RunTesseractAsync(content, o, ct);
+    }
+
+    private async Task<string?> RunTesseractAsync(byte[] image, ReceiptOcrOptions o, CancellationToken ct)
+    {
+        var temp = Path.Combine(o.TempPath ?? Path.GetTempPath(), $"vm-ocr-{Guid.NewGuid():N}{ReceiptFiles.Extension(ReceiptFiles.Type(image))}");
+        try
+        {
+            await using (var f = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+                await f.WriteAsync(image, ct);
+            var r = await ExternalProcess.RunAsync(o.Command,
+                [temp, "stdout", "-l", o.Languages, "--psm", o.PageSegmentationMode.ToString(CultureInfo.InvariantCulture)],
+                new Dictionary<string, string> { ["OMP_THREAD_LIMIT"] = "1" }, null, MaxOutputBytes, ct);
+            if (r.ExitCode == 0) return Encoding.UTF8.GetString(r.Output);
+            log.LogWarning("OCR exited with code {Code}: {Error}", r.ExitCode, Truncate(r.Error, 500));
+            return null;
+        }
+        finally
+        {
             try { File.Delete(temp); } catch (IOException) { /* best effort */ }
         }
     }
-
-    /// <summary>Text layer of the first pages, or, for scans, the largest image on page 1.</summary>
-    internal static (string? Text, byte[]? Image) FromPdf(byte[] content)
-    {
-        using var pdf = PdfDocument.Open(content);
-        var text = string.Join('\n', pdf.GetPages().Take(3).Select(p => ContentOrderTextExtractor.GetText(p)));
-        if (text.Count(char.IsLetter) >= 20) return (text, null);
-        if (pdf.NumberOfPages == 0) return (null, null);
-        foreach (var img in pdf.GetPage(1).GetImages().OrderByDescending(i => i.WidthInSamples * i.HeightInSamples))
-        {
-            if (img.TryGetPng(out var png)) return (null, png);
-            var raw = img.RawBytes.ToArray();
-            if (ImageExtension(raw) is not null) return (null, raw);
-        }
-        return (null, null);
-    }
-
-    internal static bool IsPdf(byte[] b) => b.Length > 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F';
-
-    /// <summary>File extension for formats Tesseract (Leptonica) reads; null for anything else (HEIC, unknown).</summary>
-    internal static string? ImageExtension(byte[] b) => Inventory.InventoryPhotoService.Sniff(b) switch
-    {
-        "image/jpeg" => ".jpg",
-        "image/png" => ".png",
-        "image/webp" => ".webp",
-        _ when b.Length > 4 && ((b[0] == 'I' && b[1] == 'I' && b[2] == 42) || (b[0] == 'M' && b[1] == 'M' && b[3] == 42)) => ".tif",
-        _ => null,
-    };
 
     private static string? Truncate(string? s, int max = MaxTextLength) => s is null || s.Length <= max ? s : s[..max];
 }

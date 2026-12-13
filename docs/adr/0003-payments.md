@@ -15,3 +15,11 @@ Status: accepted (2026-12-07)
 - Unreadable rows block the import until the Kassier fixes the mapping or explicitly chooses to skip them. Debits are imported into the cash book but never matched to fees.
 - **Manual and cash payments** (`FeePayment`) keep the real payment date and the recording time (`RecordedAt`, always now) separately. Cash payments are booked into a cash account (category "Mitgliedsbeiträge", optional receipt). Bank payments without a statement line only mark the claim; the bank line comes into the cash book with the next statement import and is then linked to the recorded payment from the queue, so the claim is not paid twice.
 - **Partial payments** are allowed: the claim stays open with the remaining amount; overpayment is rejected.
+
+## Addendum: parallel requests and limits (2026-12-12)
+
+- Everything that books takes the Postgres advisory lock 7300830: shared for payments, assignments, receipts and cash lines, exclusive for imports, new accounts and the closing of a year. Within it the bank line and then the claim are locked as rows and read again, so the outstanding amount and the state of the year are current when they are checked. Order of locks: admission, bookings, receipt, bank line, claim, audit log.
+- A credit can only be assigned to an open claim. If the year of its cash book line is closed, the claim is marked as paid and the line stays as it is.
+- The category "Umbuchung" takes a line out of the statement. An expense above the approval threshold that gets or loses it becomes a draft again and needs the approval of a person other than the one who changed the category (`CashEntry.CategoryChangedBy`).
+- Amounts have at most two decimals and are at most 9,999,999.99; years are between 1900 and 2200.
+- CAMT.053 files: at most 20 MB and 10,000 entries, no document type declaration. CSV files: at most 5 MB, 10,000 rows and 500 columns. Transaction ids above 200 characters are replaced by their hash.

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vereinsmeier.Api.Members;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -30,6 +31,8 @@ public static class SettingsEndpoints
             var m = await o.RetryAsync(id, ct);
             return new OutboxMailDto(m.Id, m.CreatedAt, m.To, m.Subject, m.Kind, m.Status.ToString(), m.Attempts, m.NextAttemptAt, m.LastError, m.SentAt);
         });
+        // To the signed-in account only: whether mails of the app arrive, before the online application is opened (UC-M-01).
+        outbox.MapPost("/test", async (HttpContext http, MailOutbox o, CancellationToken ct) => new { to = await o.QueueTestAsync(AccountIdentity.From(http.User), ct) });
         return api;
     }
 }

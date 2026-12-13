@@ -1,18 +1,36 @@
-# ADR 0006: Voting rules for Präsidium resolutions
+# ADR 0006: Voting rules
 
-Status: accepted (2026-12-11)
+Status: accepted (2026-12-11), extended 2026-12-12 (expulsion, statutes, dissolution) and 2026-12-13 (quorum as a share, ending a membership only in a meeting)
 
 Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and are unit-tested in `VotingRuleTests`.
 
 ## Conflict of interest
-- Per resolution, Präsidium members with a conflict are recorded (`ConflictedMemberIds`). They do not vote and do not count for quorum or majority; they are still invited and may be present.
-- Quorum without them: the configured ratio `Club:PraesidiumQuorum` / Präsidium size applied to the members without conflict, rounded up, at least 1. Example with quorum 3 of 4: one member conflicted → all 3 others must be present; two conflicted → both others.
+- Per resolution, Präsidium members with a conflict are recorded (`ConflictedMemberIds`). They do not vote and do not count for the majority. They are still invited and may be present; whoever is present counts for the quorum, because the statutes ask for presence, not for a vote.
+- If the share is missed only because members with a conflict are absent, the meeting may still decide once everybody without a conflict is present. The statutes do not settle this case, so the resolution keeps a hint (`QuorumNote`), shown with the resolution, in its PDFs and in the minutes. Example with four members and two thirds (three needed): two conflicted and present → quorum; two conflicted and absent, both others present → accepted with the hint; one conflicted and absent, one other absent → no quorum.
 - If every Präsidium member is conflicted, the Präsidium cannot decide (the matter goes to the general assembly).
+
+## Quorum of the Präsidium (changed 2026-12-13)
+- All members of the Präsidium were invited **and** at least a share of them is present: `Club:Quorum:Parts` / `Club:Quorum:OfParts`, default 2 / 3, rounded up. The members are those with a current term on the day of the meeting (ADR 0012).
+- Before, `Club:PraesidiumQuorum` was a fixed number (default 3). That is two thirds only with four members. The share replaces it. A value that is still configured is no longer used; the settings page shows it together with the share that applies, and the app logs it at the start.
+- "All invited" is a recorded fact: whoever the invitation was mailed to (`Meeting.InvitedMemberIds`) or who was invited in another way, as a person records (`InvitedOtherwiseIds`). A member without an address, whose mail failed finally, or who joined after the invitation counts as not invited until then. Meetings invited before this was introduced have no list; for them the sent invitation counts as before.
 
 ## Majority and casting vote
 - Simple majority of yes over no; abstentions do not count.
 - Tie: the vote of the chair (`Club:ChairFunction`, default "Präsident") decides.
 - If the chair is conflicted there is **no casting vote**, and no deputy steps in: a tie means the motion is rejected. The same applies when the chair abstained or did not vote.
+
+## Ending a membership: arrears and expulsion
+- Both need an adopted Präsidium resolution **taken in a meeting** that names the member. Circular resolutions and resolutions entered without a meeting are refused. The meeting had a quorum when it decided.
+- In the meeting the kind is chosen: `ArrearsEnding` or `Expulsion`. Such a resolution names exactly one member, and these links cannot be changed later. An ordinary resolution that fulfils all conditions is accepted too, e.g. one from before the kinds existed; a resolution of one kind is never accepted for the other.
+- The member concerned does not vote and does not count, also as a member of the Präsidium. The app records the conflict of interest by itself.
+- **Arrears**: simple majority, with the casting vote as above.
+- **Expulsion**: unanimous. Everybody present who may vote says yes; the absent are not needed. A no, an abstention or a missing vote is not unanimous. The statutes do not mention abstentions; the app takes the strict reading and says so. There is no casting vote. Configurable: `Club:Majorities:UnanimousExpulsion` (default `true`).
+- Checked when the resolution is recorded and again when the exit is entered.
+
+## Statutes and dissolution (general assembly)
+- Changing the statutes and dissolving the association need two thirds of the valid votes: `3 * yes >= 2 * (yes + no)`. Abstentions do not count, at least one yes is needed, and there is no casting vote.
+- The kind of resolution is chosen when it is recorded; the default is the ordinary one with a simple majority. Kind and majority are stored with the resolution and shown in register, minutes and PDF.
+- Configurable: `Club:Majorities:QualifiedYesParts` and `QualifiedOfParts` (default 2 and 3). Existing resolutions are not evaluated again.
 
 ## § 15.3 business
 - Business between the club and a Präsidium member needs a yes from every Präsidium member without a conflict (`RequiresAllPraesidium`). In a meeting the tool refuses to record it otherwise; in a circular resolution the result is "rejected".
@@ -22,7 +40,7 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 - Each member without conflict votes once (yes/no/abstain) in the app; the vote stores member, login and real timestamp. Votes cannot be changed.
 - Evaluation as soon as everybody eligible has voted, otherwise after the deadline (by the worker within a minute or two, or when a vote is attempted). Reading the list changes nothing.
 - Rule, configurable in `Club:CircularResolution`:
-  - `RequireAllToTakePart` (default `true`): every member without conflict must vote (abstaining counts). If `false`, the meeting quorum applies to the number of votes.
+  - `RequireAllToTakePart` (default `true`): every member without conflict must vote (abstaining counts). If `false`, the share of the meeting quorum applies to the number of votes.
   - `RequireUnanimity` (default `false`): every vote cast must be yes; otherwise simple majority with casting vote as above.
   - `DefaultDeadlineDays` (default 7): proposal in the UI.
 - Without enough participation no resolution comes about (status "failed", no register entry). A valid result becomes a numbered resolution dated on the real day of the evaluation – never the start date or the deadline.

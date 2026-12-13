@@ -187,7 +187,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         if (!input.RecordedLater)
         {
             if (input.EndedOn is not null || input.ConfirmedOn is not null) errors.Add("Ende und Bestätigung werden nach dem Erfassen eingetragen.");
-            if (input.ResolutionId is not { } id || await db.Resolutions.FindAsync([id], ct) is not { } r)
+            if (input.ResolutionId is not { } id || await ResolutionLookup.FindAsync(db, id, ResolutionUse.HistoricalSource, ct) is not { } r)
             {
                 errors.Add("Bitte den Beschluss der Bestellung wählen.");
                 term.AppointedOn = term.StartsOn;
@@ -212,7 +212,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         term.AppointedOn = on;
         if (on > today) errors.Add("Das Datum der Bestellung liegt in der Zukunft.");
         if (on < today.AddYears(-100)) errors.Add("Das Datum der Bestellung liegt zu weit zurück.");
-        var first = await db.Resolutions.MinAsync(r => (DateOnly?)r.Date, ct);
+        var first = await db.Resolutions.Where(r => !r.Historic).MinAsync(r => (DateOnly?)r.Date, ct);
         if (on >= first) warnings.Add($"Ab {ClubTime.Text(first.Value)} gibt es ein Beschlussregister. Diese Bestellung wird ohne Beschluss gespeichert und als „nachgetragen“ gekennzeichnet.");
         if (input.ConfirmedOn is { } confirmed)
         {
@@ -236,7 +236,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         if (t.Appointment != OfficeAppointment.Coopted) throw new DomainException("Nur eine Kooptierung wird bestätigt.");
         if (t.ConfirmedOn is not null) throw new DomainException("Die Kooptierung ist bereits bestätigt.");
         if (t.EndedOn <= Today) throw new DomainException("Diese Funktionsperiode ist bereits beendet.");
-        var r = await db.Resolutions.FindAsync([resolutionId], ct);
+        var r = await ResolutionLookup.FindAsync(db, resolutionId, ResolutionUse.HistoricalSource, ct);
         MemberLifecycleRules.RequireAdoptedResolution(r, ResolutionBody.GeneralAssembly, "Die Bestätigung der Kooptierung");
         if (r!.Date < t.AppointedOn) throw new DomainException("Der Beschluss ist älter als die Kooptierung.");
         (t.ConfirmedOn, t.ConfirmationResolutionId) = (r.Date, r.Id);
@@ -284,7 +284,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         }
         if (input is { Reason: OfficeEndReason.Removal, ResolutionId: { } rid })
         {
-            if (await db.Resolutions.FindAsync([rid], ct) is not { Outcome: ResolutionOutcome.Adopted } r) throw new DomainException("Bitte einen angenommenen Beschluss wählen.");
+            if (await ResolutionLookup.FindAsync(db, rid, ResolutionUse.HistoricalSource, ct) is not { Outcome: ResolutionOutcome.Adopted } r) throw new DomainException("Bitte einen angenommenen Beschluss wählen.");
             if (input.EndedOn < r.Date) throw new DomainException("Die Enthebung kann nicht vor dem Beschluss wirksam werden.");
             t.EndResolutionId = r.Id;
         }
@@ -315,7 +315,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
     /// <summary>Notes that a person changed the role in the identity provider. The app itself changes no role.</summary>
     public Task NoteRoleAsync(Guid id, bool granted, CancellationToken ct = default) => ChangeAsync(id, t =>
     {
-        if (RoleOf(t.Function) is null) throw new DomainException("Zu dieser Funktion gehört keine Login-Rolle.");
+        if (RoleOf(t.Function) is null) throw new DomainException("Zu dieser Funktion gehört keine Rolle im Zugang.");
         if (granted)
         {
             if (!OfficeRules.HoldsOn(t, Today)) throw new DomainException("Die Rolle wird nur für eine laufende Funktion vergeben.");
@@ -447,7 +447,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         var unknown = unrecorded.SelectMany(m => OfficeFunctions.Split(m.PraesidiumFunction)).Where(x => !Options.Functions.Any(f => OfficeFunctions.Same(f.Name, x))).Distinct().ToList();
         if (unknown.Count > 0) warnings.Add($"Nicht in den Einstellungen: „{string.Join("“, „", unknown)}“. Ob diese Funktion schon besetzt ist, kann die App nicht prüfen.");
         if (AssemblyWarning(assembly, today) is { } ga) warnings.Add(ga);
-        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Login-Rollen von Präsidiumsmitgliedern sind zu prüfen.");
+        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Rollen im Zugang von Präsidiumsmitgliedern sind zu prüfen.");
         return new(OfficeRules.MinimumPersons, holders.Count, Options.TermYears, Options.ResignationNeedsSuccessor, Options.Functions, warnings, assembly,
             unrecorded.Select(m => new UnrecordedDto(m.Id, m.FullName, m.PraesidiumFunction!)).ToList(), terms);
     }

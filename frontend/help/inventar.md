@@ -17,10 +17,15 @@ Hier führst du die Liste der Dinge, die dem Verein gehören: mit Foto, Standort
 
 Zum Suchen tippst du in der Liste unter **Inventar** in das Feld **Suchen …**. Ein Klick auf eine Zeile öffnet den Gegenstand.
 
+### Gegenstand ändern
+
+1. Klicke in der Liste auf den Gegenstand.
+2. Ändere die Angaben und klicke auf **Änderungen speichern**. Unter **Verantwortlich** trägst du ein Mitglied ein, unter **Nächste Prüfung** ein Datum.
+
 ### Foto und Etikett
 
 1. Klicke im Gegenstand auf **Foto aufnehmen oder wählen**. Am Handy öffnet sich die Kamera.
-2. Mit **QR-Etikett** öffnest du ein Etikett zum Ausdrucken und Aufkleben.
+2. Mit **QR-Etikett als Bilddatei öffnen** öffnest du ein Etikett zum Ausdrucken und Aufkleben.
 
 ### Verleihen und zurücknehmen
 
@@ -31,7 +36,7 @@ Zum Suchen tippst du in der Liste unter **Inventar** in das Feld **Suchen …**.
 ### Wartung eintragen
 
 1. Schreibe unter **Wartung** bei **Was wurde gemacht?** den Text.
-2. Trage optional das Datum der nächsten Prüfung ein.
+2. Trage optional bei **Nächste Prüfung** das Datum der nächsten Prüfung ein.
 3. Klicke auf **Eintragen**.
 
 ## Was du wissen solltest
@@ -41,4 +46,5 @@ Zum Suchen tippst du in der Liste unter **Inventar** in das Feld **Suchen …**.
 - Beim Zurückgeben setzt du den Zustand neu. Das Datum der Ausleihe und der Rückgabe ist immer heute.
 - Die Wartung wird mit deinem Namen und dem Datum gespeichert.
 - Mitglieder sehen ihre eigenen Ausleihen unter [Mein Bereich](/hilfe/mein-bereich).
+- Überfällige Ausleihen und fällige Prüfungen stehen auf der [Übersicht](/hilfe/uebersicht). Die verantwortliche Person bekommt am Tag der Prüfung eine E-Mail.
 - Die Mailtexte für die Rückgabe-Erinnerung stellst du unter [Einstellungen](/hilfe/einstellungen) ein.

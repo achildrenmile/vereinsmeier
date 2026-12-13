@@ -1,0 +1,36 @@
+{
+  "id": "app-ueberblick",
+  "title": "Die Übersicht lesen",
+  "article": "uebersicht",
+  "playlist": "einfuehrung",
+  "order": 10,
+  "status": "draft",
+  "login": "praesident",
+  "start": "/",
+  "sources": [
+    "src/pages/Dashboard.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Nach der Anmeldung landest du auf der Übersicht. Jede Kachel zeigt eine große Zahl und einen kurzen Hinweis.",
+      "do": "show",
+      "role": "heading",
+      "name": "Übersicht"
+    },
+    {
+      "say": "Die Kacheln zeigen, was heute wichtig ist: offene Anträge, fällige Beiträge, Aufgaben."
+    },
+    {
+      "say": "Ein Klick auf den Link in einer Kachel führt dich direkt zur passenden Seite.",
+      "do": "click",
+      "role": "link",
+      "name": "Zu den Anträgen"
+    },
+    {
+      "say": "Zurück zur Übersicht kommst du jederzeit über den Menüpunkt „Übersicht“.",
+      "do": "click",
+      "role": "link",
+      "name": "Übersicht"
+    }
+  ]
+}

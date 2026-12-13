@@ -49,6 +49,8 @@ public sealed class Member : IAudited
     public string? TakenOverBy { get; set; }
     /// <summary>Optional resolution that confirmed the cleaned list; it keeps its own real date.</summary>
     public Guid? TakeoverResolutionId { get; set; }
+    /// <summary>Set when the member switched off voluntary club information by mail (UC-N-01); null: it is sent.</summary>
+    public DateTimeOffset? InformationMailsOffAt { get; set; }
     /// <summary>Set when personal data was removed after the retention period (UC-M-07).</summary>
     public DateTimeOffset? AnonymisedAt { get; set; }
 

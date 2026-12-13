@@ -6,7 +6,7 @@ Status: accepted (2026-12-11)
 - `IMailSender` keeps its signature. The default implementation (`OutboxMailSender`) does not talk to SMTP: it adds the mail (recipient, subject, body, attachments, In-Reply-To, a fixed Message-ID) to `outbox_mails` in the caller's `VereinsDb`. The row is stored by the caller's next `SaveChangesAsync`, in the same transaction as the business change: no mail for work that was rolled back, no lost mail for work that was saved.
 - Callers that queue a mail without saving afterwards (e.g. the receipt mailbox reply) are covered: when the scope ends, still unsaved mails are saved, unless other unsaved changes show that the caller's work did not complete; then the mail is dropped with a warning.
 - A `SentMail` recorded in the same save (same recipient and subject) is linked to the outbox row (`sent_mails.outbox_mail_id`); the row takes its kind and related id. The worker writes the outcome back to that entry, or creates one for unlinked mails, so every mail is recorded.
-- The worker role (`MailOutboxWorker`) delivers due mails every `Mail:OutboxPollSeconds`. Each row is locked with `FOR UPDATE SKIP LOCKED`, so several workers never send the same mail. A failed attempt is retried after `Mail:OutboxRetryBaseSeconds`, doubling per attempt (max. six hours); after `Mail:OutboxMaxAttempts` the mail is `Failed`. Präsidium sees queued and failed mails in "Einstellungen → Postausgang" and can send them again. Delivery is at-least-once; the fixed Message-ID lets receivers detect a duplicate.
+- The worker role (`MailOutboxWorker`) delivers due mails every `Mail:OutboxPollSeconds`. Each row is locked with `FOR UPDATE SKIP LOCKED`, so several workers never send the same mail. A failed attempt is retried after `Mail:OutboxRetryBaseSeconds`, doubling per attempt (max. six hours); after `Mail:OutboxMaxAttempts` the mail is `Failed`. Präsidium sees queued and failed mails in "Einstellungen → Postausgang" and can send them again. Delivery is at-least-once; the fixed Message-ID lets receivers detect a duplicate. Circular mails are delivered at most once (ADR 0013).
 - Delivered rows are kept (body and attachments) as the record of what was sent.
 
 ## SMTP robustness
@@ -24,3 +24,6 @@ Status: accepted (2026-12-11)
 ## Roles
 - Settings and outbox are Präsidium only (`praesident`, `vizepraesident`, with MFA like all privileged policies).
 - `admin` is a purely technical account: it has no access to member, financial, settings or outbox data (these contain personal data). Technical settings (SMTP, IMAP, database, Keycloak) are environment variables and secrets managed by operations, so there is nothing for `admin` to edit in the app.
+
+## Logs (2026-12-12)
+- Log lines never contain recipient addresses; the server's answer is shown in full only in "Postausgang". Errors of the database are logged with their code, without host, user or values.

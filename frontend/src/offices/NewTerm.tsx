@@ -39,7 +39,7 @@ export default function NewTerm({ overview, initial, onClose, onSaved }: {
   const people = (members ?? []).filter(m => m.status === 'Active' || (over && m.status === 'Left'))
 
   return (
-    <Card title="Funktionsperiode erfassen" actions={<button className="link" onClick={onClose}>Schließen</button>}>
+    <Card title="Neue Funktionsperiode" actions={<button className="link" onClick={onClose}>Schließen</button>}>
       <p className="muted">Auch eine Wiederwahl ist eine neue Funktionsperiode; die alte bleibt erhalten.</p>
       <div className="grid2">
         <Field label="Funktion"><select value={f.function} onChange={e => set({ function: e.target.value })}>

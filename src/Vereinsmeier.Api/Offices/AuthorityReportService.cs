@@ -107,7 +107,7 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
         AuthorityReport report;
         if (input.Kind == AuthorityReportKind.Statutes)
         {
-            var r = input.ResolutionId is { } rid ? await db.Resolutions.FindAsync([rid], ct) : null;
+            var r = input.ResolutionId is { } rid ? await ResolutionLookup.FindAsync(db, rid, ResolutionUse.HistoricalSource, ct) : null;
             MemberLifecycleRules.RequireAdoptedResolution(r, ResolutionBody.GeneralAssembly, "Die Änderung der Statuten");
             if (await db.AuthorityReports.AnyAsync(x => x.ResolutionId == r!.Id, ct)) throw new DomainException("Für diesen Beschluss gibt es schon eine Meldung.");
             report = ForStatutes(r!, clock.GetUtcNow(), actor.Name);
@@ -340,7 +340,7 @@ public sealed class AuthorityReportService(VereinsDb db, OfficeDirectory directo
     {
         var member = r.OfficeTermId is { } tid
             ? await db.OfficeTerms.Where(t => t.Id == tid).Join(db.Members.AsNoTracking(), t => t.MemberId, m => m.Id, (_, m) => m).FirstOrDefaultAsync(ct) : null;
-        var resolution = r.ResolutionId is { } rid ? await db.Resolutions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == rid, ct) : null;
+        var resolution = r.ResolutionId is { } rid ? await ResolutionLookup.FindAsync(db, rid, ResolutionUse.HistoricalSource, ct) : null;
         var address = await db.ClubServiceAddresses.AsNoTracking().Select(a => a.Address).SingleOrDefaultAsync(ct);
         return new(r, member, resolution is null ? null : $"{resolution.Label} – {resolution.Title}", address);
     }

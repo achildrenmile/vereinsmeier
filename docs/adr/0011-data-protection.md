@@ -22,6 +22,8 @@ New processing in the app needs a template in `ProcessingTemplates.All` and its 
 
 **Privacy information and consents (UC-P-05).** Published versions are immutable and public at `/datenschutzinformation`; earlier ones stay public. The footer links there as soon as a version is published, before that to the configured URL. The application form and the personal link of the takeover send back the version they showed, and the privacy declaration stores it. A new version never changes earlier declarations. The declaration texts are recorded per version label, and a label cannot be reused for other texts. The latest photo declaration of a member decides what the member list shows.
 
+**Yearly review (UC-P-06).** One row per review (`privacy_reviews`), checklist and assessments as JSON text, so each change is one audit entry. Completion sets the real day in club time and the user, stores the facts shown that day, and fixes the row: the save guard (`IFinishable`) refuses any later change or deletion, as for the other fixed records; there is no database trigger. A review is current until the day twelve months after completion. The reminder job sends to the contact person (else the Präsident and Vizepräsidenten, else the Präsidium) once, then after `ReviewReminderMonths` (default 1); reminders before the last completion do not count. Starting, completing and the job take one advisory lock, so there is one open review and no duplicate mail. The mail names no person.
+
 ## To be confirmed by the Präsidium
 1. Answered requests are deleted after **36 months**. This is a setting (Datenschutz → Kontakt). The law names no period; 36 months follow the general limitation period for damages (§ 1489 ABGB).
 2. The Kassier sees and edits the breach register, but not the other data protection pages.
@@ -29,11 +31,12 @@ New processing in the app needs a template in `ProcessingTemplates.All` and its 
 4. An erasure on request anonymises a former member at once instead of after the normal period. Bookings stay until the end of the BAO period; resolutions, minutes and earlier values in the audit log stay. In the minutes this means the text: the name in the attendance list becomes "Anonymisiert" (ADR 0006).
 5. The contact person gets the mails but no access without a Präsidium role.
 6. All texts: templates of the record, draft of the privacy information, suggested answer to an erasure request and text for the authority.
-7. **OPEN, needs a legal opinion:** the legal basis for keeping resolutions, minutes and earlier values in the audit log after an erasure. The app names Art. 6(1)(f), Art. 5(2) and Art. 17(3)(e) GDPR as a working assumption.
+7. The yearly review treats "never done" as due and sends the first reminder at once; the interval between reminders is a setting.
+8. **OPEN, needs a legal opinion:** the legal basis for keeping resolutions, minutes and earlier values in the audit log after an erasure. The app names Art. 6(1)(f), Art. 5(2) and Art. 17(3)(e) GDPR as a working assumption.
 
 ## Consequences and limits
 - The audit log keeps earlier member values after an anonymisation (open point of ADR 0005). The erasure answer says so.
 - Receipts, unmatched bank lines, other mails and Keycloak accounts are not deleted automatically. The record says so.
 - A restriction (Art. 18) is recorded, not enforced.
 - Photo consent can be withdrawn in the app by members only. Applicants have to write to the club.
-- The yearly review (UC-P-06) is not built. It can read the approval dates, the processors and the open requests from this module.
+- The yearly review (UC-P-06) reads approval dates, processors, requests, retention and role suggestions from this module and the offices module, and shows them as facts only.

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { articleForPath, ROLE_LABEL, search, type Article } from './article'
 import { imageUrl, useArticles } from './articles'
+import { ArticleClips } from './Clips'
 import { parseMarkdown, plainText, type Inline } from './markdown'
 
 function Inlines({ nodes, article }: { nodes: Inline[]; article: Article }): ReactNode {
@@ -39,7 +40,7 @@ export function Body({ article }: { article: Article }) {
 
 const roleText = (a: Article) => a.roles.map(r => ROLE_LABEL[r]).join(', ')
 
-function ArticleView({ article }: { article: Article }) {
+function ArticleView({ article, roles }: { article: Article; roles: string[] }) {
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => { h1.current?.focus() }, [article.id])
   return (
@@ -48,6 +49,7 @@ function ArticleView({ article }: { article: Article }) {
       <h1 ref={h1} tabIndex={-1}>{article.title}</h1>
       <p className="muted">Für: {roleText(article)}{article.source === 'club' && ' · Hilfetext des Vereins'}</p>
       {article.video && <video className="help-video" controls preload="metadata" src={article.video}>Dein Browser kann dieses Video nicht abspielen.</video>}
+      <ArticleClips articleId={article.id} roles={roles} />
       <Body article={article} />
       <p className="no-print help-actions">
         <button className="secondary" onClick={() => window.print()}>Drucken</button>
@@ -66,7 +68,7 @@ export default function Help({ roles }: { roles: string[] }) {
   if (id) {
     const a = articles.find(x => x.id === id)
     // The mounted articles arrive a moment after the built-in ones: do not claim "not found" too early.
-    return a ? <ArticleView article={a} /> : <HelpMissing waiting={id.startsWith('club-')} />
+    return a ? <ArticleView article={a} roles={roles} /> : <HelpMissing waiting={id.startsWith('club-')} />
   }
   const general = shown.filter(a => !a.page), onPages = shown.filter(a => a.page)
   return (

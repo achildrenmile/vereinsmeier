@@ -24,7 +24,7 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         foreach (var c in claims)
         {
             var ok = await SendAsync(c, null, ct);
-            if (ok is null) noMail++; else if (ok.Value) { sent++; c.NotifiedOn = Today; } else failed++;
+            if (ok is null) noMail++; else if (ok.Value) { sent++; (c.NotifiedOn, c.UnreachedReportedAt) = (Today, null); } else failed++;
         }
         await db.SaveChangesAsync(ct);
         return new(sent, failed, noMail);
@@ -35,11 +35,11 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
     {
         int sent = 0, failed = 0, noMail = 0;
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open && c.NotifiedOn != null).ToListAsync(ct);
-        foreach (var action in Dunning.Due(open, Today, club.Value))
+        foreach (var action in Dunning.Due(open, Today, club.Value, await Dunning.SkipAsync(db, Today, ct)))
         {
             var ok = await SendAsync(action.Claim, action.Level, ct);
             if (ok is null) noMail++;
-            else if (ok.Value) { sent++; Dunning.MarkSent(action, Today); }
+            else if (ok.Value) { sent++; Dunning.Record(db, action, Today, byLetter: false, clock.GetUtcNow(), "system"); }
             else failed++;
         }
 
@@ -95,7 +95,7 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.LogWarning(ex, "Mail failed ({Kind})", kind);
+            log.LogWarning("Mail failed ({Kind}): {Error}", kind, LogText.Describe(ex));
             entry.Error = ex.Message;
         }
         db.SentMails.Add(entry);

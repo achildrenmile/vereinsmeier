@@ -1,15 +1,20 @@
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Archive;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
+using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Handover;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
+using Vereinsmeier.Api.Recognition;
 using Vereinsmeier.Api.Takeover;
+using Vereinsmeier.Api.Tasks;
 
 namespace Vereinsmeier.Api.Platform;
 
@@ -30,6 +35,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AuditReport> AuditReports => Set<AuditReport>();
     public DbSet<Meeting> Meetings => Set<Meeting>();
     public DbSet<MeetingPerson> MeetingPersons => Set<MeetingPerson>();
+    public DbSet<AssemblyInvitation> AssemblyInvitations => Set<AssemblyInvitation>();
     public DbSet<Motion> Motions => Set<Motion>();
     public DbSet<SentMail> SentMails => Set<SentMail>();
     public DbSet<CircularResolution> CircularResolutions => Set<CircularResolution>();
@@ -40,6 +46,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<MemberTypeChange> MemberTypeChanges => Set<MemberTypeChange>();
     public DbSet<AccountLink> AccountLinks => Set<AccountLink>();
+    public DbSet<LoginRemoval> LoginRemovals => Set<LoginRemoval>();
     public DbSet<OutboxMail> OutboxMails => Set<OutboxMail>();
     public DbSet<ClubSettings> ClubSettings => Set<ClubSettings>();
     public DbSet<MembershipApplication> MembershipApplications => Set<MembershipApplication>();
@@ -47,6 +54,8 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<Declaration> Declarations => Set<Declaration>();
     public DbSet<ApplicationReferenceCounter> ApplicationReferenceCounters => Set<ApplicationReferenceCounter>();
     public DbSet<AuditorTerm> AuditorTerms => Set<AuditorTerm>();
+    public DbSet<ClubTask> Tasks => Set<ClubTask>();
+    public DbSet<TaskQuestion> TaskQuestions => Set<TaskQuestion>();
     public DbSet<OnboardingItem> OnboardingItems => Set<OnboardingItem>();
     public DbSet<TakeoverSource> TakeoverSources => Set<TakeoverSource>();
     public DbSet<TakeoverRow> TakeoverRows => Set<TakeoverRow>();
@@ -54,18 +63,46 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<TakeoverRejection> TakeoverRejections => Set<TakeoverRejection>();
     public DbSet<TakeoverInvitation> TakeoverInvitations => Set<TakeoverInvitation>();
 
+    public DbSet<MemberFeeChange> MemberFeeChanges => Set<MemberFeeChange>();
+    public DbSet<ClaimWriteOff> ClaimWriteOffs => Set<ClaimWriteOff>();
+    public DbSet<ExpenseApproval> ExpenseApprovals => Set<ExpenseApproval>();
+    public DbSet<DunningPause> DunningPauses => Set<DunningPause>();
+    public DbSet<FeeReminder> FeeReminders => Set<FeeReminder>();
+    public DbSet<MeetingAgendaClaim> MeetingAgendaClaims => Set<MeetingAgendaClaim>();
+    public DbSet<MembershipEnding> MembershipEndings => Set<MembershipEnding>();
+    public DbSet<EndingReason> EndingReasons => Set<EndingReason>();
+
     public DbSet<PrivacySettings> PrivacySettings => Set<PrivacySettings>();
     public DbSet<ProcessingActivity> ProcessingActivities => Set<ProcessingActivity>();
     public DbSet<RecordVersion> RecordVersions => Set<RecordVersion>();
     public DbSet<Processor> Processors => Set<Processor>();
+    public DbSet<RecognitionSetting> RecognitionSettings => Set<RecognitionSetting>();
+    public DbSet<RecognitionJob> RecognitionJobs => Set<RecognitionJob>();
+    public DbSet<RecognitionImage> RecognitionImages => Set<RecognitionImage>();
+    public DbSet<RecognitionUsageDay> RecognitionUsage => Set<RecognitionUsageDay>();
     public DbSet<DataSubjectRequest> DataSubjectRequests => Set<DataSubjectRequest>();
     public DbSet<DataBreach> DataBreaches => Set<DataBreach>();
     public DbSet<PrivacyInformation> PrivacyInformation => Set<PrivacyInformation>();
     public DbSet<ConsentTextVersion> ConsentTextVersions => Set<ConsentTextVersion>();
+    public DbSet<PrivacyReview> PrivacyReviews => Set<PrivacyReview>();
+    public DbSet<SecurityCheck> SecurityChecks => Set<SecurityCheck>();
 
+    public DbSet<CircularMail> CircularMails => Set<CircularMail>();
+    public DbSet<CircularAttachment> CircularAttachments => Set<CircularAttachment>();
+    public DbSet<CircularRecipient> CircularRecipients => Set<CircularRecipient>();
+    public DbSet<CircularTestMail> CircularTestMails => Set<CircularTestMail>();
     public DbSet<OfficeTerm> OfficeTerms => Set<OfficeTerm>();
     public DbSet<AuthorityReport> AuthorityReports => Set<AuthorityReport>();
     public DbSet<ClubServiceAddress> ClubServiceAddresses => Set<ClubServiceAddress>();
+
+    public DbSet<EntrustedEntry> EntrustedEntries => Set<EntrustedEntry>();
+    public DbSet<HandoverChecklist> HandoverChecklists => Set<HandoverChecklist>();
+    public DbSet<HandoverItem> HandoverItems => Set<HandoverItem>();
+    public DbSet<ArchiveBatch> ArchiveBatches => Set<ArchiveBatch>();
+    public DbSet<ArchiveScan> ArchiveScans => Set<ArchiveScan>();
+    public DbSet<ArchivePage> ArchivePages => Set<ArchivePage>();
+    public DbSet<ArchiveFileDeletion> ArchiveFileDeletions => Set<ArchiveFileDeletion>();
+    public DbSet<ArchiveDocument> ArchiveDocuments => Set<ArchiveDocument>();
 
     private const long AuditLock = 7300802;
 
@@ -100,9 +137,12 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         });
         b.Entity<Resolution>(e =>
         {
-            e.HasIndex(r => new { r.Body, r.Date, r.Number }).IsUnique();
+            e.HasIndex(r => new { r.Body, r.Historic, r.Date, r.Number }).IsUnique();
+            // The own series of taken-over resolutions (UC-T-06) counts up without repeating a number.
+            e.HasIndex(r => new { r.Body, r.Number }).IsUnique().HasFilter("historic");
             e.Property(r => r.Body).HasConversion<string>();
             e.Property(r => r.Outcome).HasConversion<string>();
+            e.Property(r => r.Kind).HasConversion<string>().HasDefaultValue(ResolutionKind.Ordinary);
             e.Ignore(r => r.Label);
         });
         b.Entity<FeeClaim>(e =>
@@ -150,6 +190,8 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.Amount).HasPrecision(12, 2);
         });
+        // Nobody approves the same entry twice.
+        b.Entity<ExpenseApproval>(e => e.HasIndex(a => new { a.EntryId, a.Round, a.Account }).IsUnique());
         b.Entity<FiscalYear>(e => e.HasIndex(f => f.Year).IsUnique());
         b.Entity<BankStatementBalance>(e =>
         {
@@ -182,6 +224,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         {
             e.HasIndex(p => new { p.MeetingId, p.MemberId }).IsUnique();
             e.HasIndex(p => p.MemberId);
+        });
+        b.Entity<AssemblyInvitation>(e =>
+        {
+            e.HasIndex(i => new { i.MeetingId, i.MemberId }).IsUnique();
+            e.HasIndex(i => i.MemberId);
         });
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
         b.Entity<CircularResolution>(e =>
@@ -219,7 +266,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.Course).HasColumnType("text");
             e.Property(s => s.MemberTypes).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Auditors).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.CircularMail).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Offices).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Tasks).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Handover).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Statutes).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
         {
@@ -285,7 +336,31 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(c => c.From).HasConversion<string>();
             e.Property(c => c.To).HasConversion<string>();
         });
+        b.Entity<MemberFeeChange>(e => e.HasIndex(c => c.MemberId));
+        b.Entity<ClaimWriteOff>(e =>
+        {
+            e.HasIndex(w => w.ClaimId).IsUnique();
+            e.Property(w => w.Amount).HasPrecision(10, 2);
+        });
+        b.Entity<DunningPause>(e => e.HasIndex(p => p.MemberId));
+        b.Entity<FeeReminder>(e => e.HasIndex(r => r.ClaimId));
+        b.Entity<MeetingAgendaClaim>(e =>
+        {
+            e.HasIndex(a => a.MeetingId);
+            e.HasIndex(a => a.ClaimId);
+        });
+        b.Entity<MembershipEnding>(e =>
+        {
+            e.HasIndex(x => x.MemberId);
+            e.HasIndex(x => x.ResolutionId);
+            e.Property(x => x.Reason).HasConversion<string>();
+            e.Property(x => x.InformedBy).HasConversion<string>();
+        });
+        b.Entity<EndingReason>(e => e.HasIndex(r => r.EndingId));
         TakeoverModel.Configure(b);
+        ArchiveModel.Configure(b);
+        RecognitionModel.Configure(b);
+        b.Entity<LoginRemoval>().Property(r => r.Reason).HasConversion<string>();
         b.Entity<AccountLink>(e =>
         {
             e.HasIndex(l => l.Subject).IsUnique();
@@ -293,7 +368,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(l => l.Status).HasConversion<string>();
         });
         b.AddPrivacy();
+        b.AddCircularMails();
+        b.AddReviews();
         b.AddOffices();
+        b.AddTasks();
+        b.AddHandover();
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => new { a.Entity, a.EntityId });

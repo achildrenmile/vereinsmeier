@@ -73,6 +73,9 @@ async function fetchFile(url: string) {
   return res
 }
 
+/** A protected file of the help (video, subtitles) as a response; the caller makes an object URL from it and revokes it. */
+export const fetchMedia = (url: string) => fetchFile(url)
+
 /** Downloads a protected file under its server-side name. */
 export async function download(url: string, fallbackName: string) {
   const res = await fetchFile(url)
@@ -82,6 +85,13 @@ export async function download(url: string, fallbackName: string) {
   a.download = name
   a.click()
   URL.revokeObjectURL(a.href)
+}
+
+/** Loads a protected image as a local object URL for an img element; the caller revokes it. */
+export async function imageUrl(url: string) {
+  const blob = await (await fetchFile(url)).blob()
+  if (!/^image\/(jpeg|png)$/.test(blob.type)) throw new ApiError('Dieser Dateityp kann nicht angezeigt werden.')
+  return URL.createObjectURL(blob)
 }
 
 /** Opens a protected file (PDF, image) in a new tab. */

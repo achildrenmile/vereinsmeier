@@ -45,6 +45,10 @@ public static class OfficeFunctions
 
     public static readonly string[] AssignableRoles = [Roles.Praesident, Roles.Vizepraesident, Roles.Kassier];
 
+    /// <summary>German name of a role, for texts.</summary>
+    public static string RoleName(string role) =>
+        role switch { Roles.Praesident => "Präsident", Roles.Vizepraesident => "Vizepräsident", Roles.Kassier => "Kassier", _ => role };
+
     public static bool Same(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public static string? Join(IEnumerable<string> functions) => string.Join(", ", functions) is { Length: > 0 } s ? s : null;
@@ -63,7 +67,7 @@ public static class OfficeFunctions
         if (functions.Any(f => f.Name is not null && f.Name.Trim().Any(Invisible))) errors.Add("Die Bezeichnung einer Funktion im Präsidium enthält unsichtbare Zeichen. Bitte neu eintippen.");
         if (functions.GroupBy(f => f.Name?.Trim().ToLowerInvariant()).Any(g => g.Count() > 1)) errors.Add("Die Funktionen im Präsidium müssen eindeutig sein.");
         if (functions.Any(f => f.Seats is < 1 or > 20)) errors.Add("Eine Funktion können 1 bis 20 Personen gleichzeitig haben.");
-        if (functions.Any(f => !string.IsNullOrEmpty(f.Role) && !AssignableRoles.Contains(f.Role))) errors.Add("Unbekannte Login-Rolle bei einer Funktion im Präsidium.");
+        if (functions.Any(f => !string.IsNullOrEmpty(f.Role) && !AssignableRoles.Contains(f.Role))) errors.Add("Unbekannte Rolle bei einer Funktion im Präsidium.");
         if (o.TermYears is < 1 or > 20) errors.Add("Die Funktionsperiode des Präsidiums muss zwischen 1 und 20 Jahren liegen.");
         if (o.ReminderDays is < 1 or > 365) errors.Add("Die Erinnerung vor dem Ende einer Funktionsperiode im Präsidium muss zwischen 1 und 365 Tagen liegen.");
         if (o.ReportDetailMonths is < 1 or > 24) errors.Add("Angaben zu offenen Meldungen müssen nach 1 bis 24 Monaten gelöscht werden.");

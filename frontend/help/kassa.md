@@ -21,15 +21,21 @@ Das Kassabuch zeigt alle Einnahmen und Ausgaben eines Jahres, getrennt nach Kont
 2. Trage den **Betrag** ein. Eine Ausgabe schreibst du mit Minus.
 3. Fülle **Kategorie**, **Gegenpartei** und **Text** aus und klicke auf **Buchen**.
 
-Fehlt einer Buchung die Kategorie, steht in der Liste **Buchungen** „Nicht zugeordnet“. Trage die Kategorie dort ein und klicke auf **OK**.
+Fehlt einer Buchung die Kategorie, steht in der Liste **Buchungen** „Nicht zugeordnet“. Trage die Kategorie dort ein und klicke auf **Speichern**.
 
 ### Ausgaben freigeben
 
-Eine Ausgabe, die über der **Freigabegrenze Ausgaben** liegt (siehe [Einstellungen](/hilfe/einstellungen)), wartet als **Entwurf**. Eine andere Person klickt in der Liste **Buchungen** auf **Freigeben**.
+Eine Ausgabe, die über der **Freigabegrenze Ausgaben** liegt (siehe [Einstellungen](/hilfe/einstellungen)), wartet als **Entwurf**. Hinter ihr müssen der Präsident und ein Vizepräsident stehen. Wer die Ausgabe erfasst hat, zählt mit seiner Funktion mit, klickt aber nicht selbst auf **Freigeben**.
+
+1. Öffne **Kassa**. Im Kasten **Offene Freigaben** steht bei jeder Ausgabe, wessen Freigabe noch fehlt.
+2. Klicke auf **Freigeben**. Den Knopf siehst du nur, wenn deine Freigabe gebraucht wird.
+3. Große Abbuchungen aus dem Kontoauszug sind schon gebucht. Sie stehen als **nachträglich zu prüfen** da. Klicke nach der Kontrolle auf **Geprüft**.
+
+Kannst du nicht freigeben, sagt dir die App den Grund. Meist fehlt die Verknüpfung in [Mein Bereich](/hilfe/mein-bereich) oder deine Periode unter [Funktionen & Meldungen](/hilfe/funktionen).
 
 ### Konto anlegen
 
-Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**), **Anfangsstand** und **Stichtag** an und klickst auf **Anlegen**. Bei einem Bankkonto kannst du **Hauptkonto** ankreuzen: Dorthin bucht der Kontoauszug-Import.
+Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**), **Anfangsstand** und **Stichtag** an und klickst auf **Anlegen**. Bei einem Bankkonto kannst du **Hauptkonto** ankreuzen: Dorthin bucht der Kontoauszug-Import. Es kann nur ein Hauptkonto geben.
 
 ### Jahr abschließen
 
@@ -41,10 +47,11 @@ Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**)
 ## Was du wissen solltest
 
 - Beitragszahlungen und Bankbuchungen aus dem Kontoauszug-Import kommen von selbst ins Kassabuch.
-- Eine Ausgabe über der Freigabegrenze braucht zwei Personen: Wer die Buchung erfasst hat, kann sie nicht selbst freigeben (Vier-Augen-Prinzip). Einnahmen und Ausgaben bis zur Grenze sind sofort gebucht.
+- Eine Ausgabe über der Freigabegrenze braucht zwei Personen: Wer die Buchung erfasst hat, kann sie nicht selbst freigeben (Vier-Augen-Prinzip). Hat sie der Kassier allein erfasst, braucht es beide Freigaben. Einnahmen und Ausgaben bis zur Grenze sind sofort gebucht.
+- Wird aus einer großen Ausgabe eine **Umbuchung** oder umgekehrt, beginnt die Freigabe von vorne. Wer die Kategorie geändert hat, gibt nicht selbst frei.
 - Abschließen kann nur das Präsidium. Es geht erst, wenn nichts mehr auf Freigabe wartet, jede Buchung eine Kategorie hat und die Kontostände geklärt sind.
 - Ein abgeschlossenes Jahr ist gesperrt. Nichts wird rückwirkend geändert.
-- Über der Liste steht, wie viele Ausgaben noch ohne Beleg sind. Belege legst du bei [Belege](/hilfe/belege) ab.
+- Über der Liste steht, wie viele Buchungen auf Freigabe warten, wie viele ohne Kategorie sind und wie viele Ausgaben noch ohne Beleg sind. Belege legst du bei [Belege](/hilfe/belege) ab.
 - Jede Änderung wird im Änderungsprotokoll festgehalten.
 
 Die Prüfung durch die Rechnungsprüfer/innen steht in [Prüfung](/hilfe/pruefung).

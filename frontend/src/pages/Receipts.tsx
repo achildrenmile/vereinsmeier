@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, date, eur, openFile, today } from '../api'
 import { userManager } from '../auth'
+import { jpegIfHeic } from '../receiptJpeg'
+import { ReceiptBooking, TargetSelect, targetInput, targetKey, type Target } from '../cash/ReceiptLink'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 /** Marks a suggestion that text recognition read from the file; the Kassier checks it against the receipt. */
@@ -15,6 +17,7 @@ type Receipt = { id: string; originalFileName: string; contentType: string; sour
 export default function Receipts() {
   const [status, setStatus] = useState('Pending')
   const [list, error, reload] = useLoad(() => api.get<Receipt[]>(`/api/receipts${status ? `?status=${status}` : ''}`), [status])
+  const [mailbox] = useLoad(() => api.get<{ address: string | null }>('/api/receipts/mailbox'))
   const [note, setNote] = useState('')
   const [open, setOpen] = useState<Receipt | null>(null)
   const [run, actionError, busy] = useAction(reload)
@@ -22,24 +25,27 @@ export default function Receipts() {
   return (
     <>
       <Card title="Beleg erfassen">
-        <p className="muted">Am Handy: Foto machen und an das Belege-Postfach schicken, Lieferant und Betrag in den Betreff (z. B. „Baumarkt 12,90“). Oder hier hochladen:</p>
+        <p className="muted">Am Handy: Foto machen und per E-Mail an das Belege-Postfach schicken{mailbox?.address ? <> (<strong>{mailbox.address}</strong>)</> : null}. Schreibe Lieferant und Betrag in den Betreff, z. B. „Baumarkt 12,90“.{mailbox && !mailbox.address && ' Das Belege-Postfach ist nicht eingerichtet.'} Oder lade den Beleg hier hoch:</p>
         <Field label="Notiz (Lieferant Betrag)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Baumarkt 12,90" /></Field>
         <input type="file" accept="image/*,application/pdf" capture="environment" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]
-          if (!file) return
-          const fd = new FormData(); fd.append('file', file)
-          run(async () => { await api.post(`/api/receipts?note=${encodeURIComponent(note)}`, fd); setNote('') })
           e.target.value = ''
+          if (!file) return
+          // A HEIC photo is turned into a JPEG by the browser, so that the text on it can be read.
+          run(async () => {
+            const fd = new FormData(); fd.append('file', await jpegIfHeic(file))
+            await api.post(`/api/receipts?note=${encodeURIComponent(note)}`, fd); setNote('')
+          })
         }} />
         <ErrorBox error={actionError} />
       </Card>
-      <Card title="Belege" actions={<select value={status} onChange={e => setStatus(e.target.value)}>
+      <Card title="Belege" actions={<select aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}>
         <option value="Pending">zu prüfen</option><option value="Confirmed">abgelegt</option><option value="Rejected">verworfen</option><option value="">alle</option></select>}>
         <ErrorBox error={error} />
         <table><tbody>{(list ?? []).map(r => (
           <tr key={r.id} className="clickable" onClick={() => setOpen(r)}>
-            <td>{date(r.receivedAt)}</td>
-            <td>{r.filedName ?? r.note ?? r.originalFileName}<br /><span className="muted">{r.sender}</span></td>
+            <td className="hide-sm">{date(r.receivedAt)}</td>
+            <td className="wrap">{r.filedName ?? r.note ?? r.originalFileName}<br /><span className="muted">{r.sender}</span><div className="only-sm muted">{date(r.receivedAt)}</div></td>
             <td>{eur(r.amount ?? r.suggestedAmount)}</td>
             <td><Badge tone={r.status === 'Confirmed' ? 'ok' : r.status === 'Rejected' ? 'neutral' : 'warn'}>{{ Pending: 'zu prüfen', Confirmed: 'abgelegt', Rejected: 'verworfen' }[r.status]}</Badge></td>
           </tr>))}</tbody></table>
@@ -49,10 +55,35 @@ export default function Receipts() {
   )
 }
 
+type CategoryHint = { category: string | null; source: string | null }
+
+/** Category suggestion from earlier receipts of the same supplier. Only shown, never filled in or sent by itself. */
+function useCategoryHint(on: boolean, supplier: string): CategoryHint | null {
+  const [hint, setHint] = useState<{ supplier: string; hint: CategoryHint } | null>(null)
+  useEffect(() => {
+    if (!on || supplier.trim().length < 3) return
+    let current = true
+    const timer = setTimeout(() => {
+      api.get<CategoryHint>(`/api/receipts/category-suggestion?supplier=${encodeURIComponent(supplier)}`)
+        .then(h => { if (current) setHint({ supplier, hint: h }) }).catch(() => { if (current) setHint(null) })
+    }, 400)
+    return () => { current = false; clearTimeout(timer) }
+  }, [on, supplier])
+  return hint && hint.supplier === supplier ? hint.hint : null
+}
+
 function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
   const [img, setImg] = useState<string | null>(null)
   const [f, setF] = useState({ date: r.suggestedDate ?? today(), amount: r.suggestedAmount ?? 0, supplier: r.suggestedSupplier ?? '', category: '' })
+  const [link] = useLoad(() => api.get<{ text: string | null }>(`/api/receipts/${r.id}/link`), [r.id])
+  const [targets] = useLoad(() => (r.status === 'Pending' ? api.get<Target[]>('/api/receipts/targets') : Promise.resolve([])), [r.id])
+  // The booking of the suggested bank line is preselected; the Kassier can change it.
+  const [chosen, setChosen] = useState<string | null>(null)
+  const suggestion = r.suggestedBankTransactionId ? targets?.find(t => t.bankLine === r.suggestedBankTransactionId) : undefined
+  const suggested = suggestion ? targetKey(suggestion) : ''
+  const target = chosen ?? suggested
   const [run, error, busy] = useAction(onDone)
+  const hint = useCategoryHint(r.status === 'Pending', f.supplier)
 
   useEffect(() => {
     if (!r.contentType.startsWith('image/') || r.contentType.includes('heic')) return
@@ -72,14 +103,23 @@ function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
           <SuggestionField label="Lieferant" ocr={r.suggestedSupplierByOcr}><input value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })} /></SuggestionField>
           <Field label="Kategorie"><input value={f.category} onChange={e => setF({ ...f, category: e.target.value })} placeholder="Material" /></Field>
         </div>
+        {hint?.category && f.category.trim() !== hint.category && <p className="suggestion" data-testid="category-hint">
+          <strong>Vorschlag für die Kategorie:</strong> {hint.category} ({hint.source}). <button type="button" className="link" onClick={() => setF({ ...f, category: hint.category! })}>Übernehmen</button>
+        </p>}
         {(r.suggestedDateByOcr || r.suggestedAmountByOcr || r.suggestedSupplierByOcr) &&
           <p className="muted">„erkannt“ = automatisch aus dem Beleg gelesen. Bitte mit dem Beleg vergleichen und bei Bedarf korrigieren.</p>}
-        {r.suggestedBankTransactionId && <p className="muted">Passende Bankbuchung gefunden, wird verknüpft.</p>}
+        {link?.text ? <p>Gehört bereits zu: {link.text}</p> : <>
+          <TargetSelect label="Gehört zu Buchung (kann auch später verknüpft werden)" value={target} onChange={setChosen} targets={targets ?? []} amount={f.amount} />
+          {suggested && target === suggested && <p className="muted">Passende Bankbuchung gefunden. Bitte prüfen.</p>}
+        </>}
         <div className="row">
-          <button disabled={busy} onClick={() => run(() => api.post(`/api/receipts/${r.id}/confirm`, { ...f, category: f.category || null, bankTransactionId: r.suggestedBankTransactionId }))}>Bestätigen und ablegen</button>
+          <button disabled={busy || !link || !targets} onClick={() => run(() => api.post(`/api/receipts/${r.id}/confirm`, { ...f, category: f.category || null, ...(link?.text ? {} : targetInput(target)) }))}>Bestätigen und ablegen</button>
           <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/receipts/${r.id}/reject`))}>Verwerfen</button>
         </div>
-      </> : <p>{r.filedName}</p>}
+      </> : <>
+        <p>{r.filedName}</p>
+        {r.status === 'Confirmed' && <ReceiptBooking receiptId={r.id} amount={r.amount} />}
+      </>}
       <ErrorBox error={error} />
     </Card>
   )

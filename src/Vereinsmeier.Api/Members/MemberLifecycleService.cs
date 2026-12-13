@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Fees;
+using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Members;
@@ -18,7 +19,7 @@ public sealed record HouseholdPersonDto(Guid Id, string Name, string Type, bool 
 public sealed record MemberLifecycleDto(
     Guid MemberId, string Type, string Status, string? ExitReason, DateOnly? ExemptionProofUntil,
     bool TerminationLetterAvailable, List<TypeChangeDto> TypeChanges, List<TypeTargetDto> Targets, List<OpenClaimDto> OpenClaims,
-    List<HouseholdPersonDto> Household, string? HouseholdWarning);
+    List<HouseholdPersonDto> Household, string? HouseholdWarning, List<string> AfterExit);
 
 public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club)
 {
@@ -39,7 +40,7 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
         await db.Entry(member).ReloadAsync(ct);
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur bei aktiven Mitgliedern kann die Art geändert werden.");
         if (member.Type == to) throw new DomainException("Das Mitglied hat diese Art bereits.");
-        var resolution = await db.Resolutions.FindAsync([resolutionId], ct);
+        var resolution = await ResolutionLookup.FindAsync(db, resolutionId, ResolutionUse.Decision, ct);
         MemberLifecycleRules.RequireAdoptedResolution(resolution, MemberTypes.DecidedBy(Club, member.Type, to), "Die Änderung der Mitgliedsart");
         if (resolutionId == member.AdmissionResolutionId || resolutionId == member.TakeoverResolutionId || await db.MemberTypeChanges.AnyAsync(c => c.MemberId == memberId && c.ResolutionId == resolutionId, ct))
             throw new DomainException("Dieser Beschluss wurde für dieses Mitglied bereits verwendet.");
@@ -142,7 +143,22 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
             targets, open,
             household.Count < 2 && m.HouseholdHeadId is null ? [] : household.Select(x => new HouseholdPersonDto(x.Id, x.FullName, x.Type.ToString(), x.Id == headId,
                 x.Id != headId && x.Status == MemberStatus.Active && Club.PaysFee(x.Type))).ToList(),
-            HouseholdFees.Unpaid(household, Club).Select(u => u.Text).FirstOrDefault());
+            HouseholdFees.Unpaid(household, Club).Select(u => u.Text).FirstOrDefault(), await AfterExitAsync(m, ct));
+    }
+
+    /// <summary>What a person still has to settle after the exit. The app changes none of it by itself.</summary>
+    private async Task<List<string>> AfterExitAsync(Member m, CancellationToken ct)
+    {
+        var result = new List<string>();
+        if (m.Status != MemberStatus.Left || m.AnonymisedAt is not null) return result;
+        var items = await (from l in db.Loans.AsNoTracking() join i in db.InventoryItems.AsNoTracking() on l.ItemId equals i.Id where l.MemberId == m.Id && l.ReturnedOn == null orderby l.DueOn select new { i, l.DueOn }).ToListAsync(ct);
+        result.AddRange(items.Select(x => $"Ausleihe offen: {x.i.Name} ({x.i.Label}), Rückgabe bis {x.DueOn:dd.MM.yyyy}"));
+        result.AddRange((await db.InventoryItems.AsNoTracking().Where(i => i.ResponsibleMemberId == m.Id).OrderBy(i => i.Number).ToListAsync(ct)).Select(i => $"Verantwortlich für {i.Name} ({i.Label}): neue Person festlegen"));
+        result.AddRange((await db.Tasks.AsNoTracking().Where(t => t.ResponsibleId == m.Id && t.Status == Tasks.ClubTaskStatus.Open).OrderBy(t => t.DueOn).ThenBy(t => t.Title).Select(t => t.Title).ToListAsync(ct)).Select(t => $"Aufgabe „{t}“: neue Person festlegen"));
+        result.AddRange((await db.EntrustedEntries.AsNoTracking().Where(e => e.HolderIds.Contains(m.Id)).OrderBy(e => e.Name).Select(e => e.Name).ToListAsync(ct)).Select(n => $"Anvertraut: „{n}“, siehe Übergabe"));
+        result.AddRange((await db.OfficeTerms.AsNoTracking().Where(t => t.MemberId == m.Id && t.EndedOn == null).ToListAsync(ct)).Select(t => $"Funktion {t.Function}: Ende eintragen und Rolle im Anmeldedienst entziehen"));
+        result.AddRange((await db.AccountLinks.AsNoTracking().Where(l => l.MemberId == m.Id && l.Status == LinkStatus.Confirmed && l.RolesRemovedOn == null).ToListAsync(ct)).Select(l => $"Login „{l.Username}“: Rollen entziehen und Konto im Anmeldedienst sperren, dann unter „Zugänge & DSGVO“ bestätigen"));
+        return result;
     }
 
     /// <summary>Termination letter for an exit by termination that a resolution decided (UC-M-05). Null if there is none.</summary>
@@ -150,12 +166,14 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
     {
         var m = await db.Members.FindAsync([memberId], ct);
         if (m is null || !MemberLifecycleRules.HasTerminationLetter(m)) return null;
-        var resolution = await db.Resolutions.FindAsync([m.ExitResolutionId!.Value], ct);
+        var resolution = await ResolutionLookup.FindAsync(db, m.ExitResolutionId!.Value, ResolutionUse.HistoricalSource, ct);
         if (resolution is null) return null;
         var open = m.ExitReason == ExitReason.Arrears
             ? await db.FeeClaims.Where(c => c.MemberId == m.Id && c.Status == ClaimStatus.Open).OrderBy(c => c.Year).ToListAsync(ct)
             : [];
-        var pdf = TerminationLetterPdf.Render(club.Value, m, resolution, open.Where(c => c.Outstanding > 0).ToList(), Today);
+        // Exits from before reasons were stored have none.
+        var reason = (await MembershipEndings.CurrentReasonsAsync(db, [resolution.Id], ct))[resolution.Id].Where(x => x.MemberId == m.Id).Select(x => x.Text).FirstOrDefault();
+        var pdf = TerminationLetterPdf.Render(club.Value, m, resolution, open.Where(c => c.Outstanding > 0).ToList(), Today, reason);
         return (pdf, $"Beendigung-{m.Number?.ToString() ?? m.Id.ToString("N")[..8]}.pdf");
     }
 }

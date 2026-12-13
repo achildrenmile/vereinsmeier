@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, date, eur, openFile, today } from '../api'
 import type { Member } from './Members'
-import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import { Badge, Card, ErrorBox, useAction, useLoad } from '../ui'
+import ItemForm from '../inventory/ItemForm'
 import { deletePhoto, uploadPhoto, useProtectedImage } from '../photos'
 
-type Item = { id: string; number: number; name: string; category: string | null; serialNumber: string | null; location: string | null; value: number | null; condition: string; nextCheckDue: string | null; photoKey: string | null; photoContentType: string | null; thumbnailKey: string | null; photoUpdatedAt: string | null }
+export type Item = { id: string; number: number; name: string; category: string | null; serialNumber: string | null; location: string | null; value: number | null; purchaseDate: string | null; responsibleMemberId: string | null; notes: string | null; condition: string; nextCheckDue: string | null; photoKey: string | null; photoContentType: string | null; thumbnailKey: string | null; photoUpdatedAt: string | null }
 type Loan = { id: string; memberId: string; lentOn: string; dueOn: string; returnedOn: string | null }
 type Maintenance = { id: string; date: string; text: string; by: string }
 
@@ -24,9 +25,9 @@ export default function Inventory() {
   const { id } = useParams()
   const nav = useNavigate()
   const [items, error, reload] = useLoad(() => api.get<Item[]>('/api/inventory'))
-  const [f, setF] = useState({ name: '', category: '', serialNumber: '', location: '', value: '' })
+  const [members] = useLoad(() => api.get<Member[]>('/api/members?status=Active'))
+  const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
-  const [run, actionError, busy] = useAction(reload)
 
   if (id) return <ItemDetail id={id} onBack={() => { nav('/inventar'); reload() }} />
   return (
@@ -40,18 +41,9 @@ export default function Inventory() {
             <td><Badge tone={cond[i.condition]?.[1]}>{cond[i.condition]?.[0]}</Badge></td></tr>))}</tbody></table>
       </Card>
       <Card title="Gegenstand anlegen">
-        <div className="grid2">
-          <Field label="Bezeichnung"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
-          <Field label="Kategorie"><input value={f.category} onChange={e => setF({ ...f, category: e.target.value })} /></Field>
-          <Field label="Seriennummer"><input value={f.serialNumber} onChange={e => setF({ ...f, serialNumber: e.target.value })} /></Field>
-          <Field label="Standort"><input value={f.location} onChange={e => setF({ ...f, location: e.target.value })} /></Field>
-          <Field label="Wert"><input type="number" step="0.01" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></Field>
-        </div>
-        <ErrorBox error={actionError} />
-        <button disabled={busy || !f.name} onClick={() => run(async () => {
-          await api.post('/api/inventory', { ...f, value: f.value ? +f.value : null, purchaseDate: null, responsibleMemberId: null, notes: null, nextCheckDue: null })
-          setF({ name: '', category: '', serialNumber: '', location: '', value: '' })
-        })}>Anlegen</button>
+        {adding
+          ? <ItemForm item={null} members={members ?? []} onCancel={() => setAdding(false)} onDone={() => { setAdding(false); reload() }} />
+          : <button onClick={() => setAdding(true)}>Neuer Gegenstand</button>}
       </Card>
     </>
   )
@@ -59,7 +51,9 @@ export default function Inventory() {
 
 function ItemDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [data, error, reload] = useLoad(() => api.get<{ item: Item; loans: Loan[]; maintenance: Maintenance[] }>(`/api/inventory/${id}`), [id])
-  const [members] = useLoad(() => api.get<Member[]>('/api/members?status=Active'))
+  const [people] = useLoad(() => api.get<Member[]>('/api/members'))
+  const members = people?.filter(x => x.status === 'Active')
+  const [edit, setEdit] = useState(false)
   const [memberId, setMemberId] = useState('')
   const [dueOn, setDueOn] = useState('')
   const [ret, setRet] = useState('Good')
@@ -72,7 +66,7 @@ function ItemDetail({ id, onBack }: { id: string; onBack: () => void }) {
   if (!data) return <ErrorBox error={error} />
   const { item, loans, maintenance } = data
   const openLoan = loans.find(l => !l.returnedOn)
-  const name = (mid: string) => { const x = members?.find(y => y.id === mid); return x ? `${x.firstName} ${x.lastName}` : '' }
+  const name = (mid: string) => { const x = people?.find(y => y.id === mid); return x ? `${x.firstName} ${x.lastName}` : '' }
 
   return (
     <Card title={`${label(item.number)} ${item.name}`} actions={<button className="link" onClick={onBack}>Zurück</button>}>
@@ -81,9 +75,16 @@ function ItemDetail({ id, onBack }: { id: string; onBack: () => void }) {
         {item.location && <><dt>Standort</dt><dd>{item.location}</dd></>}
         {item.serialNumber && <><dt>Seriennr.</dt><dd>{item.serialNumber}</dd></>}
         {item.value != null && <><dt>Wert</dt><dd>{eur(item.value)}</dd></>}
+        {item.category && <><dt>Kategorie</dt><dd>{item.category}</dd></>}
+        {item.purchaseDate && <><dt>Gekauft am</dt><dd>{date(item.purchaseDate)}</dd></>}
+        {item.responsibleMemberId && <><dt>Verantwortlich</dt><dd>{name(item.responsibleMemberId)}</dd></>}
         {item.nextCheckDue && <><dt>Nächste Prüfung</dt><dd>{date(item.nextCheckDue)}</dd></>}
+        {item.notes && <><dt>Notizen</dt><dd className="pre">{item.notes}</dd></>}
       </dl>
-      <button className="link" onClick={() => openFile(`/api/inventory/${item.id}/label.png`)}>QR-Etikett</button>
+      {edit
+        ? <ItemForm item={item} members={people ?? []} onCancel={() => setEdit(false)} onDone={() => { setEdit(false); reload() }} />
+        : <button className="secondary" onClick={() => setEdit(true)}>Bearbeiten</button>}
+      <button className="link" onClick={() => openFile(`/api/inventory/${item.id}/label.png`)}>QR-Etikett als Bilddatei öffnen</button>
       <h3>Foto</h3>
       {item.photoKey && (photo
         ? <img className="item-photo" src={photo} alt={item.name} />
@@ -117,7 +118,7 @@ function ItemDetail({ id, onBack }: { id: string; onBack: () => void }) {
       <h3>Wartung</h3>
       <div className="row">
         <input placeholder="Was wurde gemacht?" value={m.text} onChange={e => setM({ ...m, text: e.target.value })} />
-        <input type="date" title="Nächste Prüfung" value={m.next} onChange={e => setM({ ...m, next: e.target.value })} />
+        <label className="muted">Nächste Prüfung <input type="date" value={m.next} onChange={e => setM({ ...m, next: e.target.value })} /></label>
         <button className="secondary" disabled={busy || !m.text} onClick={() => run(async () => {
           await api.post(`/api/inventory/${id}/maintenance`, { date: today(), text: m.text, nextCheckDue: m.next || null }); setM({ text: '', next: '' })
         })}>Eintragen</button>

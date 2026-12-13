@@ -22,6 +22,6 @@ Nach der Aufnahme gibt es noch Dinge, die von Hand zu erledigen sind, zum Beispi
 
 - Die Punkte hakt eine Person von Hand ab. Die App prüft nicht, ob du es wirklich getan hast.
 - Punkte zum Kurs sind **gesperrt**, bis die Kursgebühr bezahlt ist. Die Zahlung bestätigst du beim [Antrag](/hilfe/antraege).
-- Der Zugang zu **Mein Bereich** zeigt, ob jemand **kein Zugang**, **eingeladen** oder **Zugang aktiv** hat. Ohne E-Mail-Adresse ist keine Einladung möglich.
-- Steht dort **nicht eingerichtet**, kann die App keine Zugänge anlegen. Dann musst du den Zugang von Hand anlegen.
+- Der Zugang zu **Mein Bereich** zeigt, ob jemand **noch nicht eingeladen** ist, **eingeladen** wurde oder **Zugang aktiv** hat. Ohne E-Mail-Adresse ist keine Einladung möglich.
+- Steht dort **Einladung nicht möglich**, sind Einladungen hier nicht eingerichtet. Das erledigt der Betreiber. Bis dahin legst du den Zugang von Hand an.
 - Eine Einladung geht nur, wenn du auf den Knopf klickst. Die App lädt niemanden von selbst ein.

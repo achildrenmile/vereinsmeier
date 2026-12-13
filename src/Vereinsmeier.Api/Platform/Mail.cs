@@ -30,11 +30,31 @@ public sealed class MailOptions
     /// <summary>How often the worker looks for due mails.</summary>
     public int OutboxPollSeconds { get; set; } = 15;
 
+    /// <summary>Circular mails per hour, so that the limit of the mail provider is not exceeded (UC-N-01). Other mails are not held back.</summary>
+    public int CircularMailsPerHour { get; set; } = 100;
+    /// <summary>Test mails of circular mails per account and hour.</summary>
+    public int CircularTestMailsPerHour { get; set; } = 10;
+    /// <summary>All attachments of one circular mail together, in MB.</summary>
+    public int CircularAttachmentsMaxMb { get; set; } = 5;
+    public int CircularPerHour => Math.Max(1, CircularMailsPerHour);
+    /// <summary>At most 25 MB: larger mails are refused almost everywhere.</summary>
+    public int CircularAttachmentBytes => Math.Clamp(CircularAttachmentsMaxMb, 0, 25) * 1024 * 1024;
+
     public string ReceiptImapHost { get; set; } = "";
     public int ReceiptImapPort { get; set; } = 993;
     public string ReceiptImapUser { get; set; } = "";
     public string ReceiptImapPassword { get; set; } = "";
     public string ReceiptProcessedFolder { get; set; } = "Verarbeitet";
+    /// <summary>Folder for receipt mails that could not be processed; somebody has to look at them.</summary>
+    public string ReceiptFailedFolder { get; set; } = "Fehlerhaft";
+    /// <summary>Larger receipt mails are not loaded.</summary>
+    public int ReceiptMaxMessageMegabytes { get; set; } = 50;
+    public int ReceiptMaxAttachments { get; set; } = 20;
+    /// <summary>
+    /// Name with which the own mail server signs its "Authentication-Results" header, e.g. "mx.example.org". If set, only
+    /// mails whose sender domain this server confirmed are processed (ADR 0004). Empty: the From address alone decides.
+    /// </summary>
+    public string ReceiptAuthServId { get; set; } = "";
     public int ReceiptPollSeconds { get; set; } = 120;
     public List<string> ReceiptSenderWhitelist { get; set; } = [];
     /// <summary>Plain-text connections for local test servers only.</summary>
@@ -55,6 +75,11 @@ public interface IMailSender
     Task SendAsync(string to, string subject, string body, IEnumerable<(string Name, byte[] Content, string ContentType)>? attachments = null,
         string? inReplyTo = null, CancellationToken ct = default);
 }
+
+/// <summary>
+/// The connection broke while the message was handed over: the server may have accepted it or not.
+/// </summary>
+public sealed class DeliveryUnclearException(string message, Exception inner) : Exception(message, inner);
 
 /// <summary>Delivers a finished message. Used only by the outbox worker.</summary>
 public interface IMailTransport
@@ -99,9 +124,12 @@ public sealed class SmtpMailTransport(IOptions<MailOptions> options, ILogger<Smt
         {
             var reason = ex is OperationCanceledException && !ct.IsCancellationRequested ? "timeout" : Describe(ex);
             log.LogWarning("SMTP {Stage} failed: host {Host}:{Port}, EHLO {Helo}, timeout {Timeout}s, message {MessageId}: {Reason}",
-                stage, o.SmtpHost, o.SmtpPort, o.EffectiveHeloDomain, timeout.TotalSeconds, message.MessageId, reason);
-            if (ex is OperationCanceledException && !ct.IsCancellationRequested)
-                throw new TimeoutException($"SMTP {stage}: no answer within the timeout.", ex);
+                stage, o.SmtpHost, o.SmtpPort, o.EffectiveHeloDomain, timeout.TotalSeconds, message.MessageId, LogText.WithoutAddresses(reason));
+            var timedOut = ex is OperationCanceledException && !ct.IsCancellationRequested;
+            // An answer of the server is clear; everything else after the start of the transfer is not.
+            if (stage == "send" && ex is not SmtpCommandException && !ct.IsCancellationRequested)
+                throw new DeliveryUnclearException(timedOut ? "SMTP send: no answer within the timeout." : Describe(ex), ex);
+            if (timedOut) throw new TimeoutException($"SMTP {stage}: no answer within the timeout.", ex);
             throw;
         }
         log.LogInformation("Mail {MessageId} delivered via {Host}:{Port}", message.MessageId, o.SmtpHost, o.SmtpPort);
@@ -113,6 +141,7 @@ public sealed class SmtpMailTransport(IOptions<MailOptions> options, ILogger<Smt
         SmtpCommandException c => $"{c.ErrorCode} {(int)c.StatusCode}: {c.Message}",
         SmtpProtocolException p => $"protocol error: {p.Message}",
         AuthenticationException => "authentication rejected",
+        DeliveryUnclearException u => u.Message,
         _ => $"{ex.GetType().Name}: {ex.Message}",
     };
 }

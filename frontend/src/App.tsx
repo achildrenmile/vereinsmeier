@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type ReactElement } from 'react'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from 'oidc-client-ts'
 import { finishSignIn, isFinance, isFinanceRead, isMember, isPraesidium, levelTried, roles, signIn, signInWithSecondFactor, useLevelMissing, userManager } from './auth'
 import { getConfig } from './config'
@@ -19,15 +19,21 @@ import AccountLinks from './pages/AccountLinks'
 import Audit from './pages/Audit'
 import Auditors from './pages/Auditors'
 import Offices from './pages/Offices'
+import Handover from './pages/Handover'
 import Settings from './pages/Settings'
+import Tasks from './pages/Tasks'
 import Applications from './pages/Applications'
 import ApplicationDetail from './pages/ApplicationDetail'
 import Onboarding from './pages/Onboarding'
 import Privacy from './pages/Privacy'
 import PrivacyInformation from './pages/PrivacyInformation'
 import Takeover from './pages/Takeover'
+import Archive from './pages/Archive'
 import CompleteData from './pages/CompleteData'
 import Help, { HelpButton } from './help/Help'
+import Videos, { VideosNavLink } from './help/Clips'
+import CircularMails from './pages/CircularMails'
+import StopMails from './pages/StopMails'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -36,6 +42,20 @@ function Callback({ onUser }: { onUser: (u: User) => void }) {
   }, [nav, onUser])
   return <p className="center">Anmeldung …</p>
 }
+
+/** Shown instead of a page the roles of the person may not use (the API would answer with an error). */
+function OnlyFor({ who }: { who: string }) {
+  return (
+    <div className="card">
+      <p>Diese Seite ist nur für {who}.</p>
+      <p><Link to="/">Zur Übersicht</Link></p>
+    </div>
+  )
+}
+const PRAESIDIUM = 'das Präsidium'
+const FINANCE = 'das Präsidium und den Kassier'
+const FINANCE_READ = 'das Präsidium, den Kassier und die Rechnungsprüfer/innen'
+const only = (allowed: boolean, who: string, page: ReactElement) => allowed ? page : <OnlyFor who={who} />
 
 /** The API refused a request because the login was without the authenticator app (Auth:SecondFactor=Enforce). */
 function SecondFactorNotice() {
@@ -72,6 +92,7 @@ export default function App() {
   const information = /^\/datenschutzinformation(?:\/(\d+))?$/.exec(path)
   if (information) return <PrivacyInformation club={club} number={information[1]} />
   if (path === '/meine-angaben') return <CompleteData />
+  if (path === '/abmelden') return <StopMails club={club} />
   if (path === '/callback') return <Callback onUser={setUser} />
   if (!ready) return null
   if (!user)
@@ -84,27 +105,42 @@ export default function App() {
       </div>
     )
 
-  const links: [string, string, boolean][] = [
-    ['/', 'Übersicht', true],
-    // Everybody with a function needs it as well: the own account is linked to the member record there.
-    ['/mein-bereich', 'Mein Bereich', isMember(r) || isFinanceRead(r)],
-    ['/mitglieder', 'Mitglieder', isPraesidium(r)],
-    ['/antraege', 'Anträge', isPraesidium(r)],
-    ['/onboarding', 'Onboarding', isPraesidium(r)],
-    ['/uebernahme', 'Übernahme', isPraesidium(r)],
-    ['/beitraege', 'Beiträge', isFinance(r)],
-    ['/belege', 'Belege', isFinance(r)],
-    ['/kassa', 'Kassa', isFinanceRead(r)],
-    ['/pruefung', 'Prüfung', isFinanceRead(r)],
-    ['/funktionen', 'Funktionen & Meldungen', isPraesidium(r)],
-    ['/rechnungspruefer', 'Rechnungsprüfer/innen', isPraesidium(r)],
-    ['/sitzungen', 'Sitzungen', isPraesidium(r)],
-    ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
-    ['/inventar', 'Inventar', isPraesidium(r)],
-    ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
-    ['/datenschutz', 'Datenschutz', isFinance(r)],
-    ['/einstellungen', 'Einstellungen', isPraesidium(r)],
-    ['/hilfe', 'Hilfe', true],
+  // In groups, because a Präsidium member sees every page; a group without a visible page has no heading.
+  const groups: [string | null, [string, string, boolean][]][] = [
+    [null, [
+      ['/', 'Übersicht', true],
+      // Everybody with a function needs it as well: the own account is linked to the member record there.
+      ['/mein-bereich', 'Mein Bereich', isMember(r) || isFinanceRead(r)],
+      ['/aufgaben', 'Aufgaben', isFinance(r)],
+    ]],
+    ['Mitglieder', [
+      ['/mitglieder', 'Mitglieder', isPraesidium(r)],
+      ['/antraege', 'Anträge', isPraesidium(r)],
+      ['/onboarding', 'Onboarding', isPraesidium(r)],
+      ['/rundschreiben', 'Rundschreiben', isPraesidium(r)],
+      ['/zugaenge', 'Zugänge & DSGVO', isPraesidium(r)],
+    ]],
+    ['Finanzen', [
+      ['/beitraege', 'Beiträge', isFinance(r)],
+      ['/belege', 'Belege', isFinance(r)],
+      ['/kassa', 'Kassa', isFinanceRead(r)],
+      ['/pruefung', 'Rechnungsprüfung', isFinanceRead(r)],
+    ]],
+    ['Vereinsleitung', [
+      ['/sitzungen', 'Sitzungen', isPraesidium(r)],
+      ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
+      ['/funktionen', 'Funktionen & Meldungen', isPraesidium(r)],
+      ['/rechnungspruefer', 'Rechnungsprüfer/innen', isPraesidium(r)],
+      ['/uebergabe', 'Übergabe', isPraesidium(r)],
+    ]],
+    ['Verwaltung', [
+      ['/inventar', 'Inventar', isPraesidium(r)],
+      ['/papierarchiv', 'Papierarchiv', isPraesidium(r)],
+      ['/uebernahme', 'Übernahme', isPraesidium(r)],
+      ['/datenschutz', 'Datenschutz', isFinance(r)],
+      ['/einstellungen', 'Einstellungen', isPraesidium(r)],
+    ]],
+    [null, [['/hilfe', 'Hilfe', true]]],
   ]
 
   return (
@@ -118,7 +154,13 @@ export default function App() {
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
-        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={!['/antraege', '/datenschutz', '/funktionen'].includes(to)}>{label}</NavLink>)}
+        {groups.map(([title, links]) => [title, links.filter(l => l[2])] as const).filter(([, links]) => links.length > 0).map(([title, links], i) => (
+          <div key={title ?? i} className="nav-group" role="group" aria-label={title ?? undefined}>
+            {title && <p aria-hidden="true">{title}</p>}
+            {links.map(([to, label]) => <NavLink key={to} to={to} end={!['/antraege', '/datenschutz', '/funktionen', '/uebergabe', '/rundschreiben'].includes(to)}>{label}</NavLink>)}
+          </div>
+        ))}
+        <VideosNavLink roles={r} />
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -126,31 +168,33 @@ export default function App() {
         <SecondFactorNotice />
         <Routes>
           <Route path="/" element={<Dashboard roles={r} />} />
-          <Route path="/mitglieder" element={<Members />} />
-          {isPraesidium(r) && <>
-            <Route path="/antraege" element={<Applications />} />
-            <Route path="/antraege/:id" element={<ApplicationDetail />} />
-            <Route path="/onboarding" element={<Onboarding />} />
-            <Route path="/uebernahme" element={<Takeover />} />
-            <Route path="/funktionen/*" element={<Offices />} />
-            <Route path="/rechnungspruefer" element={<Auditors />} />
-          </>}
-          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/funktionen/*', '/rechnungspruefer'].map(p =>
-            <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
-          <Route path="/beitraege" element={<Fees />} />
-          <Route path="/belege" element={<Receipts />} />
-          <Route path="/kassa" element={<Cash canWrite={isFinance(r)} canClose={isPraesidium(r)} />} />
-          <Route path="/pruefung" element={<Audit canAudit={r.includes('rechnungspruefer')} canAnswer={isFinance(r)} />} />
-          <Route path="/sitzungen" element={<Meetings />} />
-          <Route path="/beschluesse" element={<Resolutions />} />
-          <Route path="/inventar" element={<Inventory />} />
-          <Route path="/inventar/:id" element={<Inventory />} />
+          <Route path="/mitglieder" element={only(isPraesidium(r), PRAESIDIUM, <Members />)} />
+          <Route path="/antraege" element={only(isPraesidium(r), PRAESIDIUM, <Applications />)} />
+          <Route path="/antraege/:id" element={only(isPraesidium(r), PRAESIDIUM, <ApplicationDetail />)} />
+          <Route path="/onboarding" element={only(isPraesidium(r), PRAESIDIUM, <Onboarding />)} />
+          <Route path="/uebernahme" element={only(isPraesidium(r), PRAESIDIUM, <Takeover />)} />
+          <Route path="/papierarchiv" element={only(isPraesidium(r), PRAESIDIUM, <Archive />)} />
+          <Route path="/funktionen/*" element={only(isPraesidium(r), PRAESIDIUM, <Offices />)} />
+          <Route path="/uebergabe/*" element={only(isPraesidium(r), PRAESIDIUM, <Handover />)} />
+          <Route path="/rechnungspruefer" element={only(isPraesidium(r), PRAESIDIUM, <Auditors />)} />
+          <Route path="/rundschreiben/*" element={only(isPraesidium(r), PRAESIDIUM, <CircularMails />)} />
+          <Route path="/beitraege" element={only(isFinance(r), FINANCE, <Fees praesidium={isPraesidium(r)} />)} />
+          <Route path="/belege" element={only(isFinance(r), FINANCE, <Receipts />)} />
+          <Route path="/kassa" element={only(isFinanceRead(r), FINANCE_READ, <Cash canWrite={isFinance(r)} canClose={isPraesidium(r)} />)} />
+          <Route path="/pruefung" element={only(isFinanceRead(r), FINANCE_READ, <Audit canAudit={r.includes('rechnungspruefer')} canAnswer={isFinance(r)} />)} />
+          <Route path="/sitzungen" element={only(isPraesidium(r), PRAESIDIUM, <Meetings />)} />
+          <Route path="/beschluesse" element={only(isPraesidium(r), PRAESIDIUM, <Resolutions />)} />
+          {/* For everybody: a member sees the own tasks there, and the mail about a task links to it. */}
+          <Route path="/aufgaben" element={<Tasks praesidium={isPraesidium(r)} />} />
+          <Route path="/inventar" element={only(isPraesidium(r), PRAESIDIUM, <Inventory />)} />
+          <Route path="/inventar/:id" element={only(isPraesidium(r), PRAESIDIUM, <Inventory />)} />
           <Route path="/mein-bereich" element={<MyArea />} />
-          <Route path="/zugaenge" element={<AccountLinks />} />
-          <Route path="/datenschutz/*" element={isFinance(r) ? <Privacy praesidium={isPraesidium(r)} /> : <p>Diese Seite ist nur für das Präsidium.</p>} />
-          <Route path="/einstellungen" element={<Settings />} />
+          <Route path="/zugaenge" element={only(isPraesidium(r), PRAESIDIUM, <AccountLinks />)} />
+          <Route path="/datenschutz/*" element={only(isFinance(r), FINANCE, <Privacy praesidium={isPraesidium(r)} />)} />
+          <Route path="/einstellungen" element={only(isPraesidium(r), PRAESIDIUM, <Settings />)} />
           <Route path="/hilfe" element={<Help roles={r} />} />
           <Route path="/hilfe/:id" element={<Help roles={r} />} />
+          <Route path="/videos" element={<Videos roles={r} />} />
         </Routes>
       </main>
     </div>

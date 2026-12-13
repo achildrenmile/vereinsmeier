@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using MimeKit;
 using Vereinsmeier.Api.Cash;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
@@ -129,7 +128,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
     {
         if (!input.RecordedLater)
         {
-            if (input.ResolutionId is not { } id || await db.Resolutions.FindAsync([id], ct) is not { } r)
+            if (input.ResolutionId is not { } id || await ResolutionLookup.FindAsync(db, id, ResolutionUse.HistoricalSource, ct) is not { } r)
             {
                 errors.Add("Bitte den Beschluss der Bestellung wählen.");
                 return;
@@ -151,7 +150,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
         }
         term.AppointedOn = on;
         if (on > today) errors.Add("Das Datum der Bestellung liegt in der Zukunft.");
-        if (await db.Resolutions.MinAsync(r => (DateOnly?)r.Date, ct) is { } first && on >= first)
+        if (await db.Resolutions.Where(r => !r.Historic).MinAsync(r => (DateOnly?)r.Date, ct) is { } first && on >= first)
             errors.Add($"Ab {first:dd.MM.yyyy} gibt es ein Beschlussregister. Bitte den Beschluss der Bestellung wählen.");
     }
 
@@ -249,7 +248,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
             if (inForce)
             {
                 if (conflict is null) valid.Add(t.PersonKey);
-                if (t.MemberId is { } id && !linked.Contains(id)) hints.Add("Noch kein Zugriff: Das Login-Konto ist nicht mit dem Mitglied verknüpft.");
+                if (t.MemberId is { } id && !linked.Contains(id)) hints.Add("Noch kein Zugriff: Der Zugang ist nicht mit dem Mitglied verknüpft.");
                 if (lastDay.AddDays(-club.Value.Auditors.ReminderDays) <= today && !person.Any(x => x.StartsOn > t.StartsOn)) endingSoon.Add(t.PersonKey);
                 if (ChangeHint(AuditorRules.ConsecutiveTerms(t, person, assemblies), club.Value.Auditors.ChangeHintAfterTerms, endingSoon.Contains(t.PersonKey)) is { } change) hints.Add(change);
             }
@@ -273,7 +272,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
             if (d.StatementOverdue(today)) warnings.Add($"Die Einnahmen-Ausgaben-Rechnung {d.Year} war bis {d.StatementDue:dd.MM.yyyy} fällig (§ 21 VerG).");
             if (d.AuditOverdue(today)) warnings.Add($"Die Rechnungsprüfung {d.Year} war bis {d.AuditDue:dd.MM.yyyy} fällig (§ 21 VerG).");
         }
-        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Rollen von Rechnungsprüfer/innen sind im Login-System zu vergeben oder zu entziehen.");
+        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Rollen von Rechnungsprüfer/innen sind im Zugang zu vergeben oder zu entziehen.");
         return new(AuditorRules.Minimum, valid.Count, club.Value.Auditors.TermYears, warnings, lastYear, terms);
     }
 
@@ -346,6 +345,5 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
     internal static Task LockAsync(VereinsDb db, CancellationToken ct) => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey})", ct);
 
     private static string? NormalizeEmail(string? email) =>
-        MailboxAddress.TryParse(email?.Trim(), out var parsed) && parsed.Address.IndexOf('@') > 0 && !parsed.Address.EndsWith('@') && parsed.Address.Length <= 200
-            ? parsed.Address.ToLowerInvariant() : null;
+        EmailAddress.Normalize(email) is { Length: <= 200 } address ? address : null;
 }

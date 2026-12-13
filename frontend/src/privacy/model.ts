@@ -15,7 +15,8 @@ export type Processor = {
   thirdCountry: boolean | null; safeguards: string; agreementDate: string | null; agreementUrl: string | null; hasAgreementFile: boolean
   activityIds: string[]; endedOn: string | null; releasedAt: string | null; releasedBy: string | null; missing: string[]; updatedAt: string
 }
-export type ServiceState = { key: string; name: string; allowed: boolean; missing: string[] }
+export type ProcessorTemplate = { name: string; purpose: string; dataCategories: string; place: string; thirdCountry: boolean; safeguards: string; recipient: string; retention: string; sources: string }
+export type ServiceState = { key: string; name: string; allowed: boolean; missing: string[]; template: ProcessorTemplate | null }
 
 export type RequestKind = 'Access' | 'Rectification' | 'Erasure' | 'Restriction' | 'Portability' | 'Objection' | 'ConsentWithdrawal'
 export type Outcome = 'Fulfilled' | 'PartlyFulfilled' | 'Refused'
@@ -48,7 +49,7 @@ export type Change = { at: string; actor: string; action: string; changes: Recor
 export type Information = { number: number; text: string; publishedOn: string }
 export type InformationItem = Information & { resolutionLabel: string | null; publishedBy: string; declarations: number }
 export type ConsentText = { id: string; version: string; statutesText: string; privacyText: string; photoText: string; recordedAt: string; recordedBy: string }
-export type PrivacySettings = { controllerDetails: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; requestRetentionMonths: number }
+export type PrivacySettings = { controllerDetails: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; requestRetentionMonths: number; reviewReminderMonths: number }
 export type PhotoConsent = { memberId: string; state: 'None' | 'Given' | 'Withdrawn'; since: string }
 
 export const kindText: Record<RequestKind, string> = {
@@ -61,8 +62,8 @@ export const kindHint: Record<RequestKind, string> = {
   Erasure: 'Die Vorschau zeigt, was gelöscht werden kann und was bleiben muss.',
   Restriction: 'Die App sperrt die Daten nicht automatisch. Halte in der Antwort fest, welche Daten der Verein bis wann nicht verwendet.',
   Portability: 'Der Export ist maschinenlesbar (JSON).',
-  Objection: 'Ein Widerspruch betrifft Verarbeitungen auf Basis eines berechtigten Interesses. Prüf, ob es zwingende Gründe gibt, und begründe die Entscheidung.',
-  ConsentWithdrawal: 'Ein Widerruf gilt ab sofort. Die Foto-Einwilligung eines Mitglieds kannst du hier direkt widerrufen.',
+  Objection: 'Ein Widerspruch betrifft Verarbeitungen auf Basis eines berechtigten Interesses. Prüf, ob es zwingende Gründe gibt, und begründe die Entscheidung. Rundschreiben kannst du hier direkt abstellen; bei Werbung ist keine Abwägung möglich.',
+  ConsentWithdrawal: 'Ein Widerruf gilt ab sofort. Die Einwilligungen eines Mitglieds zu Fotos und zu Werbung kannst du hier direkt widerrufen.',
 }
 export const outcomeText: Record<Outcome, string> = { Fulfilled: 'erfüllt', PartlyFulfilled: 'teilweise erfüllt', Refused: 'abgelehnt' }
 export const riskText: Record<Risk, [string, Tone]> = {
@@ -74,3 +75,17 @@ export const dateTime = (t: string | null) => t
 
 /** Now as the value of a datetime-local input, in Austrian time. */
 export const nowLocal = () => new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 16).replace(' ', 'T')
+
+export type ReviewFact = { text: string; attention: boolean }
+export type ReviewItem = {
+  key: string; title: string; question: string; link: string | null; done: boolean; note: string | null; doneAt: string | null; doneBy: string | null; facts: ReviewFact[]
+}
+export type ReviewAssessment = { id: string; kind: 'DataProtectionOfficer' | 'ImpactAssessment' | 'NewProcessing'; label: string; subject: string | null; decision: 'Needed' | 'NotNeeded' | null; reason: string }
+export type Review = {
+  id: string; number: number; startedAt: string; startedBy: string; completed: boolean; completedOn: string | null; completedBy: string | null; validUntil: string | null
+  items: ReviewItem[]; backupTestedOn: string | null; backupNote: string | null; assessments: ReviewAssessment[]
+  suggestions: { subject: string; reason: string; assessed: boolean }[]; open: string[]; summary: string | null
+}
+export type ReviewListItem = { id: string; number: number; startedOn: string; completed: boolean; completedOn: string | null; completedBy: string | null; validUntil: string | null }
+export type ReviewStatus = { state: 'Never' | 'Current' | 'Due'; lastCompletedOn: string | null; validUntil: string | null; draftId: string | null; message: string; security: SecurityCheck[] }
+export type SecurityCheck = { kind: 'SecurityTest' | 'Hardening'; label: string; doneOn: string | null; validUntil: string | null; overdue: boolean; note: string | null; recordedAt: string | null; recordedBy: string | null; message: string }

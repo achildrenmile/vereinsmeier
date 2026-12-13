@@ -4,19 +4,36 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Archive;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
+using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
+using Vereinsmeier.Api.Handover;
 using Vereinsmeier.Api.Inventory;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
+using Vereinsmeier.Api.Recognition;
 using Vereinsmeier.Api.Takeover;
+using Vereinsmeier.Api.Tasks;
+
+// Reads one PDF in a process of its own, see PdfContent.
+if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
+if (args is [ArchivePdf.Argument, var page, var archivePixels]) return await ArchivePdf.RunAsync(page, archivePixels);
+// Decodes one uploaded picture in a process of its own, see ImageContent.
+if (args is [ImageContent.Argument, var edge, var quality, var sourcePixels]) return await ImageContent.RunAsync(edge, quality, sourcePixels);
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.AddServerHeader = false;
+    // Enough for every JSON request; endpoints that take files have their own limit.
+    o.Limits.MaxRequestBodySize = RequestLimits.Default;
+});
 
 builder.Services.Configure<ClubOptions>(o =>
 {
@@ -25,11 +42,13 @@ builder.Services.Configure<ClubOptions>(o =>
     section.Bind(o);
     if (section.GetSection("FeeCategories").Exists()) o.FeeCategories = section.GetSection("FeeCategories").Get<List<FeeCategoryOption>>()!;
     OfficeEndpoints.BindFunctions(o.Offices, section);
+    if (section.GetSection("Handover:StandardItems").Exists()) o.Handover.StandardItems = section.GetSection("Handover:StandardItems").Get<List<StandardHandoverItem>>()!;
     if (section.GetSection("DunningLevels").Exists()) o.DunningLevels = section.GetSection("DunningLevels").Get<List<DunningLevelOption>>()!;
     ClubBranding.Apply(o);
 });
 builder.Services.AddClubSettings();
 builder.Services.AddHostedService<BrandingCheck>();
+builder.Services.AddHostedService<FixedQuorumCheck>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActor, HttpActor>();
@@ -38,15 +57,18 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
     .UseNpgsql(builder.Configuration.GetConnectionString("Db"))
     .UseSnakeCaseNamingConvention()
     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+builder.Services.AddSingleton<Vereinsmeier.Api.Help.HelpVideoStore>();
 builder.Services.AddScoped<MemberService>();
-builder.Services.AddScoped<ResolutionService>();
+builder.Services.AddScoped<ResolutionService>().AddScoped<DirectResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
-builder.Services.AddScoped<FeeService>();
-builder.Services.AddScoped<CashService>();
+builder.Services.AddScoped<AssemblyInvitationService>();
+builder.Services.AddScoped<FeeService>().AddFeePeople();
+builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>().AddScoped<ExpenseApprovalService>();
 builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
-builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<InventoryService>().AddInventoryEditing();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
+builder.Services.AddOptions<ClubOptions>().PostConfigure<IConfiguration>((o, c) => o.Archive.RenderPath ??= Path.Combine(c["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier"), "archive-work"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
 builder.Services.AddDataProtection()
     .SetApplicationName("vereinsmeier")
@@ -59,6 +81,7 @@ builder.Services.AddReceiptOcr(builder.Configuration);
 builder.Services.AddScoped<InventoryPhotoService>();
 builder.Services.AddSingleton<ReceiptMailbox>();
 builder.Services.AddScoped<AccountLinkService>();
+builder.Services.AddScoped<LoginRemovalService>();
 builder.Services.AddScoped<SelfService>();
 builder.Services.AddScoped<RetentionService>();
 
@@ -76,8 +99,9 @@ if (role is "worker" or "all")
     builder.Services.AddHostedService<CircularClosingWorker>();
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
-builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors();
-builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy();
+builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors().AddHandover();
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails().AddTasks().AddArchive(runWorker: role is "worker" or "all")
+    .AddRecognition(builder.Configuration, runWorker: role is "worker" or "all");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -110,28 +134,14 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 var app = builder.Build();
 ClubTime.UseZone(app.Configuration["Club:TimeZone"]);
 
+if (role is "api" or "all" && !app.Services.GetRequiredService<TrustedProxies>().IsConfigured)
+    app.Logger.LogWarning("RateLimit:TrustedProxies is not set. Set the addresses or networks of the reverse proxy, so that only "
+        + "the proxy names the client address for the rate limits (README).");
+
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
-    // Rejected input is an ordinary answer, not a crash; visitors must not be able to fill the error log with it.
-    SuppressDiagnosticsCallback = c => c.Exception is DomainException or BadHttpRequestException,
-    ExceptionHandler = async ctx =>
-    {
-        var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-        if (ex is BadHttpRequestException bad)
-        {
-            ctx.Response.StatusCode = bad.StatusCode;
-            await ctx.Response.WriteAsJsonAsync(new { error = "Ungültige Anfrage." });
-            return;
-        }
-        if (ex is DomainException)
-        {
-            ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
-            return;
-        }
-        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        await ctx.Response.WriteAsJsonAsync(new { error = "Interner Fehler." });
-    },
+    SuppressDiagnosticsCallback = c => ApiErrors.IsExpected(c.Exception),
+    ExceptionHandler = ApiErrors.WriteAsync,
 });
 app.Use(async (ctx, next) =>
 {
@@ -141,7 +151,11 @@ app.Use(async (ctx, next) =>
         h.XContentTypeOptions = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
         h.XFrameOptions = "DENY";
-        if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
+        // The API never answers with a page; if a browser opens a file of it directly, nothing in it may run or be embedded.
+        h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+        h["Cross-Origin-Resource-Policy"] = "same-origin";
+        // Nothing of the API is kept, except where an endpoint sets its own rule (the help clips, which are not secret and large).
+        if (ctx.Request.Path.StartsWithSegments("/api") && Microsoft.Extensions.Primitives.StringValues.IsNullOrEmpty(h.CacheControl)) h.CacheControl = "no-store";
         return Task.CompletedTask;
     });
     await next();
@@ -152,11 +166,16 @@ app.UseAuthorization();
 
 app.MapGet("/healthz", () => Results.Ok("ok")).AllowAnonymous();
 
-var api = app.MapGroup("/api");
+var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.CheckYear);
 api.MapMemberLifecycle();
-api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover();
+api.MapApplicationIntake().MapAdmission().MapOnboarding().MapTakeover().MapArchive();
 api.MapGovernance();
+api.MapAssemblyInvitations();
 api.MapPrivacy();
+api.MapCircularMails();
+api.MapTasks();
+Vereinsmeier.Api.Help.HelpVideoEndpoints.MapHelpVideos(api);
+api.MapRecognition();
 
 // Members
 var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);
@@ -170,22 +189,28 @@ members.MapPost("/{id:guid}/admit", async (Guid id, AdmitInput input, MemberServ
 members.MapPost("/{id:guid}/reject", async (Guid id, ResolutionRef input, MemberService s, CancellationToken ct) =>
     MemberDto.From(await s.RejectAsync(id, input.ResolutionId, ct)));
 members.MapPost("/{id:guid}/exit", async (Guid id, ExitInput input, MemberService s, CancellationToken ct) =>
-    MemberDto.From(await s.ExitAsync(id, input.Reason, input.Date, input.ResolutionId, ct)));
+    MemberDto.From(await s.ExitAsync(id, input.Reason, input.Date, input.ResolutionId, ct, input.Ground)));
 
 // Resolutions
 var resolutions = api.MapGroup("/resolutions").RequireAuthorization(Policies.Praesidium);
-resolutions.MapGet("/", async (VereinsDb db, CancellationToken ct) =>
-    (await db.Resolutions.OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
-resolutions.MapPost("/", async (ResolutionInput input, ResolutionService s, CancellationToken ct) =>
+// Taken-over resolutions are listed only for the places where an old decision is the real source (?historic=true).
+resolutions.MapGet("/", async (VereinsDb db, bool? historic, CancellationToken ct) =>
+    (await db.Resolutions.Where(r => historic == true || !r.Historic).OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToListAsync(ct)).Select(ResolutionDto.From));
+resolutions.MapPost("/", async (DirectResolutionInput input, DirectResolutionService s, CancellationToken ct) =>
     ResolutionDto.From(await s.RecordAsync(input, ct)));
 
 // Meetings
 var meetings = api.MapGroup("/meetings").RequireAuthorization(Policies.Praesidium);
-meetings.MapGet("/", async (VereinsDb db, CancellationToken ct) => await db.Meetings.OrderByDescending(m => m.StartsAt).ToListAsync(ct));
+meetings.MapGet("/", async (VereinsDb db, GovernanceService s, CancellationToken ct) =>
+{
+    var list = await db.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).ToListAsync(ct);
+    foreach (var m in list) await s.WithInvitedCountAsync(m, ct);
+    return list;
+});
 meetings.MapPost("/", async (MeetingInput input, GovernanceService s, CancellationToken ct) => await s.CreateAsync(input, ct));
 meetings.MapGet("/{id:guid}/invitation-preview", async (Guid id, VereinsDb db, GovernanceService s, CancellationToken ct) =>
     await db.Meetings.FindAsync([id], ct) is { } m
-        ? Results.Ok(new { text = s.InvitationText(m), invitees = (await s.InviteesAsync(m, ct)).Count })
+        ? Results.Ok(new { text = s.InvitationText(m, await MeetingAgenda.LinesAsync(db, m, ct)), invitees = (await s.InviteesAsync(m, ct)).Count })
         : Results.NotFound());
 meetings.MapPost("/{id:guid}/invite", async (Guid id, GovernanceService s, CancellationToken ct) => await s.InviteAsync(id, ct));
 meetings.MapPut("/{id:guid}/attendance", async (Guid id, List<Guid> present, GovernanceService s, CancellationToken ct) => await s.SetAttendanceAsync(id, present, ct));
@@ -231,7 +256,7 @@ fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEn
     stream.Position = 0;
     await y.RecordStatementBalancesAsync(Camt053.ParseClosingBalances(stream), ct);
     return result;
-}).DisableAntiforgery();
+}).DisableAntiforgery().WithMetadata(RequestLimits.File(Camt053.MaxBytes));
 fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
     await db.BankTransactions.Where(BankCredits.Unassigned).OrderBy(t => t.BookingDate).ToListAsync(ct));
 fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput input, FeeService s, CancellationToken ct) =>
@@ -239,27 +264,26 @@ fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput 
     await s.AssignAsync(id, input.ClaimId, ct);
     return Results.NoContent();
 });
-fees.MapGet("/termination-suggestions", async (FeeService s, TimeProvider clock, CancellationToken ct) =>
-    await s.TerminationSuggestionsAsync(ClubTime.Today(clock), ct));
-api.MapPaymentEndpoints();
+api.MapPaymentEndpoints().MapFeePeople();
 
 // Receipts
 var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
 receipts.MapGet("/", async (VereinsDb db, ReceiptStatus? status, CancellationToken ct) =>
     await db.Receipts.Where(r => status == null || r.Status == status).OrderByDescending(r => r.ReceivedAt).ToListAsync(ct));
+// A suggestion only: nothing is booked or confirmed by it.
+receipts.MapGet("/category-suggestion", (string? supplier, VereinsDb db, CancellationToken ct) => CategorySuggestions.SuggestAsync(db, supplier, ct));
+// Address only, never the password. The login of the mailbox is the address when it contains an "@".
+receipts.MapGet("/mailbox", (IOptions<MailOptions> o) =>
+    Results.Ok(new { address = o.Value.ReceiptImapHost != "" && o.Value.ReceiptImapUser.Contains('@') ? o.Value.ReceiptImapUser : null }));
 receipts.MapPost("/", async (IFormFile file, string? note, ReceiptService s, ICurrentActor actor, CancellationToken ct) =>
 {
     using var ms = new MemoryStream();
     await file.CopyToAsync(ms, ct);
     var r = await s.IngestAsync(new IncomingFile(file.FileName, file.ContentType, ms.ToArray()), ReceiptSource.Upload, actor.Name, note, ct);
     return r.Rejected is not null ? Results.UnprocessableEntity(new { error = r.Rejected }) : Results.Ok(new { r.Receipt, r.Duplicate });
-}).DisableAntiforgery();
+}).DisableAntiforgery().WithMetadata(RequestLimits.File(ReceiptService.MaxSize));
 receipts.MapGet("/{id:guid}/file", async (Guid id, VereinsDb db, IFileStore store, CancellationToken ct) =>
-{
-    var r = await db.Receipts.FindAsync([id], ct);
-    if (r is null || await store.OpenAsync(r.StorageKey, ct) is not { } stream) return Results.NotFound();
-    return Results.File(stream, r.ContentType, r.FiledName is null ? r.OriginalFileName : Path.GetFileName(r.FiledName));
-});
+    await ReceiptFiles.ServeAsync(await db.Receipts.FindAsync([id], ct), store, ct));
 receipts.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmInput input, ReceiptService s, CancellationToken ct) => await s.ConfirmAsync(id, input, ct));
 receipts.MapPost("/{id:guid}/reject", async (Guid id, ReceiptService s, CancellationToken ct) => await s.RejectAsync(id, ct));
 
@@ -271,27 +295,19 @@ cashRead.MapGet("/accounts", async (HttpContext http, VereinsDb db, Cancellation
     var max = AuditorAuthorization.MaxYear(http);
     return await db.CashAccounts.Where(a => max == null || a.OpeningDate.Year <= max).OrderBy(a => a.Name).ToListAsync(ct);
 }).FiscalYear(FiscalYearFrom.AnyTerm);
-cash.MapPost("/accounts", async (CashAccount input, VereinsDb db, CancellationToken ct) =>
-{
-    var a = new CashAccount { Name = input.Name, Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
-    if (a.IsMainBank && a.Kind != AccountKind.Bank) throw new DomainException("Nur ein Bankkonto kann das Hauptkonto sein.");
-    if (a.IsMainBank && await db.CashAccounts.AnyAsync(x => x.IsMainBank, ct)) throw new DomainException("Es gibt bereits ein Hauptbankkonto.");
-    db.CashAccounts.Add(a);
-    await db.SaveChangesAsync(ct);
-    return a;
-});
+cash.MapPost("/accounts", async (CashAccount input, CashService s, CancellationToken ct) => await s.AddAccountAsync(input, ct));
 cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
     await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct)).FiscalYear(FiscalYearFrom.Query);
-cash.MapPost("/entries", async (EntryInput input, CashService s, CancellationToken ct) => await s.AddAsync(input, ct));
-cash.MapPost("/entries/{id:guid}/approve", async (Guid id, CashService s, CancellationToken ct) => await s.ApproveAsync(id, ct));
-cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, CashService s, CancellationToken ct) =>
+cash.MapPost("/entries", async (EntryInput input, ReceiptLinkService s, CancellationToken ct) => await s.AddEntryAsync(input, ct));
+cash.MapPost("/entries/{id:guid}/categorize", async (Guid id, CategorizeInput input, ReceiptLinkService s, CancellationToken ct) =>
     await s.CategorizeAsync(id, input.Category, input.ReceiptId, ct));
 cashRead.MapGet("/years/{year:int}/report", async (int year, CashService s, CancellationToken ct) => await s.ReportAsync(year, ct));
 cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, CancellationToken ct) =>
     Results.File(await s.ExportCsvAsync(year, ct), "text/csv; charset=utf-8", $"kassabuch-{year}.csv"));
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
-api.MapCashAudit().MapAuditors().MapOffices();
+api.MapCashAudit().MapAuditors().MapOffices().MapHandover();
+api.MapReceiptLinks().MapExpenseApprovals();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
@@ -315,6 +331,7 @@ inventory.MapGet("/{id:guid}/label.png", async (Guid id, VereinsDb db, IConfigur
         ? Results.File(InventoryService.LabelQr(cfg["PublicUrl"] ?? "http://localhost:5173", item), "image/png")
         : Results.NotFound());
 inventory.MapInventoryPhotos();
+api.MapInventoryEditing();
 inventory.MapGet("/overdue", async (InventoryService s, CancellationToken ct) => await s.OverdueAsync(ct));
 inventory.MapGet("/checks-due", async (InventoryService s, int? days, CancellationToken ct) => await s.ChecksDueAsync(days ?? 30, ct));
 
@@ -336,14 +353,16 @@ if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))
 {
     using var scope = app.Services.CreateScope();
     await DatabaseAccounts.MigrateAsync(scope.ServiceProvider.GetRequiredService<VereinsDb>(), app.Configuration, app.Logger);
-    if (role == "migrate") return;
+    if (role == "migrate") return 0;
 }
 
 app.Run();
+return 0;
 
 public sealed record AdmitInput(Guid ResolutionId, MemberType Type);
 public sealed record ResolutionRef(Guid ResolutionId);
-public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId);
+/// <param name="Ground">Why the club ends the membership; mandatory for arrears and expulsion.</param>
+public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId, string? Ground = null);
 public sealed record FeeRunInput(DateOnly DueDate);
 public sealed record AssignInput(Guid ClaimId);
 public sealed record MotionInput(Guid? MemberId, string Title, string Text);
@@ -358,9 +377,11 @@ public sealed record MemberDto(Guid Id, int? Number, string FirstName, string La
         m.Type.ToString(), m.Status.ToString(), m.FeeCategory, m.AppliedOn, m.EntryDate, m.ExitDate, m.TakenOverAt, m.TakenOverBy);
 }
 
-public sealed record ResolutionDto(Guid Id, string Label, string Body, DateOnly Date, string Title, int Yes, int No, int Abstain, string Outcome, bool CastingVoteUsed)
+public sealed record ResolutionDto(Guid Id, string Label, string Body, DateOnly Date, string Title, int Yes, int No, int Abstain, string Outcome, bool CastingVoteUsed,
+    Guid? MeetingId, string Kind, List<Guid> MemberIds)
 {
-    public static ResolutionDto From(Resolution r) => new(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Yes, r.No, r.Abstain, r.Outcome.ToString(), r.CastingVoteUsed);
+    public static ResolutionDto From(Resolution r) => new(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Yes, r.No, r.Abstain, r.Outcome.ToString(), r.CastingVoteUsed,
+        r.MeetingId, r.Kind.ToString(), r.MemberIds);
 }
 
 public partial class Program;

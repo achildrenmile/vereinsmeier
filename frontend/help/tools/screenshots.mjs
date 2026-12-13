@@ -7,7 +7,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Browser, sleep } from './cdp.mjs'
+import { Browser, signIn, sleep } from './cdp.mjs'
 
 const arg = (name, fallback) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : fallback }
 const web = arg('web', 'http://localhost:5173'), password = arg('password', 'dev-only'), only = arg('only', '')?.split(',').filter(Boolean)
@@ -25,15 +25,8 @@ const SHOTS = [
 const browser = await Browser.launch(work)
 const sessions = new Map()
 async function signedIn(user) {
-  if (sessions.has(user)) return sessions.get(user)
-  const p = await browser.person(user); await p.goto(web + '/')
-  await p.click('Anmelden', { css: '.login' })
-  await p.wait(`!!document.querySelector('#username')`, 60000, 'login page')
-  await p.eval(`document.querySelector('#username').focus()`); await p.send('Input.insertText', { text: user })
-  await p.eval(`document.querySelector('#password').focus()`); await p.send('Input.insertText', { text: password })
-  await p.clickExpr(`document.querySelector('#kc-login')`, 'login button')
-  await p.wait(`location.origin === ${JSON.stringify(web)} && !!document.querySelector('.shell')`, 60000, 'app after login')
-  sessions.set(user, p); return p
+  if (!sessions.has(user)) sessions.set(user, await signIn(browser, web, user, password))
+  return sessions.get(user)
 }
 try {
   for (const s of SHOTS.filter(s => !only?.length || only.includes(s.file))) {

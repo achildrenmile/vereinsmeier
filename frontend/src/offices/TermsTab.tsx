@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, date, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import NewTerm from './NewTerm'
-import { endReasons, type EndReason, type OfficeChange, type OfficeOverview, type OfficeTerm } from './model'
+import { endReasons, roleName, type EndReason, type OfficeChange, type OfficeOverview, type OfficeTerm } from './model'
 import { AdoptedResolution } from './shared'
 
 const stateText: Record<OfficeTerm['state'], [string, 'ok' | 'neutral' | 'warn' | 'bad']> = {
@@ -47,8 +47,8 @@ export default function TermsTab() {
         <ErrorBox error={actionError ?? error} />
       </Card>
 
-      {roles.length > 0 && <Card title="Rollen im Login-System">
-        <p className="muted">Die App vergibt und entzieht keine Rollen. Bitte die Rolle im Login-System ändern und hier abhaken.</p>
+      {roles.length > 0 && <Card title="Rollen im Zugang">
+        <p className="muted">Die App vergibt und entzieht keine Rollen. Bitte die Rolle im Zugang ändern und hier abhaken.</p>
         {roles.map(t => <RoleItem key={t.id} t={t} onDone={reload} />)}
       </Card>}
 
@@ -97,7 +97,7 @@ function RoleItem({ t, onDone }: { t: OfficeTerm; onDone: () => void }) {
   const grant = t.roleSuggestion === 'grant'
   return (
     <div className="choice">
-      <div>{t.name}: Rolle „{t.role}“ {grant ? 'vergeben' : 'entziehen'}<br /><span className="muted">{t.function}</span></div>
+      <div>{t.name}: Rolle „{roleName(t.role ?? '')}“ {grant ? 'vergeben' : 'entziehen'}<br /><span className="muted">{t.function}</span></div>
       <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/offices/${t.id}/role-${grant ? 'granted' : 'withdrawn'}`))}>{grant ? 'Ist vergeben' : 'Ist entzogen'}</button>
       <ErrorBox error={error} />
     </div>

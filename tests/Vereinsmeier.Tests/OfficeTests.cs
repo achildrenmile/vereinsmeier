@@ -504,11 +504,24 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Contains("Neugasse 2", (await app.JsonAsync(Get, $"/api/authority-reports/{report.GetProperty("id").GetGuid()}/text", P)).GetProperty("text").GetString());
         Assert.DoesNotContain("gasse", string.Join("", await app.InScopeAsync((_, db) => db.AuditEntries.Select(a => a.Changes).ToListAsync())));
 
-        // The flag at the resolution creates the report; a title alone is only a hint.
-        await RefusedAsync(app, Post, "/api/resolutions", new { body = "Praesidium", title = "Statuten", text = "x", yes = 3, no = 0, abstain = 0, changesStatutes = true }, "Generalversammlung");
-        await OkAsync(app, Post, "/api/resolutions", new { body = "GeneralAssembly", title = "Statuten", text = "x", yes = 1, no = 3, abstain = 0, changesStatutes = true });
+        // The kind of the resolution creates the report; a title alone is only a hint.
+        var assembly = await app.InScopeAsync(async (_, db) =>
+        {
+            var present = Enumerable.Range(801, 4).Select(i => { var m = OnboardingApp.Member(i, "Person", $"Nummer{i}", $"p{i}@example.org"); m.Type = MemberType.Ordinary; return m; }).ToList();
+            var m = new Meeting
+            {
+                Body = ResolutionBody.GeneralAssembly, StartsAt = app.Clock.Now.AddHours(-1), InvitationSentAt = app.Clock.Now.AddDays(-30), PresentMemberIds = present.Select(p => p.Id).ToList(),
+            };
+            db.Members.AddRange(present);
+            db.Meetings.Add(m);
+            await db.SaveChangesAsync();
+            return m.Id;
+        });
+        Task ResolveAsync(string title, int yes, int no) =>
+            OkAsync(app, Post, $"/api/meetings/{assembly}/resolutions", new { title, text = "x", yes, no, abstain = 0, kind = "StatuteChange" });
+        await ResolveAsync("Statuten", 2, 2);
         Assert.Single(await ReportsAsync(app));
-        await OkAsync(app, Post, "/api/resolutions", new { body = "GeneralAssembly", title = "Änderung der Statuten", text = "x", yes = 3, no = 0, abstain = 0, changesStatutes = true });
+        await ResolveAsync("Änderung der Statuten", 3, 0);
         var other = await ResolutionAsync(app, title: "Neue Statuten");
         var all = await app.JsonAsync(Get, "/api/authority-reports", P);
         Assert.Equal(other, Assert.Single(all.GetProperty("statutesCandidates").EnumerateArray()).GetProperty("resolutionId").GetGuid());
@@ -684,7 +697,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await OkAsync(app, Delete, $"/api/offices/{id}");
 
         var changes = await ChangesAsync(app);
-        Assert.Equal(["Fehleintrag gelöscht", "Ende zurückgenommen, die Funktion läuft wieder", "Ende eingetragen", "Login-Rolle als vergeben eingetragen", "Erfasst"], Whats(changes));
+        Assert.Equal(["Fehleintrag gelöscht", "Ende zurückgenommen, die Funktion läuft wieder", "Ende eingetragen", "Rolle im Zugang als vergeben eingetragen", "Erfasst"], Whats(changes));
         Assert.All(changes, c => Assert.Equal(("Anna Musterfrau", "Präsident"), (c.GetProperty("name").GetString(), c.GetProperty("function").GetString())));
         (string?, string?) Field(int i, string name) => changes[i].GetProperty("fields").EnumerateArray().Where(f => f.GetProperty("field").GetString() == name)
             .Select(f => (f.GetProperty("from").GetString(), f.GetProperty("to").GetString())).Single();
@@ -791,7 +804,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await CreateAsync(app, new(bert.Id, "Präsident", OfficeAppointment.Elected, null, true, new(2018, 3, 1), new(2018, 3, 1), new(2023, 3, 1), EndedOn: new(2023, 3, 1), EndReason: OfficeEndReason.EndOfTerm));
 
         Assert.Contains(await WarningsAsync(app), w => w.Contains("haben 2 Personen. Bei Stimmengleichheit entscheidet niemand"));
-        object Tie(bool? chair) => new { body = "Praesidium", title = "Patt", text = "x", yes = 1, no = 1, abstain = 0, chairVotedYes = chair };
+        object Tie(bool? chair) => new { body = "Praesidium", title = "Patt", text = "x", yes = 1, no = 1, abstain = 0, chairVotedYes = chair, reason = "keine Sitzung nötig" };
         await RefusedAsync(app, Post, "/api/resolutions", Tie(true), "wessen Stimme entscheidet");
         await OkAsync(app, Post, $"/api/offices/unrecorded/{cora.Id}/clear");
         Assert.True((await app.JsonAsync(Post, "/api/resolutions", P, Tie(true))).GetProperty("castingVoteUsed").GetBoolean());

@@ -12,13 +12,13 @@ public static class MinutesPdf
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
 
     public static byte[] Render(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
-        IReadOnlyList<Resolution> resolutions, DateOnly printedOn) => ResolutionPdf.Save(Build(club, m, present, motions, resolutions, printedOn));
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn, IReadOnlyList<string>? agenda = null) => ResolutionPdf.Save(Build(club, m, present, motions, resolutions, printedOn, agenda));
 
     public static string PlainText(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
-        IReadOnlyList<Resolution> resolutions, DateOnly printedOn) => ReportLayout.PlainText(Build(club, m, present, motions, resolutions, printedOn));
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn, IReadOnlyList<string>? agenda = null) => ReportLayout.PlainText(Build(club, m, present, motions, resolutions, printedOn, agenda));
 
     private static Document Build(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
-        IReadOnlyList<Resolution> resolutions, DateOnly printedOn)
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn, IReadOnlyList<string>? agenda)
     {
         var voting = club.VotingTypes(m);
         var ga = m.Body == ResolutionBody.GeneralAssembly;
@@ -34,7 +34,8 @@ public static class MinutesPdf
         if (m.InvitationSentAt is { } inv)
         {
             facts.AddLineBreak();
-            facts.AddText($"Einladung versandt am {ClubTime.Local(inv).ToString("dd.MM.yyyy", De)} an {m.InvitedCount} Personen");
+            facts.AddText($"Einladung versandt am {ClubTime.Local(inv).ToString("dd.MM.yyyy", De)} an {m.InvitedCount} Personen"
+                + (m.NotInvitedCount is > 0 and var missing ? $"; ohne vermerkte Einladung: {missing}" : ""));
         }
         facts.Format.SpaceAfter = Unit.FromPoint(8);
 
@@ -57,7 +58,8 @@ public static class MinutesPdf
             section.AddParagraph($"Stimmberechtigt ({MemberTypes.PluralLabels(voting)}) anwesend: {present.Count(p => voting.Contains(p.Type))}").Format.SpaceBefore = Unit.FromPoint(4);
 
         Sub(section, "Tagesordnung");
-        for (var i = 0; i < m.Agenda.Count; i++) section.AddParagraph($"{i + 1}. {m.Agenda[i]}");
+        var items = agenda ?? m.Agenda;
+        for (var i = 0; i < items.Count; i++) section.AddParagraph($"{i + 1}. {items[i]}");
 
         if (motions.Count > 0)
         {
@@ -74,8 +76,9 @@ public static class MinutesPdf
         foreach (var r in resolutions)
         {
             var p = section.AddParagraph($"{r.Label}: {r.Title} – {ResolutionPdf.OutcomeText(r.Outcome)} (Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}"
-                + (r.CastingVoteUsed ? ", Dirimierung" : "") + (r.ConflictedMemberIds.Count > 0 ? $", {r.ConflictedMemberIds.Count} befangen" : "") + ")");
+                + (r.CastingVoteUsed ? ", Dirimierung" : "") + (r.ConflictedMemberIds.Count > 0 ? $", {r.ConflictedMemberIds.Count} befangen" : "") + (Majorities.Text(r) is { } text ? $"; {text}" : "") + ")");
             p.Format.SpaceAfter = Unit.FromPoint(3);
+            if (r.QuorumNote is not null) section.AddParagraph($"Hinweis zur Beschlussfähigkeit: {r.QuorumNote}").Format.LeftIndent = Unit.FromCentimeter(0.6);
             if (!string.IsNullOrWhiteSpace(r.Text)) section.AddParagraph(r.Text).Format.LeftIndent = Unit.FromCentimeter(0.6);
         }
 

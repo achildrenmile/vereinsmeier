@@ -29,7 +29,7 @@ Status: accepted (2026-12-12). Requirements: UC-G-01, UC-G-02. Points under "To 
 - Fewer than two persons is a warning that has to be confirmed, not a refusal: a death or a resignation cannot be refused.
 - A resolution for the confirmation of a co-option has to be one of the general assembly, not older than the co-option. If the general assembly refuses, a person records the end.
 - The last general assembly is the latest one held in the app, or the date of the latest recorded election. The interval is a setting of at most five years (§ 5 (2) VerG). If none is known, the page says so and no date is guessed.
-- Login roles are only suggested, as in ADR 0009. Each function in the settings can name one.
+- Login roles are only suggested, as in ADR 0009. Each function in the settings can name one. A role opens the pages, but it does not make anybody Präsident: the approval of expenses (UC-K-02) takes the function from the term of the day through the confirmed account link (`OfficeHolder`). Who has no link or no term approves nothing, and the page says which of the two is missing.
 - A mistaken entry can be deleted until it was reported to the authority. The audit log keeps the deletion.
 
 ## Reports to the authority

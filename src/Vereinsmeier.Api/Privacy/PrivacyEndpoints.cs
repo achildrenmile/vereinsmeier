@@ -30,12 +30,14 @@ public static class PrivacyEndpoints
             .AddScoped<RequestFulfilment>()
             .AddScoped<BreachService>()
             .AddScoped<PrivacyInformationService>()
+            .AddScoped<PrivacyReviewService>()
+            .AddScoped<IDailyMemberJob, ReviewReminderJob>()
             .AddScoped<IDailyMemberJob, DataRequestReminderJob>()
             .AddScoped<IDailyMemberJob, DataRequestDeletionJob>();
     }
 
     /// <summary>Full name from the token if there is one, with the user name.</summary>
-    private static string Approver(ClaimsPrincipal user, ICurrentActor actor) =>
+    internal static string Approver(ClaimsPrincipal user, ICurrentActor actor) =>
         user.FindFirst("name")?.Value is { Length: > 0 and <= 200 } name && name != actor.Name ? $"{name} ({actor.Name})" : actor.Name;
 
     public static RouteGroupBuilder MapPrivacy(this RouteGroupBuilder api)
@@ -114,6 +116,11 @@ public static class PrivacyEndpoints
         requests.MapPost("/{id:guid}/answer", (Guid id, AnswerInput input, DataRequestService s, CancellationToken ct) => s.AnswerAsync(id, input, ct));
         requests.MapPost("/{id:guid}/withdraw-photo-consent", async (Guid id, DataRequestService s, CancellationToken ct) =>
             new { withdrawn = await s.WithdrawPhotoConsentAsync(id, ct) });
+        requests.MapPost("/{id:guid}/stop-mails", async (Guid id, DataRequestService s, CancellationToken ct) =>
+        {
+            await s.StopMailsAsync(id, ct);
+            return Results.NoContent();
+        });
         requests.MapGet("/{id:guid}/export", async (Guid id, RequestFulfilment s, TimeProvider clock, IOptions<JsonOptions> json, CancellationToken ct) =>
         {
             var data = await s.ExportAsync(id, ct);
@@ -131,6 +138,32 @@ public static class PrivacyEndpoints
             s.PublishAsync(input, Approver(user, actor), ct));
         p.MapGet("/consent-texts", async (VereinsDb db, CancellationToken ct) =>
             await db.ConsentTextVersions.AsNoTracking().OrderByDescending(v => v.RecordedAt).ToListAsync(ct));
+
+        // UC-P-06
+        var reviews = p.MapGroup("/reviews");
+        reviews.MapGet("/", (PrivacyReviewService s, CancellationToken ct) => s.ListAsync(ct));
+        reviews.MapGet("/status", (PrivacyReviewService s, CancellationToken ct) => s.StatusAsync(ct));
+        p.MapPost("/security-checks", (SecurityCheckInput input, VereinsDb db, ICurrentActor actor, TimeProvider clock, CancellationToken ct) =>
+            SecurityChecks.RecordAsync(db, input, actor.Name, clock.GetUtcNow(), ct));
+        reviews.MapPost("/", (PrivacyReviewService s, CancellationToken ct) => s.StartAsync(ct));
+        reviews.MapGet("/{id:guid}", async (Guid id, PrivacyReviewService s, CancellationToken ct) => await s.GetAsync(id, ct) is { } r ? Results.Ok(r) : Results.NotFound());
+        reviews.MapDelete("/{id:guid}", async (Guid id, PrivacyReviewService s, CancellationToken ct) =>
+        {
+            await s.DiscardAsync(id, ct);
+            return Results.NoContent();
+        });
+        reviews.MapPut("/{id:guid}/items/{key}", (Guid id, string key, ReviewItemInput input, PrivacyReviewService s, CancellationToken ct) => s.SetItemAsync(id, key, input, ct));
+        reviews.MapPut("/{id:guid}/backup-test", (Guid id, BackupTestInput input, PrivacyReviewService s, CancellationToken ct) => s.SetBackupAsync(id, input, ct));
+        reviews.MapPut("/{id:guid}/assessments", (Guid id, AssessmentInput input, PrivacyReviewService s, CancellationToken ct) => s.SetAssessmentAsync(id, input, ct));
+        reviews.MapDelete("/{id:guid}/assessments/{assessmentId:guid}", (Guid id, Guid assessmentId, PrivacyReviewService s, CancellationToken ct) => s.DeleteAssessmentAsync(id, assessmentId, ct));
+        reviews.MapPost("/{id:guid}/complete", (Guid id, CompleteReviewInput input, ClaimsPrincipal user, ICurrentActor actor, PrivacyReviewService s, CancellationToken ct) =>
+            s.CompleteAsync(id, input, Approver(user, actor), ct));
+        reviews.MapGet("/{id:guid}/review.pdf", async (Guid id, PrivacyReviewService s, IOptions<ClubOptions> club, CancellationToken ct) =>
+        {
+            if (await s.GetAsync(id, ct) is not { } r) return Results.NotFound();
+            if (!r.Completed) throw new DomainException("Das PDF gibt es erst, wenn die Prüfung abgeschlossen ist.");
+            return Results.File(PrivacyReviewPdf.Render(club.Value, r), "application/pdf", $"Jahrespruefung-Datenschutz-{r.Number}.pdf");
+        });
 
         // UC-P-04
         var breaches = api.MapGroup("/privacy/breaches").RequireAuthorization(BreachPolicy);

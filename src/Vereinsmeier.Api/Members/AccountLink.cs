@@ -26,6 +26,9 @@ public sealed class AccountLink : IAudited
     /// <summary>Email change requested by the member, waiting for the Präsidium.</summary>
     public string? RequestedEmail { get; set; }
     public DateTimeOffset? EmailChangeRequestedAt { get; set; }
+    /// <summary>After the exit a person confirmed that the roles at the login service are gone. The app changes nothing there.</summary>
+    public DateOnly? RolesRemovedOn { get; set; }
+    public string? RolesRemovedBy { get; set; }
 }
 
 /// <summary>The identity of the signed-in account, taken from the token.</summary>
@@ -147,8 +150,7 @@ public sealed class AccountLinkService(VereinsDb db, TimeProvider clock, ICurren
     /// </summary>
     public async Task<AccountLink> RequestEmailChangeAsync(AccountLink link, Member member, string email, CancellationToken ct = default)
     {
-        email = (email ?? "").Trim().ToLowerInvariant();
-        if (email.Length > 254 || !System.Net.Mail.MailAddress.TryCreate(email, out _)) throw new DomainException("Eine gültige E-Mail-Adresse ist Pflicht.");
+        email = EmailAddress.Normalize(email) ?? throw new DomainException("Eine gültige E-Mail-Adresse ist Pflicht.");
         if (email == member.Email) throw new DomainException("Das ist bereits deine E-Mail-Adresse.");
         link.RequestedEmail = email;
         link.EmailChangeRequestedAt = clock.GetUtcNow();

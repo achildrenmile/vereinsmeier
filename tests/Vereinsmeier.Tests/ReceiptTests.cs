@@ -55,12 +55,6 @@ public class ReceiptRuleTests
         var c = new BankTransaction { Amount = -12.90m, BookingDate = new DateOnly(2026, 12, 8) };
         Assert.Null(ReceiptRules.MatchBankLine([a, c], new DateOnly(2026, 12, 3), 12.90m));
     }
-
-    [Theory]
-    [InlineData("image/jpeg", "x.jpg", true)]
-    [InlineData("application/octet-stream", "IMG_1.HEIC", true)]
-    [InlineData("application/zip", "x.zip", false)]
-    public void Allowed_types(string type, string name, bool ok) => Assert.Equal(ok, ReceiptRules.IsAllowed(type, name));
 }
 
 public sealed class GreenMailFixture : IAsyncLifetime
@@ -119,13 +113,15 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
 
         var photo = new byte[30_000];
         new Random(42).NextBytes(photo);
+        photo[0] = 0xFF; photo[1] = 0xD8; photo[2] = 0xFF;
         await SendAsync("kassier@club.example", "Baumarkt 12,90", photo);
         await SendAsync("kassier@club.example", "Nochmal", photo);       // same file → duplicate
         await SendAsync("stranger@example.org", "Spam 99,00", [1, 2, 3]); // not whitelisted
+        await SendAsync("kassier@club.example", "Foto vergessen", null); // no attachment
 
         var run = await sp.GetRequiredService<ReceiptMailbox>().RunOnceAsync();
 
-        Assert.Equal(3, run.Messages);
+        Assert.Equal(4, run.Messages);
         Assert.Equal(1, run.Receipts);
         Assert.Equal(1, run.Duplicates);
         Assert.Equal(1, run.Ignored);
@@ -135,9 +131,15 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
         await using (var scope = sp.CreateAsyncScope())
         {
             var sent = await scope.ServiceProvider.GetRequiredService<MailOutbox>().ProcessDueAsync();
-            Assert.Equal(2, sent.Sent);
+            Assert.Equal(3, sent.Sent);
             var db = scope.ServiceProvider.GetRequiredService<VereinsDb>();
-            Assert.Equal(2, await db.SentMails.CountAsync(m => m.To == "kassier@club.example" && m.Error == null));
+            Assert.Equal(3, await db.SentMails.CountAsync(m => m.To == "kassier@club.example" && m.Error == null));
+            // Each reply says what happened to this mail (UC-R-01).
+            async Task<string> ReplyAsync(string subject) => (await db.OutboxMails.SingleAsync(m => m.Subject == "Re: " + subject)).Body;
+            Assert.Contains("IMG_0042.jpg: erfasst", await ReplyAsync("Baumarkt 12,90"));
+            Assert.Contains("IMG_0042.jpg: bereits vorhanden", await ReplyAsync("Nochmal"));
+            Assert.DoesNotContain("erfasst", await ReplyAsync("Nochmal"));
+            Assert.Contains("Kein Anhang gefunden. Bitte das Foto oder PDF als Anhang schicken.", await ReplyAsync("Foto vergessen"));
         }
 
         await using (var scope = sp.CreateAsyncScope())
@@ -155,20 +157,20 @@ public class ReceiptMailboxTests(PostgresFixture pg, GreenMailFixture gm) : ICla
             Assert.True(File.Exists(Path.Combine(root, "archive", confirmed.FiledName!)));
         }
 
-        // Whitelisted sender got two replies, the stranger none; inbox is empty.
-        Assert.Equal(2, await CountAsync("kassier@club.example"));
+        // Whitelisted sender got three replies, the stranger none; inbox is empty.
+        Assert.Equal(3, await CountAsync("kassier@club.example"));
         Assert.Equal(0, await CountAsync("stranger@example.org"));
         Assert.Equal(0, await CountAsync("belege@club.example"));
     }
 
-    private async Task SendAsync(string from, string subject, byte[] attachment)
+    private async Task SendAsync(string from, string subject, byte[]? attachment)
     {
         var msg = new MimeMessage();
         msg.From.Add(MailboxAddress.Parse(from));
         msg.To.Add(MailboxAddress.Parse("belege@club.example"));
         msg.Subject = subject;
         var bb = new BodyBuilder { TextBody = "" };
-        bb.Attachments.Add("IMG_0042.jpg", attachment, ContentType.Parse("image/jpeg"));
+        if (attachment is not null) bb.Attachments.Add("IMG_0042.jpg", attachment, ContentType.Parse("image/jpeg"));
         msg.Body = bb.ToMessageBody();
         using var smtp = new SmtpClient();
         await smtp.ConnectAsync(gm.Host, gm.Smtp, SecureSocketOptions.None);

@@ -34,7 +34,7 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
             VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
             INSERT INTO fee_claims (id, member_id, year, category, amount, paid_amount, due_date, reference, status, dunning_level, dunning_paused)
-            VALUES ({claim}, {member}, 2026, 'single', 30, 30, '2026-03-01', 'MV-2026-0001', 'Paid', 0, false);
+            VALUES ({claim}, {member}, 2026, 'single', 30, 30, '2026-03-01', 'MV-2026-0001', 'Paid', 0, true);
             INSERT INTO bank_transactions (id, external_id, booking_date, amount, counterparty_name, remittance_info, matched_claim_id, ignored)
             VALUES ({tx}, 'T1', '2026-02-20', 30, 'Anna Musterfrau', 'MV-2026-0001', {claim}, false);
             INSERT INTO cash_accounts (id, name, kind, opening_balance, opening_date, is_main_bank)
@@ -48,6 +48,9 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
 
         Assert.Equal((member, "Musterfrau"), await db.Members.Select(m => new ValueTuple<Guid, string>(m.Id, m.LastName)).SingleAsync());
         Assert.Equal((ClaimStatus.Paid, 30m), await db.FeeClaims.Select(c => new ValueTuple<ClaimStatus, decimal>(c.Status, c.PaidAmount)).SingleAsync());
+        // The old pause flag of the claim is a pause of the member now, not a mark for a letter.
+        Assert.Equal(member, (await db.DunningPauses.SingleAsync()).MemberId);
+        Assert.False((await db.FeeClaims.SingleAsync()).NotifiedByLetter);
         var credit = await db.BankTransactions.SingleAsync();
         Assert.Equal((claim, null), (credit.MatchedClaimId!.Value, credit.MatchedApplicationId));
         var line = await db.CashEntries.SingleAsync();
@@ -118,7 +121,7 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await using var db = NewDb();
         var all = db.Database.GetMigrations().ToList();
         await db.GetService<IMigrator>().MigrateAsync(all[all.FindIndex(m => m.EndsWith("_OfficesAndReports", StringComparison.Ordinal)) - 1]);
-        Assert.EndsWith("_MeetingPersons", (await db.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.DoesNotContain(await db.Database.GetAppliedMigrationsAsync(), m => m.EndsWith("_OfficesAndReports", StringComparison.Ordinal));
         const string templates = "{}";
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on, praesidium_function)
@@ -197,5 +200,54 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal([new DateOnly(2026, 2, 1), null], members.Select(m => m.EntryDate));
         Assert.All(members, m => Assert.Equal((new DateOnly(2026, 1, 1), null, null, null), (m.AppliedOn!.Value, m.TakenOverAt, m.TakenOverBy, m.TakeoverResolutionId)));
         Assert.Equal(0, await db.TakeoverPersons.CountAsync());
+    }
+
+    [Fact]
+    public async Task Queued_mails_and_settings_from_before_the_circular_mails_go_on_unchanged()
+    {
+        await using var db = NewDb();
+        var migrator = db.GetService<IMigrator>();
+        var all = db.Database.GetMigrations().ToList();
+        await migrator.MigrateAsync(all[all.FindIndex(m => m.EndsWith("_CircularMail", StringComparison.Ordinal)) - 1]);
+        var (member, mail) = (Guid.NewGuid(), Guid.NewGuid());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+            VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Ordinary', 'Active', 'single', '2026-01-01');
+            INSERT INTO club_settings (id, name, iban, approval_threshold, fee_categories, dunning_levels, mail_templates, updated_at, updated_by)
+            VALUES ({ClubSettings.SingletonId}, 'Testverein', 'AT611904300234573201', 100, '[]', '[]', '', now(), 'tester');
+            INSERT INTO outbox_mails (id, created_at, "to", subject, body, message_id, status, attempts, next_attempt_at)
+            VALUES ({mail}, now(), 'anna@example.org', 'Betreff', 'Text', 'x@example.org', 'Queued', 0, now());
+            """);
+
+        await db.Database.MigrateAsync();
+        Assert.Null((await db.Members.SingleAsync()).InformationMailsOffAt);
+        var queued = await db.OutboxMails.SingleAsync();
+        Assert.Equal((OutboxStatus.Queued, false, null, null), (queued.Status, queued.DeliveryOpen, queued.CircularMailId, queued.ReplyTo));
+        Assert.Equal("", (await db.ClubSettings.SingleAsync()).CircularMail);
+        Assert.Equal(0, await db.CircularMails.CountAsync());
+
+        await migrator.MigrateAsync(all[all.FindIndex(m => m.EndsWith("_CircularMail", StringComparison.Ordinal)) - 1]);
+        await db.Database.MigrateAsync();
+        Assert.Equal(1, await db.OutboxMails.CountAsync());
+    }
+
+    [Fact]
+    public async Task The_latest_reminder_of_a_claim_becomes_its_history()
+    {
+        await using var db = NewDb();
+        await db.GetService<IMigrator>().MigrateAsync(db.Database.GetMigrations().Single(m => m.EndsWith("_ApprovalsWriteOffsAndMajorities", StringComparison.Ordinal)));
+        var (reminded, fresh, member) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+            VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Supporting', 'Active', 'single', '2026-01-01');
+            INSERT INTO fee_claims (id, member_id, year, category, amount, paid_amount, due_date, reference, status, dunning_level, last_dunning_on, notified_on, notified_by_letter)
+            VALUES ({reminded}, {member}, 2026, 'single', 30, 0, '2026-01-31', 'MV-2026-0001', 'Open', 2, '2026-03-14', '2026-01-02', false),
+                   ({fresh}, {member}, 2027, 'single', 30, 0, '2027-01-31', 'MV-2027-0001', 'Open', 0, NULL, NULL, false);
+            """);
+        await db.Database.MigrateAsync();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        var r = await db.FeeReminders.SingleAsync();
+        Assert.Equal((reminded, 2, new DateOnly(2026, 3, 14), false), (r.ClaimId, r.Level, r.SentOn, r.ByLetter));
+        Assert.All(await db.FeeClaims.ToListAsync(), c => Assert.Null(c.ArrearsReportedAt));
     }
 }

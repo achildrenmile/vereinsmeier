@@ -1,0 +1,34 @@
+{
+  "id": "datenpanne-erfassen",
+  "title": "Eine Datenpanne erfassen",
+  "article": "datenschutz",
+  "status": "draft",
+  "login": "kassier",
+  "start": "/datenschutz",
+  "sources": [
+    "src/pages/Privacy.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Klicke auf „Vorfall erfassen“.",
+      "do": "click",
+      "role": "button",
+      "name": "Vorfall erfassen"
+    },
+    {
+      "say": "Gib dem Vorfall eine Bezeichnung und beschreibe, was passiert ist.",
+      "do": "fill",
+      "label": "Bezeichnung",
+      "value": "Beispielvorfall"
+    },
+    {
+      "say": "Mit „Speichern“ läuft die Uhr für die 72 Stunden mit.",
+      "do": "click",
+      "role": "button",
+      "name": "Speichern"
+    },
+    {
+      "say": "Unter „Nächste Schritte“ siehst du, was noch fehlt. Die App meldet nie von selbst."
+    }
+  ]
+}

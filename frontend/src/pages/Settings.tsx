@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, date } from '../api'
 import { webBranding } from '../config'
 import { typeLabel } from '../memberTypes'
 import type { OfficeSettings } from '../offices/model'
 import { OfficeSettingsCard } from '../offices/Panels'
-import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
+import StatuteSettingsCard, { type StatuteSettings } from '../governance/StatuteSettingsCard'
+import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MailOutbox from './MailOutbox'
 
 type FeeCategory = { key: string; label: string; amount: number; maxAge: number | null; requiresProof: boolean; fallbackKey: string }
-type DunningLevel = { level: number; daysAfterDue: number; label: string; text: string | null }
+type DunningLevel = { level: number; monthsAfterDue: number; daysAfterDue: number; label: string; text: string | null }
 type Templates = {
   feeNoticeSubject: string; feeNoticeBody: string
   dunningSubject: string; dunningBody: string
@@ -26,15 +28,21 @@ type Course = { name: string; fee: number; startsOn: string | null }
 type TypeRule = { decidedBy: string; canVote: boolean; paysFee: boolean }
 type TypeRules = { supporting: TypeRule; ordinary: TypeRule; honorary: TypeRule }
 type AuditorSettings = { termYears: number; reminderDays: number; changeHintAfterTerms: number }
+type CircularMailSettings = { replyTo: string | null; recipientRetentionMonths: number; consentText: string; consentTextVersion: string }
 type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
-  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings
+  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings; circularMail: CircularMailSettings; tasks: { retentionMonths: number }; statutes: StatuteSettings; fixedQuorum: number | null
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>; warnings?: string[] | null
+  /** Default reminder periods while the saved ones differ and nobody has answered the hint. */
+  dunningSuggestion?: DunningLevel[] | null
   branding: BrandingStatus | null
+  openingChecks?: OpeningCheck[] | null
 }
+/** What should be ready before the online application opens; `blocks`: it cannot be opened without it. */
+type OpeningCheck = { key: string; text: string; done: boolean; blocks: boolean; link: string | null }
 type LogoState = 'None' | 'Ok' | 'Missing' | 'Unreadable' | 'OutsideDirectory' | 'TooSmall' | 'WrongFormat'
 type BrandingImage = { file: string | null; source: 'settings' | 'branding' | 'none'; state: LogoState; width: number | null; height: number | null; mailTooLarge: boolean }
 type BrandingStatus = {
@@ -51,12 +59,12 @@ const imageTexts = (what: string): Record<LogoState, string> => ({
   Ok: `${what}: in Ordnung.`,
   Missing: `Die Datei für das ${what} fehlt. PDFs und Mails zeigen es nicht.`,
   Unreadable: `Die Datei für das ${what} ist nicht lesbar (erwartet: PNG oder JPEG bis 5 MB). PDFs und Mails zeigen es nicht.`,
-  OutsideDirectory: `Der Pfad für das ${what} liegt nicht im Branding-Verzeichnis und wird nicht verwendet.`,
+  OutsideDirectory: `Der Pfad für das ${what} liegt nicht im vorgesehenen Ordner des Betreibers und wird nicht verwendet.`,
   TooSmall: `Das ${what} ist zu klein für ein scharfes PDF und hochauflösende Bildschirme (mindestens 256 Pixel, empfohlen 1024 Pixel).`,
   WrongFormat: `Das ${what} hat ein Format, das PDFs nicht darstellen können (z. B. WEBP oder SVG). Bitte PNG oder JPEG verwenden; PDFs und Mails zeigen es sonst nicht.`,
 })
 const logoTexts = imageTexts('Logo'), emblemTexts = imageTexts('Wappen bzw. Emblem')
-const sourceTexts = { settings: 'aus den Einstellungen des Betriebs (Club__LogoPath, Club__PrimaryColor)', branding: 'aus dem Branding-Verzeichnis', none: 'nicht eingerichtet' }
+const sourceTexts = { settings: 'vom Betreiber festgelegt', branding: 'vom Betreiber hinterlegt', none: 'nicht eingerichtet' }
 
 /** Reports whether the logo of the web app loads and is large enough (SVG has no pixel size). */
 function useWebLogoProblem(src: string | null, what = 'Logo', tall = false) {
@@ -113,6 +121,8 @@ const dayFields: ['confirmationDays' | 'paymentReminderDays' | 'paymentLapseDays
   ['onboardingReminderDays', 'Erinnerung an offene Onboarding-Punkte nach (Tagen)'],
 ]
 
+const missingImprint = (problem: string) => problem.startsWith('Impressum fehlt')
+
 const typeRules: [keyof TypeRules, string][] = [['supporting', 'Supporting'], ['ordinary', 'Ordinary'], ['honorary', 'Honorary']]
 
 export default function Settings() {
@@ -132,11 +142,16 @@ export default function Settings() {
   const setLevel = (i: number, patch: Partial<DunningLevel>) => set({ dunningLevels: s.dunningLevels.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
   const setApp = (patch: Partial<ApplicationOptions>) => set({ application: { ...s.application, ...patch } })
   const textsChanged = loaded != null && declarationFields.some(([k]) => loaded.application[k] !== s.application[k]) && loaded.application.textVersion === s.application.textVersion
+  const setCircular = (patch: Partial<CircularMailSettings>) => set({ circularMail: { ...s.circularMail, ...patch } })
+  const consentChanged = loaded != null && loaded.circularMail.consentText !== s.circularMail.consentText && loaded.circularMail.consentTextVersion === s.circularMail.consentTextVersion
   const ibanOk = ibanValid(s.iban)
   const b = s.branding
+  // The framework resolution is on this page: what is typed here counts at once.
+  const checks = (s.openingChecks ?? []).map(c => c.key === 'framework' ? { ...c, done: !!s.application.frameworkResolution?.trim() } : c)
+  const cannotOpen = !loaded?.application.onlineOpen && !s.application.onlineOpen && checks.some(c => c.blocks && !c.done)
 
   const save = () => run(async () => {
-    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, branding: _br, warnings: _w, ...input } = s
+    const { overridden: _o, updatedAt: _u, updatedBy: _b, placeholders: _p, branding: _br, warnings: _w, openingChecks: _oc, ...input } = s
     const saved = await api.put<Settings>('/api/settings', input)
     setS(saved)
     setMsg('Gespeichert. Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue Anträge.')
@@ -152,7 +167,7 @@ export default function Settings() {
         </p>
         <div className="grid2">
           <Field label="Vereinsname"><input value={s.name} onChange={e => set({ name: e.target.value })} /></Field>
-          <Field label="Freigabegrenze Ausgaben (€, Vier-Augen-Prinzip)">
+          <Field label="Freigabegrenze Ausgaben (€)">
             <input type="number" min="0" step="0.01" value={s.approvalThreshold} onChange={e => set({ approvalThreshold: +e.target.value })} />
           </Field>
           <Field label="IBAN">
@@ -161,11 +176,13 @@ export default function Settings() {
           </Field>
           <Field label="BIC (optional)"><input value={s.bic ?? ''} onChange={e => set({ bic: e.target.value || null })} autoComplete="off" /></Field>
         </div>
+        <p className="muted">Ausgaben über der Freigabegrenze bleiben ein Entwurf, bis eine andere Person sie freigibt (Vier-Augen-Prinzip).</p>
       </Card>
 
       <Card title="Beitragskategorien" actions={<button className="secondary" onClick={() => set({
         feeCategories: [...s.feeCategories, { key: '', label: '', amount: 0, maxAge: null, requiresProof: false, fallbackKey: 'single' }],
       })}>Kategorie hinzufügen</button>}>
+        <p className="muted">Der Schlüssel ist der Kurzname einer Kategorie, über den Mitglieder und Ersatzkategorien auf sie verweisen; ändere ihn nicht mehr, wenn die Kategorie schon vergeben ist. Wer das Höchstalter überschreitet oder den Nachweis nicht mehr hat, zahlt den Beitrag der Ersatzkategorie. „keine“ geht nur bei Kategorien ohne Höchstalter und ohne Nachweis.</p>
         {s.feeCategories.map((c, i) => (
           <fieldset key={i} className="card">
             <div className="grid3">
@@ -220,15 +237,43 @@ export default function Settings() {
         <p className="muted">Fest vorgegeben durch das Vereinsgesetz: mindestens zwei Rechnungsprüfer/innen (§ 5 Abs. 5) und die Fristen für Abschluss und Prüfung (§ 21).</p>
       </Card>
 
+      <Card title="Rundschreiben">
+        <div className="grid2">
+          <Field label="Antwortadresse (leer = Absenderadresse der App)"><input type="email" value={s.circularMail.replyTo ?? ''} onChange={e => setCircular({ replyTo: e.target.value || null })} /></Field>
+          <Field label="Empfängerlisten löschen nach (Monaten)"><input type="number" min="1" max="120" value={s.circularMail.recipientRetentionMonths} onChange={e => setCircular({ recipientRetentionMonths: +e.target.value })} /></Field>
+        </div>
+        <Field label="Einwilligung zu Werbung (freiwillig, im Mitgliederbereich)"><textarea rows={4} value={s.circularMail.consentText} onChange={e => setCircular({ consentText: e.target.value })} /></Field>
+        <Field label="Textversion der Einwilligung zu Werbung"><input value={s.circularMail.consentTextVersion} onChange={e => setCircular({ consentTextVersion: e.target.value })} /></Field>
+        {consentChanged && <p className="warning">Der Text ist geändert. Bitte vergib eine neue Textversion. Frühere Einwilligungen behalten ihren Text.</p>}
+      </Card>
+
+      <Card title="Aufgaben">
+        <Field label="Erledigte und entfallene Aufgaben ohne Beschluss löschen nach (Monaten)"><input type="number" min="1" max="120" value={s.tasks.retentionMonths} onChange={e => set({ tasks: { retentionMonths: +e.target.value } })} /></Field>
+        <p className="muted">Aufgaben zu einem Beschluss bleiben beim Beschluss.</p>
+      </Card>
+
       <Card title="Mahnstufen" actions={<button className="secondary" onClick={() => {
         const last = s.dunningLevels[s.dunningLevels.length - 1]
-        set({ dunningLevels: [...s.dunningLevels, { level: (last?.level ?? 0) + 1, daysAfterDue: (last?.daysAfterDue ?? 0) + 14, label: '', text: null }] })
+        set({ dunningLevels: [...s.dunningLevels, { level: (last?.level ?? 0) + 1, monthsAfterDue: last?.monthsAfterDue ?? 0, daysAfterDue: (last?.daysAfterDue ?? 0) + 14, label: '', text: null }] })
       }}>Stufe hinzufügen</button>}>
+        <p className="muted">Die Erinnerungen gehen täglich von selbst hinaus. Monate sind Kalendermonate: ein Monat nach dem 31. Jänner ist der letzte Februartag. Die nächste Stufe kommt frühestens zwei Wochen nach der vorigen, außer hier ist ein kürzerer Abstand eingestellt.</p>
+        {s.dunningSuggestion && !s.statutes.dunningHintDone && <div className="notice">
+          <p>Vorschlag: 1. Erinnerung nach 1 Monat, dann die 2. nach weiteren 14 Tagen. Bei euch sind andere Fristen gespeichert, und sie gelten weiter.</p>
+          <div className="row">
+            <button type="button" onClick={() => set({
+              dunningLevels: s.dunningSuggestion!.map(n => { const old = s.dunningLevels.find(l => l.level === n.level); return { ...n, label: old?.label ?? n.label, text: old?.text ?? null } }),
+              statutes: { ...s.statutes, dunningHintDone: true },
+            })}>Vorschlag übernehmen</button>
+            <button type="button" className="link" onClick={() => set({ statutes: { ...s.statutes, dunningHintDone: true } })}>Nicht mehr anzeigen</button>
+          </div>
+          <p className="muted">Gilt erst, wenn du unten speicherst.</p>
+        </div>}
         {s.dunningLevels.map((l, i) => (
           <fieldset key={i} className="card">
-            <div className="grid3">
+            <div className="grid2">
               <Field label="Stufe"><input type="number" min="1" value={l.level} onChange={e => setLevel(i, { level: +e.target.value })} /></Field>
-              <Field label="Tage nach Fälligkeit"><input type="number" min="1" value={l.daysAfterDue} onChange={e => setLevel(i, { daysAfterDue: +e.target.value })} /></Field>
+              <Field label="Monate nach Fälligkeit"><input type="number" min="0" max="24" value={l.monthsAfterDue} onChange={e => setLevel(i, { monthsAfterDue: +e.target.value })} /></Field>
+              <Field label="und Tage"><input type="number" min="0" max="365" value={l.daysAfterDue} onChange={e => setLevel(i, { daysAfterDue: +e.target.value })} /></Field>
               <Field label="Bezeichnung"><input value={l.label} onChange={e => setLevel(i, { label: e.target.value })} /></Field>
             </div>
             <Field label="Eigener Mailtext (leer = Standardtext Mahnung)">
@@ -239,20 +284,32 @@ export default function Settings() {
         ))}
       </Card>
 
+      <StatuteSettingsCard value={s.statutes} fixedQuorum={s.fixedQuorum} onChange={statutes => set({ statutes })} />
+
       <Card title="Online-Antrag">
         <label className="check">
-          <input type="checkbox" checked={s.application.onlineOpen} onChange={e => setApp({ onlineOpen: e.target.checked })} />
+          <input type="checkbox" checked={s.application.onlineOpen} disabled={cannotOpen} aria-describedby="opening-checks" onChange={e => setApp({ onlineOpen: e.target.checked })} />
           Online-Antrag offen
         </label>
-        <p className="muted">Solange das nicht angehakt ist, zeigt die Seite /antrag nur einen Hinweis, und der Server nimmt keine neuen Online-Anträge an. Bereits gestellte Anträge, ihre Bestätigung und Papieranträge funktionieren immer. Die Adresse /antrag verlinkt nur die Website des Vereins, die App selbst bietet sie nicht an.</p>
+        {checks.length > 0 && <div id="opening-checks">
+          <p>{checks.every(c => c.done) ? 'Alles Nötige ist vorbereitet:' : s.application.onlineOpen ? 'Der Online-Antrag ist offen, aber es fehlt noch etwas:' : cannotOpen ? 'Öffnen geht erst, wenn alle Punkte mit „nötig“ erledigt sind:' : 'Das fehlt noch. Öffnen ist trotzdem möglich:'}</p>
+          {checks.map(c => <div key={c.key} className="choice">
+            <div><Badge tone={c.done ? 'ok' : c.blocks ? 'bad' : 'warn'}>{c.done ? 'erledigt' : c.blocks ? 'nötig' : 'empfohlen'}</Badge> {c.text}</div>
+            {!c.done && c.link && <Link className="tap" to={c.link}>Öffnen</Link>}
+            {!c.done && c.key === 'framework' && <span className="muted">Feld gleich hier darunter</span>}
+            {!c.done && c.key === 'test-mail' && <a className="tap" href="#postausgang">Zum Postausgang</a>}
+          </div>)}
+        </div>}
+        <p className="muted">Solange das nicht angehakt ist, zeigt das Online-Formular nur einen Hinweis, und der Server nimmt keine neuen Online-Anträge an. Bereits gestellte Anträge, ihre Bestätigung und Papieranträge funktionieren immer. Den Link zum Online-Formular setzt die Website des Vereins; die App selbst bietet ihn nicht an.</p>
         <Field label="Rahmenbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">
           <input value={s.application.frameworkResolution ?? ''} onChange={e => setApp({ frameworkResolution: e.target.value || null })} />
         </Field>
         <p className="muted">Das Aktenzeichen wird bei jeder Entscheidung mitgespeichert. Ob der Beschluss vorliegt, prüft die App nicht.</p>
         <div className="grid2">
           <Field label="Link zu den Statuten"><input type="url" placeholder="https://" value={s.application.statutesUrl ?? ''} onChange={e => setApp({ statutesUrl: e.target.value || null })} /></Field>
-          <Field label="Link zur Datenschutzinformation (gilt nur, solange unter „Datenschutz“ keine Version veröffentlicht ist)"><input type="url" placeholder="https://" value={s.application.privacyUrl ?? ''} onChange={e => setApp({ privacyUrl: e.target.value || null })} /></Field>
+          <Field label="Link zur Datenschutzinformation"><input type="url" placeholder="https://" value={s.application.privacyUrl ?? ''} onChange={e => setApp({ privacyUrl: e.target.value || null })} /></Field>
         </div>
+        <p className="muted">Der Link zur Datenschutzinformation gilt nur, solange unter „Datenschutz“ keine Version veröffentlicht ist.</p>
         {declarationFields.map(([key, label]) => (
           <Field key={key} label={label}><textarea rows={3} value={s.application[key]} onChange={e => setApp({ [key]: e.target.value })} /></Field>
         ))}
@@ -300,14 +357,14 @@ export default function Settings() {
         {msg && <p className="ok">{msg}</p>}
         {msg && s.warnings?.map(w => <p key={w} className="warning">{w}</p>)}
         <div className="row">
-          <button disabled={busy || !ibanOk || textsChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
+          <button disabled={busy || !ibanOk || textsChanged || consentChanged || (s.course != null && !s.course.name.trim())} onClick={save}>Speichern</button>
           <button className="secondary" disabled={busy} onClick={() => { setS(null); setMsg(null) }}>Verwerfen</button>
         </div>
       </Card>
 
       <Card title="Erscheinungsbild">
         <p className="muted">
-          Logo, Farben, Name und Links kommen aus einem Verzeichnis (config.json mit Logo, Favicon und Schriften), das der Betrieb pflegt.
+          Logo, Farben, Name und Links legt die Person fest, die die App für euch betreut.
           Hier wird angezeigt, was gerade verwendet wird; geändert wird es dort.
         </p>
         <dl className="facts">
@@ -331,7 +388,8 @@ export default function Settings() {
         {b && b.logoMailTooLarge && <p className="error" role="alert">Das Logo ist für Mails zu groß (über 200 KB); Mails zeigen dann nur den Vereinsnamen.</p>}
         {b && b.emblem.mailTooLarge && <p className="error" role="alert">Das Wappen ist für Mails zu groß (über 200 KB); Mails zeigen es dann nicht.</p>}
         {b && b.logo === 'None' && <p className="muted">{logoTexts.None} PDFs und Mails zeigen nur den Vereinsnamen.</p>}
-        {b && b.problems.length > 0 && b.logo === 'None' && b.emblem.state === 'None' && <p className="error" role="alert">Das Branding-Verzeichnis hat Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
+        {b && b.problems.some(missingImprint) && <p className="error" role="alert">Impressum fehlt. Die Web-App, Mails und PDFs brauchen einen Link zum Impressum des Vereins. Der Betreiber trägt ihn in der Datei config.json unter „imprintUrl“ ein.</p>}
+        {b && b.problems.some(p => !missingImprint(p)) && b.logo === 'None' && b.emblem.state === 'None' && <p className="error" role="alert">Die Dateien für Logo und Farben haben Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
         {logoProblem && <p className="error" role="alert">{logoProblem}</p>}
         {emblemProblem && <p className="error" role="alert">{emblemProblem}</p>}
         <p className="muted">Logo (links vom Namen) und Wappen (rechts, hoch und schmal, etwa 3:5) als PNG oder JPEG, am besten 1024 Pixel groß. WEBP und SVG zeigt die Web-App, PDFs aber nicht.</p>

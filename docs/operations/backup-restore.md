@@ -10,7 +10,7 @@ mail outbox), once with one database account and once with two (owner and `vm_ap
 | Part | Where it lives | How |
 |---|---|---|
 | Application database | PostgreSQL | `pg_dump --format=custom --no-owner --no-privileges`, with the owner account or a read-only account (`pg_read_all_data`). `vm_app` cannot dump. |
-| File storage | `Storage__Root` (volume) | Receipts (`inbox/`, `archive/`), application proofs, inventory photos, processor agreements, and `keys/` (the data protection keys). One archive, taken after the database dump. |
+| File storage | `Storage__Root` (volume) | Receipts (`inbox/`, `archive/`), application proofs, inventory photos, processor agreements, and `keys/` (the data protection keys). One archive, taken after the database dump. The folder `archive-work/` (temporary pictures of the paper archive, removed after an hour) is left out of the archive and of the manifest. |
 | Keycloak | its own PostgreSQL database | `pg_dump --format=custom` with Keycloak's own account. Restore into the same Keycloak version. |
 | Configuration and secrets | secret store, deployment files | Connection strings, `Identity__ClientSecret`, SMTP and IMAP settings, club settings in the deployment. Not in the dump, not in the script. |
 | Database accounts | PostgreSQL | Not part of a dump. Keep the commands that create the owner and `vm_app` (see [hardening.md](hardening.md#2-database-one-account-to-migrate-one-to-run)). |
@@ -72,6 +72,18 @@ also after Ctrl-C. Checks:
 4. data protection keys are in the archive;
 5. with `--manifest`: row count and checksum of every table, the newest audit entry and every file hash equal what the
    backup recorded.
+
+Smoke test of the application on the restored copy (optional, needs the API image that runs in operation):
+
+```bash
+deploy/backup/check-restore.sh --dump db.dump --storage storage.tar.gz --manifest manifest.tsv --smoke-api registry.example.org/vereinsmeier-api:<tag>
+```
+
+The image is started next to the throw-away database (it shares its network, so nothing else is reachable), read-only and
+without root, with `VM_ROLE=api`, no SMTP host and no receipt mailbox, so that no mail can leave. It applies migrations that are
+newer than the dump, must answer `/healthz`, the audit chain must still be intact afterwards (the same SQL rule as above), and
+the number of sent and processed mails must be unchanged. `GET /api/audit/verify` itself needs a login and is part of step 8
+of the real restore; the smoke test proves the same chain without one. Without the switch nothing of this runs.
 
 Without a manifest only the dump and archive themselves are checked; a dump that is complete but old, or an archive that
 lost a photo no row points to, cannot be noticed. Use the manifest.
