@@ -4,11 +4,12 @@ import { webBranding } from '../config'
 import { typeLabel } from '../memberTypes'
 import type { OfficeSettings } from '../offices/model'
 import { OfficeSettingsCard } from '../offices/Panels'
+import StatuteSettingsCard, { type StatuteSettings } from '../governance/StatuteSettingsCard'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import MailOutbox from './MailOutbox'
 
 type FeeCategory = { key: string; label: string; amount: number; maxAge: number | null; requiresProof: boolean; fallbackKey: string }
-type DunningLevel = { level: number; daysAfterDue: number; label: string; text: string | null }
+type DunningLevel = { level: number; monthsAfterDue: number; daysAfterDue: number; label: string; text: string | null }
 type Templates = {
   feeNoticeSubject: string; feeNoticeBody: string
   dunningSubject: string; dunningBody: string
@@ -29,7 +30,7 @@ type Settings = {
   name: string; iban: string; bic: string | null; approvalThreshold: number
   feeCategories: FeeCategory[]; dunningLevels: DunningLevel[]; mailTemplates: Templates
   application: ApplicationOptions; course: Course | null
-  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings
+  memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings; statutes: StatuteSettings; fixedQuorum: number | null
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>; warnings?: string[] | null
   branding: BrandingStatus | null
@@ -221,13 +222,15 @@ export default function Settings() {
 
       <Card title="Mahnstufen" actions={<button className="secondary" onClick={() => {
         const last = s.dunningLevels[s.dunningLevels.length - 1]
-        set({ dunningLevels: [...s.dunningLevels, { level: (last?.level ?? 0) + 1, daysAfterDue: (last?.daysAfterDue ?? 0) + 14, label: '', text: null }] })
+        set({ dunningLevels: [...s.dunningLevels, { level: (last?.level ?? 0) + 1, monthsAfterDue: last?.monthsAfterDue ?? 0, daysAfterDue: (last?.daysAfterDue ?? 0) + 14, label: '', text: null }] })
       }}>Stufe hinzufügen</button>}>
+        <p className="muted">Die Erinnerungen gehen täglich von selbst hinaus. Monate sind Kalendermonate: ein Monat nach dem 31. Jänner ist der letzte Februartag. Die nächste Stufe kommt frühestens zwei Wochen nach der vorigen, außer hier ist ein kürzerer Abstand eingestellt.</p>
         {s.dunningLevels.map((l, i) => (
           <fieldset key={i} className="card">
-            <div className="grid3">
+            <div className="grid2">
               <Field label="Stufe"><input type="number" min="1" value={l.level} onChange={e => setLevel(i, { level: +e.target.value })} /></Field>
-              <Field label="Tage nach Fälligkeit"><input type="number" min="1" value={l.daysAfterDue} onChange={e => setLevel(i, { daysAfterDue: +e.target.value })} /></Field>
+              <Field label="Monate nach Fälligkeit"><input type="number" min="0" max="24" value={l.monthsAfterDue} onChange={e => setLevel(i, { monthsAfterDue: +e.target.value })} /></Field>
+              <Field label="und Tage"><input type="number" min="0" max="365" value={l.daysAfterDue} onChange={e => setLevel(i, { daysAfterDue: +e.target.value })} /></Field>
               <Field label="Bezeichnung"><input value={l.label} onChange={e => setLevel(i, { label: e.target.value })} /></Field>
             </div>
             <Field label="Eigener Mailtext (leer = Standardtext Mahnung)">
@@ -237,6 +240,8 @@ export default function Settings() {
           </fieldset>
         ))}
       </Card>
+
+      <StatuteSettingsCard value={s.statutes} fixedQuorum={s.fixedQuorum} onChange={statutes => set({ statutes })} />
 
       <Card title="Online-Antrag">
         <Field label="Rahmenbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">

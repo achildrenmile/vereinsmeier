@@ -3,7 +3,7 @@ import { api, date, openFile } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import type { Member } from '../pages/Members'
 import { LinkPicker } from './shared'
-import { bodyLabel, outcomeText, type ResolutionDetail } from './model'
+import { bodyLabel, isEnding, outcomeText, type ResolutionDetail } from './model'
 
 type Filter = { q: string; year: string; body: string; memberId: string }
 
@@ -82,7 +82,8 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
         {r.cashEntries.length > 0 && <><dt>Buchungen</dt><dd>{r.cashEntries.map(x => <div key={x.id}>{x.label}</div>)}</dd></>}
       </dl>
       {r.text && <p className="pre">{r.text}</p>}
-      {edit && <LinkPicker members={links.members} cashEntries={links.cashEntries} onChange={(members, cashEntries) => setLinks({ members, cashEntries })} />}
+      {r.endingReasons.map(x => <div key={x.memberId}><p className="muted">Begründung ({x.member}), nur für das Präsidium sichtbar:</p><p className="pre">{x.text}</p></div>)}
+      {edit && <LinkPicker membersFixed={isEnding(r.kind)} members={links.members} cashEntries={links.cashEntries} onChange={(members, cashEntries) => setLinks({ members, cashEntries })} />}
       <ErrorBox error={error} />
       <div className="row">
         <button className="secondary" onClick={() => run(() => openFile(`/api/resolutions/${r.id}/pdf`))}>PDF</button>
