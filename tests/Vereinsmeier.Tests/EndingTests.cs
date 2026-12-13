@@ -276,6 +276,10 @@ public class EndingTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Contains("ist keine Einladung vermerkt", await OnboardingApp.ErrorAsync(await app.SendAsync(HttpMethod.Post, $"/api/meetings/{meeting}/resolutions", P, body)));
         Assert.Contains("schon vermerkt", await OnboardingApp.ErrorAsync(await app.SendAsync(HttpMethod.Post, $"/api/meetings/{meeting}/invited", P, new { memberIds = new[] { c.Board[0].Id } })));
         (await app.SendAsync(HttpMethod.Post, $"/api/meetings/{meeting}/invited", P, new { memberIds = new[] { c.Board[3].Id } })).EnsureSuccessStatusCode();
+        // A mail that failed finally is no invitation either, until a person records another way.
+        await app.InScopeAsync((_, db) => db.SentMails.Where(s => s.To == c.Board[1].Email).ExecuteUpdateAsync(s => s.SetProperty(x => x.Error, "550 unknown")));
+        Assert.Contains("viktor Muster", await OnboardingApp.ErrorAsync(await app.SendAsync(HttpMethod.Post, $"/api/meetings/{meeting}/resolutions", P, body)));
+        (await app.SendAsync(HttpMethod.Post, $"/api/meetings/{meeting}/invited", P, new { memberIds = new[] { c.Board[1].Id } })).EnsureSuccessStatusCode();
         (await app.SendAsync(HttpMethod.Post, $"/api/meetings/{meeting}/resolutions", P, body)).EnsureSuccessStatusCode();
     }
 }

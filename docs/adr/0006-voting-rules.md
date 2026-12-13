@@ -12,7 +12,7 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 ## Quorum of the Präsidium (changed 2026-12-13)
 - All members of the Präsidium were invited **and** at least a share of them is present: `Club:Quorum:Parts` / `Club:Quorum:OfParts`, default 2 / 3, rounded up. The members are those with a current term on the day of the meeting (ADR 0012).
 - Before, `Club:PraesidiumQuorum` was a fixed number (default 3). That is two thirds only with four members. The share replaces it. A value that is still configured is no longer used; the settings page shows it together with the share that applies, and the app logs it at the start.
-- "All invited" is a recorded fact (`Meeting.InvitedMemberIds`): whoever the invitation was queued for. A member without an address, or who joined after the invitation, is missing there until a person records that they were invited in another way. Meetings invited before this was introduced have no list; for them the sent invitation counts as before.
+- "All invited" is a recorded fact: whoever the invitation was mailed to (`Meeting.InvitedMemberIds`) or who was invited in another way, as a person records (`InvitedOtherwiseIds`). A member without an address, whose mail failed finally, or who joined after the invitation counts as not invited until then. Meetings invited before this was introduced have no list; for them the sent invitation counts as before.
 
 ## Majority and casting vote
 - Simple majority of yes over no; abstentions do not count.

@@ -1461,6 +1461,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid[]")
                         .HasColumnName("invited_member_ids");
 
+                    b.PrimitiveCollection<List<Guid>>("InvitedOtherwiseIds")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("invited_otherwise_ids");
+
                     b.Property<string>("Location")
                         .HasColumnType("text")
                         .HasColumnName("location");

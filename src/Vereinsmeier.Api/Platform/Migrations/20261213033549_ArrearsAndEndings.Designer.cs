@@ -13,7 +13,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Platform.Migrations
 {
     [DbContext(typeof(VereinsDb))]
-    [Migration("20261213022012_ArrearsAndEndings")]
+    [Migration("20261213033549_ArrearsAndEndings")]
     partial class ArrearsAndEndings
     {
         /// <inheritdoc />
@@ -1463,6 +1463,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.PrimitiveCollection<List<Guid>>("InvitedMemberIds")
                         .HasColumnType("uuid[]")
                         .HasColumnName("invited_member_ids");
+
+                    b.PrimitiveCollection<List<Guid>>("InvitedOtherwiseIds")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("invited_otherwise_ids");
 
                     b.Property<string>("Location")
                         .HasColumnType("text")

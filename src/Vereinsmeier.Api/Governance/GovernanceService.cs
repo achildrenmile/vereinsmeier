@@ -81,9 +81,14 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return m;
     }
 
-    /// <summary>Members of the Präsidium on the day of the meeting for whom no invitation is recorded.</summary>
-    public async Task<List<Member>> NotInvitedAsync(Meeting m, CancellationToken ct = default) =>
-        m is { Body: ResolutionBody.Praesidium, InvitationSentAt: not null, InvitedMemberIds: { } invited } ? (await InviteesAsync(m, ct)).Where(x => !invited.Contains(x.Id)).ToList() : [];
+    /// <summary>Members of the Präsidium on the day of the meeting for whom no invitation is recorded, or whose mail failed finally.</summary>
+    public async Task<List<Member>> NotInvitedAsync(Meeting m, CancellationToken ct = default)
+    {
+        if (m is not { Body: ResolutionBody.Praesidium, InvitationSentAt: not null, InvitedMemberIds: { } mailed }) return [];
+        var failed = await db.SentMails.AsNoTracking().Where(s => s.Kind == "invitation" && s.RelatedId == m.Id && s.Error != null).Select(s => s.To).ToListAsync(ct);
+        return (await InviteesAsync(m, ct)).Where(x => m.InvitedOtherwiseIds?.Contains(x.Id) != true
+            && (!mailed.Contains(x.Id) || failed.Contains(x.Email, StringComparer.OrdinalIgnoreCase))).ToList();
+    }
 
     /// <summary>A person confirms that members were invited in another way, e.g. by phone or letter.</summary>
     public async Task<Meeting> RecordInvitedAsync(Guid meetingId, List<Guid>? memberIds, CancellationToken ct = default)
@@ -93,8 +98,8 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         var open = (await NotInvitedAsync(m, ct)).Select(x => x.Id).ToHashSet();
         var ids = (memberIds ?? []).Distinct().ToList();
         if (ids.Count == 0 || ids.Any(id => !open.Contains(id))) throw new DomainException("Für diese Person ist die Einladung schon vermerkt, oder sie gehört am Tag der Sitzung nicht zum Präsidium.");
-        m.InvitedMemberIds = [.. m.InvitedMemberIds!, .. ids];
-        m.InvitedCount = m.InvitedMemberIds.Count;
+        m.InvitedOtherwiseIds = [.. m.InvitedOtherwiseIds ?? [], .. ids];
+        m.InvitedCount = m.InvitedMemberIds!.Union(m.InvitedOtherwiseIds).Count();
         await db.SaveChangesAsync(ct);
         return m;
     }

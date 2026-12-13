@@ -15,10 +15,12 @@ public sealed class Meeting : IAudited
     public DateTimeOffset? InvitationSentAt { get; set; }
     public int InvitedCount { get; set; }
     /// <summary>
-    /// Präsidium meeting: for whom an invitation is recorded, by mail or noted by a person. Null: not invited yet, a general
-    /// assembly, or invited before this was stored; then the sent invitation counts.
+    /// Präsidium meeting: for whom the invitation was mailed. Null: not invited yet, a general assembly, or invited before
+    /// this was stored; then the sent invitation counts.
     /// </summary>
     public List<Guid>? InvitedMemberIds { get; set; }
+    /// <summary>Präsidium meeting: who was invited in another way, as a person confirmed. Counts also if a mail failed.</summary>
+    public List<Guid>? InvitedOtherwiseIds { get; set; }
     public List<Guid> PresentMemberIds { get; set; } = [];
     public string? Minutes { get; set; }
     /// <summary>

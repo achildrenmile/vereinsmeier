@@ -18,6 +18,12 @@ namespace Vereinsmeier.Api.Platform.Migrations
                 type: "uuid[]",
                 nullable: true);
 
+            migrationBuilder.AddColumn<List<Guid>>(
+                name: "invited_otherwise_ids",
+                table: "meetings",
+                type: "uuid[]",
+                nullable: true);
+
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "arrears_reported_at",
                 table: "fee_claims",
@@ -160,6 +166,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
 
             migrationBuilder.DropColumn(
                 name: "invited_member_ids",
+                table: "meetings");
+
+            migrationBuilder.DropColumn(
+                name: "invited_otherwise_ids",
                 table: "meetings");
 
             migrationBuilder.DropColumn(
