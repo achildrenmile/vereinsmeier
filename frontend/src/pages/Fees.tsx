@@ -70,8 +70,8 @@ export default function Fees() {
         <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked() }} />)}</tbody></table>
       </Card>}
 
-      {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand (§ 9)">
-        <p className="muted">Nur ein Vorschlag. Beendet wird erst mit Präsidiumsbeschluss unter „Mitglieder“.</p>
+      {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand">
+        <p className="muted">Nur ein Vorschlag laut Statuten. Beendet wird erst mit Präsidiumsbeschluss unter „Mitglieder“.</p>
         <ul>{suggestions!.map(c => <li key={c.id}>{c.reference}: {eur(c.amount - c.paidAmount)} offen seit {date(c.dueDate)}</li>)}</ul>
       </Card>}
 

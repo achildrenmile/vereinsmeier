@@ -39,7 +39,7 @@ Hier legst du die Mitgliedsbeiträge für ein Jahr an, schickst die Beitragsvors
 - Teilzahlungen sind möglich. Der Beitrag bleibt dann mit dem Rest offen. Mehr als der offene Betrag lässt sich nicht erfassen.
 - Das Zahlungsdatum darf nicht in der Zukunft liegen.
 - Erinnerungen und Mahnungen verschickt die App von selbst, wenn die eingestellten Fristen nach dem Zahlungsziel erreicht sind. In der Liste siehst du den Stand als **Mahnstufe**.
-- Beendet wird eine Mitgliedschaft wegen Rückstand nie von der App. Unter **Vorschlag Beendigung wegen Rückstand (§ 9)** steht nur ein Vorschlag. Darüber entscheidet das Präsidium mit einem Beschluss.
+- Beendet wird eine Mitgliedschaft wegen Rückstand nie von der App. Unter **Vorschlag Beendigung wegen Rückstand** steht nur ein Vorschlag. Darüber entscheidet das Präsidium mit einem Beschluss.
 - Nichts wird rückwirkend geändert. Wenn etwas falsch zugeordnet wurde, sprich mit dem Präsidium.
 - Alle Änderungen an Finanzdaten werden im Änderungsprotokoll festgehalten.
 

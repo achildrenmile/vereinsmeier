@@ -45,7 +45,7 @@ export default function Audit({ canAudit: isAuditor, canAnswer }: { canAudit: bo
           <dt>Prüfung bis</dt><dd>{date(overview.auditDue)} {overview.auditedOn ? <Badge tone={overview.reportNote ? 'warn' : 'ok'}>geprüft am {date(overview.auditedOn)}</Badge> : overview.auditOverdue && <Badge tone="bad">überfällig</Badge>}</dd>
         </dl>}
         {overview?.reportNote && <div className="warning">{overview.reportNote}</div>}
-        {overview && <p className="muted">Fristen nach § 21 VerG: Abschluss fünf Monate nach Jahresende, Prüfung vier Monate nach dem Abschluss.</p>}
+        {overview && <p className="muted">Fristen laut Vereinsgesetz: Jahresabschluss fünf Monate nach Jahresende, Prüfung vier Monate nach dem Abschluss.</p>}
         {findings && <p className="muted">{findings.length} Befund(e), davon {open} offen. Abgeschlossene Jahre bleiben für Buchungen gesperrt; Befunde und Bericht sind weiterhin möglich.</p>}
         <div className="row">
           <button className="secondary" onClick={() => openFile(`/api/cash/years/${year}/statement.pdf`).catch(e => setFileError(String(e.message ?? e)))}>Einnahmen-Ausgaben-Rechnung (PDF)</button>

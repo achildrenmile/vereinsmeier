@@ -28,7 +28,10 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
             <div><span className="muted">Ergebnis</span><b>{eur(report.result)}</b></div>
           </div>
           <table><tbody>{report.accounts.map(a => <tr key={a.name}><td>{a.name}</td><td>Anfang {eur(a.opening)}</td><td>Ende {eur(a.closing)}</td></tr>)}</tbody></table>
-          <p className="muted">{report.drafts} zur Freigabe · {report.uncategorized} ohne Kategorie · {report.withoutReceipt} Ausgaben ohne Beleg {report.closed && <Badge>abgeschlossen</Badge>}</p>
+          {report.closed && <p><Badge>abgeschlossen</Badge></p>}
+          <p className="muted">{report.drafts} zur Freigabe: Ausgaben über der Grenze, die eine zweite Person unten bei „Buchungen“ freigeben muss.</p>
+          <p className="muted">{report.uncategorized} ohne Kategorie: Trage unten bei „Buchungen“ eine Kategorie ein. Sonst lässt sich das Jahr nicht abschließen.</p>
+          <p className="muted">{report.withoutReceipt} Ausgaben ohne Beleg: Lege die Belege bei „Belege“ ab.</p>
           <div className="row">
             <button className="secondary" onClick={() => run(() => download(`/api/cash/years/${year}/export.csv`, `kassabuch-${year}.csv`))}>CSV für Rechnungsprüfer</button>
             {canClose && !report.closed && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/years/${year}/close`))}>Jahr abschließen</button>}
@@ -66,7 +69,7 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
           <Field label="Anfangsstand"><input type="number" step="0.01" value={acc.openingBalance} onChange={e => setAcc({ ...acc, openingBalance: e.target.value })} /></Field>
           <Field label="Stichtag"><input type="date" value={acc.openingDate} onChange={e => setAcc({ ...acc, openingDate: e.target.value })} /></Field>
         </div>
-        {acc.kind === 'Bank' && <label className="check"><input type="checkbox" checked={acc.isMainBank} onChange={e => setAcc({ ...acc, isMainBank: e.target.checked })} />Hauptkonto (Kontoauszug-Import bucht hierher)</label>}
+        {acc.kind === 'Bank' && <label className="check"><input type="checkbox" checked={acc.isMainBank} onChange={e => setAcc({ ...acc, isMainBank: e.target.checked })} />Hauptkonto: Der Kontoauszug-Import bei „Beiträge“ bucht auf dieses Konto. Es kann nur ein Hauptkonto geben.</label>}
         <button className="secondary" disabled={busy || !acc.name} onClick={() => run(async () => {
           // The checkbox is hidden for a cash account, so a tick from before must not be sent.
           await api.post('/api/cash/accounts', { ...acc, openingBalance: +acc.openingBalance, isMainBank: acc.kind === 'Bank' && acc.isMainBank })
@@ -85,7 +88,7 @@ function EntryRow({ e, account, canWrite, onDone }: { e: Entry; account: string;
       <td>{date(e.date)}</td><td>{account}</td><td className={e.amount < 0 ? 'neg' : ''}>{eur(e.amount)}</td>
       <td>{e.category === 'Nicht zugeordnet' && canWrite
         ? <><input className="short" value={cat} onChange={x => setCat(x.target.value)} placeholder="Kategorie" />
-            <button className="secondary" disabled={!cat || busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/categorize`, { category: cat, receiptId: null }))}>OK</button></>
+            <button className="secondary" disabled={!cat || busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/categorize`, { category: cat, receiptId: null }))}>Speichern</button></>
         : e.category}<br /><span className="muted">{e.counterparty} {e.text}</span></td>
       <td>{e.status === 'Draft' ? canWrite
         ? <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/approve`))}>Freigeben</button>
