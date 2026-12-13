@@ -14,7 +14,8 @@ public sealed class RecognitionOptions
     /// Secret of the deployment (environment variable Recognition__ApiKey, never a file of the repo). Empty: not set up.
     /// Never written to a log, an error, the audit log or an answer of the API.
     /// </summary>
-    public string? ApiKey { get; set; }
+    public string? ApiKey { get => key; set => key = value?.Trim(); }
+    private string? key;
     /// <summary>The server that gets the images. Only a test points it somewhere else.</summary>
     public string BaseUrl { get; set; } = DefaultBaseUrl;
     /// <summary>A Haiku model, without date suffix.</summary>
@@ -35,15 +36,16 @@ public sealed class RecognitionOptions
     /// <summary>Longest edge of the picture that is sent, in pixels.</summary>
     public int MaxImageEdge { get; set; } = 1568;
     public int JpegQuality { get; set; } = 85;
-    /// <summary>Pictures above this size are refused before they are decoded.</summary>
-    public long MaxSourcePixels { get; set; } = 40_000_000;
+    /// <summary>Pictures above this size are refused before they are decoded (a phone photo has up to about 25 million pixels).</summary>
+    public long MaxSourcePixels { get; set; } = 25_000_000;
     public int MaxUploadBytes { get; set; } = 10 * 1024 * 1024;
     public int MaxImagesPerSource { get; set; } = 100;
 
     public int PollSeconds { get; set; } = 5;
     public int MaxParallel { get; set; } = 1;
 
-    public bool KeyConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+    /// <summary>Set and made of printable ASCII only: a key with a line break or another odd character is not accepted (it would be an invalid header).</summary>
+    public bool KeyConfigured => !string.IsNullOrEmpty(ApiKey) && ApiKey.All(c => c is > ' ' and < '\u007f');
 }
 
 /// <summary>Where the images go, as shown to the person before they release one.</summary>

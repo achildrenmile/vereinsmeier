@@ -158,6 +158,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         p.EndedOn = i.EndedOn;
         Changed(p);
         if (id is null) db.Processors.Add(p);
+        await EndRecognitionReleasesAsync(p, ct);
         await db.SaveChangesAsync(ct);
         return await DtoAsync(p, ct);
     }
@@ -181,8 +182,16 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         var p = await FindAsync(id, ct);
         p.ReleasedAt = null;
         p.ReleasedBy = null;
+        await EndRecognitionReleasesAsync(p, ct);
         await db.SaveChangesAsync(ct);
         return await DtoAsync(p, ct);
+    }
+
+    /// <summary>Pictures released for recognition lose their release together with the approval of the service, in the same transaction.</summary>
+    private async Task EndRecognitionReleasesAsync(Processor p, CancellationToken ct)
+    {
+        if (p.ServiceKey == ExternalServices.AiRecognition || db.Entry(p).Property(x => x.ServiceKey).OriginalValue == ExternalServices.AiRecognition)
+            await Recognition.RecognitionService.EndReleasesAsync(db, ct);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
@@ -190,6 +199,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         var p = await FindAsync(id, ct);
         if (p.ReleasedAt is not null) throw new DomainException("Bitte zieh zuerst die Freigabe zurück.");
         db.Processors.Remove(p);
+        await EndRecognitionReleasesAsync(p, ct);
         await db.SaveChangesAsync(ct);
         await DeleteFileAsync(p.AgreementFileKey);
     }
@@ -207,6 +217,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
             p.AgreementFileKey = key;
             p.AgreementContentType = type;
             Changed(p);
+            await EndRecognitionReleasesAsync(p, ct);
             await db.SaveChangesAsync(ct);
         }
         catch

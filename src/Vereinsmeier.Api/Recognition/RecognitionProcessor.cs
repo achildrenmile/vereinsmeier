@@ -25,6 +25,7 @@ public sealed class RecognitionProcessor(VereinsDb db, RecognitionGate gate, Cla
         }
         if ((await gate.MissingAsync(ct)).Count > 0)
         {
+            // The queue stops at once; nothing that waits keeps its release.
             foreach (var job in await db.RecognitionJobs.Where(j => j.Status == RecognitionStatus.Released).ToListAsync(ct)) Unrelease(job, RecognitionFailure.Blocked);
             await SaveAsync(ct);
             return [];
@@ -67,7 +68,8 @@ public sealed class RecognitionProcessor(VereinsDb db, RecognitionGate gate, Cla
             try
             {
                 // Directly before the request, every time: the approval, the switch and the limits can change between two attempts.
-                cleared = await gate.ClearAsync(id, ct);
+                // This also notes the attempt on the job; a conflict there means somebody changed the job, and nothing is sent.
+                cleared = await gate.ClearAsync(job, attempt, ct);
             }
             catch (RecognitionBlockedException blocked)
             {
@@ -78,10 +80,17 @@ public sealed class RecognitionProcessor(VereinsDb db, RecognitionGate gate, Cla
                 return true;
             }
 
-            // Written before the request: if the process dies now, the picture counts as sent and is not sent again.
-            (job.Attempts, job.SentAt, job.Model) = (attempt, clock.GetUtcNow(), cleared.Model);
-            await SaveAsync(ct);
-            var reply = await recognizer.RecognizeAsync(cleared, ct);
+            RecognizerReply reply;
+            try
+            {
+                reply = await recognizer.RecognizeAsync(cleared, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Whatever went wrong, the job does not stay in "sending"; the cost stays reserved because it is not known.
+                log.LogError("Image recognition of {Job} failed ({Type})", id, ex.GetType().Name);
+                reply = new(RecognizerOutcome.Invalid, null, null, null, false);
+            }
             await RecognitionLedger.SettleAsync(db, o, cleared, reply.InputTokens, reply.OutputTokens, arrivedWithoutCost: reply.ReachedProvider && reply.Outcome is not RecognizerOutcome.Ok, ct);
             (job.InputTokens, job.OutputTokens) = (reply.InputTokens, reply.OutputTokens);
             log.LogInformation("Image {Job} sent to model {Model} (attempt {Attempt}): {Outcome}, {In}/{Out} tokens", id, cleared.Model, attempt, reply.Outcome, reply.InputTokens, reply.OutputTokens);
@@ -139,7 +148,8 @@ public sealed class RecognitionWorker(IServiceScopeFactory scopes, IOptions<Reco
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log.LogError("Image recognition failed: {Error}", LogText.Describe(ex));
+                // Only the type: the text of an exception could quote the request or the key.
+                log.LogError("Image recognition failed ({Type})", ex.GetType().Name);
             }
             try { await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, options.Value.PollSeconds)), stop); }
             catch (OperationCanceledException) { }

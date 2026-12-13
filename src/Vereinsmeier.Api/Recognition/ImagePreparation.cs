@@ -32,15 +32,17 @@ public static class ImagePreparation
             type = InventoryPhotoService.Sniff(file);
         }
         if (type is not ("image/jpeg" or "image/png")) throw new DomainException("Bitte lade ein Foto oder einen Scan als JPEG oder PNG hoch (oder eine PDF-Datei mit einem Scan).");
-        if (ImageSize.Pixels(file) is not { } pixels || pixels == 0 || pixels > o.MaxSourcePixels)
-            throw new DomainException("Das Bild ist zu groß oder seine Größe ist nicht lesbar. Bitte verkleinere es.");
-        ct.ThrowIfCancellationRequested();
-        return Render(file, o);
+        var size = ImageSize.Pixels(file);
+        if (size is null or 0) throw new DomainException("Die Größe des Bildes ist nicht lesbar.");
+        if (size > o.MaxSourcePixels) throw new DomainException(TooLarge(o));
+        return await ImageContent.RenderAsync(file, o, ct);
     }
 
-    private static PreparedImage Render(byte[] file, RecognitionOptions o)
+    /// <summary>Decodes and writes the picture again. Runs only in the helper process of <see cref="ImageContent"/>, never in the API process.</summary>
+    internal static PreparedImage Render(byte[] file, RecognitionOptions o)
     {
         using var codec = SKCodec.Create(new SKMemoryStream(file)) ?? throw new DomainException("Das Bild konnte nicht gelesen werden.");
+        if ((long)codec.Info.Width * codec.Info.Height > o.MaxSourcePixels) throw new DomainException(TooLarge(o));
         var origin = codec.EncodedOrigin;
         // Only a complete picture: a cut-off file would give a half grey sheet that looks like a result.
         using var decoded = new SKBitmap(new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
@@ -62,6 +64,9 @@ public static class ImagePreparation
         var bytes = data.ToArray();
         return new(bytes, tw, th, Convert.ToHexStringLower(SHA256.HashData(bytes)));
     }
+
+    internal static string TooLarge(RecognitionOptions o) =>
+        $"Das Bild ist zu groß (höchstens {o.MaxSourcePixels / 1_000_000} Megapixel, das reicht für ein Handyfoto). Bitte verkleinere es oder fotografiere es mit niedrigerer Auflösung.";
 
     /// <summary>Matrix that turns a picture stored with the EXIF orientation <paramref name="origin"/> upright (w and h are the stored size).</summary>
     private static SKMatrix Upright(SKEncodedOrigin origin, int w, int h) => origin switch

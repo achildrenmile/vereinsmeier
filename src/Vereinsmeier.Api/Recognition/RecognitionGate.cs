@@ -71,33 +71,60 @@ public sealed class RecognitionGate(VereinsDb db, ExternalServiceGate services, 
     {
         if (!options.Value.KeyConfigured) missing.Add("Der Schlüssel des Dienstes ist auf dem Server nicht eingerichtet");
         if (!Destination.Valid) missing.Add("Das Ziel (Server oder Modell) ist in der Konfiguration ungültig");
+        // The SDK could add headers of its own from the environment; the function does not run if that is set.
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_CUSTOM_HEADERS"))) missing.Add("Auf dem Server sind zusätzliche Kopfzeilen für den Dienst eingestellt (ANTHROPIC_CUSTOM_HEADERS)");
     }
 
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
         await db.RecognitionSettings.AsNoTracking().Where(s => s.Id == RecognitionSetting.SingletonId).Select(s => s.Enabled).SingleOrDefaultAsync(ct);
 
     /// <summary>
-    /// Checks everything for one job that the worker has claimed, and reserves its share of the limits. Throws
-    /// <see cref="RecognitionBlockedException"/> if anything is missing. Call it directly before each request.
+    /// Checks everything for one job that the worker has claimed, reserves its share of the limits and notes the attempt on the job.
+    /// Throws <see cref="RecognitionBlockedException"/> if anything is missing. Call it directly before each request.
+    /// The lock of the limits is taken first and everything is read afterwards, so a worker that waited for the lock sees a switch,
+    /// a withdrawal or a deletion that happened meanwhile. The job is saved in the same transaction with its row version: if
+    /// somebody changed it since the worker took it, nothing is reserved and nothing is sent.
     /// </summary>
-    public async Task<ClearedImage> ClearAsync(Guid jobId, CancellationToken ct = default)
+    /// <param name="job">The job as the worker holds it (tracked), in status "sending".</param>
+    public async Task<ClearedImage> ClearAsync(RecognitionJob job, int attempt, CancellationToken ct = default)
     {
         var o = options.Value;
+        var jobId = job.Id;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({RecognitionModel.UsageLock})", ct);
+
         var missing = await MissingAsync(ct);
         if (missing.Count > 0) throw new RecognitionBlockedException(RecognitionFailure.Blocked, missing);
 
-        var job = await db.RecognitionJobs.AsNoTracking().SingleOrDefaultAsync(j => j.Id == jobId, ct);
-        if (job is null || job.Status != RecognitionStatus.Sending || job.ReleasedAt is null || string.IsNullOrEmpty(job.ReleasedBy))
+        var current = await db.RecognitionJobs.AsNoTracking().SingleOrDefaultAsync(j => j.Id == jobId, ct);
+        if (current is null || current.Status != RecognitionStatus.Sending || current.ReleasedAt is null || string.IsNullOrEmpty(current.ReleasedBy))
             throw new RecognitionBlockedException(RecognitionFailure.Blocked, ["Das Bild ist nicht freigegeben"]);
-        if (job.ReleasedFor != Destination.Fingerprint) throw new RecognitionBlockedException(RecognitionFailure.DestinationChanged, []);
+        if (current.ReleasedFor != Destination.Fingerprint) throw new RecognitionBlockedException(RecognitionFailure.DestinationChanged, []);
         var bytes = (await db.RecognitionImages.AsNoTracking().SingleOrDefaultAsync(i => i.Id == jobId, ct))?.Bytes;
-        if (bytes is null || Convert.ToHexStringLower(SHA256.HashData(bytes)) != job.ImageSha256)
+        if (bytes is null || Convert.ToHexStringLower(SHA256.HashData(bytes)) != current.ImageSha256)
             throw new RecognitionBlockedException(RecognitionFailure.ImageChanged, []);
+        // The same picture is never sent twice without a new release, not even under another source.
+        if (await db.RecognitionJobs.AnyAsync(x => x.Id != jobId && x.ImageSha256 == current.ImageSha256 && (x.SentAt != null || x.Status == RecognitionStatus.Sending), ct))
+            throw new RecognitionBlockedException(RecognitionFailure.Blocked, ["Dasselbe Bild wurde schon gesendet"]);
 
-        var worst = RecognitionLedger.WorstCaseMicros(o, job.Width, job.Height);
-        var day = await RecognitionLedger.ReserveAsync(db, o, ClubTime.Today(clock), worst, ct)
+        var worst = RecognitionLedger.WorstCaseMicros(o, current.Width, current.Height);
+        var day = await RecognitionLedger.ReserveLockedAsync(db, o, ClubTime.Today(clock), worst, ct)
             ?? throw new RecognitionBlockedException(RecognitionFailure.LimitReached, []);
-        return new(job.Id, bytes, job.ImageSha256, job.ContentType, job.Purpose, o.Model, day, worst);
+
+        // Written before the request: if the process dies now, the picture counts as sent and is not sent again.
+        (job.Attempts, job.SentAt, job.Model) = (attempt, clock.GetUtcNow(), o.Model);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Withdrawn, deleted or changed since the worker took it. The transaction is rolled back, so the reservation is gone as well.
+            db.ChangeTracker.Clear();
+            throw new RecognitionBlockedException(RecognitionFailure.Blocked, ["Das Bild wurde inzwischen geändert"]);
+        }
+        await tx.CommitAsync(ct);
+        return new(current.Id, bytes, current.ImageSha256, current.ContentType, current.Purpose, o.Model, day, worst);
     }
 
     public Task<RecognitionUsageDto> UsageAsync(CancellationToken ct = default) => RecognitionLedger.UsageAsync(db, options.Value, ClubTime.Today(clock), ct);
@@ -117,19 +144,16 @@ public static class RecognitionLedger
     public static long Micros(RecognitionOptions o, long inputTokens, long outputTokens) =>
         (long)Math.Ceiling(inputTokens * o.InputPricePerMillion + outputTokens * o.OutputPricePerMillion);
 
-    /// <summary>Counts the image and the worst case. Returns the day, or null if a limit would be exceeded.</summary>
-    public static async Task<DateOnly?> ReserveAsync(VereinsDb db, RecognitionOptions o, DateOnly day, long micros, CancellationToken ct)
+    /// <summary>Counts the image and the worst case. The caller holds the lock in its own transaction and commits it. Returns the day, or null if a limit would be exceeded.</summary>
+    public static async Task<DateOnly?> ReserveLockedAsync(VereinsDb db, RecognitionOptions o, DateOnly day, long micros, CancellationToken ct)
     {
         var limit = (long)(o.MonthlyCostLimit * 1_000_000m);
         var first = new DateOnly(day.Year, day.Month, 1);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({RecognitionModel.UsageLock})", ct);
         var images = await db.RecognitionUsage.Where(u => u.Day == day).Select(u => u.Images).SingleOrDefaultAsync(ct);
         var month = await db.RecognitionUsage.Where(u => u.Day >= first && u.Day <= day).SumAsync(u => (long?)u.CostMicros, ct) ?? 0;
         if (images >= o.DailyImageLimit || month + micros > limit) return null;
         await db.Database.ExecuteSqlAsync($@"INSERT INTO recognition_usage (day, images, input_tokens, output_tokens, cost_micros) VALUES ({day}, 1, 0, 0, {micros})
             ON CONFLICT (day) DO UPDATE SET images = recognition_usage.images + 1, cost_micros = recognition_usage.cost_micros + {micros}", ct);
-        await tx.CommitAsync(ct);
         return day;
     }
 

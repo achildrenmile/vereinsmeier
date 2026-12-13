@@ -18,13 +18,13 @@ Photographed paper lists contain personal data of many people. Reading them with
 4. this image is released: by a named person, for the destination (host and model) that person saw, and the stored bytes still have the hash of the release;
 5. the daily image limit and the monthly cost limit leave room for the worst case of this request.
 
-The gate is checked when someone releases, when the worker takes a job, and again before **every** request, retries included. `ClearedImage`, the only thing `ClaudeRecognizer` accepts, can be created only by the gate. If condition 1 to 3 fail while images wait, the worker puts all of them back to "not released": withdrawing the approval stops the queue at once, and a new approval does not revive old releases.
+The gate takes the lock of the limits first and reads everything afterwards, so a worker that waited for the lock sees a switch, a withdrawal or a deletion made meanwhile; the attempt is noted on the job in the same transaction, with its row version, and a conflict there means nothing is sent. The gate is checked when someone releases, when the worker takes a job, and again before **every** request, retries included. `ClearedImage`, the only thing `ClaudeRecognizer` accepts, can be created only by the gate. Switching off, withdrawing the approval and changing or deleting the entry under "Dienstleister" end all releases in the same transaction. If condition 1 to 3 fail while images wait, the worker puts all of them back to "not released": withdrawing the approval stops the queue at once, and a new approval does not revive old releases.
 
 ### What is sent
 
 Only the prepared image of one released job, a fixed system prompt, and one fixed instruction. No names, file names, ids, source names or other context; no tools, no metadata, no thinking. The SDK adds its own `X-Stainless-*` headers (SDK and runtime version, operating system) and the key header; nothing of the club.
 
-The image is made once, at upload: decoded, turned upright, scaled to at most 1568 px on the long edge, flattened onto white and written again as JPEG. That removes EXIF, GPS, thumbnails and comments. The person sees exactly that image and exactly it is sent (its SHA-256 is in the audit log). Accepted are JPEG and PNG by content, and the first page of a PDF if it is a scan (the existing local PDF reader; the PDF text layer is never sent). Pictures above 40 million pixels are refused before decoding.
+The image is made once, at upload: decoded, turned upright, scaled to at most 1568 px on the long edge, flattened onto white and written again as JPEG. That removes EXIF, GPS, thumbnails and comments. The person sees exactly that image and exactly it is sent (its SHA-256 is in the audit log). Accepted are JPEG and PNG by content, and the first page of a PDF if it is a scan (the existing local PDF reader; the PDF text layer is never sent). Pictures above 25 million pixels (a phone photo) are refused before decoding, with a text that names the limit. Decoding happens in a helper process (the API starts itself a second time, like for PDF receipts) with a heap limit, a 30 second limit and no configuration, so a picture that unpacks to gigabytes cannot take the API down.
 
 ### Untrusted content
 
@@ -42,13 +42,17 @@ Defaults: 50 images a day, 5 US dollars a month, 4096 output tokens at most. Bef
 
 A worker takes a job by changing its row; a row version lets exactly one of several workers win. The job is "sending" from then on and records the attempt before the request is made. After a crash the job counts as sent (`Interrupted`) and is not sent again. The only way back to the queue is a new release by a person. The same picture (same hash) under another source is refused once it was sent. Per release there are at most two requests (`Recognition:MaxAttempts`), only after a timeout, a 429 or a 5xx; the SDK's own retries are off, so each attempt passes the gate and the limits.
 
+### Connection
+
+The SDK client gets its own HTTP client that never follows a redirect (a 307 or 308 would carry the picture to another server); any 3xx answer is an error and is not retried. The SDK sends the key as `Authorization: Bearer`, which the API documents for a Developer API key (`x-api-key` is documented as a legacy fallback). If `ANTHROPIC_CUSTOM_HEADERS` is set in the environment the function does not run, in case a version of the SDK adds headers from it. An answer of another shape (HTML of a proxy, empty, wrong JSON) ends the job as failed; only the exception type is logged.
+
 ### Key
 
 `Recognition__ApiKey` is a deployment secret (environment or secret store, never the repo). The API and the pages say only "eingerichtet / nicht eingerichtet". The key is passed explicitly to the SDK client together with the base URL, so no environment variable of the SDK (`ANTHROPIC_*`) can redirect the images or supply another key. Keys are never logged; errors of the SDK are reduced to their status code before logging.
 
 ### Audit and retention
 
-Every job is audited like other personal data: who uploaded it, who released it (id, SHA-256, destination, time), model, tokens, status; the result and the image are not in the log. Images (a table of their own, no files on disk) and results are deleted with the takeover batch: with their source, with "Alles löschen" and at the end of the retention period (ADR 0010). An erasure request for one person does not delete a picture that shows many people; it is deleted with the batch (see questions).
+Every job is audited like other personal data: who uploaded it, who released it (id, SHA-256, destination, time), model, tokens, status; the result and the image are not in the log. The result is deleted when a person confirms. The same picture is not released or sent while it waits or is on its way under another entry. Images (a table of their own, no files on disk) and results are deleted with the takeover batch: with their source, with "Alles löschen" and at the end of the retention period (ADR 0010). An erasure request for one person does not delete a picture that shows many people; it is deleted with the batch (see questions). The erasure preview lists the pictures and read suggestions as an open point for the Präsidium.
 
 ### Library
 

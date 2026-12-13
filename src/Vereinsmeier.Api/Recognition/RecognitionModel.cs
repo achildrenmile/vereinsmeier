@@ -110,7 +110,7 @@ public sealed class RecognitionUsageDay
 public static class RecognitionModel
 {
     /// <summary>Held while the limits are checked and the usage is reserved.</summary>
-    public const long UsageLock = 7300831;
+    public const long UsageLock = 7300860;
 
     public static void Configure(ModelBuilder b)
     {

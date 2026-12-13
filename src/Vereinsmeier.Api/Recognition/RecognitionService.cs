@@ -48,12 +48,24 @@ public sealed class RecognitionService(VereinsDb db, RecognitionGate gate, IOpti
         }
         var s = await db.RecognitionSettings.FindAsync([RecognitionSetting.SingletonId], ct);
         if (s is null) db.RecognitionSettings.Add(s = new RecognitionSetting());
+        // Switching off ends every release in the same transaction, so that switching on again does not bring an old release back.
+        if (!enabled) EndAllReleases(await db.RecognitionJobs.Where(j => j.Status == RecognitionStatus.Released).ToListAsync(ct));
         s.Enabled = enabled;
         s.UpdatedAt = clock.GetUtcNow();
         s.UpdatedBy = actor.Name;
         await db.SaveChangesAsync(ct);
         return await StatusAsync(ct);
     }
+
+    /// <summary>Back to "not released" for every picture that waits. The caller saves, in the same transaction as the change that ends the releases.</summary>
+    internal static void EndAllReleases(IEnumerable<RecognitionJob> waiting)
+    {
+        foreach (var job in waiting) RecognitionProcessor.Unrelease(job, RecognitionFailure.Blocked);
+    }
+
+    /// <summary>Ends the releases when the entry of the service under "Dienstleister" is changed, withdrawn or deleted. The caller saves.</summary>
+    public static async Task EndReleasesAsync(VereinsDb db, CancellationToken ct) =>
+        EndAllReleases(await db.RecognitionJobs.Where(j => j.Status == RecognitionStatus.Released).ToListAsync(ct));
 
     // Images
 
@@ -109,6 +121,7 @@ public sealed class RecognitionService(VereinsDb db, RecognitionGate gate, IOpti
         var batch = chosen.Count > 1 ? Guid.NewGuid() : (Guid?)null;
         var now = clock.GetUtcNow();
         var results = new List<ReleaseResultDto>();
+        var picked = new HashSet<string>();
         foreach (var id in chosen)
         {
             var job = jobs.SingleOrDefault(j => j.Id == id);
@@ -116,8 +129,10 @@ public sealed class RecognitionService(VereinsDb db, RecognitionGate gate, IOpti
                 : job.Status is not (RecognitionStatus.Uploaded or RecognitionStatus.Failed) ? "Das Bild ist nicht freigebbar (schon freigegeben, gelesen oder übernommen)"
                 : null;
             // A new release of this very image is a new decision; the same picture in another entry is not.
-            if (why is null && await db.RecognitionJobs.AnyAsync(x => x.Id != id && x.ImageSha256 == job!.ImageSha256 && x.SentAt != null, ct))
-                why = "Dasselbe Bild wurde schon gesendet";
+            // Also not while the same picture waits or is on its way under another entry, or twice in this very release.
+            if (why is null && (!picked.Add(job!.ImageSha256) || await db.RecognitionJobs.AnyAsync(x => x.Id != id && x.ImageSha256 == job.ImageSha256
+                && (x.SentAt != null || x.Status == RecognitionStatus.Released || x.Status == RecognitionStatus.Sending), ct)))
+                why = "Dasselbe Bild wurde schon gesendet oder ist schon freigegeben";
             if (why is not null) { results.Add(new(id, false, why)); continue; }
             job!.Status = RecognitionStatus.Released;
             (job.ReleasedAt, job.ReleasedBy, job.ReleasedFor, job.BatchId) = (now, actor.Name, destination, batch);
@@ -162,6 +177,8 @@ public sealed class RecognitionService(VereinsDb db, RecognitionGate gate, IOpti
         var counts = await takeover.StageRowsAsync(job.OwnerId, rows, ct);
         job.Status = RecognitionStatus.Confirmed;
         (job.ConfirmedAt, job.ConfirmedBy) = (clock.GetUtcNow(), actor.Name);
+        // What was read is not needed any more: what a person confirmed is in the staging area, and the rest must not stay behind.
+        job.Result = null;
         return counts;
     }, ct);
 

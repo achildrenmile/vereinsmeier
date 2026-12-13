@@ -118,6 +118,7 @@ public sealed class ProcessingRecord(VereinsDb db, IOptionsSnapshot<ClubOptions>
         {
             p.ActivityIds = p.ActivityIds.Where(x => x != id).ToList();
             ProcessorService.Changed(p, clock, actor);
+            if (p.ServiceKey == ExternalServices.AiRecognition) await Recognition.RecognitionService.EndReleasesAsync(db, ct);
         }
         await db.SaveChangesAsync(ct);
     }

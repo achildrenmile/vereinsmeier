@@ -41,6 +41,15 @@ public sealed record RecognizerReply(RecognizerOutcome Outcome, RecognitionResul
 /// </summary>
 public sealed class ClaudeRecognizer(IOptions<RecognitionOptions> options, ILogger<ClaudeRecognizer> log)
 {
+    /// <summary>
+    /// One client for all requests, and it never follows a redirect: a 307 or 308 would send the picture, and a 301 or 302 the
+    /// request line, to a server that nobody approved. A redirect is an error. The timeout is kept by the caller.
+    /// </summary>
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+    {
+        Timeout = System.Threading.Timeout.InfiniteTimeSpan,
+    };
+
     public const int MaxRows = 100;
     private const int MaxValue = 200;
 
@@ -84,6 +93,8 @@ public sealed class ClaudeRecognizer(IOptions<RecognitionOptions> options, ILogg
         var o = options.Value;
         var client = new AnthropicClient
         {
+            HttpClient = Http,
+            // The SDK sends this key as "Authorization: Bearer", which the API accepts for a Developer API key.
             ApiKey = o.ApiKey,
             // Always set: an environment variable must not redirect the images.
             BaseUrl = o.BaseUrl,
@@ -124,6 +135,12 @@ public sealed class ClaudeRecognizer(IOptions<RecognitionOptions> options, ILogg
         {
             return Failed(RecognizerOutcome.RateLimited, true);
         }
+        catch (AnthropicApiException ex) when ((int)ex.StatusCode is >= 300 and < 400)
+        {
+            // Nothing is followed and nothing is retried: the configured address is not where the service lives.
+            log.LogWarning("The recognition service answered with a redirect (status {Status}); it was not followed", (int)ex.StatusCode);
+            return Failed(RecognizerOutcome.NotAccepted, true);
+        }
         catch (Anthropic5xxException)
         {
             return Failed(RecognizerOutcome.ProviderError, true);
@@ -143,6 +160,13 @@ public sealed class ClaudeRecognizer(IOptions<RecognitionOptions> options, ILogg
         {
             log.LogWarning("The recognition service could not be reached ({Type})", ex.GetType().Name);
             return Failed(RecognizerOutcome.ProviderError, false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An answer of another shape (HTML of a proxy, empty, wrong JSON) or a request that could not be built. Only the type is
+            // logged: the message of the SDK or the parser can quote the body. The cost stays reserved, because it is not known.
+            log.LogWarning("The recognition service answer or request was not usable ({Type})", ex.GetType().Name);
+            return Failed(RecognizerOutcome.Invalid, false);
         }
     }
 

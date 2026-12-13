@@ -19,6 +19,8 @@ using Vereinsmeier.Api.Takeover;
 
 // Reads one PDF in a process of its own, see PdfContent.
 if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
+// Decodes one uploaded picture in a process of its own, see ImageContent.
+if (args is [ImageContent.Argument, var edge, var quality, var sourcePixels]) return await ImageContent.RunAsync(edge, quality, sourcePixels);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o =>
