@@ -39,7 +39,7 @@ public static class PaymentEndpoints
                 parsed.Transactions.Take(PreviewRows).Select(t => new CsvPreviewTransaction(t.BookingDate, t.Amount, t.CounterpartyName,
                     t.CounterpartyIban, t.RemittanceInfo, known.Contains(t.ExternalId))).ToList(),
                 parsed.Transactions.Count, parsed.Transactions.Count(t => t.Amount > 0), known.Count, parsed.Errors.Take(20).ToList());
-        }).DisableAntiforgery();
+        }).DisableAntiforgery().WithMetadata(RequestLimits.File(MaxCsvBytes));
 
         fees.MapPost("/bank-import/csv", async (HttpRequest req, FeeService s, CancellationToken ct) =>
         {
@@ -50,7 +50,7 @@ public static class PaymentEndpoints
                     + "Zuordnung prüfen oder fehlerhafte Zeilen bewusst überspringen.");
             var r = await s.ImportAsync(parsed.Transactions, ct);
             return new CsvImportResult(r.Read, r.New, r.Duplicates, r.Matched, r.Unmatched, parsed.Errors.Count, parsed.Errors.Take(20).ToList());
-        }).DisableAntiforgery();
+        }).DisableAntiforgery().WithMetadata(RequestLimits.File(MaxCsvBytes));
 
         fees.MapGet("/claims/{id:guid}/payments", async (Guid id, VereinsDb db, CancellationToken ct) =>
             await db.FeePayments.Where(p => p.ClaimId == id).OrderBy(p => p.RecordedAt).ToListAsync(ct));

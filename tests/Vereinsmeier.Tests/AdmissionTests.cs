@@ -596,7 +596,7 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
         var store = new LocalFileStore(Directory.CreateTempSubdirectory("vm-admission").FullName);
         var receipts = new Vereinsmeier.Api.Receipts.ReceiptService(c.Db, store, c.Clock, new SystemActor());
-        var receipt = (await receipts.IngestAsync(new("b.pdf", "application/pdf", [1, 2, 3]), Vereinsmeier.Api.Receipts.ReceiptSource.Upload, "kassier", null)).Receipt!;
+        var receipt = (await receipts.IngestAsync(new("b.pdf", "application/pdf", "%PDF-1.4"u8.ToArray()), Vereinsmeier.Api.Receipts.ReceiptSource.Upload, "kassier", null)).Receipt!;
         await receipts.ConfirmAsync(receipt.Id, new(new DateOnly(2026, 6, 10), 130m, "Musterfrau", "Anderes", tx));
         var lines = await c.Db.CashEntries.Where(e => e.BankTransactionId == tx).ToListAsync();
         Assert.Equal([CashCategories.Courses, CashCategories.Fees], lines.Select(l => l.Category).Order());

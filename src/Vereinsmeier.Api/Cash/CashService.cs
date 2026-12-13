@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Receipts;
 
 namespace Vereinsmeier.Api.Cash;
 
@@ -25,47 +26,106 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
             throw new DomainException($"Das Jahr {year} ist abgeschlossen und kann nicht mehr geändert werden.");
     }
 
-    /// <summary>Expenses above the threshold stay drafts until a second person approves (four-eyes principle).</summary>
-    public async Task<CashEntry> AddAsync(EntryInput input, CancellationToken ct = default)
+    /// <summary>Expenses above the threshold need a second person (four-eyes principle).</summary>
+    private bool NeedsApproval(decimal amount) => amount < 0 && -amount > club.Value.ApprovalThreshold;
+
+    private static string RequireCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category)) throw new DomainException("Kategorie ist Pflicht.");
+        category = category.Trim();
+        return category.Length <= 100 ? category : throw new DomainException("Kategorie ist zu lang (max. 100 Zeichen).");
+    }
+
+    private async Task RequireReceiptAsync(Guid? id, CancellationToken ct)
+    {
+        if (id is { } given && await db.Receipts.FindAsync([given], ct) is not { Status: not ReceiptStatus.Rejected })
+            throw new DomainException("Beleg nicht gefunden.");
+    }
+
+    public Task<CashAccount> AddAccountAsync(CashAccount input, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
+    {
+        if (string.IsNullOrWhiteSpace(input.Name)) throw new DomainException("Der Name des Kontos fehlt.");
+        InputRules.RequireAmount(input.OpeningBalance, "Anfangsbestand");
+        InputRules.RequireDate(input.OpeningDate, "Eröffnungsdatum");
+        await EnsureOpenAsync(input.OpeningDate.Year, ct);
+        if (input.IsMainBank && input.Kind != AccountKind.Bank) throw new DomainException("Nur ein Bankkonto kann das Hauptkonto sein.");
+        if (input.IsMainBank && await db.CashAccounts.AnyAsync(x => x.IsMainBank, ct)) throw new DomainException("Es gibt bereits ein Hauptbankkonto.");
+        var a = new CashAccount { Name = input.Name.Trim(), Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
+        db.CashAccounts.Add(a);
+        await db.SaveChangesAsync(ct);
+        return a;
+    }, ct);
+
+    /// <summary>Expenses above the threshold stay drafts until a second person approves.</summary>
+    public Task<CashEntry> AddAsync(EntryInput input, CancellationToken ct = default) => BookingLock.BookAsync(db, async () =>
     {
         if (input.Amount == 0) throw new DomainException("Betrag darf nicht 0 sein.");
-        if (string.IsNullOrWhiteSpace(input.Category)) throw new DomainException("Kategorie ist Pflicht.");
+        InputRules.RequireAmount(input.Amount);
+        InputRules.RequireDate(input.Date);
+        var category = RequireCategory(input.Category);
         _ = await db.CashAccounts.FindAsync([input.AccountId], ct) ?? throw new DomainException("Konto nicht gefunden.");
+        await RequireReceiptAsync(input.ReceiptId, ct);
         await EnsureOpenAsync(input.Date.Year, ct);
 
-        var needsApproval = input.Amount < 0 && -input.Amount > club.Value.ApprovalThreshold;
+        var needsApproval = NeedsApproval(input.Amount);
         var entry = new CashEntry
         {
-            AccountId = input.AccountId, Date = input.Date, Amount = input.Amount, Category = input.Category.Trim(),
-            Counterparty = input.Counterparty, Text = input.Text, ReceiptId = input.ReceiptId,
+            AccountId = input.AccountId, Date = input.Date, Amount = input.Amount, Category = category,
+            Counterparty = input.Counterparty, Text = input.Text ?? "", ReceiptId = input.ReceiptId,
             Status = needsApproval ? EntryStatus.Draft : EntryStatus.Approved, CreatedBy = actor.Name,
             ApprovedBy = needsApproval ? null : actor.Name,
         };
         db.CashEntries.Add(entry);
         await db.SaveChangesAsync(ct);
         return entry;
-    }
+    }, ct);
 
-    public async Task<CashEntry> ApproveAsync(Guid id, CancellationToken ct = default)
+    public Task<CashEntry> ApproveAsync(Guid id, CancellationToken ct = default) => BookingLock.BookAsync(db, async () =>
     {
-        var e = await db.CashEntries.FindAsync([id], ct) ?? throw new DomainException("Buchung nicht gefunden.");
+        var e = await LockEntryAsync(id, ct);
         if (e.Status == EntryStatus.Approved) throw new DomainException("Buchung ist bereits freigegeben.");
-        if (string.Equals(e.CreatedBy, actor.Name, StringComparison.OrdinalIgnoreCase))
+        // After a change from or to a transfer the first approval is done; what counts then is who made the change.
+        if (string.Equals(e.CategoryChangedBy ?? e.CreatedBy, actor.Name, StringComparison.OrdinalIgnoreCase))
             throw new DomainException("Vier-Augen-Prinzip: Die Freigabe muss eine andere Person machen.");
         await EnsureOpenAsync(e.Date.Year, ct);
         e.Status = EntryStatus.Approved;
         e.ApprovedBy = actor.Name;
         await db.SaveChangesAsync(ct);
         return e;
-    }
+    }, ct);
 
-    public async Task<CashEntry> CategorizeAsync(Guid id, string category, Guid? receiptId, CancellationToken ct = default)
+    /// <summary>
+    /// Changes the category. A transfer is neither income nor expense, so making a large expense a transfer takes it out
+    /// of the statement: from or to a transfer the line needs a new approval by another person.
+    /// </summary>
+    public Task<CashEntry> CategorizeAsync(Guid id, string category, Guid? receiptId, CancellationToken ct = default) => BookingLock.BookAsync(db, async () =>
     {
-        var e = await db.CashEntries.FindAsync([id], ct) ?? throw new DomainException("Buchung nicht gefunden.");
+        category = RequireCategory(category);
+        await RequireReceiptAsync(receiptId, ct);
+        var e = await LockEntryAsync(id, ct);
         await EnsureOpenAsync(e.Date.Year, ct);
-        e.Category = category;
+        if (e.Category != category)
+        {
+            var transfer = e.Category == CashCategories.Transfer || category == CashCategories.Transfer;
+            if (e.Status == EntryStatus.Approved && transfer && NeedsApproval(e.Amount))
+            {
+                e.Status = EntryStatus.Draft;
+                e.ApprovedBy = null;
+                e.CategoryChangedBy = actor.Name;
+            }
+            else if (e.Status == EntryStatus.Draft && e.CategoryChangedBy is not null) e.CategoryChangedBy = actor.Name;
+            e.Category = category;
+        }
         if (receiptId is not null) e.ReceiptId = receiptId;
         await db.SaveChangesAsync(ct);
+        return e;
+    }, ct);
+
+    private async Task<CashEntry> LockEntryAsync(Guid id, CancellationToken ct)
+    {
+        var e = (await db.CashEntries.FromSql($"SELECT * FROM cash_entries WHERE id = {id} FOR UPDATE").ToListAsync(ct)).SingleOrDefault()
+            ?? throw new DomainException("Buchung nicht gefunden.");
+        await db.Entry(e).ReloadAsync(ct);
         return e;
     }
 
@@ -122,7 +182,7 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
     }
 
     /// <summary>Closing locks the year. Not possible with drafts, uncategorized entries or an open balance check.</summary>
-    public async Task<FiscalYear> CloseAsync(int year, CancellationToken ct = default)
+    public Task<FiscalYear> CloseAsync(int year, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
     {
         await EnsureOpenAsync(year, ct);
         var report = await ReportAsync(year, ct);
@@ -134,7 +194,7 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         db.FiscalYears.Add(fy);
         await db.SaveChangesAsync(ct);
         return fy;
-    }
+    }, ct);
 
     /// <summary>CSV for the auditors (semicolon, de-AT number format, UTF-8 with BOM for Excel).</summary>
     public async Task<byte[]> ExportCsvAsync(int year, CancellationToken ct = default)
@@ -154,12 +214,13 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
     }
 
     /// <summary>One CSV cell: quoted if needed, spreadsheet formulas defused.</summary>
-    internal static string Csv(string? s)
+    public static string Csv(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
-        s = s.Replace("\r", " ").Replace("\n", " ");
-        // Defuse spreadsheet formulas.
-        if (s[0] is '=' or '+' or '-' or '@') s = "'" + s;
+        // Defuse spreadsheet formulas. Programs skip leading blanks, and some also a tab or line break.
+        var formula = s[0] is '\t' or '\r' or '\n' || s.AsSpan().TrimStart() is ['=' or '+' or '-' or '@', ..];
+        s = s.Replace("\r", " ").Replace("\n", " ").Replace("\t", " ");
+        if (formula) s = "'" + s;
         return s.Contains(';') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
     }
 }

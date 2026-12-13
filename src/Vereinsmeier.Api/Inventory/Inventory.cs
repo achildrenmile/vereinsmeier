@@ -71,6 +71,9 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
     {
         if (string.IsNullOrWhiteSpace(input.Name)) throw new DomainException("Bezeichnung ist Pflicht.");
         if (input.Value < 0) throw new DomainException("Wert darf nicht negativ sein.");
+        InputRules.RequireAmount(input.Value ?? 0, "Wert");
+        InputRules.RequireDate(input.PurchaseDate, "Kaufdatum");
+        InputRules.RequireDate(input.NextCheckDue, "Nächste Prüfung");
         var item = new InventoryItem
         {
             Number = (await db.InventoryItems.MaxAsync(i => (int?)i.Number, ct) ?? 0) + 1,
@@ -91,6 +94,7 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
         var member = await db.Members.FindAsync([input.MemberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur aktive Mitglieder können ausleihen.");
         if (input.DueOn < Today) throw new DomainException("Das Rückgabedatum liegt in der Vergangenheit.");
+        InputRules.RequireDate(input.DueOn, "Rückgabedatum");
         var loan = new Loan { ItemId = itemId, MemberId = member.Id, LentOn = Today, DueOn = input.DueOn };
         db.Loans.Add(loan);
         await db.SaveChangesAsync(ct);
@@ -113,6 +117,8 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
     {
         var item = await db.InventoryItems.FindAsync([itemId], ct) ?? throw new DomainException("Gegenstand nicht gefunden.");
         if (string.IsNullOrWhiteSpace(input.Text)) throw new DomainException("Beschreibung ist Pflicht.");
+        InputRules.RequireDate(input.Date);
+        InputRules.RequireDate(input.NextCheckDue, "Nächste Prüfung");
         var rec = new MaintenanceRecord { ItemId = itemId, Date = input.Date, Text = input.Text, By = actor.Name, NextCheckDue = input.NextCheckDue };
         item.NextCheckDue = input.NextCheckDue;
         db.MaintenanceRecords.Add(rec);
@@ -129,7 +135,7 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
 
     public Task<List<InventoryItem>> ChecksDueAsync(int withinDays, CancellationToken ct = default)
     {
-        var limit = Today.AddDays(withinDays);
+        var limit = Today.AddDays(Math.Clamp(withinDays, 0, 3650));
         return db.InventoryItems.Where(i => i.NextCheckDue != null && i.NextCheckDue <= limit && i.Condition != ItemCondition.Retired)
             .OrderBy(i => i.NextCheckDue).ToListAsync(ct);
     }

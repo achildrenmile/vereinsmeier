@@ -747,6 +747,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("category");
 
+                    b.Property<string>("CategoryChangedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("category_changed_by");
+
                     b.Property<string>("Counterparty")
                         .HasColumnType("text")
                         .HasColumnName("counterparty");

@@ -92,10 +92,10 @@ public static partial class ReceiptRules
     }
 
     // 12,90 / 12.90 / 1.234,50 / "12, 90" (OCR gap); not part of a date like 12.03.2026.
-    [GeneratedRegex(@"(?<![\d.,])(?<i>\d{1,3}(?:\.\d{3})+|\d{1,6}) ?[,.] ?(?<d>\d{2})(?![\d]|[.,]\d)")]
+    [GeneratedRegex(@"(?<![0-9.,])(?<i>[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]{1,6}) ?[,.] ?(?<d>[0-9]{2})(?![0-9]|[.,][0-9])")]
     private static partial Regex OcrAmountRegex();
 
-    [GeneratedRegex(@"(?<!\d)(?<d>\d{1,2})[./-](?<m>\d{1,2})[./-](?<y>\d{4}|\d{2})(?!\d)")]
+    [GeneratedRegex(@"(?<![0-9])(?<d>[0-9]{1,2})[./-](?<m>[0-9]{1,2})[./-](?<y>[0-9]{4}|[0-9]{2})(?![0-9])")]
     private static partial Regex OcrDateRegex();
 
     [GeneratedRegex(@"(?i)\b(summe|gesamt\w*|total|zu ?zahlen|zahlbetrag|endbetrag|rechnungsbetrag|brutto)\b")]
