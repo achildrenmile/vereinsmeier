@@ -44,15 +44,15 @@ export default function Auditors() {
         <ErrorBox error={error} />
       </Card>
 
-      {suggestions.length > 0 && <Card title="Rollen im Login-System">
-        <p className="muted">Die App vergibt und entzieht keine Rollen. Bitte die Rolle „rechnungspruefer“ im Login-System ändern und hier abhaken. Nach dem Ende einer Periode erst entziehen, wenn die letzte Prüfung erledigt ist; spätere Rechnungsjahre sieht die Person auch mit Rolle nicht.</p>
+      {suggestions.length > 0 && <Card title="Rollen im Zugang">
+        <p className="muted">Die App vergibt und entzieht keine Rollen. Bitte die Rolle „Rechnungsprüfer/in“ im Zugang ändern und hier abhaken. Nach dem Ende einer Periode erst entziehen, wenn die letzte Prüfung erledigt ist; spätere Rechnungsjahre sieht die Person auch mit Rolle nicht.</p>
         {suggestions.map(t => <RoleItem key={t.id} t={t} onDone={reload} />)}
       </Card>}
 
       {adding && <NewTerm termYears={data.termYears} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />}
 
       {data.terms.map(t => <TermCard key={t.id} t={t} onDone={reload} />)}
-      {data.terms.length === 0 && !adding && <Card><p className="muted">Noch keine Funktionsperiode erfasst. Ohne sie sehen Konten mit der Rolle „rechnungspruefer“ keine Finanzdaten.</p></Card>}
+      {data.terms.length === 0 && !adding && <Card><p className="muted">Noch keine Funktionsperiode erfasst. Ohne sie sehen Zugänge mit der Rolle „Rechnungsprüfer/in“ keine Finanzdaten.</p></Card>}
     </>
   )
 }
@@ -107,7 +107,7 @@ function TermCard({ t, onDone }: { t: Term; onDone: () => void }) {
       {mode === 'contact' && <>
         <div className="grid2">
           <Field label="Name"><input value={contact.name} onChange={e => setContact({ ...contact, name: e.target.value })} /></Field>
-          <Field label="E-Mail des Login-Kontos"><input type="email" value={contact.email} onChange={e => setContact({ ...contact, email: e.target.value })} /></Field>
+          <Field label="E-Mail des Zugangs"><input type="email" value={contact.email} onChange={e => setContact({ ...contact, email: e.target.value })} /></Field>
         </div>
         <p className="muted">Der Zugriff gilt danach nur noch für das Konto mit der neuen Adresse.</p>
         <div className="row"><button disabled={busy} onClick={() => run(() => api.put(`/api/auditors/${t.id}/contact`, contact))}>Speichern</button><button className="link" onClick={() => setMode(null)}>Abbrechen</button></div>
@@ -155,7 +155,7 @@ function NewTerm({ termYears, onClose, onSaved }: { termYears: number; onClose: 
           <option value="">bitte wählen</option>{(members ?? []).map(m => <option key={m.id} value={m.id}>{m.number} {m.firstName} {m.lastName}</option>)}</select></Field>}
         {f.external && <>
           <Field label="Name"><input maxLength={200} value={f.name} onChange={e => set({ name: e.target.value })} /></Field>
-          <Field label="E-Mail des Login-Kontos"><input type="email" maxLength={200} value={f.email} onChange={e => set({ email: e.target.value })} /></Field>
+          <Field label="E-Mail des Zugangs"><input type="email" maxLength={200} value={f.email} onChange={e => set({ email: e.target.value })} /></Field>
         </>}
         <Field label="Bestellung"><select value={f.appointment} onChange={e => set({ appointment: e.target.value, resolutionId: '' })}>
           <option value="Elected">Wahl durch die Generalversammlung</option><option value="Provisional">Auswahl durch das Präsidium bis zur nächsten GV</option></select></Field>
@@ -181,9 +181,9 @@ function NewTerm({ termYears, onClose, onSaved }: { termYears: number; onClose: 
         {check.warnings.length > 0 && <label className="check"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />Ich habe die Hinweise gelesen und möchte trotzdem speichern.</label>}
         <div className="notice">
           <p>Rechnungsprüfer/innen müssen unabhängig und unbefangen sein. Die App prüft eine eingetragene Funktion im Präsidium und die hinterlegten Kassier-Adressen. {check.rolesChecked
-            ? 'Im Login-Konto wurde keine Präsidiums- oder Kassier-Rolle gefunden.'
-            : 'Die Rollen des Login-Kontos konnte die App nicht prüfen.'}</p>
-          <p>Bitte selbst prüfen: {!check.rolesChecked && 'Hat die Person im Login-System die Rolle „kassier“, „praesident“ oder „vizepraesident“? '}Hat sie in den zu prüfenden Jahren Geld des Vereins verwaltet oder Buchungen gemacht? Gibt es enge familiäre oder geschäftliche Bindungen zum Präsidium?</p>
+            ? 'Im Zugang wurde keine Präsidiums- oder Kassier-Rolle gefunden.'
+            : 'Die Rollen des Zugangs konnte die App nicht prüfen.'}</p>
+          <p>Bitte selbst prüfen: {!check.rolesChecked && 'Hat die Person im Zugang die Rolle „Kassier“, „Präsident“ oder „Vizepräsident“? '}Hat sie in den zu prüfenden Jahren Geld des Vereins verwaltet oder Buchungen gemacht? Gibt es enge familiäre oder geschäftliche Bindungen zum Präsidium?</p>
         </div>
         <label className="check"><input type="checkbox" checked={independent} onChange={e => setIndependent(e.target.checked)} />Ich habe die Unabhängigkeit geprüft.</label>
         <button disabled={busy || !independent || (check.warnings.length > 0 && !accepted)}

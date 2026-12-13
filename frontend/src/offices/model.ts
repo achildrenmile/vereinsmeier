@@ -1,3 +1,7 @@
+/** German name of a role of the Zugang, for display only; the stored value stays as it is. */
+const roleNames: Record<string, string> = { praesident: 'Präsident', vizepraesident: 'Vizepräsident', kassier: 'Kassier', rechnungspruefer: 'Rechnungsprüfer/in', mitglied: 'Mitglied' }
+export const roleName = (role: string) => roleNames[role] ?? role
+
 export type OfficeFunction = { name: string; seats: number; role: string | null }
 export type OfficeSettings = { functions: OfficeFunction[]; termYears: number; reminderDays: number; reportDetailMonths: number; assemblyYears: number; resignationNeedsSuccessor: boolean; registerNumber: string | null }
 
