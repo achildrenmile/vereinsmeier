@@ -23,14 +23,17 @@ public static class TerminationLetterPdf
             GlobalFontSettings.FontResolver = new EmbeddedFonts();
     }
 
-    public static byte[] Render(ClubOptions club, Member member, Resolution resolution, IReadOnlyList<FeeClaim> openClaims, DateOnly date)
+    public static byte[] Render(ClubOptions club, Member member, Resolution resolution, IReadOnlyList<FeeClaim> openClaims, DateOnly date, string? reason = null)
     {
         if (member.ExitReason is not (ExitReason.Arrears or ExitReason.Expelled) || member.ExitDate is null)
             throw new InvalidOperationException("Termination letters exist only for terminations with an exit date.");
         var arrears = member.ExitReason == ExitReason.Arrears;
 
+        var clause = (arrears ? club.ArrearsTerminationClause : club.ExpulsionClause) is { } text && !string.IsNullOrWhiteSpace(text) ? $"{text.Trim()} der Statuten" : "den Statuten";
+        var subject = arrears ? "Beendigung der Mitgliedschaft wegen Beitragsrückstand" : "Ausschluss aus dem Verein";
+
         var doc = new Document();
-        doc.Info.Title = "Beendigung der Mitgliedschaft";
+        doc.Info.Title = subject;
         doc.Info.Author = club.Name;
         var style = doc.Styles[StyleNames.Normal]!;
         style.Font.Name = EmbeddedFonts.Family;
@@ -54,7 +57,7 @@ public static class TerminationLetterPdf
         dateLine.Format.Alignment = ParagraphAlignment.Right;
         dateLine.Format.SpaceAfter = Unit.FromCentimeter(0.8);
 
-        var title = section.AddParagraph("Beendigung der Mitgliedschaft");
+        var title = section.AddParagraph(subject);
         title.Format.Font.Size = 13;
         title.Format.Font.Bold = true;
         title.Format.SpaceAfter = Unit.FromCentimeter(0.5);
@@ -63,9 +66,9 @@ public static class TerminationLetterPdf
         var decided = $"Das Präsidium hat am {resolution.Date.ToString("dd.MM.yyyy", De)} mit Beschluss {resolution.Label}";
         section.AddParagraph($"Liebe/r {member.FirstName},").Format.SpaceAfter = Unit.FromPoint(8);
         section.AddParagraph(arrears
-            ? $"{decided} gemäß {club.ArrearsTerminationClause} der Statuten beschlossen, deine Mitgliedschaft wegen Beitragsrückstands mit {exit} zu beenden. "
+            ? $"{decided} gemäß {clause} beschlossen, deine Mitgliedschaft wegen Beitragsrückstands mit {exit} zu beenden. "
               + "Trotz Vorschreibung und Erinnerungen ist der Mitgliedsbeitrag bis heute offen."
-            : $"{decided} gemäß {club.ExpulsionClause} der Statuten beschlossen, dich mit {exit} aus dem Verein auszuschließen.")
+            : $"{decided} gemäß {clause} beschlossen, dich mit {exit} aus dem Verein auszuschließen.")
             .Format.SpaceAfter = Unit.FromPoint(12);
 
         var table = section.AddTable();
@@ -81,8 +84,16 @@ public static class TerminationLetterPdf
         }
         if (member.Number is { } number) Row("Mitgliedsnummer", number.ToString(De));
         Row("Beschluss", $"{resolution.Label} vom {resolution.Date.ToString("dd.MM.yyyy", De)}");
-        Row("Grund", arrears ? $"Beitragsrückstand ({club.ArrearsTerminationClause} der Statuten)" : $"Ausschluss ({club.ExpulsionClause} der Statuten)");
+        Row("Grund", arrears ? $"Beitragsrückstand (gemäß {clause})" : $"Ausschluss (gemäß {clause})");
         Row("Ende der Mitgliedschaft", exit, true);
+
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            var heading = section.AddParagraph("Begründung:");
+            heading.Format.SpaceBefore = Unit.FromCentimeter(0.6);
+            heading.Format.Font.Bold = true;
+            foreach (var line in reason.Split('\n')) section.AddParagraph(line);
+        }
 
         if (arrears && openClaims.Count > 0)
         {
@@ -105,6 +116,9 @@ public static class TerminationLetterPdf
             section.AddParagraph("Die Beendigung der Mitgliedschaft hebt offene Beitragsforderungen nicht auf.")
                 .Format.SpaceBefore = Unit.FromPoint(8);
         }
+
+        if (!arrears && !string.IsNullOrWhiteSpace(club.ArbitrationText))
+            section.AddParagraph(club.ArbitrationText.Trim()).Format.SpaceBefore = Unit.FromCentimeter(0.6);
 
         section.AddParagraph("Mit dem Ende der Mitgliedschaft enden alle Rechte aus der Mitgliedschaft. "
             + "Wenn du Fragen zu diesem Schreiben hast, melde dich bitte beim Präsidium.")

@@ -14,6 +14,11 @@ public sealed class Meeting : IAudited
     public List<string> Agenda { get; set; } = [];
     public DateTimeOffset? InvitationSentAt { get; set; }
     public int InvitedCount { get; set; }
+    /// <summary>
+    /// Präsidium meeting: for whom an invitation is recorded, by mail or noted by a person. Null: not invited yet, a general
+    /// assembly, or invited before this was stored; then the sent invitation counts.
+    /// </summary>
+    public List<Guid>? InvitedMemberIds { get; set; }
     public List<Guid> PresentMemberIds { get; set; } = [];
     public string? Minutes { get; set; }
     /// <summary>
@@ -22,6 +27,16 @@ public sealed class Meeting : IAudited
     /// </summary>
     public List<MemberType>? VotingTypes { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }
+}
+
+/// <summary>An agenda item of a Präsidium meeting about an open claim, so that a payment shows there (UC-F-03).</summary>
+public sealed class MeetingAgendaClaim : IAudited
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid MeetingId { get; set; }
+    /// <summary>Index in <see cref="Meeting.Agenda"/>.</summary>
+    public int Item { get; set; }
+    public Guid ClaimId { get; set; }
 }
 
 public sealed class Motion : IAudited

@@ -81,7 +81,8 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
 public static class FeePeopleEndpoints
 {
     public static IServiceCollection AddFeePeople(this IServiceCollection services) =>
-        services.AddScoped<DunningPauseService>().AddScoped<ClaimWriteOffService>().AddScoped<FeePeopleService>();
+        services.AddScoped<DunningPauseService>().AddScoped<ClaimWriteOffService>().AddScoped<FeePeopleService>().AddScoped<ReminderLetterService>().AddScoped<ArrearsService>()
+            .AddScoped<Applications.IDailyMemberJob, ArrearsReportJob>();
 
     public static RouteGroupBuilder MapFeePeople(this RouteGroupBuilder api)
     {
@@ -98,6 +99,6 @@ public static class FeePeopleEndpoints
             await s.EndAsync(id, input, ct);
             return Results.NoContent();
         });
-        return api.MapClaimWriteOffs();
+        return api.MapReminderLetters().MapClaimWriteOffs();
     }
 }

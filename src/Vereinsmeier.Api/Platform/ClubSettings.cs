@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Vereinsmeier.Api.Applications;
+using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Offices;
 
@@ -38,6 +39,8 @@ public sealed class ClubSettings : IAudited
     public string Auditors { get; set; } = "";
     /// <summary>JSON object <see cref="OfficeOptions"/>; empty: configuration applies.</summary>
     public string Offices { get; set; } = "";
+    /// <summary>JSON object <see cref="StatuteSettings"/>; empty: configuration applies.</summary>
+    public string Statutes { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 
@@ -57,6 +60,7 @@ public sealed class ClubSettings : IAudited
         if (MemberTypes != "") o.MemberTypes = JsonSerializer.Deserialize<MemberTypeOptions>(MemberTypes, Json) ?? o.MemberTypes;
         if (Auditors != "") o.Auditors = JsonSerializer.Deserialize<AuditorOptions>(Auditors, Json) ?? o.Auditors;
         if (Offices != "") o.Offices = JsonSerializer.Deserialize<OfficeOptions>(Offices, Json) ?? o.Offices;
+        if (Statutes != "") JsonSerializer.Deserialize<StatuteSettings>(Statutes, Json)?.ApplyTo(o);
     }
 }
 
@@ -225,7 +229,7 @@ public static partial class MailTemplate
 public sealed record ClubSettingsDto(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
-    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices,
+    ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices, StatuteSettings Statutes, int? FixedQuorum,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
     IReadOnlyDictionary<string, string[]>? Placeholders = null, BrandingStatus? Branding = null, List<string>? Warnings = null);
 
@@ -234,11 +238,12 @@ public sealed record ClubSettingsDto(
 /// <param name="MemberTypes">Omitted: the stored values stay.</param>
 /// <param name="Auditors">Omitted: the stored values stay.</param>
 /// <param name="Offices">Omitted: the stored values stay.</param>
+/// <param name="Statutes">Omitted: the stored values stay.</param>
 public sealed record ClubSettingsInput(
     string Name, string Iban, string? Bic, decimal ApprovalThreshold,
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions? Application = null, JsonElement Course = default,
-    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null, OfficeOptions? Offices = null);
+    MemberTypeOptions? MemberTypes = null, AuditorOptions? Auditors = null, OfficeOptions? Offices = null, StatuteSettings? Statutes = null);
 
 /// <summary>Reads, validates and stores the club settings. Präsidium only (see ADR 0007).</summary>
 public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubOptions> club, ClubSettingsCache cache, ICurrentActor actor, TimeProvider clock)
@@ -252,7 +257,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o));
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, StatuteSettings.From(o), o.PraesidiumQuorum, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o));
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -297,7 +302,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         }), ClubSettings.Json);
         row.DunningLevels = JsonSerializer.Serialize(input.DunningLevels.OrderBy(l => l.Level).Select(l => new DunningLevelOption
         {
-            Level = l.Level, DaysAfterDue = l.DaysAfterDue, Label = l.Label.Trim(), Text = string.IsNullOrWhiteSpace(l.Text) ? null : l.Text,
+            Level = l.Level, MonthsAfterDue = l.MonthsAfterDue, DaysAfterDue = l.DaysAfterDue, Label = l.Label.Trim(), Text = string.IsNullOrWhiteSpace(l.Text) ? null : l.Text,
         }), ClubSettings.Json);
         row.MailTemplates = JsonSerializer.Serialize(input.MailTemplates, ClubSettings.Json);
         if (application is not null) row.Application = JsonSerializer.Serialize(application, ClubSettings.Json);
@@ -309,6 +314,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         if (input.MemberTypes is not null) row.MemberTypes = JsonSerializer.Serialize(input.MemberTypes, ClubSettings.Json);
         if (input.Auditors is not null) row.Auditors = JsonSerializer.Serialize(input.Auditors, ClubSettings.Json);
         if (input.Offices is not null) row.Offices = JsonSerializer.Serialize(OfficeFunctions.Clean(input.Offices), ClubSettings.Json);
+        if (input.Statutes is not null) row.Statutes = JsonSerializer.Serialize(input.Statutes.Clean(), ClubSettings.Json);
         if (db.Entry(row).State == EntityState.Added || db.ChangeTracker.HasChanges())
         {
             row.UpdatedAt = clock.GetUtcNow();
@@ -319,7 +325,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = Copy(club.Value);
         row.ApplyTo(o);
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, true, row.UpdatedAt, row.UpdatedBy,
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, StatuteSettings.From(o), o.PraesidiumQuorum, true, row.UpdatedAt, row.UpdatedBy,
             MailTemplate.Placeholders, ClubBranding.Inspect(o), input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct));
     }
 
@@ -373,10 +379,10 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
 
         var levels = input.DunningLevels ?? [];
         if (levels.GroupBy(l => l.Level).Any(g => g.Count() > 1) || levels.Any(l => l.Level < 1)) errors.Add("Mahnstufen müssen eindeutig und ab 1 nummeriert sein.");
-        if (levels.Any(l => l.DaysAfterDue < 1)) errors.Add("Mahnstufen brauchen mindestens 1 Tag nach Fälligkeit.");
+        if (levels.Any(l => l.DaysAfterDue is < 0 or > 365 || l.MonthsAfterDue is < 0 or > 24 || l.DaysAfterDue + l.MonthsAfterDue < 1)) errors.Add("Mahnstufen brauchen mindestens 1 Tag oder 1 Monat nach Fälligkeit (höchstens 24 Monate und 365 Tage).");
         if (levels.Any(l => string.IsNullOrWhiteSpace(l.Label))) errors.Add("Jede Mahnstufe braucht eine Bezeichnung.");
         var ordered = levels.OrderBy(l => l.Level).ToList();
-        if (ordered.Zip(ordered.Skip(1)).Any(p => p.Second.DaysAfterDue <= p.First.DaysAfterDue)) errors.Add("Höhere Mahnstufen müssen später kommen.");
+        if (ordered.Zip(ordered.Skip(1)).Any(p => !Dunning.Later(p.Second, p.First))) errors.Add("Höhere Mahnstufen müssen später kommen.");
 
         var t = input.MailTemplates ?? new MailTemplateOptions();
         var texts = new (string Kind, string Label, string? Text, bool Required)[]
@@ -411,6 +417,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             if (auditors.ChangeHintAfterTerms is < 0 or > 20) errors.Add("Der Hinweis auf einen Wechsel muss zwischen 0 (aus) und 20 Funktionsperioden liegen.");
         }
         if (input.Offices is { } offices) errors.AddRange(OfficeFunctions.Validate(offices));
+        if (input.Statutes is { } statutes) errors.AddRange(statutes.Validate());
         if (input.Course.ValueKind != JsonValueKind.Undefined)
         {
             if (!TryReadCourse(input.Course, out var course)) errors.Add("Die Angaben zum Kurs sind ungültig.");

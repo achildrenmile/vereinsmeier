@@ -30,6 +30,7 @@ builder.Services.Configure<ClubOptions>(o =>
 });
 builder.Services.AddClubSettings();
 builder.Services.AddHostedService<BrandingCheck>();
+builder.Services.AddHostedService<FixedQuorumCheck>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentActor, HttpActor>();
@@ -170,7 +171,7 @@ members.MapPost("/{id:guid}/admit", async (Guid id, AdmitInput input, MemberServ
 members.MapPost("/{id:guid}/reject", async (Guid id, ResolutionRef input, MemberService s, CancellationToken ct) =>
     MemberDto.From(await s.RejectAsync(id, input.ResolutionId, ct)));
 members.MapPost("/{id:guid}/exit", async (Guid id, ExitInput input, MemberService s, CancellationToken ct) =>
-    MemberDto.From(await s.ExitAsync(id, input.Reason, input.Date, input.ResolutionId, ct)));
+    MemberDto.From(await s.ExitAsync(id, input.Reason, input.Date, input.ResolutionId, ct, input.Ground)));
 
 // Resolutions
 var resolutions = api.MapGroup("/resolutions").RequireAuthorization(Policies.Praesidium);
@@ -185,7 +186,7 @@ meetings.MapGet("/", async (VereinsDb db, CancellationToken ct) => await db.Meet
 meetings.MapPost("/", async (MeetingInput input, GovernanceService s, CancellationToken ct) => await s.CreateAsync(input, ct));
 meetings.MapGet("/{id:guid}/invitation-preview", async (Guid id, VereinsDb db, GovernanceService s, CancellationToken ct) =>
     await db.Meetings.FindAsync([id], ct) is { } m
-        ? Results.Ok(new { text = s.InvitationText(m), invitees = (await s.InviteesAsync(m, ct)).Count })
+        ? Results.Ok(new { text = s.InvitationText(m, await MeetingAgenda.LinesAsync(db, m, ct)), invitees = (await s.InviteesAsync(m, ct)).Count })
         : Results.NotFound());
 meetings.MapPost("/{id:guid}/invite", async (Guid id, GovernanceService s, CancellationToken ct) => await s.InviteAsync(id, ct));
 meetings.MapPut("/{id:guid}/attendance", async (Guid id, List<Guid> present, GovernanceService s, CancellationToken ct) => await s.SetAttendanceAsync(id, present, ct));
@@ -342,7 +343,8 @@ app.Run();
 
 public sealed record AdmitInput(Guid ResolutionId, MemberType Type);
 public sealed record ResolutionRef(Guid ResolutionId);
-public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId);
+/// <param name="Ground">Why the club ends the membership; mandatory for arrears and expulsion.</param>
+public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId, string? Ground = null);
 public sealed record FeeRunInput(DateOnly DueDate);
 public sealed record AssignInput(Guid ClaimId);
 public sealed record MotionInput(Guid? MemberId, string Title, string Text);
@@ -357,9 +359,11 @@ public sealed record MemberDto(Guid Id, int? Number, string FirstName, string La
         m.Type.ToString(), m.Status.ToString(), m.FeeCategory, m.AppliedOn, m.EntryDate, m.ExitDate, m.TakenOverAt, m.TakenOverBy);
 }
 
-public sealed record ResolutionDto(Guid Id, string Label, string Body, DateOnly Date, string Title, int Yes, int No, int Abstain, string Outcome, bool CastingVoteUsed)
+public sealed record ResolutionDto(Guid Id, string Label, string Body, DateOnly Date, string Title, int Yes, int No, int Abstain, string Outcome, bool CastingVoteUsed,
+    Guid? MeetingId, string Kind, List<Guid> MemberIds)
 {
-    public static ResolutionDto From(Resolution r) => new(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Yes, r.No, r.Abstain, r.Outcome.ToString(), r.CastingVoteUsed);
+    public static ResolutionDto From(Resolution r) => new(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Yes, r.No, r.Abstain, r.Outcome.ToString(), r.CastingVoteUsed,
+        r.MeetingId, r.Kind.ToString(), r.MemberIds);
 }
 
 public partial class Program;

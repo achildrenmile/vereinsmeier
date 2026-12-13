@@ -39,7 +39,7 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         {
             var ok = await SendAsync(action.Claim, action.Level, ct);
             if (ok is null) noMail++;
-            else if (ok.Value) { sent++; Dunning.MarkSent(action, Today); }
+            else if (ok.Value) { sent++; Dunning.Record(db, action, Today, byLetter: false, clock.GetUtcNow(), "system"); }
             else failed++;
         }
 

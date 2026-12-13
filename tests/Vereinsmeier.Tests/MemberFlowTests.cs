@@ -122,7 +122,7 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
     }
 
     [Fact]
-    public async Task Termination_for_arrears_needs_a_resolution()
+    public async Task Termination_for_arrears_needs_a_resolution_from_a_meeting()
     {
         var (db, clock) = await NewDbAsync();
         var members = new MemberService(db, clock: clock);
@@ -133,7 +133,15 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
 
         await Assert.ThrowsAsync<DomainException>(() => members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), null));
         var end = await resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Beendigung wegen Rückstand", "", 3, 0, 0, null));
-        var left = await members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), end.Id);
+        var refused = await Assert.ThrowsAsync<DomainException>(() => members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), end.Id, ground: "Beitrag offen"));
+        Assert.Contains("ohne Sitzung erfasst", refused.Message);
+
+        var meeting = new Meeting { Body = ResolutionBody.Praesidium, StartsAt = clock.Now };
+        db.Meetings.Add(meeting);
+        (end.MeetingId, end.MemberIds) = (meeting.Id, [m.Id]);
+        db.FeeClaims.Add(new FeeClaim { MemberId = m.Id, Year = 2026, Category = "single", Amount = 30m, DueDate = new(2026, 1, 31), NotifiedOn = new(2026, 1, 1), Reference = "MV-2026-0001" });
+        await db.SaveChangesAsync();
+        var left = await members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), end.Id, ground: "Beitrag offen");
         Assert.Equal(MemberStatus.Left, left.Status);
     }
 

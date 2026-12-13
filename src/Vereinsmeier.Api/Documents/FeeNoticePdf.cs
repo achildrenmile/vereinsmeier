@@ -21,11 +21,15 @@ public static class FeeNoticePdf
     }
 
     /// <summary>The notices of several members in one file for printing; each starts on a new page.</summary>
-    public static byte[] RenderAll(ClubOptions club, IReadOnlyList<(Member Member, FeeClaim Claim)> letters, int year, DateOnly date)
+    public static byte[] RenderAll(ClubOptions club, IReadOnlyList<(Member Member, FeeClaim Claim)> letters, int year, DateOnly date) =>
+        RenderAll(club, letters.Select(l => (l.Member, l.Claim, (DunningLevelOption?)null)).ToList(), $"Beitragsvorschreibungen {year}", date);
+
+    /// <param name="letters">With a level: a reminder.</param>
+    public static byte[] RenderAll(ClubOptions club, IReadOnlyList<(Member Member, FeeClaim Claim, DunningLevelOption? Level)> letters, string title, DateOnly date)
     {
-        var (doc, first) = DocumentBranding.NewDocument(club, $"Beitragsvorschreibungen {year}");
+        var (doc, first) = DocumentBranding.NewDocument(club, title);
         for (var i = 0; i < letters.Count; i++)
-            AddLetter(i == 0 ? first : DocumentBranding.AddSection(doc, club), club, letters[i].Member, letters[i].Claim, date, null);
+            AddLetter(i == 0 ? first : DocumentBranding.AddSection(doc, club), club, letters[i].Member, letters[i].Claim, date, letters[i].Level);
         return DocumentBranding.Render(doc);
     }
 

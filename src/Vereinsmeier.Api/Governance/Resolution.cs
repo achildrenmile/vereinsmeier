@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
@@ -57,19 +58,19 @@ public static class Voting
         };
     }
 
-    /// <summary>Quorum: all members invited and at least the configured number present.</summary>
+    /// <summary>Quorum: all members invited and at least the required number present.</summary>
     public static bool HasQuorum(bool allInvited, int present, int required) => allInvited && present >= required;
 
     /// <summary>
-    /// Quorum without the members that have a conflict of interest: the configured ratio
-    /// (quorum / Präsidium size, e.g. 3 of 4) applied to the members that may vote, rounded up, at least 1.
-    /// Example: quorum 3 of 4, one member conflicted → 3 of the remaining 3 must be present.
+    /// How many members without a conflict of interest have to be present: the configured share of the whole Präsidium,
+    /// rounded up, but never more than are left without a conflict, at least 1. With 2 of 3 and four members: 3; one member
+    /// conflicted → the 3 others; two conflicted → both others.
     /// </summary>
-    public static int RequiredPresent(int quorum, int bodySize, int eligible)
+    public static int RequiredPresent(QuorumOptions quorum, int bodySize, int eligible)
     {
-        if (eligible <= 0) return 1;
-        if (bodySize <= 0 || eligible >= bodySize) return Math.Min(quorum, Math.Max(eligible, 1));
-        return Math.Max(1, (int)Math.Ceiling((double)quorum * eligible / bodySize));
+        if (quorum.Parts < 1 || quorum.OfParts < quorum.Parts) throw new DomainException("Die Einstellung zur Beschlussfähigkeit ist ungültig.");
+        var share = (Math.Max(bodySize, 0) * quorum.Parts + quorum.OfParts - 1) / quorum.OfParts;
+        return Math.Max(1, Math.Min(share, eligible));
     }
 
     /// <summary>
@@ -99,7 +100,7 @@ public static class Voting
     /// casting vote (none if the chair is conflicted or abstained), or unanimity (every vote cast is yes).
     /// § 15.3 business always needs a yes from every member without a conflict.
     /// </summary>
-    public static CircularOutcome DecideCircular(CircularResolutionOptions rule, int quorum, int bodySize, int eligible,
+    public static CircularOutcome DecideCircular(CircularResolutionOptions rule, QuorumOptions quorum, int bodySize, int eligible,
         int yes, int no, int abstain, bool? chairVotedYes, bool chairConflicted, bool requiresAll)
     {
         var participated = yes + no + abstain;

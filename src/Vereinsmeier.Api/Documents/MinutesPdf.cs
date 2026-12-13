@@ -12,13 +12,13 @@ public static class MinutesPdf
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");
 
     public static byte[] Render(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
-        IReadOnlyList<Resolution> resolutions, DateOnly printedOn) => ResolutionPdf.Save(Build(club, m, present, motions, resolutions, printedOn));
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn, IReadOnlyList<string>? agenda = null) => ResolutionPdf.Save(Build(club, m, present, motions, resolutions, printedOn, agenda));
 
     public static string PlainText(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
-        IReadOnlyList<Resolution> resolutions, DateOnly printedOn) => ReportLayout.PlainText(Build(club, m, present, motions, resolutions, printedOn));
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn, IReadOnlyList<string>? agenda = null) => ReportLayout.PlainText(Build(club, m, present, motions, resolutions, printedOn, agenda));
 
     private static Document Build(ClubOptions club, Meeting m, IReadOnlyList<MinutesPerson> present, IReadOnlyList<Motion> motions,
-        IReadOnlyList<Resolution> resolutions, DateOnly printedOn)
+        IReadOnlyList<Resolution> resolutions, DateOnly printedOn, IReadOnlyList<string>? agenda)
     {
         var voting = club.VotingTypes(m);
         var ga = m.Body == ResolutionBody.GeneralAssembly;
@@ -57,7 +57,8 @@ public static class MinutesPdf
             section.AddParagraph($"Stimmberechtigt ({MemberTypes.PluralLabels(voting)}) anwesend: {present.Count(p => voting.Contains(p.Type))}").Format.SpaceBefore = Unit.FromPoint(4);
 
         Sub(section, "Tagesordnung");
-        for (var i = 0; i < m.Agenda.Count; i++) section.AddParagraph($"{i + 1}. {m.Agenda[i]}");
+        var items = agenda ?? m.Agenda;
+        for (var i = 0; i < items.Count; i++) section.AddParagraph($"{i + 1}. {items[i]}");
 
         if (motions.Count > 0)
         {
