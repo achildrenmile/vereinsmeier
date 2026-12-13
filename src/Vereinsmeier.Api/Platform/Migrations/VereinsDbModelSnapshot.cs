@@ -646,6 +646,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("page_count");
 
+                    b.PrimitiveCollection<List<string>>("PageFingerprints")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("page_fingerprints");
+
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");

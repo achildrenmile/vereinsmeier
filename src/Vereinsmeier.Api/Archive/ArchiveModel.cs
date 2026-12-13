@@ -35,6 +35,10 @@ public sealed class ArchiveOptions
     /// <summary>The long side of a rendered page in pixels (A4 at about 250 dpi); every page is scaled to fit, whatever its size.</summary>
     public int RenderLongSide { get; set; } = 2923;
     public int RenderJpegQuality { get; set; } = 75;
+    /// <summary>Address space of one renderer run, in MiB (at least 64). Keep it below the memory limit of the container.</summary>
+    public int RenderMemoryMiB { get; set; } = 512;
+    /// <summary>Private working folder of the renderer (it may hold a whole scan). Default: "archive-work" below the file store.</summary>
+    public string? RenderPath { get; set; }
     /// <summary>One page, rendering and the check that it is not empty.</summary>
     public int RenderPageTimeoutSeconds { get; set; } = 30;
     /// <summary>Days of failed tries after which a file that cannot be deleted becomes an open task.</summary>
@@ -113,6 +117,11 @@ public sealed class ArchiveScan : IAudited
     public DateTimeOffset? ReducedAt { get; set; }
     /// <summary>Numbers of the pages that had a text layer or a picture when the scan was read. No content: only used to refuse a copy in which such a page comes out empty.</summary>
     public List<int> ContentPages { get; set; } = [];
+    /// <summary>
+    /// One fingerprint (512 hex digits) per page, made from the picture of the renderer when the scan was read, empty if the two readers did
+    /// not agree about the pages. A page is kept in a copy only if it is drawn the same way later; no content, not personal data.
+    /// </summary>
+    public List<string> PageFingerprints { get; set; } = [];
 }
 
 public static class ScanFailure

@@ -9,7 +9,7 @@ namespace Vereinsmeier.Api.Archive;
 public sealed record Classification(ArchiveType Type, DateOnly? Date, string? Title, string[] Reasons, string? Unclear);
 
 /// <param name="HadContent">The page had a text layer or a picture when it was read (no content kept): later a copy that comes out empty is refused.</param>
-public sealed record PageText(int Number, string Text, bool HadContent = false)
+public sealed record PageText(int Number, string Text, bool HadContent = false, string? Fingerprint = null)
 {
     public int Letters => Text.Count(char.IsLetter);
     public bool IsBlank => Letters < ArchiveRules.BlankLetters;

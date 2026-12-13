@@ -112,6 +112,24 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
     /// </summary>
     public async Task<string> EraseAsync(Guid id, EraseInput input, CancellationToken ct = default)
     {
+        // Archive scans are drawn before the transaction: nobody waits for the renderer while locks are held.
+        if (input.Member && await db.DataSubjectRequests.AsNoTracking().Where(r => r.Id == id).Select(r => r.MemberId).FirstOrDefaultAsync(ct) is { } person)
+            await retention.PrepareArchiveAsync(person, ct);
+        var committed = false;
+        try
+        {
+            var answer = await EraseUnderLockAsync(id, input, ct);
+            committed = true;
+            return answer;
+        }
+        finally
+        {
+            await retention.FinishArchiveAsync(committed);
+        }
+    }
+
+    private async Task<string> EraseUnderLockAsync(Guid id, EraseInput input, CancellationToken ct)
+    {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // A second erasure waits here and then sees that the first one is done; nobody can confirm an application meanwhile.
         await ApplicationIntake.LockAsync(db, ct);

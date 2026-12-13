@@ -124,16 +124,52 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
         if (others + count > o.MaxPagesPerBatch) throw new ScanException(ScanFailure.BatchTooLarge);
 
         var pages = new List<PageText>(count);
+        var sizes = new List<(double, double)>();
+        var picture = new List<bool>();
         for (var n = 1; n <= count; n++)
         {
             var page = await ArchivePdf.ReadAsync(content, n, o.MaxPixels, ct);
             var text = page.Text;
             if (text is null && page.Image is { } image && ReceiptFiles.Type(image) is "image/jpeg" or "image/png")
                 text = await OcrAsync(image, ReceiptFiles.Type(image)!, ct);
+            sizes.Add((page.Wide, page.High));
+            picture.Add(page.Text is null && page.Image is not null);
             pages.Add(new(n, text ?? "", page.Text is not null || page.Image is not null));
         }
-        return pages;
+        return await CheckedAsync(content, pages, sizes, picture, ct);
     }
+
+    /// <summary>
+    /// The second reader: the renderer that later cuts the file. Pages are numbered by one source only, so the page count and the size of every
+    /// page must be the same for both, otherwise no fingerprints are kept and nothing is ever cut from this file. For each page the fingerprint
+    /// is made, and "has content" comes from the drawn picture: a picture that is drawn white (the back of a sheet) is no content, text the
+    /// renderer does not draw still is.
+    /// </summary>
+    private async Task<List<PageText>> CheckedAsync(byte[] content, List<PageText> pages, List<(double, double)> sizes, List<bool> picture, CancellationToken ct)
+    {
+        var o = Options;
+        try
+        {
+            var seen = await ArchiveRender.SizesAsync(content, pages.Count, o, ct);
+            for (var i = 0; i < seen.Count; i++)
+                if (!SameSize(seen[i], sizes[i])) throw new InvalidDataException("The readers disagree about the size of page " + (i + 1));
+            var probes = await ArchiveRender.ProbeAsync(content, pages.Count, o, ct);
+            return pages.Select((p, i) => p with
+            {
+                Fingerprint = probes[i].Fingerprint,
+                HadContent = p.Letters > 0 || (p.HadContent && !(picture[i] && probes[i].Blank)),
+            }).ToList();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            // Reading goes on, but the file is not cut later: nothing says that both readers see the same pages.
+            log.LogWarning("Archive scan: the pages could not be checked with the renderer: {Error}", ex.GetType().Name);
+            return pages;
+        }
+    }
+
+    private static bool SameSize((double Wide, double High) a, (double Wide, double High) b) =>
+        Math.Abs(Math.Min(a.Wide, a.High) - Math.Min(b.Wide, b.High)) <= 1.5 && Math.Abs(Math.Max(a.Wide, a.High) - Math.Max(b.Wide, b.High)) <= 1.5;
 
     private async Task<string?> OcrAsync(byte[] image, string type, CancellationToken ct) =>
         await ocr.ReadTextAsync(new IncomingFile("scan" + ReceiptFiles.Extension(type), type, image), ct);
@@ -155,6 +191,7 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
         scan.Failure = null;
         scan.ProcessedAt = clock.GetUtcNow();
         scan.ContentPages = pages.Where(p => p.HadContent || p.Letters > 0).Select(p => p.Number).ToList();
+        scan.PageFingerprints = pages.All(p => p.Fingerprint is not null) ? pages.Select(p => p.Fingerprint!).ToList() : [];
         foreach (var p in pages) db.ArchivePages.Add(new() { ScanId = id, Number = p.Number, Text = p.Text, Letters = p.Letters });
 
         var ranges = ArchiveRules.Split(pages);

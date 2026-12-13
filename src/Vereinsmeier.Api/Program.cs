@@ -58,6 +58,7 @@ builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<FeeNotifier>();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
+builder.Services.AddOptions<ClubOptions>().PostConfigure<IConfiguration>((o, c) => o.Archive.RenderPath ??= Path.Combine(c["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier"), "archive-work"));
 builder.Services.AddSingleton<IFileStore>(new LocalFileStore(builder.Configuration["Storage:Root"] ?? Path.Combine(Path.GetTempPath(), "vereinsmeier")));
 builder.Services.AddDataProtection()
     .SetApplicationName("vereinsmeier")

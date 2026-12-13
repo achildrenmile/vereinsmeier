@@ -13,7 +13,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Platform.Migrations
 {
     [DbContext(typeof(VereinsDb))]
-    [Migration("20261213054342_PaperArchive")]
+    [Migration("20261213062248_PaperArchive")]
     partial class PaperArchive
     {
         /// <inheritdoc />
@@ -648,6 +648,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<int>("PageCount")
                         .HasColumnType("integer")
                         .HasColumnName("page_count");
+
+                    b.PrimitiveCollection<List<string>>("PageFingerprints")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("page_fingerprints");
 
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone")

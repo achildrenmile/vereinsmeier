@@ -30,6 +30,7 @@ export default function Archive() {
       <p className="muted">Hier legst du gescannte Unterlagen aus dem Vereinsordner ab. Die App liest sie auf dem eigenen Server und macht Vorschläge. Abgelegt wird erst, wenn du bestätigst.
         Anträge und Schreiben enthalten Daten Dritter: Der Zugang ist dem Präsidium vorbehalten.</p>
       <ErrorBox error={error} />
+      {overview?.renderProblem && <Card title="Seiten lassen sich nicht entfernen"><p role="alert">{overview.renderProblem} Bitte den Betrieb des Servers informieren.</p></Card>}
       {overview && overview.removalsOpen > 0 && <Removals count={overview.removalsOpen} onChange={reload} />}
       <div className="steps" role="group" aria-label="Bereiche">
         {tabs.map(([key, label]) => <button key={key} className={key === tab ? '' : 'secondary'} aria-pressed={key === tab} onClick={() => setParams({ tab: key })}>{label}</button>)}

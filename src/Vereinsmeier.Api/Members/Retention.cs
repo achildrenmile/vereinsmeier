@@ -204,6 +204,10 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         return await RemovePersonalDataAsync(m, ct);
     }
 
+    /// <summary>For a caller that holds its own transaction: draws the archive scans of the person first, and says afterwards whether the transaction committed.</summary>
+    public Task PrepareArchiveAsync(Guid memberId, CancellationToken ct = default) => Archive.ArchivePersonalData.PrepareAsync(db, files, club.Value.Archive, log, memberId, ct);
+    public Task FinishArchiveAsync(bool committed) => Archive.ArchiveWork.FinishAsync(db, files, clock, log, committed);
+
     /// <summary>Why the terms of an external auditor cannot be anonymised on request now; null: nothing stands in the way.</summary>
     public async Task<string?> AuditorBlockedAsync(IReadOnlyCollection<AuditorTerm> terms, CancellationToken ct = default)
     {
@@ -222,12 +226,24 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
     private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await TakeoverModel.LockAsync(db, ct);
-        // Before the first save, like every path that holds this lock and the audit lock: always archive first, audit last.
-        await Archive.ArchiveModel.LockAsync(db, ct);
-        var proofs = await RemovePersonalDataAsync(m, ct);
-        await tx.CommitAsync(ct);
+        // Drawn before the transaction: nobody waits for the renderer while locks are held.
+        await Archive.ArchivePersonalData.PrepareAsync(db, files, club.Value.Archive, log, m.Id, ct);
+        List<string> proofs;
+        var committed = false;
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await TakeoverModel.LockAsync(db, ct);
+            // Before the first save, like every path that holds this lock and the audit lock: always archive first, audit last.
+            await Archive.ArchiveModel.LockAsync(db, ct);
+            proofs = await RemovePersonalDataAsync(m, ct);
+            await tx.CommitAsync(ct);
+            committed = true;
+        }
+        finally
+        {
+            await Archive.ArchiveWork.FinishAsync(db, files, clock, log, committed);
+        }
         if (files is not null)
             foreach (var key in proofs) await files.DeleteAsync(key, ct);
         await Archive.ArchiveFiles.DrainAsync(db, files, clock, log, ct: ct);

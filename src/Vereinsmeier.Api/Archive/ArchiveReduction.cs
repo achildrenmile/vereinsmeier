@@ -13,8 +13,6 @@ namespace Vereinsmeier.Api.Archive;
 /// </summary>
 public static class ArchiveReduction
 {
-    private static readonly TimeSpan MinimumLimit = TimeSpan.FromMinutes(2);
-
     /// <summary>
     /// The scan after the pages of <paramref name="remove"/> (and of all discarded documents) are gone. False if that is not possible
     /// now: nothing has changed then, and the caller makes it an open task or refuses.
@@ -50,17 +48,13 @@ public static class ArchiveReduction
         try
         {
             keep = remaining.SelectMany(d => Enumerable.Range(d.FirstPage, d.LastPage - d.FirstPage + 1)).Distinct().Order().ToArray();
-            await using var source = await store.OpenAsync(scan.StorageKey, ct);
-            if (source is null) return false;
-            using var memory = new MemoryStream();
-            await source.CopyToAsync(memory, ct);
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(MinimumLimit.TotalSeconds, keep.Length * Math.Max(1, options.RenderPageTimeoutSeconds))));
-            var expect = scan.ContentPages.Concat(pageRows.Where(p => p.Letters > 0).Select(p => p.Number)).ToHashSet();
-            copy = await ArchiveRender.PictureCopyAsync(memory.ToArray(), keep.Select(n => new RenderPage(n, expect.Contains(n))).ToList(), options, limit.Token);
+            var expect = pageRows.Where(p => p.Letters > 0).Select(p => p.Number).ToHashSet();
+            if (Assemble(scan, keep, ArchiveWork.For(db), expect) is not { } assembled) return false;
+            copy = assembled;
             sha = Convert.ToHexString(SHA256.HashData(copy)).ToLowerInvariant();
             if (await db.ArchiveScans.AnyAsync(s => s.Sha256 == sha && s.Id != scan.Id, ct)) return false;
             newKey = $"archive-scans/{clock.GetUtcNow():yyyy-MM}/{sha}-{Guid.NewGuid():N}.pdf";
+            ArchiveWork.For(db).NewKeys.Add(newKey);
             await store.SaveAsync(newKey, new MemoryStream(copy), ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
@@ -94,8 +88,29 @@ public static class ArchiveReduction
         ArchiveFiles.Queue(db, scan.StorageKey, clock);
         // Not marked: the audit entry keeps the hash of the file before and after.
         scan.ContentPages = scan.ContentPages.Where(number.ContainsKey).Select(n => number[n]).ToList();
+        scan.PageFingerprints = keep.Select(n => scan.PageFingerprints[n - 1]).ToList();
         (scan.Sha256, scan.Size, scan.PageCount, scan.StorageKey, scan.ReducedAt) = (sha, copy.Length, keep.Length, newKey, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    /// <summary>
+    /// The picture copy of the given pages from the pictures drawn before the transaction, or null when it must not be made: the stored file
+    /// is not the one that was drawn, the readers did not agree about the pages when the scan was read, a page is drawn differently than
+    /// when it was read, or a page that had content comes out empty. Nothing is deleted before this check passed for all pages.
+    /// </summary>
+    public static byte[]? Assemble(ArchiveScan scan, IReadOnlyCollection<int> pages, ArchiveWork work, ISet<int> alsoExpected)
+    {
+        if (!work.Scans.TryGetValue(scan.Id, out var drawn) || drawn.Sha256 != scan.Sha256) return null;
+        if (scan.PageFingerprints.Count != scan.PageCount) return null;
+        var picked = new List<RenderedPage>();
+        foreach (var n in pages)
+        {
+            if (n < 1 || n > scan.PageCount || !drawn.Pages.TryGetValue(n, out var page)) return null;
+            if (ArchiveRender.Difference(scan.PageFingerprints[n - 1], page.Fingerprint) > ArchiveRender.SameLimit) return null;
+            if (page.Blank && (scan.ContentPages.Contains(n) || alsoExpected.Contains(n))) return null;
+            picked.Add(page);
+        }
+        return picked.Count == 0 ? null : ArchiveRender.Build(picked);
     }
 }

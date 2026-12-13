@@ -23,7 +23,7 @@ public sealed record DocumentDto(Guid Id, Guid ScanId, Guid BatchId, string Scan
 
 public sealed record BatchDto(Guid Id, string Name, DateTimeOffset CreatedAt, string CreatedBy, int Scans, int Waiting, int Failed, int Questions, int ToConfirm, int Filed, int WaitingTooLong);
 
-public sealed record ArchiveOverview(List<BatchDto> Batches, int Questions, int Due, ArchiveLimits Limits, int RemovalsOpen, int OpenReminderDays);
+public sealed record ArchiveOverview(List<BatchDto> Batches, int Questions, int Due, ArchiveLimits Limits, int RemovalsOpen, int OpenReminderDays, string? RenderProblem);
 public sealed record ArchiveLimits(long MaxFileBytes, int MaxPagesPerScan, int MaxScansPerBatch, int MaxPagesPerBatch, bool TextRecognition);
 
 /// <summary>UC-T-06: the paper archive. Everything is for the Präsidium: applications and letters hold personal data of third parties.</summary>
@@ -112,7 +112,7 @@ public sealed class ArchiveQueries(VereinsDb db, IOptions<ClubOptions> club, IOp
         }).ToList(), docs.Count(d => d.Status == DocumentStatus.Question),
             await db.ArchiveDocuments.CountAsync(d => d.Status == DocumentStatus.Filed && d.RetainUntil != null && d.RetainUntil <= today, ct),
             new(o.MaxFileBytes, o.MaxPagesPerScan, o.MaxScansPerBatch, o.MaxPagesPerBatch, ocr.Value.Enabled),
-            await ArchivePersonalData.OpenTasksAsync(db, o, ct), Math.Max(1, o.OpenReminderDays));
+            await ArchivePersonalData.OpenTasksAsync(db, o, ct), Math.Max(1, o.OpenReminderDays), ArchiveRender.Problem(o));
     }
 
     public async Task<BatchDto> BatchesAsync(ArchiveBatch b, CancellationToken ct) =>

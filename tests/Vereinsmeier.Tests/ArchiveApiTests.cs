@@ -97,7 +97,7 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
                 {
                     s.AddSingleton<TimeProvider>(Clock);
                     s.AddSingleton<ILoggerProvider>(Log);
-                    s.AddSingleton<IReceiptOcr>(new PictureOcr($"Quittung\nKassabon Nr. 7\nBaumarkt Muster\nSumme EUR 12,90\nDatum: 03.12.2020\n{Secret}"));
+                    s.AddSingleton<IReceiptOcr>(new PictureOcr(settings.Any(x => x.Key == "Test:NoText") ? "" : $"Quittung\nKassabon Nr. 7\nBaumarkt Muster\nSumme EUR 12,90\nDatum: 03.12.2020\n{Secret}"));
                     s.AddAuthentication(o => { o.DefaultAuthenticateScheme = "test"; o.DefaultChallengeScheme = "test"; })
                         .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("test", _ => { });
                 });
@@ -1118,6 +1118,210 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.True(await app.DbAsync(db => db.Resolutions.Where(r => r.Id == resolution).Select(r => r.Historic).SingleAsync()));
     }
 
+    // --- Copies of scans: page numbers, fingerprints, empty pages, the renderer ---
+
+    /// <summary>One page per entry; the width of the page tells them apart in the picture copy. A null entry is a page object that is missing in the file.</summary>
+    private static byte[] Widths(params (int Width, string Text)?[] pages)
+    {
+        var o = new SortedDictionary<int, string> { [1] = "<</Type/Catalog/Pages 2 0 R>>", [3] = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>" };
+        var kids = "";
+        for (var i = 0; i < pages.Length; i++)
+        {
+            kids += $"{10 + i * 2} 0 R ";
+            if (pages[i] is not { } p) continue;
+            var draw = p.Text.StartsWith("RAW ") ? p.Text[4..] : $"BT /F1 11 Tf 20 780 Td 15 TL {string.Join(' ', p.Text.Split('\n').Select(l => $"({l}) Tj T*"))} ET";
+            if (p.Text.StartsWith("IMG "))
+            {
+                var jpeg = Convert.FromBase64String(p.Text[4..]);
+                draw = $"q {p.Width} 0 0 842 0 0 cm /I Do Q";
+                o[100 + i] = $"<</Type/XObject/Subtype/Image/Width 800/Height 1130/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/DCTDecode/Length {jpeg.Length}>>\nstream\n{Encoding.Latin1.GetString(jpeg)}\nendstream";
+                o[10 + i * 2] = $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {p.Width} 842]/Contents {11 + i * 2} 0 R/Resources<</XObject<</I {100 + i} 0 R>>>>>>";
+            }
+            else o[10 + i * 2] = $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {p.Width} 842]/Contents {11 + i * 2} 0 R/Resources<</Font<</F1 3 0 R>>>>>>";
+            o[11 + i * 2] = $"<</Length {Encoding.Latin1.GetByteCount(draw)}>>\nstream\n{draw}\nendstream";
+        }
+        o[2] = $"<</Type/Pages/Kids[{kids}]/Count {pages.Length}>>";
+        var text = "%PDF-1.4\n";
+        var at = new Dictionary<int, int>();
+        foreach (var (n, body) in o) { at[n] = text.Length; text += $"{n} 0 obj\n{body}\nendobj\n"; }
+        var size = 100 + pages.Length;
+        var xref = Encoding.Latin1.GetByteCount(text);
+        text += $"xref\n0 {size}\n0000000000 65535 f \n" + string.Concat(Enumerable.Range(1, size - 1).Select(n => at.TryGetValue(n, out var x) ? $"{x:D10} 00000 n \n" : "0000000000 65535 f \n"));
+        return Encoding.Latin1.GetBytes(text + $"trailer\n<</Root 1 0 R/Size {size}>>\nstartxref\n{xref}\n%%EOF");
+    }
+
+    private static List<int> PageWidths(string file)
+    {
+        using var d = UglyToad.PdfPig.PdfDocument.Open(File.ReadAllBytes(file));
+        return d.GetPages().Select(p => (int)Math.Round(p.Width)).ToList();
+    }
+
+    private static List<string> Stored(App app) => Directory.GetFiles(Path.Combine(app.Root, "archive-scans"), "*", SearchOption.AllDirectories).ToList();
+
+    private static string Script(App app, string body)
+    {
+        var f = Path.Combine(app.Root, "render.sh");
+        File.WriteAllText(f, "#!/bin/sh\n" + body + "\n");
+        File.SetUnixFileMode(f, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return f;
+    }
+
+    [Fact]
+    public async Task A_damaged_page_tree_does_not_make_the_copy_keep_the_wrong_page()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, Widths((500, Bill), null, (550, Resolution), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        var shape = string.Join("; ", docs.Select(d => $"{d.GetProperty("firstPage")}-{d.GetProperty("lastPage")} {d.GetProperty("suggestedType")}"));
+        foreach (var d in docs)
+        {
+            var isApplication = d.GetProperty("firstPage").GetInt32() == 4;
+            await FileAsync(app, d, isApplication ? new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } } : new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        }
+        await AnonymiseAsync(app, anna.Id);
+        var pending = await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending));
+        var widths = Stored(app).Select(PageWidths).ToList();
+        Assert.True(pending > 0 || widths.All(w => !w.Contains(400) && w.Contains(550)), $"documents {shape}; pending {pending}; widths in the stored files: {string.Join(" / ", widths.Select(w => string.Join(",", w)))} (400 = application, 550 = minutes to keep)");
+    }
+
+    [Fact]
+    public async Task A_kept_page_that_comes_out_empty_is_noticed_after_everything_was_decided()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        // Text that the reader of the app sees, but that the renderer does not draw.
+        await app.UploadAsync(batch, Widths((500, "RAW BT 3 Tr /F1 11 Tf 20 780 Td 15 TL (Rechnung Nr. 4711) Tj T* (Baumarkt Muster Summe EUR 12,90) Tj ET"), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Equal(2, docs.Count);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        await AnonymiseAsync(app, anna.Id);
+        await DailyAsync(app);
+        Assert.True(await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending)) == 1, $"no open task, original gone; stored: {string.Join(" / ", Stored(app).Select(f => string.Join(",", PageWidths(f))))}");
+    }
+
+    [Fact]
+    public async Task Other_changes_do_not_wait_for_the_renderer()
+    {
+        await using var app0 = new App(pg);
+        var script = Script(app0, "sleep 6\nexec pdftoppm \"$@\"");
+        await using var app = new App(pg, ("Club:Archive:RenderCommand", script));
+        var anna = await LeftMemberAsync(app);
+        var other = Person(2, "Bert", "Beispiel");
+        await app.DbAsync(async db => { db.Members.Add(other); await db.SaveChangesAsync(); return 0; });
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, Widths((500, Bill), (510, Resolution), (520, Bill), (530, Resolution), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        foreach (var d in docs)
+            await FileAsync(app, d, d.GetProperty("lastPage").GetInt32() == 5 ? new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } } : new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        app.Clock.Now = new DateTimeOffset(2027, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        var run = app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync());
+        await Task.Delay(4000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var error = await Record.ExceptionAsync(() => app.DbAsync(async db => { (await db.Members.SingleAsync(m => m.Id == other.Id)).City = "Neustadt"; await db.SaveChangesAsync(); return 0; }));
+        var waited = watch.Elapsed;
+        await run;
+        Assert.True(error is null && waited < TimeSpan.FromSeconds(5), $"an unrelated change of a member waited {waited.TotalSeconds:0} s: {error?.GetType().Name} {error?.InnerException?.Message}; the whole run {watch.Elapsed.TotalSeconds:0} s for 4 pages of 12 s");
+    }
+
+    [Fact]
+    public async Task The_new_file_is_not_forgotten_when_the_transaction_fails()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, Widths((500, Bill), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        // The commit fails: a deferred constraint, as a lost connection would do.
+        var name = await app.DbAsync(db => Task.FromResult(db.Database.GetDbConnection().Database));
+        pg.AsOwner(name, """
+            CREATE FUNCTION fail_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'commit fails'; END $$;
+            CREATE CONSTRAINT TRIGGER t_fail AFTER INSERT ON archive_file_deletions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_commit();
+            """);
+        app.Clock.Now = new DateTimeOffset(2027, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        for (var i = 0; i < 3; i++) await Record.ExceptionAsync(() => app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync()));
+        Assert.True(Stored(app).Count == 1, $"{Stored(app).Count} files stored after 3 failed runs, queue {await app.DbAsync(db => db.ArchiveFileDeletions.CountAsync())}");
+    }
+
+    [Fact]
+    public async Task A_renderer_that_hangs_leaves_no_process_and_no_folder()
+    {
+        await using var app = new App(pg);
+        var tag = "7" + Random.Shared.Next(100000, 999999);
+        var script = Script(app, $"sleep {tag} &\nsleep {tag}");
+        var before = Directory.GetDirectories(Path.GetTempPath(), "vm-render-*").Length;
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveRender.PictureCopyAsync(TestPdf.Make(Bill), [new(1, true)], new ArchiveOptions { RenderCommand = script, RenderPageTimeoutSeconds = 1 }, CancellationToken.None));
+        Assert.Equal(before, Directory.GetDirectories(Path.GetTempPath(), "vm-render-*").Length);
+        var alive = Directory.GetDirectories("/proc").Where(d => int.TryParse(Path.GetFileName(d), out _)).Count(d => { try { return File.ReadAllText(Path.Combine(d, "cmdline")).Contains(tag); } catch (Exception) { return false; } });
+        Assert.Equal(0, alive);
+    }
+
+    [Theory]
+    [InlineData("a page number", "BT /F1 9 Tf 290 30 Td (3) Tj ET")]
+    [InlineData("a short line", "BT /F1 9 Tf 20 780 Td (gez. M. M.) Tj ET")]
+    [InlineData("pale pencil", "0.97 g BT /F1 11 Tf 20 780 Td (Bleistiftnotiz mit Text ueber die ganze Zeile) Tj ET")]
+    [InlineData("pale grey", "0.85 g BT /F1 11 Tf 20 780 Td (Bleistiftnotiz mit Text ueber die ganze Zeile) Tj ET")]
+    public async Task Pages_with_little_on_them_are_not_refused(string name, string draw)
+    {
+        var e = await Record.ExceptionAsync(() => ArchiveRender.PictureCopyAsync(Widths((595, "RAW " + draw)), [new(1, true)], new ArchiveOptions(), CancellationToken.None));
+        Assert.True(e is null, $"{name}: {e?.Message}");
+    }
+
+    [Fact]
+    public async Task Parallel_drains_lose_nothing()
+    {
+        await using var app = new App(pg);
+        var store = Path.Combine(app.Root, "archive-scans");
+        Directory.CreateDirectory(store);
+        await app.DbAsync(async db =>
+        {
+            for (var i = 0; i < 40; i++) { File.WriteAllText(Path.Combine(store, $"x{i}"), "x"); ArchiveFiles.Queue(db, $"archive-scans/x{i}", app.Clock); }
+            return await db.SaveChangesAsync();
+        });
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => app.ScopeAsync(s => ArchiveFiles.DrainAsync(s.GetRequiredService<VereinsDb>(), s.GetRequiredService<IFileStore>(), app.Clock, null))));
+        await app.ScopeAsync(s => ArchiveFiles.DrainAsync(s.GetRequiredService<VereinsDb>(), s.GetRequiredService<IFileStore>(), app.Clock, null));
+        Assert.Equal((0, 0), (Stored(app).Count, await app.DbAsync(db => db.ArchiveFileDeletions.CountAsync())));
+    }
+
+    /// <summary>A sheet scanned on both sides: the back is a white picture. The person joins the two sheets of the contract again.</summary>
+    [Fact]
+    public async Task A_white_back_side_does_not_block_the_removal_for_ever()
+    {
+        await using var app = new App(pg, ("Test:NoText", "1"));
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        // A light grey JPEG of 800 x 1130 pixels, as a scanner makes it from an empty page.
+        var white = "IMG /9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//wAALCARqAyABAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AKYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/9k=";
+        var scan = await app.UploadAsync(batch, Widths((500, Bill), (500, white), (500, "Zweites Blatt des Vertrags mit weiteren Bestimmungen"), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        await app.DbAsync(async db =>
+        {
+            // What joining does: one document over pages 1 to 3.
+            var d = await db.ArchiveDocuments.Where(x => x.ScanId == scan).OrderBy(x => x.FirstPage).ToListAsync();
+            Assert.Equal([1, 3, 4], d.Select(x => x.FirstPage));
+            d[0].LastPage = 3;
+            db.ArchiveDocuments.Remove(d[1]);
+            return await db.SaveChangesAsync();
+        });
+        var flags = await app.DbAsync(db => db.ArchiveScans.AsNoTracking().Where(x => x.Id == scan).Select(x => x.ContentPages).SingleAsync());
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        await AnonymiseAsync(app, anna.Id);
+        await DailyAsync(app);
+        var pending = await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending));
+        Assert.True(pending == 0, $"{pending} open; pages with content: {string.Join(",", flags)}; application still stored: {FilesWith(app, "Aufnahmeantrag").Count}");
+    }
+
     private static string PdfOf(App app, string key) => Path.Combine(app.Root, key);
 
     [Fact]
@@ -1244,9 +1448,71 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal(0, await app.DbAsync(db => db.ArchivePages.CountAsync()));
         var key = (await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(x => x.Id == scan))).StorageKey;
         // Page 1 is drawn empty now: the copy is refused and the removal stays an open task.
-        await File.WriteAllBytesAsync(PdfOf(app, key), TestPdf.Make("", ApplicationPage));
+        var replaced = TestPdf.Make("", ApplicationPage);
+        await File.WriteAllBytesAsync(PdfOf(app, key), replaced);
+        // The stored hash matches the new file, so only the page itself can tell that something is wrong.
+        await app.DbAsync(async db => { (await db.ArchiveScans.SingleAsync(x => x.Id == scan)).Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(replaced)).ToLowerInvariant(); await db.SaveChangesAsync(); return 0; });
         await AnonymiseAsync(app, anna.Id);
         Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending)));
         Assert.Contains("Aufnahmeantrag", AllText(await File.ReadAllBytesAsync(PdfOf(app, key))));
+    }
+
+    [Fact]
+    public async Task A_page_that_is_drawn_differently_than_when_it_was_read_is_not_kept()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, TestPdf.Make(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        var key = (await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(x => x.Id == scan))).StorageKey;
+        var other = TestPdf.Make("Etwas ganz anderes mit viel mehr Text\nZweite Zeile\nDritte Zeile\nVierte Zeile\nFuenfte Zeile\nSechste Zeile\nSiebte Zeile", ApplicationPage);
+        await File.WriteAllBytesAsync(PdfOf(app, key), other);
+        await app.DbAsync(async db => { (await db.ArchiveScans.SingleAsync(x => x.Id == scan)).Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(other)).ToLowerInvariant(); await db.SaveChangesAsync(); return 0; });
+        await AnonymiseAsync(app, anna.Id);
+        Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending)));
+        Assert.Contains("Aufnahmeantrag", AllText(await File.ReadAllBytesAsync(PdfOf(app, key))));
+    }
+
+    [Fact]
+    public async Task A_scan_whose_pages_the_two_readers_count_differently_is_read_but_never_cut()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, Widths((500, Bill), null, (550, Resolution), (400, ApplicationPage)));
+        await app.ProcessAllAsync();
+        var s = await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(x => x.Id == scan));
+        Assert.True(s.Status == ScanStatus.Failed || s.PageFingerprints.Count == 0 || s.PageFingerprints.Count == s.PageCount, $"{s.Status} {s.PageCount} {s.PageFingerprints.Count}");
+        if (s.Status == ScanStatus.Done) Assert.Empty(s.PageFingerprints);
+    }
+
+    [Fact]
+    public async Task The_renderer_has_a_memory_limit_that_can_be_set_and_missing_programs_are_named()
+    {
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveRender.PictureCopyAsync(TestPdf.Make(Bill), [new(1, true)], new ArchiveOptions { RenderMemoryMiB = 64 }, CancellationToken.None));
+        Assert.Null(ArchiveRender.Problem(new ArchiveOptions()));
+        Assert.Contains("pdftoppm", ArchiveRender.Problem(new ArchiveOptions { RenderCommand = "pdftoppm-gibt-es-nicht" }));
+    }
+
+    [Fact]
+    public async Task Folders_of_interrupted_jobs_are_removed_and_new_ones_stay_private()
+    {
+        await using var app = new App(pg);
+        var path = Path.Combine(app.Root, "archive-work");
+        var options = new ArchiveOptions { RenderPath = path };
+        Directory.CreateDirectory(Path.Combine(path, "job-old"));
+        File.WriteAllText(Path.Combine(path, "job-old", "in.pdf"), "x");
+        Directory.SetLastWriteTimeUtc(Path.Combine(path, "job-old"), DateTime.UtcNow.AddHours(-3));
+        Directory.CreateDirectory(Path.Combine(path, "job-new"));
+        ArchiveRender.CleanUp(options, TimeProvider.System);
+        Assert.False(Directory.Exists(Path.Combine(path, "job-old")));
+        Assert.True(Directory.Exists(Path.Combine(path, "job-new")));
+        var fresh = Path.Combine(app.Root, "archive-work-2");
+        await ArchiveRender.PictureCopyAsync(TestPdf.Make(Bill), [new(1, true)], new ArchiveOptions { RenderPath = fresh }, CancellationToken.None);
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, new DirectoryInfo(fresh).UnixFileMode);
+        Assert.Empty(Directory.GetDirectories(fresh));
     }
 }

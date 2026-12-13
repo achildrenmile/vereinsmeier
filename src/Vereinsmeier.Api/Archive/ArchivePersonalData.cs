@@ -75,6 +75,11 @@ public static class ArchivePersonalData
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Before the transaction of an anonymisation: draws the scans of the person, so that nothing is drawn while locks are held.</summary>
+    public static async Task PrepareAsync(VereinsDb db, IFileStore? store, ArchiveOptions options, ILogger? log, Guid memberId, CancellationToken ct) =>
+        await ArchiveWork.PrepareAsync(db, store, options, log,
+            await db.ArchiveDocuments.AsNoTracking().Where(d => d.PersonIds.Contains(memberId) || d.SuggestedPersonIds.Contains(memberId)).Select(d => d.ScanId).Distinct().ToListAsync(ct), ct);
+
     private const string Anonymised = "Anonymisiert";
 
     private static string ScanExtension(ArchiveScan scan) => scan.ContentType switch { "application/pdf" => ".pdf", "image/png" => ".png", "image/jpeg" => ".jpg", _ => "" };
@@ -90,8 +95,12 @@ public static class ArchivePersonalData
     public static async Task<int> RetryPendingAsync(VereinsDb db, IFileStore? store, TimeProvider clock, ArchiveOptions options, ILogger? log, CancellationToken ct)
     {
         var finished = 0;
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        // Drawn before the transaction: nobody waits for the renderer.
+        await ArchiveWork.PrepareAsync(db, store, options, log, await db.ArchiveDocuments.AsNoTracking().Where(d => d.RemovalPending).Select(d => d.ScanId).Distinct().ToListAsync(ct), ct);
+        var committed = false;
+        try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             await ArchiveModel.LockAsync(db, ct);
             var pending = await db.ArchiveDocuments.Where(d => d.RemovalPending).ToListAsync(ct);
             foreach (var group in pending.GroupBy(d => d.ScanId))
@@ -102,6 +111,11 @@ public static class ArchivePersonalData
                 if (await ArchiveReduction.RemoveAsync(db, store, scan, list, clock, options, ct)) finished += list.Count;
             }
             await tx.CommitAsync(ct);
+            committed = true;
+        }
+        finally
+        {
+            await ArchiveWork.FinishAsync(db, store, clock, log, committed);
         }
         await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
         return finished;
@@ -125,6 +139,8 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
         var today = ClubTime.Today(clock);
         try
         {
+            ArchiveRender.CleanUp(club.Value.Archive, clock);
+            if (ArchiveRender.Problem(club.Value.Archive) is { } problem) log.LogError("Paper archive: {Problem}", problem);
             await ArchiveFiles.DrainAsync(db, files, clock, log, daily: true, ct: ct);
             await ArchivePersonalData.RetryPendingAsync(db, files, clock, club.Value.Archive, log, ct);
             await RemindAsync(today, ct);
@@ -191,8 +207,13 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
     private async Task<bool> DeleteAsync(Guid id, DateOnly today, CancellationToken ct)
     {
         bool removed;
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        var scanId = await db.ArchiveDocuments.AsNoTracking().Where(d => d.Id == id).Select(d => (Guid?)d.ScanId).FirstOrDefaultAsync(ct);
+        if (scanId is null) return false;
+        await ArchiveWork.PrepareAsync(db, files, club.Value.Archive, log, [scanId.Value], ct);
+        var committed = false;
+        try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             await ArchiveModel.LockAsync(db, ct);
             var doc = await db.ArchiveDocuments.FirstOrDefaultAsync(d => d.Id == id, ct);
             if (doc is not { Status: DocumentStatus.Filed, RemovalPending: false } || doc.RetainUntil is not { } until || until > today) return false;
@@ -209,6 +230,11 @@ public sealed class ArchiveRetentionJob(VereinsDb db, IFileStore files, TimeProv
                 await db.SaveChangesAsync(ct);
             }
             await tx.CommitAsync(ct);
+            committed = true;
+        }
+        finally
+        {
+            await ArchiveWork.FinishAsync(db, files, clock, log, committed);
         }
         await ArchiveFiles.DrainAsync(db, files, clock, log, ct: ct);
         return removed;

@@ -203,15 +203,22 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
 
         string? copied = null;
         ArchiveDocument doc;
+        await PrepareAsync(id, false, type == ArchiveType.Receipt, ct);
+        var committed = false;
         try
         {
             doc = await FileUnderLockAsync(id, input, type, title, persons, today, key => copied = key, ct);
+            committed = true;
         }
         catch
         {
             // The transaction is over; the copy for the receipts goes, or is queued.
             if (copied is not null) await ArchiveFiles.ForgetAsync(db, store, clock, log, copied);
             throw;
+        }
+        finally
+        {
+            await ArchiveWork.FinishAsync(db, store, clock, log, committed);
         }
         await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
         return doc;
@@ -261,8 +268,11 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
     /// </summary>
     public async Task DiscardAsync(Guid id, CancellationToken ct = default)
     {
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        await PrepareAsync(id, true, false, ct);
+        var committed = false;
+        try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             await ArchiveModel.LockAsync(db, ct);
             var doc = await OpenAsync(id, ct);
             doc.Status = DocumentStatus.Discarded;
@@ -272,6 +282,11 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             await db.SaveChangesAsync(ct);
             await CleanUpAsync(doc.ScanId, ct);
             await tx.CommitAsync(ct);
+            committed = true;
+        }
+        finally
+        {
+            await ArchiveWork.FinishAsync(db, store, clock, log, committed);
         }
         await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
@@ -373,26 +388,20 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
     /// </summary>
     private async Task<(byte[] Bytes, string ContentType)> PagesOfAsync(ArchiveDocument doc, ArchiveScan scan, CancellationToken ct)
     {
-        await using var source = await store.OpenAsync(scan.StorageKey, ct) ?? throw Refused("Die Datei zu diesem Scan fehlt im Speicher.");
-        using var memory = new MemoryStream();
-        await source.CopyToAsync(memory, ct);
-        var bytes = memory.ToArray();
         var whole = doc.FirstPage == 1 && doc.LastPage == Math.Max(1, scan.PageCount);
-        if (whole) return (bytes, scan.ContentType);
+        if (whole)
+        {
+            await using var source = await store.OpenAsync(scan.StorageKey, ct) ?? throw Refused("Die Datei zu diesem Scan fehlt im Speicher.");
+            using var memory = new MemoryStream();
+            await source.CopyToAsync(memory, ct);
+            return (memory.ToArray(), scan.ContentType);
+        }
         if (scan.ContentType != "application/pdf") throw Refused(NotCut);
-        try
-        {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var pages = Enumerable.Range(doc.FirstPage, doc.LastPage - doc.FirstPage + 1).ToArray();
-            limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(120, pages.Length * Math.Max(1, Options.RenderPageTimeoutSeconds))));
-            var letters = (await db.ArchivePages.AsNoTracking().Where(p => p.ScanId == scan.Id && p.Number >= doc.FirstPage && p.Number <= doc.LastPage && p.Letters > 0)
-                .Select(p => p.Number).ToListAsync(limit.Token)).Concat(scan.ContentPages).ToHashSet();
-            return (await ArchiveRender.PictureCopyAsync(bytes, pages.Select(n => new RenderPage(n, letters.Contains(n))).ToList(), Options, limit.Token), "application/pdf");
-        }
-        catch (Exception ex) when (ex is InvalidDataException or IOException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
-        {
-            throw Refused(NotCut);
-        }
+        // The pictures were drawn before the transaction; here they are only checked and put together.
+        var pages = Enumerable.Range(doc.FirstPage, doc.LastPage - doc.FirstPage + 1).ToArray();
+        var letters = (await db.ArchivePages.AsNoTracking().Where(p => p.ScanId == scan.Id && p.Number >= doc.FirstPage && p.Number <= doc.LastPage && p.Letters > 0)
+            .Select(p => p.Number).ToListAsync(ct)).ToHashSet();
+        return (ArchiveReduction.Assemble(scan, pages, ArchiveWork.For(db), letters) ?? throw Refused(NotCut), "application/pdf");
     }
 
     private const string NotCut = "Die Seiten dieses Belegs lassen sich nicht aus der Datei herauslösen. Bitte scanne den Beleg einzeln ein oder lege ihn im Belegeingang ab.";
@@ -427,8 +436,12 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
     /// </summary>
     public async Task DeleteDocumentAsync(Guid id, CancellationToken ct = default)
     {
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        if (await db.ArchiveDocuments.AsNoTracking().Where(d => d.Id == id).Select(d => (Guid?)d.ScanId).FirstOrDefaultAsync(ct) is { } scanId)
+            await ArchiveWork.PrepareAsync(db, store, Options, log, [scanId], ct);
+        var committed = false;
+        try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             await ArchiveModel.LockAsync(db, ct);
             var doc = await db.ArchiveDocuments.FirstOrDefaultAsync(d => d.Id == id, ct) ?? throw Refused("Unterlage nicht gefunden.");
             if (doc.Status != DocumentStatus.Filed || doc.ResolutionId is not null || doc.ReceiptId is not null)
@@ -438,11 +451,31 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             if (!await ArchiveReduction.RemoveAsync(db, store, scan, [doc], clock, Options, ct))
                 throw Refused("Die Seiten lassen sich gerade nicht aus der Datei entfernen. Bitte später noch einmal versuchen.");
             await tx.CommitAsync(ct);
+            committed = true;
+        }
+        finally
+        {
+            await ArchiveWork.FinishAsync(db, store, clock, log, committed);
         }
         await ArchiveFiles.DrainAsync(db, store, clock, log, ct: ct);
     }
 
     // --- Helpers ---
+
+    /// <summary>
+    /// Before the transaction of a decision: draws the scan when this decision may need a copy of it (the last open document of the scan is
+    /// decided and pages were or are discarded, or a receipt is made from a part of the scan). Nothing is drawn under a lock.
+    /// </summary>
+    private async Task PrepareAsync(Guid documentId, bool discarding, bool receipt, CancellationToken ct)
+    {
+        var doc = await db.ArchiveDocuments.AsNoTracking().Where(d => d.Id == documentId).Select(d => new { d.ScanId, d.FirstPage, d.LastPage }).FirstOrDefaultAsync(ct);
+        if (doc is null) return;
+        var others = await db.ArchiveDocuments.AsNoTracking().Where(d => d.ScanId == doc.ScanId && d.Id != documentId).Select(d => d.Status).ToListAsync(ct);
+        var cut = !others.Any(s => s is DocumentStatus.Suggested or DocumentStatus.Question) && (discarding || others.Contains(DocumentStatus.Discarded));
+        var part = receipt && await db.ArchiveScans.AsNoTracking().AnyAsync(s => s.Id == doc.ScanId && !(doc.FirstPage == 1 && doc.LastPage == Math.Max(1, s.PageCount)), ct);
+        if (cut || part) await ArchiveWork.PrepareAsync(db, store, Options, log, [doc.ScanId], ct);
+    }
+
 
     /// <summary>The document, locked, if nobody decided it yet.</summary>
     private async Task<ArchiveDocument> OpenAsync(Guid id, CancellationToken ct)

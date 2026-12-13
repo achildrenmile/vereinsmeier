@@ -97,7 +97,8 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     uploaded_by = table.Column<string>(type: "text", nullable: false),
                     processed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     reduced_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    content_pages = table.Column<List<int>>(type: "integer[]", nullable: false)
+                    content_pages = table.Column<List<int>>(type: "integer[]", nullable: false),
+                    page_fingerprints = table.Column<List<string>>(type: "text[]", nullable: false)
                 },
                 constraints: table =>
                 {
