@@ -8,7 +8,7 @@ export type Doc = {
   id: string; scanId: string; batchId: string; scanName: string; firstPage: number; lastPage: number; status: string
   suggestedType: string; suggestedDate: string | null; suggestedTitle: string | null; reasons: string[]; suggestedPersons: Ref[]; unclear: string | null; unclearText: string | null
   type: string | null; date: string | null; title: string | null; persons: Ref[]; filedAt: string | null; filedBy: string | null; retainUntil: string | null; retentionDue: boolean
-  resolutionId: string | null; resolutionLabel: string | null; receiptId: string | null; scanSha256: string
+  resolutionId: string | null; resolutionLabel: string | null; receiptId: string | null; scanSha256: string; otherDocuments: number
 }
 
 export const types = ['Resolution', 'Minutes', 'Receipt', 'Application', 'Contract', 'Letter', 'Other'] as const

@@ -22,6 +22,7 @@ export function Pending({ doc: d, members, onChange }: { doc: Doc; members: Memb
       {d.status === 'Question'
         ? <p role="status"><Badge tone="warn">Frage</Badge> {d.unclearText} Bitte entscheide selbst.</p>
         : <p className="muted"><Badge tone="ok">Vorschlag</Badge> {typeText[d.suggestedType]}{d.reasons.length > 0 && `, erkannt an: ${d.reasons.join(', ')}`}. Bitte prüfen und bestätigen.</p>}
+      {d.otherDocuments > 0 && <p className="muted">Dieser Scan enthält noch {d.otherDocuments} weitere Dokumente. Er bleibt, solange eines davon aufbewahrt wird.</p>}
       <div className="grid2">
         <Field label="Art"><select value={f.type} onChange={e => setF({ ...f, type: e.target.value })}>
           <option value="">– bitte wählen –</option>{types.map(t => <option key={t} value={t}>{typeText[t]}</option>)}</select></Field>
@@ -80,17 +81,16 @@ export function Filed({ onChange }: { onChange: () => void }) {
         <Field label="Titel enthält"><input value={f.text} onChange={e => setF({ ...f, text: e.target.value })} /></Field>
       </div>
       <ErrorBox error={error ?? actionError} />
-      <div style={{ overflowX: 'auto' }}><table>
-        <thead><tr><th>Art</th><th>Datum</th><th>Titel</th><th className="hide-sm">Aufbewahrung bis</th><th /></tr></thead>
-        <tbody>{(list ?? []).map(d => <tr key={d.id}>
-          <td>{typeText[d.type ?? 'Other']}{d.resolutionLabel && <div className="muted">{d.resolutionLabel}</div>}</td>
-          <td>{date(d.date)}</td>
-          <td>{d.title}<div className="muted">{d.scanName}, {pages(d)}</div></td>
-          <td className="hide-sm">{d.retainUntil ? <>{date(d.retainUntil)}{d.retentionDue && <> <Badge tone="warn">fällig</Badge></>}</> : 'dauerhaft'}</td>
-          <td><button className="link" onClick={() => void run(() => openFile(`${base}/scans/${d.scanId}/file`))}>Scan</button>
-            {d.retentionDue && !d.resolutionId && !d.receiptId && <button className="link" disabled={busy} onClick={() => { if (confirm('Diese Unterlage endgültig löschen?')) void run(() => api.del(`${base}/documents/${d.id}`)) }}>Löschen</button>}</td>
-        </tr>)}</tbody>
-      </table></div>
+      <ul className="list">{(list ?? []).map(d => <li key={d.id}>
+        <strong>{d.title}</strong> <Badge>{typeText[d.type ?? 'Other']}</Badge>{d.resolutionLabel && <> <Badge tone="neutral">{d.resolutionLabel}</Badge></>}
+        <div className="muted">{d.date ? `${date(d.date)}, ` : ''}{d.scanName}, {pages(d)}</div>
+        <div className="muted">Aufbewahrung: {d.retainUntil ? <>bis {date(d.retainUntil)}{d.retentionDue && <> <Badge tone="warn">fällig</Badge></>}</> : 'dauerhaft'}</div>
+        {d.otherDocuments > 0 && <div className="muted">Der Scan bleibt, solange eines seiner {d.otherDocuments + 1} Dokumente aufbewahrt wird.</div>}
+        <div className="row">
+          <button className="secondary" onClick={() => void run(() => openFile(`${base}/scans/${d.scanId}/file`))}>Scan ansehen</button>
+          {d.retentionDue && !d.resolutionId && !d.receiptId && <button className="secondary" disabled={busy} onClick={() => { if (confirm('Diese Unterlage endgültig löschen?')) void run(() => api.del(`${base}/documents/${d.id}`)) }}>Löschen</button>}
+        </div>
+      </li>)}</ul>
       {list && list.length === 0 && <p className="muted">Nichts gefunden.</p>}
     </Card>
   )

@@ -15,7 +15,7 @@ public sealed record PageText(int Number, string Text)
 }
 
 /// <summary>
-/// Simple, explainable rules on the recognised text (UC-T-06, ADR 0013). Every type has a few weighted phrases; the type
+/// Simple, explainable rules on the recognised text (UC-T-06, ADR 0016). Every type has a few weighted phrases; the type
 /// with the most points wins if it has enough of them and leads clearly. Below the threshold or with a contradiction the
 /// document is unclear and goes to a person. The result is a suggestion; nothing is filed by it.
 /// </summary>

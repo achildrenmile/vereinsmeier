@@ -1,4 +1,4 @@
-# ADR 0013: Paper archive
+# ADR 0016: Paper archive
 
 Status: accepted (2026-12-13), to be confirmed by the Präsidium. Requirement: UC-T-06.
 
@@ -37,7 +37,8 @@ The club folder holds resolutions, minutes, receipts, applications, contracts an
 - All endpoints are for the Präsidium (president and vice presidents). The Kassier alone, auditors and members have no access. The recognised text, scans and titles are never in logs; text and titles are redacted in the audit log; the page text is deleted when the last document of the scan is filed or discarded. If every document of a scan is discarded, the scan goes too.
 - Retention in years from the later of document date and filing day, per type, configurable (`Club:Archive`): resolutions and minutes permanent; applications 3; letters 3; other 3; contracts 7. Receipts follow the receipts area. The daily job deletes applications, letters and other documents that are due, unless a person linked to them is still a member or applicant. Contracts only show as due; a person deletes them.
 - Anonymising a member removes the member from every document, deletes applications that belong to that member alone together with the scan, and replaces the title of letters. A scan of a letter cannot be edited: it stays until its retention ends. Member export lists the filed documents with type, date, title, filing day and retention.
-- The scan stays as long as one document of it is kept. Documents with different retention should be scanned apart.
+- The scan stays as long as one document of it is kept. Documents with different retention should be scanned apart; the upload page says so, and every document shows how many others share its scan.
+- Titles of archive documents (suggested and confirmed, all types) are redacted in the audit log, which cannot be erased: titles of applications, letters and others often name third parties. The audit log shows the id, the type of change and that the title changed.
 
 ### Safe processing
 

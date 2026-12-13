@@ -19,7 +19,7 @@ public sealed record ScanDto(Guid Id, Guid BatchId, string FileName, string Cont
 public sealed record DocumentDto(Guid Id, Guid ScanId, Guid BatchId, string ScanName, int FirstPage, int LastPage, string Status,
     string SuggestedType, DateOnly? SuggestedDate, string? SuggestedTitle, string[] Reasons, List<ArchiveRef> SuggestedPersons, string? Unclear,
     string? UnclearText, string? Type, DateOnly? Date, string? Title, List<ArchiveRef> Persons, DateTimeOffset? FiledAt, string? FiledBy,
-    DateOnly? RetainUntil, bool RetentionDue, Guid? ResolutionId, string? ResolutionLabel, Guid? ReceiptId, string ScanSha256);
+    DateOnly? RetainUntil, bool RetentionDue, Guid? ResolutionId, string? ResolutionLabel, Guid? ReceiptId, string ScanSha256, int OtherDocuments);
 
 public sealed record BatchDto(Guid Id, string Name, DateTimeOffset CreatedAt, string CreatedBy, int Scans, int Waiting, int Failed, int Questions, int ToConfirm, int Filed);
 
@@ -161,6 +161,9 @@ public sealed class ArchiveQueries(VereinsDb db, IOptions<ClubOptions> club, IOp
         var labels = resolutionIds.Count == 0 ? [] : (await db.Resolutions.AsNoTracking().Where(r => resolutionIds.Contains(r.Id)).ToListAsync(ct)).ToDictionary(r => r.Id, r => r.Label);
         var today = ClubTime.Today(clock);
         var byScan = scans.ToDictionary(s => s.Id);
+        // A scan stays as long as one of its documents is kept, so every document shows how many others share its scan.
+        var ofScan = (await db.ArchiveDocuments.AsNoTracking().Where(d => byScan.Keys.Contains(d.ScanId) && d.Status != DocumentStatus.Discarded)
+            .GroupBy(d => d.ScanId).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct)).ToDictionary(x => x.Key, x => x.N);
         ArchiveRef Ref(Guid id) => new(id, names.GetValueOrDefault(id, RetentionService.AnonymisedName));
         return docs.Select(d =>
         {
@@ -168,7 +171,7 @@ public sealed class ArchiveQueries(VereinsDb db, IOptions<ClubOptions> club, IOp
             return new DocumentDto(d.Id, d.ScanId, s.BatchId, s.FileName, d.FirstPage, d.LastPage, d.Status.ToString(), d.SuggestedType.ToString(), d.SuggestedDate,
                 d.SuggestedTitle, d.Reasons.Length == 0 ? [] : d.Reasons.Split(", "), d.SuggestedPersonIds.Select(Ref).ToList(), d.UnclearReason, d.UnclearReason is null ? null : Unclear.Text(d.UnclearReason),
                 d.Type?.ToString(), d.Date, d.Title, d.PersonIds.Select(Ref).ToList(), d.FiledAt, d.FiledBy, d.RetainUntil, d.Status == DocumentStatus.Filed && d.RetainUntil <= today,
-                d.ResolutionId, d.ResolutionId is { } r ? labels.GetValueOrDefault(r) : null, d.ReceiptId, s.Sha256);
+                d.ResolutionId, d.ResolutionId is { } r ? labels.GetValueOrDefault(r) : null, d.ReceiptId, s.Sha256, Math.Max(0, ofScan.GetValueOrDefault(d.ScanId) - 1));
         }).ToList();
     }
 }

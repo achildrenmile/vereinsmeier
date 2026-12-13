@@ -12,7 +12,7 @@ export function Batches({ overview, onChange }: { overview: Overview; onChange: 
     <>
       <Card title="Neuer Stapel">
         <p className="muted">Ein Stapel ist ein Ordner oder ein Packen Scans. Erlaubt sind PDF, JPEG und PNG bis {Math.round(l.maxFileBytes / 1048576)} MB und {l.maxPagesPerScan} Seiten je Datei,
-          höchstens {l.maxScansPerBatch} Dateien und {l.maxPagesPerBatch} Seiten je Stapel. Unterlagen mit verschiedener Aufbewahrung am besten getrennt scannen.
+          höchstens {l.maxScansPerBatch} Dateien und {l.maxPagesPerBatch} Seiten je Stapel. Anträge und Schreiben enthalten Daten Dritter: Lege sie in eigene Scans, getrennt von Beschlüssen und Belegen. Ein gemischter Scan bleibt, solange eines seiner Dokumente aufbewahrt wird.
           {!l.textRecognition && ' Die Texterkennung ist ausgeschaltet: Nur PDFs mit Text werden vorgeschlagen, alles andere ist eine Frage.'}</p>
         <form onSubmit={e => { e.preventDefault(); void run(async () => { const b = await api.post<Batch>(`${base}/batches`, { name }); setName(''); setOpen(b.id) }) }}>
           <Field label="Name"><input value={name} maxLength={120} required placeholder="z. B. Ordner Beschlüsse 2015–2019" onChange={e => setName(e.target.value)} /></Field>
@@ -63,16 +63,15 @@ function BatchDetail({ batch, onChange }: { batch: Batch; onChange: () => void }
       <Field label="Dateien hochladen"><input ref={input} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={busy} onChange={e => e.target.files && void upload(e.target.files)} /></Field>
       {report.length > 0 && <ul role="status">{report.map(l => <li key={l}>{l}</li>)}</ul>}
       <ErrorBox error={error ?? actionError} />
-      <div style={{ overflowX: 'auto' }}><table>
-        <thead><tr><th>Datei</th><th>Stand</th><th className="hide-sm">Seiten</th><th /></tr></thead>
-        <tbody>{(data?.scans ?? []).map(s => <tr key={s.id}>
-          <td>{s.fileName}</td>
-          <td><Badge tone={s.status === 'Failed' ? 'bad' : s.status === 'Done' ? 'ok' : 'neutral'}>{scanStatusText[s.status]}</Badge>{s.failureText && <div className="muted">{s.failureText}</div>}</td>
-          <td className="hide-sm">{s.pageCount || ''}</td>
-          <td>{s.status === 'Failed' && <button className="link" disabled={busy} onClick={() => void run(() => api.post(`${base}/scans/${s.id}/retry`))}>Noch einmal</button>}
-            <button className="link" disabled={busy} onClick={() => { if (confirm('Datei entfernen?')) void run(() => api.del(`${base}/scans/${s.id}`)) }}>Entfernen</button></td>
-        </tr>)}</tbody>
-      </table></div>
+      <ul className="list">{(data?.scans ?? []).map(s => <li key={s.id}>
+        <strong>{s.fileName}</strong> <Badge tone={s.status === 'Failed' ? 'bad' : s.status === 'Done' ? 'ok' : 'neutral'}>{scanStatusText[s.status]}</Badge>
+        {s.failureText && <div className="muted">{s.failureText}</div>}
+        {s.pageCount > 0 && <div className="muted">{s.pageCount} Seiten</div>}
+        <div className="row">
+          {s.status === 'Failed' && <button className="secondary" disabled={busy} onClick={() => void run(() => api.post(`${base}/scans/${s.id}/retry`))}>Noch einmal</button>}
+          <button className="secondary" disabled={busy} onClick={() => { if (confirm('Datei entfernen?')) void run(() => api.del(`${base}/scans/${s.id}`)) }}>Entfernen</button>
+        </div>
+      </li>)}</ul>
     </>
   )
 }

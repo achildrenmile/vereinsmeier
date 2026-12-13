@@ -233,6 +233,23 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         }
     }
 
+    [Fact]
+    public async Task Titles_of_applications_letters_and_others_never_reach_the_audit_log()
+    {
+        await using var app = new App(pg);
+        var titles = new Dictionary<string, string> { ["Application"] = "Antrag Zacharias Quellenfrei", ["Letter"] = "Brief an Ottilie Unbekannt", ["Other"] = "Notiz zu Egbert Geheimnis" };
+        foreach (var (type, title) in titles)
+        {
+            var id = await OneDocAsync(app, await app.BatchAsync(type), TestPdf.Make("Text " + type + " Nummer " + title.Length));
+            await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type, title, date = "2020-01-01" });
+        }
+        var rows = await app.DbAsync(db => db.AuditEntries.Where(a => a.Entity == nameof(ArchiveDocument)).Select(a => new { a.Action, a.Changes }).ToListAsync());
+        Assert.NotEmpty(rows);
+        var all = string.Concat(rows.Select(r => r.Action + r.Changes));
+        foreach (var name in new[] { "Zacharias", "Quellenfrei", "Ottilie", "Unbekannt", "Egbert", "Geheimnis" }) Assert.DoesNotContain(name, all);
+        Assert.Contains(rows, r => r.Changes.Contains("Title"));
+    }
+
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, .. "IHDR"u8, 0, 0, 0, 10, 0, 0, 0, 10, 8, 2, 0, 0, 0];
 
     private static async Task<Guid> OneDocAsync(App app, Guid batch, byte[] pdf)
@@ -444,6 +461,9 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal(1, await app.DbAsync(db => db.ArchiveScans.CountAsync(s => s.FileName == "scan.pdf")));
         Assert.Equal(0, await app.DbAsync(db => db.ArchiveScans.CountAsync(s => s.FileName == "foto.png")));
         await app.CallAsync(HttpMethod.Post, $"/archive/documents/{after[0].GetProperty("id").GetGuid()}/file", new { type = "Other", title = "Beleg" });
+        // The document says that its scan is kept as long as the other document of the same scan is.
+        var filed = (await app.CallAsync(HttpMethod.Get, "/archive/documents?status=Filed")).EnumerateArray().Single();
+        Assert.Equal(1, filed.GetProperty("otherDocuments").GetInt32());
         await app.FailsAsync(HttpMethod.Post, $"/archive/documents/{after[0].GetProperty("id").GetGuid()}/split", new { page = 2 }, "schon bearbeitet");
         await app.FailsAsync(HttpMethod.Delete, $"/archive/scans/{after[0].GetProperty("scanId").GetGuid()}", null, "Original bleibt");
     }

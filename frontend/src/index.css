@@ -180,3 +180,8 @@ h1:focus { outline: none; }
   .declaration > a, .declaration > p { margin-left: 2.3rem; }
   .declaration > a, td a, a.tap { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+/* Lists of files and documents: every entry is a block that stays readable on a phone. */
+ul.list { list-style: none; margin: 0 0 .8rem; padding: 0; }
+ul.list > li { border-top: 1px solid var(--line, #dde3e0); padding: .6rem 0; }
+ul.list > li .row { margin-top: .4rem; }
