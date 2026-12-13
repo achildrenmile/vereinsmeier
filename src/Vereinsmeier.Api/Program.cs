@@ -349,10 +349,20 @@ api.MapGet("/audit/verify", async (VereinsDb db, IConfiguration cfg, System.Secu
 }).RequireAuthorization(Policies.FinanceRead).FiscalYear(FiscalYearFrom.AnyTerm);
 
 // VM_ROLE=migrate applies database migrations, sets the rights of the app account and exits (Kubernetes init container / job).
+// If that does not work the process ends with 1 and one log line, never with an unhandled exception.
 if (role == "migrate" || app.Configuration.GetValue<bool>("Db:MigrateOnStart"))
 {
-    using var scope = app.Services.CreateScope();
-    await DatabaseAccounts.MigrateAsync(scope.ServiceProvider.GetRequiredService<VereinsDb>(), app.Configuration, app.Logger);
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        await DatabaseAccounts.MigrateAsync(scope.ServiceProvider.GetRequiredService<VereinsDb>(), app.Configuration, app.Logger);
+    }
+    catch (Exception e)
+    {
+        app.Logger.LogCritical("The database could not be migrated, the process ends: {Reason}", e is DatabaseUnavailableException or InvalidOperationException ? e.Message : $"{e.GetType().Name}: {e.Message}");
+        await app.DisposeAsync(); // flushes the log
+        return 1;
+    }
     if (role == "migrate") return 0;
 }
 

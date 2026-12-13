@@ -318,4 +318,84 @@ public class DatabaseAccountTests(DedicatedPostgresFixture pg) : IClassFixture<D
         Assert.Null(await AuditChain.FirstBrokenAsync(restored));
         await RefusedAsync(pg.App(target), "DELETE FROM audit_entries");
     }
+
+    /// <summary>Forwards a local port to the database from the moment it is called, like a database that finishes starting.</summary>
+    private static async Task ForwardAsync(int port, string host, int target, CancellationToken stop)
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, port);
+        listener.Start();
+        try
+        {
+            while (true)
+            {
+                var client = await listener.AcceptTcpClientAsync(stop);
+                _ = Task.Run(async () =>
+                {
+                    using var c = client;
+                    using var server = new System.Net.Sockets.TcpClient();
+                    await server.ConnectAsync(host, target, stop);
+                    await Task.WhenAny(c.GetStream().CopyToAsync(server.GetStream(), stop), server.GetStream().CopyToAsync(c.GetStream(), stop));
+                }, stop);
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally { listener.Stop(); }
+    }
+
+    private static int FreePort()
+    {
+        var l = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    [Fact]
+    public async Task The_migrate_command_waits_for_a_database_that_becomes_reachable_late()
+    {
+        var real = new NpgsqlConnectionStringBuilder(pg.Owner(EmptyDatabase()));
+        var port = FreePort();
+        var connection = new NpgsqlConnectionStringBuilder(real.ConnectionString) { Host = "127.0.0.1", Port = port }.ConnectionString;
+        using var stop = new CancellationTokenSource();
+        var started = Stopwatch.StartNew();
+        var late = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(6)); await ForwardAsync(port, real.Host!, real.Port, stop.Token); });
+        try
+        {
+            var (code, output) = await RunAsync(("VM_ROLE", "migrate"), ("ConnectionStrings__Db", connection), ("Db__WaitSeconds", "60"));
+            Assert.True(code == 0, output);
+            Assert.True(started.Elapsed > TimeSpan.FromSeconds(5), "it did not wait");
+            Assert.Contains("is not reachable yet (connection refused)", output);
+            Assert.DoesNotContain("Unhandled", output);
+            Assert.DoesNotContain(real.Password!, output);
+        }
+        finally
+        {
+            stop.Cancel();
+            await late;
+        }
+    }
+
+    [Fact]
+    public async Task The_migrate_command_ends_with_one_clear_line_and_code_1_if_the_database_stays_away()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(pg.Owner(EmptyDatabase())) { Host = "127.0.0.1", Port = FreePort() }.ConnectionString;
+        var (code, output) = await RunAsync(("VM_ROLE", "migrate"), ("ConnectionStrings__Db", connection), ("Db__WaitSeconds", "3"));
+        Assert.Equal(1, code);
+        Assert.Contains("gave up after 3 s", output);
+        Assert.DoesNotContain("Unhandled", output);
+        Assert.DoesNotContain("   at ", output);
+    }
+
+    [Fact]
+    public async Task A_wrong_password_ends_the_migrate_command_at_once()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(pg.Owner(EmptyDatabase())) { Password = "wrong-" + Guid.NewGuid().ToString("N") }.ConnectionString;
+        var started = Stopwatch.StartNew();
+        var (code, output) = await RunAsync(("VM_ROLE", "migrate"), ("ConnectionStrings__Db", connection), ("Db__WaitSeconds", "60"));
+        Assert.Equal(1, code);
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(30), "it waited");
+        Assert.DoesNotContain("not reachable yet", output);
+        Assert.DoesNotContain("Unhandled", output);
+    }
 }
