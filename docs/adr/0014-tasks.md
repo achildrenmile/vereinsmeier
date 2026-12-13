@@ -35,4 +35,4 @@ Status: accepted (2026-12-12). Requirement: UC-B-05.
 - The record of processing has a template "Aufgaben aus Beschlüssen und Sitzungen". A record that was approved before needs it added by the Präsidium.
 
 ## Handover
-- UC-G-03 can read the open tasks of a person by `ResponsibleId` and `Status`. It is not part of this decision.
+- The open tasks of a person appear on their handover checklist (UC-G-03, ADR 0015). Tasks are never ticked there.

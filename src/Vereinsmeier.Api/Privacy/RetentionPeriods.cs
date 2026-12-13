@@ -59,6 +59,12 @@ public static class RetentionPeriods
                 "Funktion, Zeitraum und Beschluss bleiben ohne Namen als Vereinsgeschichte. In Protokollen und Beschlüssen bleiben die Namen.",
                 "Zustellanschrift des Vereins: bis zur nächsten Änderung.",
             ],
+            ProcessingTemplates.Handover =>
+            [
+                $"Abgeschlossene Übergaben samt Protokoll: Löschung {Months(club.Handover.RetentionMonths)} nach dem Abschluss.",
+                "Vermerke zu Punkten und der Bezug zum Mitglied: Entfernung mit der Anonymisierung des Mitglieds; eine offene Übergabe verhindert sie.",
+                "Liste der anvertrauten Zugänge: bis zur Änderung durch das Präsidium; Halter und Vertretung werden mit der Anonymisierung des Mitglieds entfernt.",
+            ],
             ProcessingTemplates.Governance =>
             [
                 "Beschlüsse und Protokolle: dauerhafte Aufbewahrung als Nachweis der Vereinsgebarung; keine automatische Löschung.",

@@ -105,8 +105,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
                 blocked++;
                 continue;
             }
-            await AnonymiseMemberAsync(m, ct);
-            members++;
+            if (await AnonymiseMemberAsync(m, ct)) members++;
+            else blocked++;
         }
 
         foreach (var r in await FinancialRecordsAsync(today, ct))
@@ -193,7 +193,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
 
     /// <summary>
     /// Anonymises a former member before the period ends, after a person confirmed an erasure request (UC-P-03).
-    /// The caller holds the transaction and the lock of the takeover, and deletes the returned files.
+    /// The caller holds the transaction and the locks of <see cref="LockAsync"/>, and deletes the returned files.
     /// </summary>
     public async Task<List<string>> AnonymiseNowAsync(Guid memberId, CancellationToken ct = default)
     {
@@ -219,20 +219,33 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         await RemoveAuditorDataAsync(terms, ct);
     }
 
-    private async Task AnonymiseMemberAsync(Member m, CancellationToken ct)
+    /// <summary>
+    /// Every lock the removal of a person's data needs, always in this order and before the first save, because a save takes the audit lock.
+    /// </summary>
+    public static async Task LockAsync(VereinsDb db, CancellationToken ct = default)
+    {
+        await TakeoverModel.LockAsync(db, ct);
+        await Handover.HandoverService.LockAsync(db, ct);
+    }
+
+    /// <summary>False: something came up since the candidates were read, e.g. a handover was started.</summary>
+    private async Task<bool> AnonymiseMemberAsync(Member m, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await TakeoverModel.LockAsync(db, ct);
+        await LockAsync(db, ct);
+        if (await BlockerAsync(m, ct) is not null) return false;
         var proofs = await RemovePersonalDataAsync(m, ct);
         await tx.CommitAsync(ct);
         if (files is not null)
             foreach (var key in proofs) await files.DeleteAsync(key, ct);
+        return true;
     }
 
     /// <summary>Saves within the transaction of the caller and returns the files to delete.</summary>
     private async Task<List<string>> RemovePersonalDataAsync(Member m, CancellationToken ct)
     {
         var (oldFirstName, oldLastName, oldEmail) = (m.FirstName, m.LastName, m.Email);
+        var handoverIdentity = await Handover.HandoverPersonalData.IdentityAsync(db, m.Id, ct);
         var proofs = new List<string>();
         AuditRedaction.Mark(m);
         m.FirstName = AnonymisedName;
@@ -285,6 +298,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         }
         await Offices.OfficePersonalData.AnonymiseAsync(db, m.Id, ct);
         await Tasks.TaskPersonalData.AnonymiseAsync(db, m.Id, oldFirstName, oldLastName, oldEmail, ct);
+        await Handover.HandoverPersonalData.AnonymiseAsync(db, m.Id, handoverIdentity, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);
@@ -304,6 +318,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             .Concat(db.AccountLinks.Where(l => l.MemberId == memberId).Select(l => l.Id))
             .Concat(db.AuditorTerms.Where(t => t.MemberId == memberId).Select(t => t.Id)).ToListAsync(ct));
         related.AddRange(await Offices.OfficePersonalData.IdsAsync(db, memberId, ct));
+        related.AddRange(await db.HandoverChecklists.Where(c => c.MemberId == memberId).Select(c => c.Id).ToListAsync(ct));
         await db.OutboxMails.Where(o => o.RelatedId != null && related.Contains(o.RelatedId.Value)).ExecuteDeleteAsync(ct);
         // The mails about a family application name every person of the household.
         await db.OutboxMails.Where(o => o.Status != OutboxStatus.Queued
@@ -363,6 +378,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         if (await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct)) reasons.Add("Nicht zurückgegebener Gegenstand");
         if (await db.DataSubjectRequests.AnyAsync(r => r.MemberId == m.Id && r.AnsweredOn == null && r.Kind != RequestKind.Erasure, ct)) reasons.Add("Offene Anfrage zum Datenschutz");
         reasons.AddRange(await Offices.OfficePersonalData.BlockersAsync(db, m.Id, Today, ct));
+        reasons.AddRange(await Handover.HandoverPersonalData.BlockersAsync(db, m.Id, ct));
         var terms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == m.Id).ToListAsync(ct);
         if (terms.Count > 0)
         {

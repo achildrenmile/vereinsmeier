@@ -68,6 +68,8 @@ public sealed class ClubOptions
     public Offices.OfficeOptions Offices { get; set; } = new();
     /// <summary>Tasks from resolutions and meetings (UC-B-05).</summary>
     public Tasks.TaskOptions Tasks { get; set; } = new();
+    /// <summary>What is entrusted to people and the handover when somebody leaves (UC-G-03).</summary>
+    public Handover.HandoverOptions Handover { get; set; } = new();
     /// <summary>Online application: declarations and deadlines (UC-M-01, M-02).</summary>
     public ApplicationOptions Application { get; set; } = new();
     /// <summary>Course open for booking; null: no course open (UC-M-09).</summary>

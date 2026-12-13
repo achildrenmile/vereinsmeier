@@ -43,6 +43,7 @@ Abbestellen kannst du auch ohne Anmeldung mit dem Link am Ende jedes Rundschreib
 - **Mitgliedsbeiträge**: Jede Vorschreibung zeigt Betrag, Fälligkeit und Status (offen, überfällig, bezahlt). Mit **PDF** öffnest du die Vorschreibung.
 - **Ausleihen**: Was du gerade hast und bis wann du es zurückgibst.
 - **Erklärungen**: Die Erklärungen aus deinem Antrag. Die Einwilligungen zu Fotos und zu Werbung kannst du mit **Widerrufen** zurücknehmen und danach mit **Ja, widerrufen** bestätigen.
+- **Meine Übergabe**: Endet deine Funktion, siehst du hier, was du übergibst. Abhaken kann es nur das Präsidium.
 - **Datenauskunft**: Mit **Meine Daten herunterladen (JSON)** lädst du alle Daten herunter, die der Verein über dich gespeichert hat.
 
 ## Was du wissen solltest

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, date, download, eur, openFile, today } from '../api'
 import { declarationText, type DeclarationKind } from '../applications/model'
 import { typeLabel } from '../memberTypes'
+import { MyHandover } from '../handover/Panels'
 import { CurrentOffices } from '../offices/Panels'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
@@ -44,6 +45,7 @@ export default function MyArea() {
       <MyMails key={mails} onChanged={() => setMails(n => n + 1)} />
       <MyDeclarations key={`declarations-${mails}`} onChanged={() => setMails(n => n + 1)} />
       <CurrentOffices />
+      <MyHandover />
       <Card title="Datenauskunft">
         <p>Lade alle Daten herunter, die der Verein über dich gespeichert hat (Mitgliedsdaten, Verlauf, Beiträge, Zahlungen, Ausleihen, Einwilligungen, versendete E-Mails).</p>
         <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export', 'datenauskunft.json'))}>Meine Daten herunterladen (JSON)</button>

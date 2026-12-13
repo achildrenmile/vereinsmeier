@@ -127,6 +127,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 || (applicationId != null && e.ApplicationId == applicationId)).OrderBy(e => e.Date).ToListAsync(ct);
         var auditorTerms = await db.AuditorTerms.AsNoTracking().Where(t => t.MemberId == member.Id).OrderBy(t => t.StartsOn).ToListAsync(ct);
         var offices = await Offices.OfficePersonalData.ExportAsync(db, member.Id, ct);
+        var handover = await Handover.HandoverPersonalData.ExportAsync(db, member, ct);
         var typeChanges = await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Date).ToListAsync(ct);
         // Mails about the application also went to the Präsidium; only those to the applicant are part of the export.
         var related = entityIds.Where(id => id != applicationId).ToList();
@@ -140,7 +141,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .OrderBy(m => m.At).ToListAsync(ct);
         // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
         var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id))
-            .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).ToList();
+            .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).Concat(await Handover.HandoverPersonalData.IdsAsync(db, member.Id, ct)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
             .Where(a => historyIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
         // Who else worked on the record is data about that other person, not about the member.
@@ -169,6 +170,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             officeTerms = offices.Terms,
             authorityReports = offices.Reports,
             consents = new { privacyPolicy = member.PrivacyConsentAt, informationMailsOffSince = member.InformationMailsOffAt },
+            handover,
             declarations = declarations.Select(d => new { Kind = d.Kind.ToString(), d.Text, d.TextVersion, d.PrivacyInformationNumber, d.GivenAt, d.RevokedAt }),
             application = application is null ? null : new
             {

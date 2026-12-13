@@ -6,6 +6,7 @@ using Microsoft.Extensions.Primitives;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Handover;
 using Vereinsmeier.Api.Offices;
 
 namespace Vereinsmeier.Api.Platform;
@@ -43,6 +44,8 @@ public sealed class ClubSettings : IAudited
     public string Offices { get; set; } = "";
     /// <summary>JSON object <see cref="Api.Tasks.TaskOptions"/>; empty: configuration applies.</summary>
     public string Tasks { get; set; } = "";
+    /// <summary>JSON object <see cref="HandoverOptions"/>; empty: configuration applies.</summary>
+    public string Handover { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 
@@ -64,6 +67,7 @@ public sealed class ClubSettings : IAudited
         if (CircularMail != "") o.CircularMail = JsonSerializer.Deserialize<CircularMailOptions>(CircularMail, Json) ?? o.CircularMail;
         if (Offices != "") o.Offices = JsonSerializer.Deserialize<OfficeOptions>(Offices, Json) ?? o.Offices;
         if (Tasks != "") o.Tasks = JsonSerializer.Deserialize<Api.Tasks.TaskOptions>(Tasks, Json) ?? o.Tasks;
+        if (Handover != "") o.Handover = JsonSerializer.Deserialize<HandoverOptions>(Handover, Json) ?? o.Handover;
     }
 }
 
@@ -342,6 +346,35 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, o.Tasks, true, row.UpdatedAt, row.UpdatedBy,
             MailTemplate.Placeholders, ClubBranding.Inspect(o), input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct));
+    }
+
+    /// <summary>
+    /// Saves the settings of the handover on their own, so the large settings form does not need to know them. Without a stored
+    /// row the current values of the configuration are stored next to it, because a row replaces the configuration as a whole.
+    /// </summary>
+    public async Task<HandoverOptions> SaveHandoverAsync(HandoverOptions input, CancellationToken ct = default)
+    {
+        input ??= new();
+        input.StandardItems ??= [];
+        var errors = HandoverOptions.Validate(input);
+        if (errors.Count > 0) throw new DomainException(string.Join(" ", errors));
+        var row = await db.ClubSettings.SingleOrDefaultAsync(s => s.Id == ClubSettings.SingletonId, ct);
+        if (row is null)
+        {
+            var o = club.Value;
+            db.ClubSettings.Add(row = new ClubSettings
+            {
+                Name = o.Name, Iban = o.Iban, Bic = o.Bic, ApprovalThreshold = o.ApprovalThreshold,
+                FeeCategories = JsonSerializer.Serialize(o.FeeCategories, ClubSettings.Json), DunningLevels = JsonSerializer.Serialize(o.DunningLevels, ClubSettings.Json),
+                MailTemplates = JsonSerializer.Serialize(o.MailTemplates, ClubSettings.Json),
+            });
+        }
+        row.Handover = JsonSerializer.Serialize(HandoverOptions.Clean(input), ClubSettings.Json);
+        row.UpdatedAt = clock.GetUtcNow();
+        row.UpdatedBy = actor.Name;
+        await db.SaveChangesAsync(ct);
+        cache.Invalidate();
+        return HandoverOptions.Clean(input);
     }
 
     /// <summary>Fewer seats than people are allowed, because only the Präsidium knows who has to go; it has to be told.</summary>

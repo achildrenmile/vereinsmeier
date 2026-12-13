@@ -116,7 +116,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // A second erasure waits here and then sees that the first one is done; nobody can confirm an application meanwhile.
         await ApplicationIntake.LockAsync(db, ct);
-        await TakeoverModel.LockAsync(db, ct);
+        await RetentionService.LockAsync(db, ct);
         var (r, member) = await LoadAsync(id, ct);
         RequireErasure(r);
         var chosen = (input.ApplicationIds ?? []).Distinct().ToList();

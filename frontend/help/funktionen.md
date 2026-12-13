@@ -25,6 +25,8 @@ Hier hältst du fest, wer im Präsidium welche Funktion hat und von wann bis wan
 2. Klicke auf **Rücktritt eintragen** oder **Ende eintragen** und gib die Daten ein.
 3. Speichere mit **Rücktritt speichern** oder **Ende speichern**.
 
+Endet eine Funktion, schlägt die App eine [Übergabe](/hilfe/uebergabe) vor.
+
 Bei einer Wiederwahl oder Nachfolge erfasst du stattdessen eine neue Funktionsperiode. Die alte endet damit.
 
 ### Meldungen an die Vereinsbehörde

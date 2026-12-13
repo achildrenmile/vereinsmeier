@@ -138,6 +138,7 @@ Open for this section:
 - ASSUMPTION: a re-election counts as an appointment and is reported again; auditors are not representatives of the club and are not reported.
 - ASSUMPTION: club information to members is no direct marketing. The law has no rule for clubs; a mixed mail with advertising is treated as advertising.
 - The deployment's sending limit of the mail provider has to be found out before the first circular mail to all members. The app sends at most `Mail:CircularMailsPerHour` (default 100) per hour.
+- ASSUMPTION (UC-G-03, ADR 0015): the day of ticking an item is the day it is entered, never a chosen date; a login without a link to a member cannot close a checklist; the departing person only reads their checklist; weekly reminders go to the Präsidium without names.
 
 ### Security
 Status: mandatory since 2026-12-12; scope and depth below are proposed. Findings are never published in this repo before they are fixed: no details in issues, commits or pull requests; reports are kept privately.

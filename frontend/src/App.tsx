@@ -19,6 +19,7 @@ import AccountLinks from './pages/AccountLinks'
 import Audit from './pages/Audit'
 import Auditors from './pages/Auditors'
 import Offices from './pages/Offices'
+import Handover from './pages/Handover'
 import Settings from './pages/Settings'
 import Tasks from './pages/Tasks'
 import Applications from './pages/Applications'
@@ -101,6 +102,7 @@ export default function App() {
     ['/kassa', 'Kassa', isFinanceRead(r)],
     ['/pruefung', 'Prüfung', isFinanceRead(r)],
     ['/funktionen', 'Funktionen & Meldungen', isPraesidium(r)],
+    ['/uebergabe', 'Übergabe', isPraesidium(r)],
     ['/rechnungspruefer', 'Rechnungsprüfer/innen', isPraesidium(r)],
     ['/sitzungen', 'Sitzungen', isPraesidium(r)],
     ['/beschluesse', 'Beschlüsse', isPraesidium(r)],
@@ -124,7 +126,7 @@ export default function App() {
         <button className="link" onClick={() => userManager().signoutRedirect()}>Abmelden</button>
       </header>
       <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
-        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={!['/antraege', '/datenschutz', '/funktionen', '/rundschreiben'].includes(to)}>{label}</NavLink>)}
+        {links.filter(l => l[2]).map(([to, label]) => <NavLink key={to} to={to} end={!['/antraege', '/datenschutz', '/funktionen', '/uebergabe', '/rundschreiben'].includes(to)}>{label}</NavLink>)}
         <span className="spacer" />
         <LegalLinks />
       </nav>
@@ -139,10 +141,11 @@ export default function App() {
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/uebernahme" element={<Takeover />} />
             <Route path="/funktionen/*" element={<Offices />} />
+            <Route path="/uebergabe/*" element={<Handover />} />
             <Route path="/rechnungspruefer" element={<Auditors />} />
             <Route path="/rundschreiben/*" element={<CircularMails />} />
           </>}
-          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/funktionen/*', '/rechnungspruefer', '/rundschreiben/*'].map(p =>
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/funktionen/*', '/uebergabe/*', '/rechnungspruefer', '/rundschreiben/*'].map(p =>
             <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />

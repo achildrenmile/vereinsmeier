@@ -42,7 +42,7 @@ public static class TaskPersonalData
     /// genitive), their call signs, and every address, phone number and IBAN that is not the member's own. Somebody the app
     /// does not know cannot be found; the person handling a request is told to read the texts.
     /// </summary>
-    private static async Task<Func<string?, string?>> MaskAsync(VereinsDb db, Member member, CancellationToken ct)
+    public static async Task<Func<string?, string?>> MaskAsync(VereinsDb db, Member member, CancellationToken ct)
     {
         var people = (await db.Members.AsNoTracking().Where(m => m.Id != member.Id && m.AnonymisedAt == null).Select(m => new { m.FirstName, m.LastName, m.CallSign }).ToListAsync(ct))
             .Concat(await db.MembershipApplications.AsNoTracking().Where(a => a.MemberId != member.Id).Select(a => new { a.FirstName, a.LastName, a.CallSign }).ToListAsync(ct))

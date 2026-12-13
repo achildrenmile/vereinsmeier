@@ -23,7 +23,7 @@ Für das Präsidium:
 - **Mitglieder**: Zahl der aktiven Mitglieder, darunter aufgeteilt nach Mitgliedsart.
 - **Offene Anträge**: Zahl der Anträge, über die noch entschieden werden muss. Darunter siehst du, wie viele angenommen sind und noch auf die Zahlung warten, und wie viele ältere Anträge es noch unter **Mitglieder** gibt.
 - **Übernahme, noch offen**: erscheint nur, solange bei der Übernahme alter Listen noch Daten liegen. Der Hinweis nennt das Datum, an dem nicht übernommene Daten gelöscht werden. Wird es knapp, ist der Text rot.
-- Warnungen zu Funktionen und zur Rechnungsprüfung erscheinen als eigene Hinweise oben.
+- Warnungen zu Funktionen, zur Rechnungsprüfung und zur [Übergabe](/hilfe/uebergabe) erscheinen als eigene Hinweise oben.
 
 Für Kassier und Präsidium:
 
