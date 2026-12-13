@@ -4,13 +4,12 @@ import { api, date, download } from '../api'
 import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { useFormOpen } from '../applications/model'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
-import ExitForm from '../members/ExitForm'
+import ExitForm, { type Resolution } from '../members/ExitForm'
 import FeeCategory, { ExpiringProofs } from '../members/FeeCategory'
 import type { PhotoConsent } from '../privacy/model'
 import MemberLifecycle from './MemberLifecycle'
 
 export type Member = { id: string; number: number | null; firstName: string; lastName: string; email: string; callSign: string | null; type: string; status: string; feeCategory: string; appliedOn: string | null; entryDate: string | null; exitDate: string | null; takenOverAt: string | null; takenOverBy: string | null }
-type Resolution = { id: string; label: string; title: string; outcome: string; body: string; yes: number; no: number; abstain: number }
 
 const statusText: Record<string, [string, 'ok' | 'warn' | 'bad' | 'neutral']> = {
   Applied: ['Antrag', 'warn'], Active: ['aktiv', 'ok'], Left: ['ausgetreten', 'neutral'], Rejected: ['abgelehnt', 'bad'],

@@ -31,6 +31,10 @@ Langt vor der Generalversammlung ein schriftlicher Antrag ein, öffne die Sitzun
 
 ## Was du wissen solltest
 
+- Beschlussfähig ist das Präsidium, wenn alle eingeladen sind und genug Personen anwesend sind. Den Anteil legst du in den [Einstellungen](/hilfe/einstellungen) fest. Wer auf anderem Weg eingeladen wurde, wird bei der Sitzung mit **Auf anderem Weg eingeladen** vermerkt.
+- Für eine Beendigung wegen Beitragsrückstand oder einen Ausschluss wählst du die passende **Art des Beschlusses** und das betroffene Mitglied. Die betroffene Person stimmt nicht mit.
+- Offene Beiträge nach der letzten Mahnung schlägt die App für die Tagesordnung einer Präsidiumssitzung vor.
+
 - Anwesenheit, Beschlüsse und Abschluss gehen erst ab dem Beginn der Sitzung. Nichts wird rückwirkend erfasst.
 - Die Einladung zur Generalversammlung muss mindestens 14 Tage vorher rausgehen und geht an alle aktiven Mitglieder. Zur Präsidiumssitzung lädt die App das Präsidium ein.
 - Die App rechnet nicht mit: Du gibst die Stimmen ein, sie prüft Beschlussfähigkeit und Stimmenzahl. Bei Gleichstand gibt der Präsident die entscheidende Stimme ab. Befangene Mitglieder hakst du an; sie zählen nicht mit.

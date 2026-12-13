@@ -33,6 +33,13 @@ Hier legst du die Mitgliedsbeiträge für ein Jahr an, schickst die Vorschreibun
 2. Wähle bei **Art** zwischen **Barzahlung (Kassa)** und **Überweisung ohne Kontoauszug**.
 3. Prüfe **Zahlungsdatum** und **Betrag** und klicke auf **Zahlung speichern**.
 
+### Erinnerungen als Brief
+
+Für Mitglieder ohne E-Mail-Adresse erscheint der Kasten **Erinnerungen als Brief**, sobald eine Erinnerung fällig ist.
+
+1. Klicke auf **Erinnerungsbriefe als PDF**, drucke die Briefe und stelle sie zu.
+2. Trage den **Tag der Zustellung** ein und klicke auf **Als zugestellt vermerken**. Die nächste Frist zählt ab diesem Tag.
+
 ### Mahnpause und Abschreiben
 
 1. Hat jemand zum Beispiel eine Ratenzahlung vereinbart, klicke in der Liste auf **Mahnpause**. Schreibe die Begründung dazu und wähle, wenn du willst, den letzten Tag.
@@ -47,7 +54,8 @@ Hier legst du die Mitgliedsbeiträge für ein Jahr an, schickst die Vorschreibun
 - Das Zahlungsdatum darf nicht in der Zukunft liegen.
 - Erinnerungen und Mahnungen verschickt die App von selbst, wenn die eingestellten Fristen nach dem Zahlungsziel erreicht sind. In der Liste siehst du den Stand als **Mahnstufe**. Während einer Mahnpause und nach einem Austritt verschickt die App keine.
 - Beim Abschreiben wird nichts gelöscht. Bezahltes bleibt, nur der offene Rest entfällt.
-- Beendet wird eine Mitgliedschaft wegen Rückstand nie von der App. Unter **Vorschlag Beendigung wegen Rückstand (§ 9)** steht nur ein Vorschlag. Darüber entscheidet das Präsidium mit einem Beschluss.
+- Ist ein Beitrag auch nach der letzten Mahnung offen, bekommt das Präsidium eine E-Mail.
+- Beendet wird eine Mitgliedschaft nie von der App. Unter **Vorschlag: Beendigung wegen Beitragsrückstand** steht nur ein Vorschlag. Darüber entscheidet das Präsidium in einer Sitzung mit einem Beschluss.
 - Nichts wird rückwirkend geändert. Wenn etwas falsch zugeordnet wurde, sprich mit dem Präsidium.
 - Alle Änderungen an Finanzdaten werden im Änderungsprotokoll festgehalten.
 

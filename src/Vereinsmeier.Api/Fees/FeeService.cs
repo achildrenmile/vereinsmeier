@@ -123,6 +123,7 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
     {
         var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
         var skip = await Dunning.SkipAsync(db, today, ct);
-        return open.Where(c => !skip.Contains(c.MemberId) && Dunning.SuggestTermination(c, today, Club)).ToList();
+        var withoutEmail = await Dunning.WithoutEmailAsync(db, ct);
+        return open.Where(c => !skip.Contains(c.MemberId) && Dunning.SuggestTermination(c, today, Club, withoutEmail.Contains(c.MemberId))).ToList();
     }
 }

@@ -230,4 +230,24 @@ public class MigrationDataTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await db.Database.MigrateAsync();
         Assert.Equal(1, await db.OutboxMails.CountAsync());
     }
+
+    [Fact]
+    public async Task The_latest_reminder_of_a_claim_becomes_its_history()
+    {
+        await using var db = NewDb();
+        await db.GetService<IMigrator>().MigrateAsync(db.Database.GetMigrations().Single(m => m.EndsWith("_ApprovalsWriteOffsAndMajorities", StringComparison.Ordinal)));
+        var (reminded, fresh, member) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO members (id, number, first_name, last_name, email, type, status, fee_category, applied_on)
+            VALUES ({member}, 1, 'Anna', 'Musterfrau', 'anna@example.org', 'Supporting', 'Active', 'single', '2026-01-01');
+            INSERT INTO fee_claims (id, member_id, year, category, amount, paid_amount, due_date, reference, status, dunning_level, last_dunning_on, notified_on, notified_by_letter)
+            VALUES ({reminded}, {member}, 2026, 'single', 30, 0, '2026-01-31', 'MV-2026-0001', 'Open', 2, '2026-03-14', '2026-01-02', false),
+                   ({fresh}, {member}, 2027, 'single', 30, 0, '2027-01-31', 'MV-2027-0001', 'Open', 0, NULL, NULL, false);
+            """);
+        await db.Database.MigrateAsync();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        var r = await db.FeeReminders.SingleAsync();
+        Assert.Equal((reminded, 2, new DateOnly(2026, 3, 14), false), (r.ClaimId, r.Level, r.SentOn, r.ByLetter));
+        Assert.All(await db.FeeClaims.ToListAsync(), c => Assert.Null(c.ArrearsReportedAt));
+    }
 }

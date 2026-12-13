@@ -22,7 +22,8 @@ Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue
 - **Mitgliedsarten**: Für jede Art legst du fest, wer über den Wechsel beschließt, ob sie in der Generalversammlung stimmen darf und ob sie Beitrag zahlt.
 - **Präsidium und Vereinsbehörde**: Funktionen laut Statuten, Dauer der Funktionsperiode und Erinnerungen. Mehr dazu unter [Funktionen & Meldungen](/hilfe/funktionen).
 - **Rechnungsprüfer/innen**: Dauer der Funktionsperiode und Erinnerung. Mehr dazu unter [Rechnungsprüfer/innen](/hilfe/rechnungspruefer).
-- **Mahnstufen**: Wie viele Tage nach der Fälligkeit welche Mahnung rausgeht. Mit **Stufe hinzufügen** ergänzt du eine.
+- **Mahnstufen**: Wie viele Monate und Tage nach der Fälligkeit welche Mahnung rausgeht. Schlägt die App andere Fristen vor, gelten sie erst, wenn du den Vorschlag übernimmst und speicherst. Mit **Stufe hinzufügen** ergänzt du eine.
+- **Statuten: Beschlussfähigkeit, Beitragsrückstand und Ausschluss**: Wie viele vom Präsidium anwesend sein müssen, ab wann eine Beendigung wegen Beitragsrückstand möglich ist und welche Stellen der Statuten im Schreiben stehen. Vergleiche die Werte mit euren Statuten.
 - **Online-Antrag**: Mit **Online-Antrag offen** schaltest du das Formular frei. Hier stehen auch die Erklärungstexte und Fristen. Mehr dazu unter [Anträge](/hilfe/antraege).
 - **Kurs**: Du kannst einen Kurs im Mitgliedsantrag anbieten.
 - **Rundschreiben**: Antwortadresse, Löschfrist für die Empfängerlisten und der Text der Einwilligung zu Werbung. Mehr dazu unter [Rundschreiben](/hilfe/rundschreiben).

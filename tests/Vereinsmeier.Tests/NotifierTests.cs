@@ -65,7 +65,7 @@ public class NotifierTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Contains("MV-2027-0001", mail.Sent[0].Body);
 
         mail.Sent.Clear();
-        clock.Now = new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero);
+        clock.Now = new DateTimeOffset(2027, 1, 11, 9, 0, 0, TimeSpan.Zero);
         await n.DailyAsync();
         Assert.Contains(mail.Sent, m => m.Subject.StartsWith("Zahlungserinnerung"));
         Assert.Contains(mail.Sent, m => m.Subject.StartsWith("Rückgabe: Funkgerät"));
@@ -76,9 +76,11 @@ public class NotifierTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await n.DailyAsync();
         Assert.Empty(mail.Sent); // same level, loan reminded yesterday
 
-        clock.Now = new DateTimeOffset(2027, 1, 10, 9, 0, 0, TimeSpan.Zero);
+        clock.Now = new DateTimeOffset(2027, 1, 25, 9, 0, 0, TimeSpan.Zero);
         await n.DailyAsync();
         Assert.Contains(mail.Sent, m => m.Subject.StartsWith("Mahnung"));
         Assert.True(await db.SentMails.CountAsync() >= 5);
+        Assert.Equal([(1, new DateOnly(2027, 1, 11), false), (2, new DateOnly(2027, 1, 25), false)],
+            (await db.FeeReminders.OrderBy(x => x.Level).ToListAsync()).Select(x => (x.Level, x.SentOn, x.ByLetter)));
     }
 }

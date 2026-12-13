@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { api, date, eur, openFile } from '../api'
+import { api, date, eur } from '../api'
 import { decidedByText, typeLabel } from '../memberTypes'
 import type { WriteOff } from '../fees/ClaimList'
+import Ending from '../members/Ending'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
@@ -11,7 +12,7 @@ type Lifecycle = {
   terminationLetterAvailable: boolean; typeChanges: TypeChange[]
   targets: { type: string; label: string; decidedBy: string; warnings: string[] }[]
   openClaims: { id: string; year: number; reference: string; outstanding: number; dueDate: string }[]
-  household: { id: string; name: string; type: string; payer: boolean; canPay: boolean }[]; householdWarning: string | null
+  household: { id: string; name: string; type: string; payer: boolean; canPay: boolean }[]; householdWarning: string | null; afterExit: string[]
 }
 
 /** Member type history and change by resolution (UC-M-04, UC-M-11), payer of the household, termination letter (UC-M-05). */
@@ -64,8 +65,13 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
 
       {data.openClaims.length > 0 && <>
         <h3>Offene Forderungen</h3>
-        <p className="muted">Ein Wechsel der Mitgliedsart löscht keine bestehende Forderung.</p>
+        <p className="muted">{data.status === 'Left' ? 'Offene Forderungen bleiben nach dem Austritt bestehen. Es gehen keine Erinnerungen mehr hinaus.' : 'Ein Wechsel der Mitgliedsart löscht keine bestehende Forderung.'}</p>
         <ul>{data.openClaims.map(c => <li key={c.id}>{c.reference}: {eur(c.outstanding)} offen, fällig {date(c.dueDate)}</li>)}</ul>
+      </>}
+
+      {data.afterExit.length > 0 && <>
+        <h3>Nach dem Austritt zu erledigen</h3>
+        <ul>{data.afterExit.map(t => <li key={t}>{t}</li>)}</ul>
       </>}
 
       {writeOffs != null && writeOffs.length > 0 && <>
@@ -90,9 +96,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
       </>}
 
       {data.terminationLetterAvailable && <>
-        <h3>Beendigung</h3>
-        <p className="muted">Die Mitgliedschaft wurde per Beschluss beendet. Das Schreiben an das Mitglied:</p>
-        <button className="secondary" onClick={() => run(() => openFile(`/api/members/${memberId}/termination-letter.pdf`))}>Kündigungsschreiben (PDF)</button>
+        <Ending memberId={memberId} />
       </>}
       <ErrorBox error={error ?? loadError} />
     </>

@@ -20,9 +20,27 @@ public sealed class FeeClaim : IAudited
     public bool NotifiedByLetter { get; set; }
     public int DunningLevel { get; set; }
     public DateOnly? LastDunningOn { get; set; }
+    /// <summary>When the Präsidium was told that the claim is still open after the last reminder. Once per claim.</summary>
+    public DateTimeOffset? ArrearsReportedAt { get; set; }
+    /// <summary>When the Präsidium was told that the member could not be reached. Once per claim.</summary>
+    public DateTimeOffset? UnreachedReportedAt { get; set; }
 
     /// <summary>What the member still owes; nothing after a write-off.</summary>
     public decimal Outstanding => Status == ClaimStatus.Cancelled ? 0 : Amount - PaidAmount;
+}
+
+/// <summary>A reminder that went out, by mail or as a letter that a person delivered.</summary>
+public sealed class FeeReminder : IAudited
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ClaimId { get; set; }
+    public int Level { get; set; }
+    public string Label { get; set; } = "";
+    /// <summary>Real day of the mail or of the delivery.</summary>
+    public DateOnly SentOn { get; set; }
+    public bool ByLetter { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+    public string RecordedBy { get; set; } = "";
 }
 
 public sealed class BankTransaction : IAudited

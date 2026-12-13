@@ -211,10 +211,14 @@ public class MemberLifecycleTests(PostgresFixture pg) : IClassFixture<PostgresFi
         Assert.Null(await c.Lifecycle.TerminationLetterAsync(m.Id));
 
         var rejected = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Beendigung Neumann", "", 1, 3, 0, null));
-        await Assert.ThrowsAsync<DomainException>(() => c.Members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), rejected.Id));
+        await Assert.ThrowsAsync<DomainException>(() => c.Members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), rejected.Id, ground: "Beitrag offen"));
 
         var adopted = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Beendigung Neumann", "", 3, 0, 0, null));
-        await c.Members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), adopted.Id);
+        var meeting = new Meeting { Body = ResolutionBody.Praesidium, StartsAt = c.Clock.Now };
+        c.Db.Meetings.Add(meeting);
+        (adopted.MeetingId, adopted.MemberIds) = (meeting.Id, [m.Id]);
+        await c.Db.SaveChangesAsync();
+        await c.Members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), adopted.Id, ground: "Beitrag offen");
         var letter = await c.Lifecycle.TerminationLetterAsync(m.Id);
         Assert.NotNull(letter);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(letter.Value.Pdf, 0, 4));

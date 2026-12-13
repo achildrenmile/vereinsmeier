@@ -60,6 +60,7 @@ public static class ResolutionPdf
             var subject = row.Cells[3].AddParagraph(r.Title);
             subject.Format.Font.Bold = true;
             if (Majorities.Text(r) is { } kind) row.Cells[3].AddParagraph(kind).Format.Font.Size = 8.5;
+            if (r.QuorumNote is not null) row.Cells[3].AddParagraph($"Hinweis zur Beschlussfähigkeit: {r.QuorumNote}").Format.Font.Size = 8.5;
             if (!string.IsNullOrWhiteSpace(r.Text))
             {
                 var text = row.Cells[3].AddParagraph(Shorten(r.Text, 400));
@@ -94,6 +95,7 @@ public static class ResolutionPdf
         Row("Datum der Beschlussfassung", r.Date.ToString("dd.MM.yyyy", De));
         if (ctx.Origin is not null) Row("Zustandekommen", ctx.Origin);
         if (Majorities.Text(r) is { } kind) Row("Art des Beschlusses", kind);
+        if (r.QuorumNote is not null) Row("Hinweis zur Beschlussfähigkeit", r.QuorumNote);
         Row("Stimmen", $"Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}");
         Row("Ergebnis", OutcomeText(r.Outcome) + (r.CastingVoteUsed ? " (Dirimierung durch den Präsidenten)" : ""), true);
         if (r.RequiresAllPraesidium) Row("Erfordernis", "Zustimmung aller Präsidiumsmitglieder ohne Befangenheit (§ 15.3 Statuten)");

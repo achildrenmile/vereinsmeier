@@ -64,7 +64,7 @@ public class GovernanceFeatureTests(PostgresFixture pg) : IClassFixture<Postgres
     }
 
     [Fact]
-    public async Task Conflicted_members_are_excluded_from_quorum_and_majority()
+    public async Task Conflicted_members_have_no_vote_but_count_as_present()
     {
         var c = await SetupAsync();
         var m = await InvitedPraesidiumMeetingAsync(c, [.. c.P]);
@@ -78,11 +78,14 @@ public class GovernanceFeatureTests(PostgresFixture pg) : IClassFixture<Postgres
         Assert.Equal([kassier.Id], r.ConflictedMemberIds);
         Assert.Equal([kassier.Id], r.MemberIds);
 
-        // Quorum 3 of 4 → with one conflicted 3 of the remaining 3 must be present; the conflicted member does not count.
+        // Quorum 3 of 4: the member with the conflict counts while present.
         await c.Gov.SetAttendanceAsync(m.Id, [c.P[0].Id, c.P[1].Id, kassier.Id]);
+        Assert.Null((await c.Gov.ResolveAsync(m.Id, new("Vertrag Kassier", "", 2, 0, 0, null, false, [kassier.Id]), c.Res)).QuorumNote);
+        // Absent, and somebody without a conflict is missing as well: no quorum.
+        await c.Gov.SetAttendanceAsync(m.Id, [c.P[0].Id, c.P[1].Id]);
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
             c.Gov.ResolveAsync(m.Id, new("Vertrag Kassier", "", 2, 0, 0, null, false, [kassier.Id]), c.Res));
-        Assert.Contains("nicht befangene", ex.Message);
+        Assert.Contains("mindestens 3 von 4", ex.Message);
 
         // Only Präsidium members can be conflicted.
         await Assert.ThrowsAsync<DomainException>(() =>

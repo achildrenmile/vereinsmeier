@@ -6,9 +6,10 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
 
-/// <param name="Kind">Anything but ordinary: general assembly only. An adopted change of the statutes opens a report to the authority (UC-G-02).</param>
+/// <param name="Voters">Präsidium meeting: how many were present and may vote.</param>
+/// <param name="Kind">Statutes and dissolution: general assembly only. Ending a membership: Präsidium meeting only. An adopted change of the statutes opens a report to the authority (UC-G-02).</param>
 public sealed record ResolutionInput(ResolutionBody Body, string Title, string Text, int Yes, int No, int Abstain, bool? ChairVotedYes,
-    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, ResolutionKind Kind = ResolutionKind.Ordinary);
+    bool RequiresAllPraesidium = false, List<Guid>? ConflictedMemberIds = null, List<Guid>? MemberIds = null, List<Guid>? CashEntryIds = null, ResolutionKind Kind = ResolutionKind.Ordinary, int? Voters = null);
 
 public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions>? club = null)
 {
@@ -66,7 +67,7 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
             Yes = input.Yes, No = input.No, Abstain = input.Abstain, Outcome = outcome, CastingVoteUsed = casting,
             RequiresAllPraesidium = requiresAll, ConflictedMemberIds = conflicted,
         };
-        Majorities.Apply(r, input.Kind, club?.Value ?? new ClubOptions());
+        Majorities.Apply(r, input.Kind, club?.Value ?? new ClubOptions(), input.Voters);
         await SetLinksAsync(r, input.MemberIds, input.CashEntryIds, ct);
         if (r.Kind == ResolutionKind.StatuteChange && r.Outcome == ResolutionOutcome.Adopted)
         {
@@ -95,6 +96,8 @@ public sealed class ResolutionService(VereinsDb db, TimeProvider clock, IOptions
     public async Task<Resolution> LinkAsync(Guid id, List<Guid>? memberIds, List<Guid>? cashEntryIds, CancellationToken ct = default)
     {
         var r = await db.Resolutions.FindAsync([id], ct) ?? throw new DomainException("Beschluss nicht gefunden.");
+        if (Majorities.IsEnding(r.Kind) && !r.MemberIds.ToHashSet().SetEquals(memberIds ?? []))
+            throw new DomainException("Wen dieser Beschluss betrifft, steht seit der Sitzung fest und kann nicht geändert werden.");
         await SetLinksAsync(r, memberIds, cashEntryIds, ct);
         await db.SaveChangesAsync(ct);
         return r;

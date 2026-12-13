@@ -132,6 +132,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var feeChanges = await db.MemberFeeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.RecordedAt).ToListAsync(ct);
         var writeOffs = await db.ClaimWriteOffs.AsNoTracking().Where(w => claimIds.Contains(w.ClaimId)).OrderBy(w => w.At).ToListAsync(ct);
         var pauses = await db.DunningPauses.AsNoTracking().Where(p => p.MemberId == member.Id).OrderBy(p => p.StartedAt).ToListAsync(ct);
+        var reminders = await db.FeeReminders.AsNoTracking().Where(r => claimIds.Contains(r.ClaimId)).OrderBy(r => r.SentOn).ToListAsync(ct);
         var accounts = links.Where(l => l.Status == LinkStatus.Confirmed).Select(l => l.Subject).ToList();
         var approvals = await (from a in db.ExpenseApprovals.AsNoTracking() join e in db.CashEntries.AsNoTracking() on a.EntryId equals e.Id
             where a.MemberId == member.Id || accounts.Contains(a.Account) orderby a.At select new { a.Function, a.By, a.At, e.Date, e.Amount }).ToListAsync(ct);
@@ -154,7 +155,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .OrderBy(m => m.At).ToListAsync(ct);
         // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
         var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id))
-            .Concat(feeChanges.Select(c => c.Id)).Concat(pauses.Select(p => p.Id)).Concat(writeOffs.Select(w => w.Id))
+            .Concat(feeChanges.Select(c => c.Id)).Concat(pauses.Select(p => p.Id)).Concat(writeOffs.Select(w => w.Id)).Concat(reminders.Select(r => r.Id))
+            .Concat(await MembershipEndings.IdsAsync(db, member.Id, ct))
             .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).Concat(await Handover.HandoverPersonalData.IdsAsync(db, member.Id, ct)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
             .Where(a => historyIds.Contains(a.EntityId)).OrderBy(a => a.Id).ToListAsync(ct);
@@ -211,6 +213,8 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
                 c.Id, c.Year, c.Category, c.Amount, c.PaidAmount, c.Outstanding, c.DueDate, c.Reference, Status = c.Status.ToString(),
                 c.NotifiedOn, c.NotifiedByLetter, c.DunningLevel, c.LastDunningOn,
             }),
+            feeReminders = reminders.Select(r => new { r.ClaimId, r.Level, r.Label, r.SentOn, r.ByLetter }),
+            membershipEndings = await MembershipEndings.ExportAsync(db, member.Id, ct),
             writeOffs = writeOffs.Select(w => new { w.ClaimId, w.Amount, w.Reason, w.At, w.ResolutionId }),
             dunningPauses = pauses.Select(p => new { p.StartsOn, p.Until, p.Reason, p.EndedAt, p.EndReason }),
             payments = new

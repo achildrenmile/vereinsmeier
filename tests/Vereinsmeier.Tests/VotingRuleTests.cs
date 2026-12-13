@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Platform;
 
@@ -6,13 +7,43 @@ namespace Vereinsmeier.Tests;
 public class VotingRuleTests
 {
     [Theory]
-    [InlineData(3, 4, 4, 3)] // nobody conflicted: configured quorum
-    [InlineData(3, 4, 3, 3)] // one conflicted: 3/4 of 3, rounded up
-    [InlineData(3, 4, 2, 2)] // two conflicted: 3/4 of 2, rounded up
-    [InlineData(3, 4, 1, 1)]
-    [InlineData(3, 2, 2, 2)] // quorum larger than the body: all of them
-    public void Quorum_is_computed_without_conflicted_members(int quorum, int size, int eligible, int expected) =>
-        Assert.Equal(expected, Voting.RequiredPresent(quorum, size, eligible));
+    [InlineData(4, 4, 3)] // two thirds of four, rounded up
+    [InlineData(3, 3, 2)]
+    [InlineData(5, 5, 4)]
+    [InlineData(6, 6, 4)]
+    [InlineData(2, 2, 2)]
+    [InlineData(4, 3, 3)] // one conflicted: all others
+    [InlineData(4, 2, 2)] // two conflicted: both others
+    [InlineData(4, 1, 1)]
+    [InlineData(0, 0, 1)] // nobody: never a quorum of zero
+    public void Quorum_is_a_share_of_the_Praesidium_without_conflicted_members(int size, int eligible, int expected) =>
+        Assert.Equal(expected, Voting.RequiredPresent(TwoThirds, size, eligible));
+
+    [Theory]
+    [InlineData(4, 3, 4, 3, true, false)] // nobody conflicted
+    [InlineData(4, 2, 4, 2, false, false)]
+    [InlineData(4, 3, 3, 2, true, false)] // one conflicted and present: counts for the presence
+    [InlineData(4, 4, 2, 2, true, false)]
+    [InlineData(4, 3, 2, 1, true, false)] // two conflicted and present, one other
+    [InlineData(4, 3, 3, 3, true, false)] // the conflicted person left, three others are enough anyway
+    [InlineData(4, 2, 2, 2, true, true)] // both conflicted left: accepted with the hint
+    [InlineData(4, 2, 3, 2, false, false)] // somebody without a conflict is missing too
+    [InlineData(4, 1, 2, 1, false, false)]
+    [InlineData(4, 3, 1, 0, false, false)] // only conflicted people present: nobody may vote
+    public void Present_members_with_a_conflict_count_for_the_quorum(int size, int present, int eligible, int presentEligible, bool met, bool hint)
+    {
+        var result = Voting.MeetingQuorum(TwoThirds, size, present, eligible, presentEligible);
+        Assert.Equal((met, hint), (result.Met, result.Note is not null));
+    }
+
+    [Fact]
+    public void The_share_of_the_quorum_is_checked()
+    {
+        Assert.Equal(4, Voting.RequiredPresent(new() { Parts = 1, OfParts = 1 }, 4, 4));
+        Assert.Equal(2, Voting.RequiredPresent(new() { Parts = 1, OfParts = 2 }, 4, 4));
+        Assert.Throws<DomainException>(() => Voting.RequiredPresent(new() { Parts = 3, OfParts = 2 }, 4, 4));
+        Assert.Throws<DomainException>(() => Voting.RequiredPresent(new() { Parts = 0, OfParts = 0 }, 4, 4));
+    }
 
     [Fact]
     public void Tie_is_decided_by_the_casting_vote_of_the_Praesident()
@@ -38,22 +69,23 @@ public class VotingRuleTests
     }
 
     private static readonly CircularResolutionOptions Default = new();
+    private static readonly QuorumOptions TwoThirds = new();
 
     [Fact]
     public void Circular_by_default_needs_everybody_to_take_part()
     {
-        var missing = Voting.DecideCircular(Default, 3, 4, 4, yes: 3, no: 0, abstain: 0, null, false, false);
+        var missing = Voting.DecideCircular(Default, TwoThirds, 4, 4, yes: 3, no: 0, abstain: 0, null, false, false);
         Assert.False(missing.IsValid);
         Assert.Contains("3 von 4", missing.FailureReason);
 
-        var abstained = Voting.DecideCircular(Default, 3, 4, 4, yes: 2, no: 1, abstain: 1, null, false, false);
+        var abstained = Voting.DecideCircular(Default, TwoThirds, 4, 4, yes: 2, no: 1, abstain: 1, null, false, false);
         Assert.True(abstained.IsValid);
         Assert.Equal(ResolutionOutcome.Adopted, abstained.Outcome);
 
-        var tie = Voting.DecideCircular(Default, 3, 4, 4, yes: 2, no: 2, abstain: 0, chairVotedYes: true, false, false);
+        var tie = Voting.DecideCircular(Default, TwoThirds, 4, 4, yes: 2, no: 2, abstain: 0, chairVotedYes: true, false, false);
         Assert.Equal((true, ResolutionOutcome.Adopted, true), (tie.IsValid, tie.Outcome, tie.CastingVoteUsed));
 
-        var chairAbstained = Voting.DecideCircular(Default, 3, 4, 4, yes: 1, no: 1, abstain: 2, chairVotedYes: null, false, false);
+        var chairAbstained = Voting.DecideCircular(Default, TwoThirds, 4, 4, yes: 1, no: 1, abstain: 2, chairVotedYes: null, false, false);
         Assert.Equal(ResolutionOutcome.Rejected, chairAbstained.Outcome);
     }
 
@@ -61,25 +93,25 @@ public class VotingRuleTests
     public void Circular_with_quorum_rule_and_unanimity_are_configurable()
     {
         var quorum = new CircularResolutionOptions { RequireAllToTakePart = false };
-        Assert.True(Voting.DecideCircular(quorum, 3, 4, 4, 2, 1, 0, null, false, false).IsValid);
-        Assert.False(Voting.DecideCircular(quorum, 3, 4, 4, 2, 0, 0, null, false, false).IsValid);
+        Assert.True(Voting.DecideCircular(quorum, TwoThirds, 4, 4, 2, 1, 0, null, false, false).IsValid);
+        Assert.False(Voting.DecideCircular(quorum, TwoThirds, 4, 4, 2, 0, 0, null, false, false).IsValid);
 
         var unanimous = new CircularResolutionOptions { RequireUnanimity = true };
-        Assert.Equal(ResolutionOutcome.Adopted, Voting.DecideCircular(unanimous, 3, 4, 4, 4, 0, 0, null, false, false).Outcome);
-        Assert.Equal(ResolutionOutcome.Rejected, Voting.DecideCircular(unanimous, 3, 4, 4, 3, 0, 1, null, false, false).Outcome);
-        Assert.Equal(ResolutionOutcome.Rejected, Voting.DecideCircular(unanimous, 3, 4, 4, 3, 1, 0, null, false, false).Outcome);
+        Assert.Equal(ResolutionOutcome.Adopted, Voting.DecideCircular(unanimous, TwoThirds, 4, 4, 4, 0, 0, null, false, false).Outcome);
+        Assert.Equal(ResolutionOutcome.Rejected, Voting.DecideCircular(unanimous, TwoThirds, 4, 4, 3, 0, 1, null, false, false).Outcome);
+        Assert.Equal(ResolutionOutcome.Rejected, Voting.DecideCircular(unanimous, TwoThirds, 4, 4, 3, 1, 0, null, false, false).Outcome);
     }
 
     [Fact]
     public void Circular_with_conflicts_counts_only_eligible_members()
     {
         // One of four conflicted: three eligible; the Präsident is conflicted, so a tie is rejected.
-        var tie = Voting.DecideCircular(Default, 3, 4, 3, yes: 1, no: 1, abstain: 1, chairVotedYes: null, chairConflicted: true, requiresAll: false);
+        var tie = Voting.DecideCircular(Default, TwoThirds, 4, 3, yes: 1, no: 1, abstain: 1, chairVotedYes: null, chairConflicted: true, requiresAll: false);
         Assert.Equal((true, ResolutionOutcome.Rejected, false), (tie.IsValid, tie.Outcome, tie.CastingVoteUsed));
 
-        var allYes = Voting.DecideCircular(Default, 3, 4, 3, yes: 3, no: 0, abstain: 0, null, false, requiresAll: true);
+        var allYes = Voting.DecideCircular(Default, TwoThirds, 4, 3, yes: 3, no: 0, abstain: 0, null, false, requiresAll: true);
         Assert.Equal(ResolutionOutcome.Adopted, allYes.Outcome);
-        var oneAbstains = Voting.DecideCircular(Default, 3, 4, 3, yes: 2, no: 0, abstain: 1, null, false, requiresAll: true);
+        var oneAbstains = Voting.DecideCircular(Default, TwoThirds, 4, 3, yes: 2, no: 0, abstain: 1, null, false, requiresAll: true);
         Assert.Equal(ResolutionOutcome.Rejected, oneAbstains.Outcome);
     }
 }

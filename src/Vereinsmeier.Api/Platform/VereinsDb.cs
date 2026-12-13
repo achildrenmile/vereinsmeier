@@ -63,6 +63,10 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<ClaimWriteOff> ClaimWriteOffs => Set<ClaimWriteOff>();
     public DbSet<ExpenseApproval> ExpenseApprovals => Set<ExpenseApproval>();
     public DbSet<DunningPause> DunningPauses => Set<DunningPause>();
+    public DbSet<FeeReminder> FeeReminders => Set<FeeReminder>();
+    public DbSet<MeetingAgendaClaim> MeetingAgendaClaims => Set<MeetingAgendaClaim>();
+    public DbSet<MembershipEnding> MembershipEndings => Set<MembershipEnding>();
+    public DbSet<EndingReason> EndingReasons => Set<EndingReason>();
 
     public DbSet<PrivacySettings> PrivacySettings => Set<PrivacySettings>();
     public DbSet<ProcessingActivity> ProcessingActivities => Set<ProcessingActivity>();
@@ -245,6 +249,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.Offices).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Tasks).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Handover).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.Statutes).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
         {
@@ -317,6 +322,20 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(w => w.Amount).HasPrecision(10, 2);
         });
         b.Entity<DunningPause>(e => e.HasIndex(p => p.MemberId));
+        b.Entity<FeeReminder>(e => e.HasIndex(r => r.ClaimId));
+        b.Entity<MeetingAgendaClaim>(e =>
+        {
+            e.HasIndex(a => a.MeetingId);
+            e.HasIndex(a => a.ClaimId);
+        });
+        b.Entity<MembershipEnding>(e =>
+        {
+            e.HasIndex(x => x.MemberId);
+            e.HasIndex(x => x.ResolutionId);
+            e.Property(x => x.Reason).HasConversion<string>();
+            e.Property(x => x.InformedBy).HasConversion<string>();
+        });
+        b.Entity<EndingReason>(e => e.HasIndex(r => r.EndingId));
         TakeoverModel.Configure(b);
         b.Entity<AccountLink>(e =>
         {

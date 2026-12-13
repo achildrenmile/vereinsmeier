@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, date, eur, openFile, today } from '../api'
 import ClaimList, { useFeePeople, type Claim, type WriteOff } from '../fees/ClaimList'
+import ReminderLetters from '../fees/ReminderLetters'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
 
@@ -66,6 +67,8 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
         <ErrorBox error={actionError ?? error} />
       </Card>
 
+      <ReminderLetters onChanged={() => { reload(); reloadSuggestions() }} />
+
       <Card title="Kontoauszug importieren (CAMT.053)">
         <input type="file" accept=".xml" onChange={e => {
           const file = e.target.files?.[0]
@@ -87,8 +90,8 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
         <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} writeOffs={writeOffs ?? []} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked(); reloadWriteOffs() }} />)}</tbody></table>
       </Card>}
 
-      {(suggestions ?? []).length > 0 && <Card title="Vorschlag Beendigung wegen Rückstand (§ 9)">
-        <p className="muted">Nur ein Vorschlag. Beendet wird erst mit Präsidiumsbeschluss unter „Mitglieder“.</p>
+      {(suggestions ?? []).length > 0 && <Card title="Vorschlag: Beendigung wegen Beitragsrückstand">
+        <p className="muted">Nur ein Vorschlag. Beendet wird erst mit einem Beschluss aus einer Präsidiumssitzung, unter „Mitglieder“.</p>
         <ul className="plain">{suggestions!.map(s => <li key={s.claimId} className="choice">
           <div>{s.name}{s.number != null && ` (Nr. ${s.number})`}: {eur(s.outstanding)} offen seit {date(s.dueDate)} <span className="muted">{s.reference}</span></div>
           {praesidium && <Link className="tap" to={`/mitglieder?mitglied=${s.memberId}&austritt=Arrears`}>Zum Austritt</Link>}

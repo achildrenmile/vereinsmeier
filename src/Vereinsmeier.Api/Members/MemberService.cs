@@ -8,7 +8,8 @@ namespace Vereinsmeier.Api.Members;
 public sealed class DomainException(string message) : Exception(message);
 
 /// <param name="notifier">Sends the welcome mail; optional so the rules can run without mail.</param>
-public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null, IOptions<ClubOptions>? club = null, TimeProvider? clock = null)
+public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null, IOptions<ClubOptions>? club = null, TimeProvider? clock = null,
+    ICurrentActor? actor = null)
 {
     /// <summary>Admission needs an adopted Präsidium resolution (statutes § 6). Assigns the next member number.</summary>
     public async Task<Member> AdmitAsync(Guid memberId, Guid resolutionId, MemberType type, CancellationToken ct = default)
@@ -44,18 +45,31 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
         return member;
     }
 
-    /// <summary>Voluntary exit needs no resolution; arrears and expulsion do (statutes § 9).</summary>
-    public async Task<Member> ExitAsync(Guid memberId, ExitReason reason, DateOnly date, Guid? resolutionId, CancellationToken ct = default)
+    /// <summary>
+    /// A voluntary exit needs no resolution. The club ends a membership only with a resolution of a Präsidium meeting and a
+    /// reason: because of arrears from the day the statutes allow, or by an expulsion (UC-M-05).
+    /// </summary>
+    /// <param name="ground">The reason in words; only for arrears and expulsion.</param>
+    public async Task<Member> ExitAsync(Guid memberId, ExitReason reason, DateOnly date, Guid? resolutionId, CancellationToken ct = default, string? ground = null)
     {
         var member = await db.Members.FindAsync([memberId], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         if (member.Status != MemberStatus.Active) throw new DomainException("Nur aktive Mitglieder können austreten.");
         InputRules.RequireDate(date, "Austrittsdatum");
-        if (reason is ExitReason.Arrears or ExitReason.Expelled && resolutionId is null)
-            throw new DomainException("Ein Ausschluss oder eine Beendigung wegen Rückstand braucht einen Beschluss.");
+        var (now, options) = ((clock ?? TimeProvider.System).GetUtcNow(), club?.Value ?? new ClubOptions());
         var resolution = resolutionId is null ? null : await db.Resolutions.FindAsync([resolutionId.Value], ct);
-        if (resolutionId is not null) MemberLifecycleRules.RequireAdoptedPraesidiumResolution(resolution, "Die Beendigung");
-        if (reason == ExitReason.Expelled) await Majorities.RequireForExpulsionAsync(db, club?.Value ?? new ClubOptions(), resolution!, memberId, ct);
-        MemberLifecycleRules.RequireExitDate(member, reason, date, resolution, ClubTime.Today(clock ?? TimeProvider.System));
+        MembershipEnding? ending = null;
+        if (reason is ExitReason.Arrears or ExitReason.Expelled)
+        {
+            if (resolutionId is null) throw new DomainException("Ein Ausschluss oder eine Beendigung wegen Beitragsrückstand braucht einen Beschluss.");
+            var text = MembershipEndings.RequireGround(ground);
+            var meeting = await Majorities.RequireForEndingAsync(db, options, resolution, reason, memberId, ct);
+            if (reason == ExitReason.Arrears) await MembershipEndings.RequireArrearsAsync(db, member, date, ClubTime.Date(now), options, ct);
+            ending = new MembershipEnding { MemberId = memberId, Reason = reason, ResolutionId = resolutionId.Value, MeetingOn = ClubTime.Date(meeting.StartsAt), RecordedAt = now, RecordedBy = actor?.Name ?? "system" };
+            db.EndingReasons.Add(new EndingReason { EndingId = ending.Id, Text = text, WrittenAt = now, WrittenBy = ending.RecordedBy });
+        }
+        else if (resolutionId is not null) MemberLifecycleRules.RequireAdoptedPraesidiumResolution(resolution, "Die Beendigung");
+        MemberLifecycleRules.RequireExitDate(member, reason, date, resolution, ClubTime.Date(now));
+        if (ending is not null) db.MembershipEndings.Add(ending);
         member.Status = MemberStatus.Left;
         member.ExitReason = reason;
         member.ExitDate = date;

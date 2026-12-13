@@ -38,8 +38,16 @@ Läuft ein Nachweis bald ab, steht das Mitglied im Kasten **Nachweise prüfen**.
 ### Eine Mitgliedschaft beenden
 
 1. Öffne bei einem aktiven Mitglied den Abschnitt **Austritt / Beendigung**.
-2. Wähle den **Grund** und das **Datum**. Bei Beitragsrückstand und Ausschluss wählst du auch den **Beschluss**.
-3. Klicke auf **Beenden**.
+2. Wähle den **Grund** und das **Datum** und klicke auf **Beenden**.
+
+Bei Beitragsrückstand und Ausschluss braucht es mehr:
+
+1. Das Präsidium beschließt in einer [Sitzung](/hilfe/sitzungen), mit der passenden **Art des Beschlusses** und dem Namen des Mitglieds. Ein Umlaufbeschluss genügt nicht.
+2. Wähle danach beim Mitglied den **Beschluss** und schreibe die **Begründung**. Nur Tatsachen: Das Mitglied bekommt den Text zu lesen.
+3. Klicke auf **Beendigung eintragen** oder **Ausschluss eintragen**.
+4. Informiere das Mitglied: mit **E-Mail vorbereiten** oder mit **Schreiben (PDF)** auf Papier. Den Brief vermerkst du unter **Information von Hand vermerken**.
+
+Nach dem Ende zeigt die Karte unter **Nach dem Austritt zu erledigen**, was noch offen ist: Ausleihen, Aufgaben, anvertraute Zugänge, Funktionen und das Login.
 
 ## Was du wissen solltest
 
@@ -50,4 +58,6 @@ Läuft ein Nachweis bald ab, steht das Mitglied im Kasten **Nachweise prüfen**.
 - Die Mitgliedsart gilt ab dem Tag der Änderung, nichts wird rückdatiert. Offene Forderungen bleiben bestehen.
 - Das Eintrittsdatum trägst du nur ein, wenn du es sicher weißt. Die Änderung wird protokolliert.
 - Alte Anträge aus der Zeit vor dem Online-Antrag findest du über den Status **Anträge (vor dem Online-Antrag)**. Sie werden dort mit einem Beschluss mit **Aufnehmen** oder **Ablehnen** entschieden.
-- Das **Kündigungsschreiben (PDF)** gibt es nur, wenn die Mitgliedschaft wegen Beitragsrückstand oder durch Ausschluss mit einem erfassten Beschluss beendet wurde. Bei einem freiwilligen Austritt gibt es keines.
+- Eine Beendigung wegen Beitragsrückstand geht erst ab dem Tag, den die Statuten erlauben. Die App nennt ihn.
+- Eine Begründung kannst du korrigieren. Die frühere Fassung bleibt für das Präsidium sichtbar.
+- Das **Schreiben (PDF)** gibt es nur, wenn die Mitgliedschaft wegen Beitragsrückstand oder durch Ausschluss mit einem erfassten Beschluss beendet wurde. Bei einem freiwilligen Austritt gibt es keines.

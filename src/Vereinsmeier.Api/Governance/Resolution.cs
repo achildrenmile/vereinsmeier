@@ -1,3 +1,4 @@
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Governance;
@@ -30,8 +31,19 @@ public sealed class Resolution : IAudited
     public string? WithoutMeetingReason { get; set; }
     /// <summary>Business under § 15.3 statutes: needs the consent of all Präsidium members (without conflict).</summary>
     public bool RequiresAllPraesidium { get; set; }
+    /// <summary>
+    /// Set when the Präsidium decided although fewer than the required share were present, because only members with a
+    /// conflict of interest were absent. Shown with the resolution and in the minutes.
+    /// </summary>
+    public string? QuorumNote { get; set; }
     /// <summary>Members excluded from the vote because of a conflict of interest.</summary>
     public List<Guid> ConflictedMemberIds { get; set; } = [];
+    /// <summary>
+    /// Präsidium meeting: who was present when it was decided. The attendance of the meeting may change afterwards, e.g. when
+    /// somebody leaves the room for a later item. Null: not recorded, then the list of the meeting counts.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<Guid>? PresentMemberIds { get; set; }
     /// <summary>Members the resolution concerns (admission, exit, contracts, …).</summary>
     public List<Guid> MemberIds { get; set; } = [];
     /// <summary>Cash book entries the resolution concerns (approval of expenses, …).</summary>
@@ -57,26 +69,41 @@ public static class Voting
         };
     }
 
-    /// <summary>Quorum: all members invited and at least the configured number present.</summary>
-    public static bool HasQuorum(bool allInvited, int present, int required) => allInvited && present >= required;
+    /// <summary>The configured share of the whole Präsidium, rounded up, at least 1.</summary>
+    public static int Share(QuorumOptions quorum, int bodySize)
+    {
+        if (quorum.Parts < 1 || quorum.OfParts < quorum.Parts) throw new DomainException("Die Einstellung zur Beschlussfähigkeit ist ungültig.");
+        return Math.Max(1, (Math.Max(bodySize, 0) * quorum.Parts + quorum.OfParts - 1) / quorum.OfParts);
+    }
 
     /// <summary>
-    /// Quorum without the members that have a conflict of interest: the configured ratio
-    /// (quorum / Präsidium size, e.g. 3 of 4) applied to the members that may vote, rounded up, at least 1.
-    /// Example: quorum 3 of 4, one member conflicted → 3 of the remaining 3 must be present.
+    /// Presence in a Präsidium meeting. Members with a conflict of interest count if they are present: the statutes ask for
+    /// presence, not for a vote. If the share is missed only because members with a conflict are absent, the meeting can
+    /// still decide once everybody without a conflict is present; <c>Note</c> then says that the statutes do not settle this.
     /// </summary>
-    public static int RequiredPresent(int quorum, int bodySize, int eligible)
+    /// <param name="present">Everybody present, with and without a conflict.</param>
+    /// <param name="eligible">Members of the Präsidium without a conflict, present or not.</param>
+    public static (bool Met, string? Note) MeetingQuorum(QuorumOptions quorum, int bodySize, int present, int eligible, int presentEligible)
     {
-        if (eligible <= 0) return 1;
-        if (bodySize <= 0 || eligible >= bodySize) return Math.Min(quorum, Math.Max(eligible, 1));
-        return Math.Max(1, (int)Math.Ceiling((double)quorum * eligible / bodySize));
+        var share = Share(quorum, bodySize);
+        if (presentEligible <= 0) return (false, null);
+        if (present >= share) return (true, null);
+        if (eligible >= bodySize || presentEligible < RequiredPresent(quorum, bodySize, eligible)) return (false, null);
+        return (true, $"Anwesend waren {present} von {bodySize} Mitgliedern des Präsidiums, nötig sind {share}. Es fehlten nur Befangene. Die Statuten regeln diesen Fall nicht.");
     }
+
+    /// <summary>
+    /// How many members without a conflict of interest are needed if those with a conflict take no part: the share of the
+    /// whole Präsidium, but never more than are left without a conflict, at least 1. With 2 of 3 and four members: 3; one
+    /// member conflicted → the 3 others; two conflicted → both others.
+    /// </summary>
+    public static int RequiredPresent(QuorumOptions quorum, int bodySize, int eligible) => Math.Max(1, Math.Min(Share(quorum, bodySize), eligible));
 
     /// <summary>
     /// Decides a Präsidium resolution with conflicts of interest taken into account (UC-B-02).
     /// Rules:
     /// <list type="bullet">
-    /// <item>Members with a conflict do not vote and do not count for quorum or majority.</item>
+    /// <item>Members with a conflict do not vote and do not count for the majority; for the quorum see <see cref="MeetingQuorum"/>.</item>
     /// <item>Simple majority of yes over no; abstentions do not count.</item>
     /// <item>Tie: the Präsident's vote decides (casting vote). If the Präsident has a conflict, there is no casting vote
     /// and no deputy casting vote either: a tie means the motion is rejected.</item>
@@ -99,7 +126,7 @@ public static class Voting
     /// casting vote (none if the chair is conflicted or abstained), or unanimity (every vote cast is yes).
     /// § 15.3 business always needs a yes from every member without a conflict.
     /// </summary>
-    public static CircularOutcome DecideCircular(CircularResolutionOptions rule, int quorum, int bodySize, int eligible,
+    public static CircularOutcome DecideCircular(CircularResolutionOptions rule, QuorumOptions quorum, int bodySize, int eligible,
         int yes, int no, int abstain, bool? chairVotedYes, bool chairConflicted, bool requiresAll)
     {
         var participated = yes + no + abstain;
