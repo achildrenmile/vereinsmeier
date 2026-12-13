@@ -64,11 +64,11 @@ export function ClipPlayer({ clip, headingLevel = 1 }: { clip: Clip; headingLeve
         <track kind="subtitles" srcLang="de" label="Deutsch" src={files.captions} default />
         Dein Browser kann dieses Video nicht abspielen. Der Text zum Video steht darunter.
       </video>
-      <figcaption className="muted">{clip.title} · {clock(clip.duration * 1000)} Minuten · Untertitel sind eingeschaltet</figcaption>
+      <figcaption className="muted">{clip.title} · {clock(clip.duration * 1000)} Min. · Untertitel sind eingeschaltet</figcaption>
       <Heading className="clip-transcript-title">Text zum Video</Heading>
       <ol className="clip-transcript">{files.cues.map((c, i) => (
         <li key={i}><button type="button" className="link" onClick={() => { const v = video.current; if (v) { v.currentTime = c.start / 1000 + 0.05; v.focus() } }}
-          aria-label={`Zu ${clock(c.start)} springen`}>{clock(c.start)}</button> {c.text}</li>))}</ol>
+          aria-label={`Zu ${clock(c.start)} springen`}>{clock(c.start)}</button><span>{c.text}</span></li>))}</ol>
     </figure>
   )
 }

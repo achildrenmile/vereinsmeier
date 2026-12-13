@@ -36,7 +36,7 @@ try {
     await shot('none-videos')
   } else {
     ok((await nav()).includes('Videos'), 'menu entry "Videos" with clips')
-    await p.goto(`${web}/hilfe/${article}`); await p.wait(`document.querySelector('video')`, 20000, 'the video element')
+    await p.goto(`${web}/hilfe/${article}`); await p.wait(`!!document.querySelector('video')`, 20000, 'the video element')
     const codec = await p.eval(`document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"')`)
     ok(codec !== '', `this browser can play H.264 in MP4 (canPlayType: "${codec}")`)
     await p.wait(`document.querySelector('video').readyState >= 1`, 20000, 'video metadata')
@@ -53,7 +53,8 @@ try {
     ok(items === cues.n, `the transcript below the video has the same ${items} lines`)
     ok(await p.eval(`document.querySelector('.clip-transcript').getBoundingClientRect().top > document.querySelector('video').getBoundingClientRect().bottom - 1`), 'the transcript is below the video')
     // By keyboard: focus the player, space plays.
-    await p.eval(`document.querySelector('video').focus()`); await p.key(' ')
+    await p.eval(`document.querySelector('video').focus()`)
+    for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32, ...(type === 'keyDown' && { text: ' ' }) })
     await p.wait(`!document.querySelector('video').paused && document.querySelector('video').currentTime > 0.4`, 15000, 'playing after space')
     ok(true, 'space starts the video, and it advances')
     await p.eval(`document.querySelector('video').pause()`)
@@ -76,7 +77,7 @@ try {
     const list = await p.eval(`[...document.querySelectorAll('ol.clip-list li')].map(li => li.innerText.trim().split('\\n')[0])`)
     ok(list.length >= 1 && list.every((t, i) => t.startsWith(`${i + 1}. `)), `the introduction is a numbered playlist: ${list.map(t => t.slice(0, 40)).join(' | ')}`)
     ok(await count('video') === 0, 'a clip is loaded only when it is chosen')
-    await p.click(list[0].replace(/^1\. /, '').slice(0, 20)); await p.wait(`document.querySelector('video')`, 20000, 'the chosen clip')
+    await p.click(list[0].slice(0, 18)); await p.wait(`!!document.querySelector('video')`, 20000, 'the chosen clip')
     ok(await p.eval(`document.querySelector('video').paused`), 'the chosen clip does not start by itself')
     await shot('clips-videos-page')
   }
