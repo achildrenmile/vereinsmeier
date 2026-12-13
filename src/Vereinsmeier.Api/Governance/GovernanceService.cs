@@ -160,7 +160,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     /// <summary>
     /// Records a resolution in a meeting. Präsidium: invitation sent and quorum present; business with Präsidium members
     /// needs all of them in favour. GA: only members present whose type at the start of the meeting has a vote (UC-M-11).
-    /// Members with a conflict of interest do not vote and do not count for quorum and majority.
+    /// Members with a conflict of interest do not vote; if present, they count for the quorum.
     /// </summary>
     public async Task<Resolution> ResolveAsync(Guid meetingId, MeetingResolutionInput input, ResolutionService resolutions, CancellationToken ct = default)
     {
@@ -178,6 +178,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         var present = await db.Members.Where(x => m.PresentMemberIds.Contains(x.Id)).ToListAsync(ct);
         var presentEligible = present.Where(x => !conflicted.Contains(x.Id)).ToList();
         var votes = input.Yes + input.No + input.Abstain;
+        string? quorumNote = null;
 
         if (m.Body == ResolutionBody.Praesidium)
         {
@@ -185,13 +186,12 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
             if (conflicted.Any(id => praesidium.All(p => p.Id != id))) throw new DomainException("Befangen können nur Präsidiumsmitglieder sein.");
             var eligible = praesidium.Count - conflicted.Count;
             if (eligible == 0) throw new DomainException("Alle Präsidiumsmitglieder sind befangen – das Präsidium kann nicht beschließen.");
-            var required = Voting.RequiredPresent(Club.Quorum, praesidium.Count, eligible);
             if (await NotInvitedAsync(m, ct) is { Count: > 0 } missing)
                 throw new DomainException($"Nicht beschlussfähig: Alle müssen eingeladen sein. Für {string.Join(", ", missing.Select(x => x.FullName))} ist keine Einladung vermerkt. Wer auf anderem Weg eingeladen wurde, kann bei der Sitzung vermerkt werden.");
-            if (!Voting.HasQuorum(m.InvitationSentAt is not null, presentEligible.Count, required))
-                throw new DomainException(conflicted.Count == 0
-                    ? $"Nicht beschlussfähig: alle müssen eingeladen und mindestens {required} anwesend sein."
-                    : $"Nicht beschlussfähig: alle müssen eingeladen und mindestens {required} nicht befangene Mitglieder anwesend sein.");
+            (var met, quorumNote) = Voting.MeetingQuorum(Club.Quorum, praesidium.Count, present.Count(x => praesidium.Any(p => p.Id == x.Id)), eligible, presentEligible.Count);
+            if (m.InvitationSentAt is null || !met)
+                throw new DomainException($"Nicht beschlussfähig: alle müssen eingeladen und mindestens {Voting.Share(Club.Quorum, praesidium.Count)} von {praesidium.Count} anwesend sein."
+                    + (conflicted.Count == 0 ? "" : " Anwesende Befangene zählen mit. Fehlen Befangene, müssen alle anderen anwesend sein, soweit sie für diese Zahl nötig sind."));
             if (votes > presentEligible.Count) throw new DomainException(conflicted.Count == 0
                 ? "Mehr Stimmen als Anwesende."
                 : "Mehr Stimmen als nicht befangene Anwesende.");
@@ -212,6 +212,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,
             input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.Kind, m.Body == ResolutionBody.Praesidium ? presentEligible.Count : null), ct, DayOf(m));
         r.MeetingId = m.Id;
+        r.QuorumNote = quorumNote;
         await db.SaveChangesAsync(ct);
         return r;
     }

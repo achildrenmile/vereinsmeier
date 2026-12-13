@@ -59,6 +59,8 @@ public sealed class ClubOptions
     public List<string> KassierEmails { get; set; } = [];
     /// <summary>Days before an exemption proof expires that the Kassier is warned.</summary>
     public int ExemptionProofWarningDays { get; set; } = 30;
+    /// <summary>The Präsidium has answered the hint about the suggested reminder periods; it is not shown again.</summary>
+    public bool DunningHintDone { get; set; }
     /// <summary>Statutes clause for ending a membership because of arrears, quoted in the letter. Empty: "den Statuten".</summary>
     public string ArrearsTerminationClause { get; set; } = "§ 9.4";
     /// <summary>

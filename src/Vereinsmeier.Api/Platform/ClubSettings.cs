@@ -231,7 +231,8 @@ public sealed record ClubSettingsDto(
     List<FeeCategoryOption> FeeCategories, List<DunningLevelOption> DunningLevels, MailTemplateOptions MailTemplates,
     ApplicationOptions Application, CourseOptions? Course, MemberTypeOptions MemberTypes, AuditorOptions Auditors, OfficeOptions Offices, StatuteSettings Statutes, int? FixedQuorum,
     bool Overridden, DateTimeOffset? UpdatedAt, string? UpdatedBy,
-    IReadOnlyDictionary<string, string[]>? Placeholders = null, BrandingStatus? Branding = null, List<string>? Warnings = null);
+    IReadOnlyDictionary<string, string[]>? Placeholders = null, BrandingStatus? Branding = null, List<string>? Warnings = null,
+    List<DunningLevelOption>? DunningSuggestion = null);
 
 /// <param name="Application">Omitted: the stored values stay.</param>
 /// <param name="Course">Omitted (undefined): the stored value stays; JSON null: no course open.</param>
@@ -257,7 +258,8 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         var o = club.Value;
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
-            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, StatuteSettings.From(o), o.PraesidiumQuorum, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o));
+            o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, StatuteSettings.From(o), o.PraesidiumQuorum, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o),
+            DunningSuggestion: row is null ? null : Suggestion(o));
     }
 
     public async Task<ClubSettingsDto> SaveAsync(ClubSettingsInput input, CancellationToken ct = default)
@@ -326,7 +328,16 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         row.ApplyTo(o);
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, StatuteSettings.From(o), o.PraesidiumQuorum, true, row.UpdatedAt, row.UpdatedBy,
-            MailTemplate.Placeholders, ClubBranding.Inspect(o), input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct));
+            MailTemplate.Placeholders, ClubBranding.Inspect(o), input.Offices is null ? null : await SeatWarningsAsync(o.Offices, ct), Suggestion(o));
+    }
+
+    /// <summary>The default reminder periods, if the saved ones differ and nobody has answered the hint yet. Nothing is taken over without a click.</summary>
+    private static List<DunningLevelOption>? Suggestion(ClubOptions o)
+    {
+        var levels = new ClubOptions().DunningLevels;
+        return o.DunningHintDone || o.DunningLevels.Select(Period).Order().SequenceEqual(levels.Select(Period).Order()) ? null : levels;
+
+        static (int, int, int) Period(DunningLevelOption l) => (l.Level, l.MonthsAfterDue, l.DaysAfterDue);
     }
 
     /// <summary>Fewer seats than people are allowed, because only the Präsidium knows who has to go; it has to be told.</summary>

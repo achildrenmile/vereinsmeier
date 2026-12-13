@@ -255,6 +255,31 @@ public class EndingTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task A_quorum_missed_only_because_of_conflicts_is_accepted_with_a_hint()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await SetupAsync(app, present: 3);
+        Task<HttpResponseMessage> Resolve(string title, params Member[] conflicted) => app.SendAsync(HttpMethod.Post, $"/api/meetings/{c.Meeting.Id}/resolutions", P,
+            new { title, text = "", yes = 1, no = 0, abstain = 0, requiresAllPraesidium = false, conflictedMemberIds = conflicted.Select(m => m.Id) });
+        async Task<string?> NoteAsync(string title) => await app.InScopeAsync(async (_, db) => (await db.Resolutions.SingleAsync(r => r.Title == title)).QuorumNote);
+        // Three are present, two of them with a conflict: they count for the presence.
+        (await Resolve("Anwesend", c.Board[1], c.Board[2])).EnsureSuccessStatusCode();
+        Assert.Null(await NoteAsync("Anwesend"));
+
+        await app.InScopeAsync((_, db) => db.Meetings.ExecuteUpdateAsync(s => s.SetProperty(m => m.PresentMemberIds, new List<Guid> { c.Board[0].Id, c.Board[1].Id })));
+        Assert.Contains("mindestens 3 von 4", await OnboardingApp.ErrorAsync(await Resolve("Zu wenige")));
+        Assert.Contains("mindestens 3 von 4", await OnboardingApp.ErrorAsync(await Resolve("Auch andere fehlen", c.Board[2])));
+        (await Resolve("Verlassen", c.Board[2], c.Board[3])).EnsureSuccessStatusCode();
+        Assert.Equal("Anwesend waren 2 von 4 Mitgliedern des Präsidiums, nötig sind 3. Es fehlten nur Befangene. Die Statuten regeln diesen Fall nicht.", await NoteAsync("Verlassen"));
+        var id = await app.InScopeAsync(async (_, db) => (await db.Resolutions.SingleAsync(r => r.Title == "Verlassen")).Id);
+        foreach (var url in new[] { $"/api/meetings/{c.Meeting.Id}/minutes.pdf", $"/api/resolutions/{id}/pdf", "/api/resolutions/export.pdf" })
+        {
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(await (await app.SendAsync(HttpMethod.Get, url, P)).Content.ReadAsByteArrayAsync());
+            Assert.Contains("DieStatutenregelndiesenFallnicht", string.Concat(pdf.GetPages().SelectMany(p => p.Letters).Select(l => l.Value)).Replace(" ", ""));
+        }
+    }
+
+    [Fact]
     public async Task Without_an_invitation_for_everybody_there_is_no_quorum()
     {
         await using var app = new OnboardingApp(pg);

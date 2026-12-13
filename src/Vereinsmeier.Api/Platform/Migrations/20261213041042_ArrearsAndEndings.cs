@@ -12,6 +12,12 @@ namespace Vereinsmeier.Api.Platform.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<string>(
+                name: "quorum_note",
+                table: "resolutions",
+                type: "text",
+                nullable: true);
+
             migrationBuilder.AddColumn<List<Guid>>(
                 name: "invited_member_ids",
                 table: "meetings",
@@ -163,6 +169,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
 
             migrationBuilder.DropTable(
                 name: "membership_endings");
+
+            migrationBuilder.DropColumn(
+                name: "quorum_note",
+                table: "resolutions");
 
             migrationBuilder.DropColumn(
                 name: "invited_member_ids",

@@ -33,6 +33,8 @@ type Settings = {
   memberTypes: TypeRules; auditors: AuditorSettings; offices: OfficeSettings; statutes: StatuteSettings; fixedQuorum: number | null
   overridden: boolean; updatedAt: string | null; updatedBy: string | null
   placeholders: Record<string, string[]>; warnings?: string[] | null
+  /** Default reminder periods while the saved ones differ and nobody has answered the hint. */
+  dunningSuggestion?: DunningLevel[] | null
   branding: BrandingStatus | null
 }
 type LogoState = 'None' | 'Ok' | 'Missing' | 'Unreadable' | 'OutsideDirectory' | 'TooSmall' | 'WrongFormat'
@@ -225,6 +227,17 @@ export default function Settings() {
         set({ dunningLevels: [...s.dunningLevels, { level: (last?.level ?? 0) + 1, monthsAfterDue: last?.monthsAfterDue ?? 0, daysAfterDue: (last?.daysAfterDue ?? 0) + 14, label: '', text: null }] })
       }}>Stufe hinzufügen</button>}>
         <p className="muted">Die Erinnerungen gehen täglich von selbst hinaus. Monate sind Kalendermonate: ein Monat nach dem 31. Jänner ist der letzte Februartag. Die nächste Stufe kommt frühestens zwei Wochen nach der vorigen, außer hier ist ein kürzerer Abstand eingestellt.</p>
+        {s.dunningSuggestion && !s.statutes.dunningHintDone && <div className="notice">
+          <p>Vorschlag: 1. Erinnerung nach 1 Monat, dann die 2. nach weiteren 14 Tagen. Bei euch sind andere Fristen gespeichert, und sie gelten weiter.</p>
+          <div className="row">
+            <button type="button" className="secondary" onClick={() => set({
+              dunningLevels: s.dunningSuggestion!.map(n => { const old = s.dunningLevels.find(l => l.level === n.level); return { ...n, label: old?.label ?? n.label, text: old?.text ?? null } }),
+              statutes: { ...s.statutes, dunningHintDone: true },
+            })}>Vorschlag übernehmen</button>
+            <button type="button" className="link" onClick={() => set({ statutes: { ...s.statutes, dunningHintDone: true } })}>Nicht mehr anzeigen</button>
+          </div>
+          <p className="muted">Gilt erst, wenn du unten speicherst.</p>
+        </div>}
         {s.dunningLevels.map((l, i) => (
           <fieldset key={i} className="card">
             <div className="grid2">

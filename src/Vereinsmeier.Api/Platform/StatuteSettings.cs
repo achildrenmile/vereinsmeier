@@ -9,6 +9,8 @@ public sealed class StatuteSettings
     public int QuorumOfParts { get; set; } = 3;
     public int ArrearsMonths { get; set; } = 2;
     public int ArrearsReportDays { get; set; } = 14;
+    /// <summary>See <see cref="ClubOptions.DunningHintDone"/>.</summary>
+    public bool DunningHintDone { get; set; }
     public string? ArrearsClause { get; set; }
     public string? ExpulsionClause { get; set; }
     public string? ExpulsionGround { get; set; }
@@ -17,13 +19,14 @@ public sealed class StatuteSettings
     public static StatuteSettings From(ClubOptions o) => new()
     {
         QuorumParts = o.Quorum.Parts, QuorumOfParts = o.Quorum.OfParts, ArrearsMonths = o.TerminationSuggestionMonths, ArrearsReportDays = o.ArrearsReportDays,
-        ArrearsClause = o.ArrearsTerminationClause, ExpulsionClause = o.ExpulsionClause, ExpulsionGround = o.ExpulsionGround, ArbitrationText = o.ArbitrationText,
+        DunningHintDone = o.DunningHintDone, ArrearsClause = o.ArrearsTerminationClause, ExpulsionClause = o.ExpulsionClause, ExpulsionGround = o.ExpulsionGround, ArbitrationText = o.ArbitrationText,
     };
 
     public void ApplyTo(ClubOptions o)
     {
         o.Quorum = new() { Parts = QuorumParts, OfParts = QuorumOfParts };
         (o.TerminationSuggestionMonths, o.ArrearsReportDays) = (ArrearsMonths, ArrearsReportDays);
+        o.DunningHintDone = DunningHintDone;
         (o.ArrearsTerminationClause, o.ExpulsionClause) = (ArrearsClause ?? "", ExpulsionClause ?? "");
         (o.ExpulsionGround, o.ArbitrationText) = (ExpulsionGround ?? "", ArbitrationText ?? "");
     }

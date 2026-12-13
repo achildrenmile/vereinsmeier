@@ -8,6 +8,8 @@ export type ResolutionDetail = {
   /** Kind and majority of a resolution on the statutes or the dissolution. */
   requirement: string | null
   kind: string
+  /** Fewer than the required share were present, only because members with a conflict were absent. */
+  quorumNote: string | null
   /** Why a membership ended by this resolution. */
   endingReasons: { memberId: string; member: string; text: string }[]
 }

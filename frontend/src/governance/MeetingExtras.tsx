@@ -154,7 +154,8 @@ export function MeetingRecord({ meetingId, startsAt, version, onClosed }: { meet
       <h3>Beschlüsse dieser Sitzung</h3>
       {d.resolutions.length === 0 ? <p className="muted">Noch keine.</p> :
         <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
-          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}{r.requirement && ` – ${r.requirement}`}</span></li>)}</ul>}
+          <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}{r.requirement && ` – ${r.requirement}`}</span>
+          {r.quorumNote && <p className="warning">Hinweis zur Beschlussfähigkeit: {r.quorumNote}</p>}</li>)}</ul>}
       <h3>Protokoll</h3>
       {closed ? <p className="pre">{d.meeting.minutes}</p> :
         <textarea rows={8} value={text} onChange={e => setMinutes(e.target.value)} />}

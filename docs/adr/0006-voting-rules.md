@@ -5,8 +5,8 @@ Status: accepted (2026-12-11), extended 2026-12-12 (expulsion, statutes, dissolu
 Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and are unit-tested in `VotingRuleTests`.
 
 ## Conflict of interest
-- Per resolution, Präsidium members with a conflict are recorded (`ConflictedMemberIds`). They do not vote and do not count for quorum or majority; they are still invited and may be present.
-- Quorum without them: the share is taken from the whole Präsidium and rounded up, but never more than the members without a conflict, at least 1. Example with four members and two thirds: three must be present; one member conflicted → all three others; two conflicted → both others.
+- Per resolution, Präsidium members with a conflict are recorded (`ConflictedMemberIds`). They do not vote and do not count for the majority. They are still invited and may be present; whoever is present counts for the quorum, because the statutes ask for presence, not for a vote.
+- If the share is missed only because members with a conflict are absent, the meeting may still decide once everybody without a conflict is present. The statutes do not settle this case, so the resolution keeps a hint (`QuorumNote`), shown with the resolution, in its PDFs and in the minutes. Example with four members and two thirds (three needed): two conflicted and present → quorum; two conflicted and absent, both others present → accepted with the hint; one conflicted and absent, one other absent → no quorum.
 - If every Präsidium member is conflicted, the Präsidium cannot decide (the matter goes to the general assembly).
 
 ## Quorum of the Präsidium (changed 2026-12-13)

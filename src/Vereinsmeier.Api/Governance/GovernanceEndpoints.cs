@@ -13,7 +13,8 @@ public sealed record NamedRef(Guid Id, string Label);
 
 public sealed record ResolutionDetailDto(Guid Id, string Label, string Body, DateOnly Date, string Title, string Text, int Yes, int No, int Abstain,
     string Outcome, bool CastingVoteUsed, bool RequiresAllPraesidium, Guid? MeetingId, Guid? CircularId,
-    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries, string? WithoutMeetingReason, string? Requirement, string Kind, List<EndingReasonRef> EndingReasons);
+    List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries, string? WithoutMeetingReason, string? Requirement, string Kind, List<EndingReasonRef> EndingReasons,
+    string? QuorumNote);
 
 /// <summary>Why the membership of the member ended by this resolution. Only for the Präsidium.</summary>
 public sealed record EndingReasonRef(Guid MemberId, string Member, string Text);
@@ -173,7 +174,7 @@ public static class GovernanceEndpoints
         return rs.Select(r => new ResolutionDetailDto(r.Id, r.Label, r.Body.ToString(), r.Date, r.Title, r.Text, r.Yes, r.No, r.Abstain,
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
             Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries), r.WithoutMeetingReason, Majorities.Text(r), r.Kind.ToString(),
-            reasons[r.Id].Select(x => new EndingReasonRef(x.MemberId, members.GetValueOrDefault(x.MemberId, "(unbekannt)"), x.Text)).ToList())).ToList();
+            reasons[r.Id].Select(x => new EndingReasonRef(x.MemberId, members.GetValueOrDefault(x.MemberId, "(unbekannt)"), x.Text)).ToList(), r.QuorumNote)).ToList();
     }
 
     private static async Task<List<CircularDto>> CircularsAsync(VereinsDb db, IReadOnlyCollection<CircularResolution> cs, CancellationToken ct)

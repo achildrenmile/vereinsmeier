@@ -1,7 +1,7 @@
 import { Card, Field } from '../ui'
 
 export type StatuteSettings = {
-  quorumParts: number; quorumOfParts: number; arrearsMonths: number; arrearsReportDays: number
+  quorumParts: number; quorumOfParts: number; arrearsMonths: number; arrearsReportDays: number; dunningHintDone: boolean
   arrearsClause: string | null; expulsionClause: string | null; expulsionGround: string | null; arbitrationText: string | null
 }
 
@@ -14,7 +14,7 @@ export default function StatuteSettingsCard({ value: s, fixedQuorum, onChange }:
         <Field label="Präsidium beschlussfähig: anwesend mindestens"><input type="number" min="1" value={s.quorumParts} onChange={e => set({ quorumParts: +e.target.value })} /></Field>
         <Field label="von je (z. B. 2 von 3 = zwei Drittel)"><input type="number" min="1" value={s.quorumOfParts} onChange={e => set({ quorumOfParts: +e.target.value })} /></Field>
       </div>
-      <p className="muted">Gerechnet wird mit den Mitgliedern des Präsidiums am Tag der Sitzung, aufgerundet. Außerdem müssen alle eingeladen sein.</p>
+      <p className="muted">Gerechnet wird mit den Mitgliedern des Präsidiums am Tag der Sitzung, aufgerundet. Anwesende Befangene zählen mit, stimmen aber nicht mit ab. Außerdem müssen alle eingeladen sein.</p>
       {fixedQuorum != null && <p className="warning">In der Konfiguration des Betriebs steht noch die feste Zahl {fixedQuorum} (Club__PraesidiumQuorum). Sie wird nicht mehr verwendet, es gilt der Anteil oben.</p>}
       <div className="grid2">
         <Field label="Beendigung wegen Beitragsrückstand möglich nach (volle Monate)"><input type="number" min="1" max="24" value={s.arrearsMonths} onChange={e => set({ arrearsMonths: +e.target.value })} /></Field>

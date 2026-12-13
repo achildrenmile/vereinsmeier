@@ -172,12 +172,4 @@ public class FeeLogicTests
     [InlineData(0, 0, true, ResolutionOutcome.Rejected, false)]
     public void Voting_simple_majority_with_casting_vote(int yes, int no, bool? chair, ResolutionOutcome outcome, bool casting) =>
         Assert.Equal((outcome, casting), Voting.Decide(yes, no, chair));
-
-    [Fact]
-    public void Quorum_needs_everyone_invited_and_enough_present()
-    {
-        Assert.True(Voting.HasQuorum(true, 3, 3));
-        Assert.False(Voting.HasQuorum(true, 2, 3));
-        Assert.False(Voting.HasQuorum(false, 4, 3));
-    }
 }

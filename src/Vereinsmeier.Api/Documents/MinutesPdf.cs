@@ -77,6 +77,7 @@ public static class MinutesPdf
             var p = section.AddParagraph($"{r.Label}: {r.Title} – {ResolutionPdf.OutcomeText(r.Outcome)} (Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}"
                 + (r.CastingVoteUsed ? ", Dirimierung" : "") + (r.ConflictedMemberIds.Count > 0 ? $", {r.ConflictedMemberIds.Count} befangen" : "") + (Majorities.Text(r) is { } text ? $"; {text}" : "") + ")");
             p.Format.SpaceAfter = Unit.FromPoint(3);
+            if (r.QuorumNote is not null) section.AddParagraph($"Hinweis zur Beschlussfähigkeit: {r.QuorumNote}").Format.LeftIndent = Unit.FromCentimeter(0.6);
             if (!string.IsNullOrWhiteSpace(r.Text)) section.AddParagraph(r.Text).Format.LeftIndent = Unit.FromCentimeter(0.6);
         }
 

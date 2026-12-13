@@ -13,7 +13,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Platform.Migrations
 {
     [DbContext(typeof(VereinsDb))]
-    [Migration("20261213033549_ArrearsAndEndings")]
+    [Migration("20261213041042_ArrearsAndEndings")]
     partial class ArrearsAndEndings
     {
         /// <inheritdoc />
@@ -1671,6 +1671,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("outcome");
+
+                    b.Property<string>("QuorumNote")
+                        .HasColumnType("text")
+                        .HasColumnName("quorum_note");
 
                     b.Property<string>("RequiredMajority")
                         .HasColumnType("text")

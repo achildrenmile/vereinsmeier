@@ -1669,6 +1669,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("outcome");
 
+                    b.Property<string>("QuorumNote")
+                        .HasColumnType("text")
+                        .HasColumnName("quorum_note");
+
                     b.Property<string>("RequiredMajority")
                         .HasColumnType("text")
                         .HasColumnName("required_majority");

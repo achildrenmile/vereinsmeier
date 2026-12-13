@@ -57,7 +57,7 @@ function RegisterRow({ r, open, onToggle, onChanged }: { r: ResolutionDetail; op
   return <>
     <tr className="clickable" onClick={onToggle}>
       <td>{r.label}<div className="only-sm muted">{date(r.date)}</div><div className="only-sm">{outcome}</div></td><td className="hide-sm">{date(r.date)}</td>
-      <td className="wrap">{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.withoutMeetingReason && <> <Badge tone="warn">ohne Sitzung erfasst</Badge></>}{r.requirement && <div className="muted">{r.requirement}</div>}</td>
+      <td className="wrap">{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.withoutMeetingReason && <> <Badge tone="warn">ohne Sitzung erfasst</Badge></>}{r.requirement && <div className="muted">{r.requirement}</div>}{r.quorumNote && <div><Badge tone="warn">Beschlussfähigkeit prüfen</Badge></div>}</td>
       <td className="hide-sm">{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</td>
       <td className="hide-sm">{outcome}</td>
     </tr>
@@ -81,6 +81,7 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
         {r.members.length > 0 && <><dt>Mitglieder</dt><dd>{r.members.map(x => x.label).join(', ')}</dd></>}
         {r.cashEntries.length > 0 && <><dt>Buchungen</dt><dd>{r.cashEntries.map(x => <div key={x.id}>{x.label}</div>)}</dd></>}
       </dl>
+      {r.quorumNote && <p className="warning">Hinweis zur Beschlussfähigkeit: {r.quorumNote}</p>}
       {r.text && <p className="pre">{r.text}</p>}
       {r.endingReasons.map(x => <div key={x.memberId}><p className="muted">Begründung ({x.member}), nur für das Präsidium sichtbar:</p><p className="pre">{x.text}</p></div>)}
       {edit && <LinkPicker membersFixed={isEnding(r.kind)} members={links.members} cashEntries={links.cashEntries} onChange={(members, cashEntries) => setLinks({ members, cashEntries })} />}

@@ -11,7 +11,7 @@ export function ConflictPicker({ value, onChange }: { value: string[]; onChange:
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
   return (
     <fieldset className="plain">
-      <legend className="muted">Befangen (stimmt nicht mit, zählt nicht für Beschlussfähigkeit und Mehrheit)</legend>
+      <legend className="muted">Befangen (stimmt nicht mit und zählt nicht für die Mehrheit; wer in der Sitzung anwesend ist, zählt für die Beschlussfähigkeit)</legend>
       <div className="checks">{(list ?? []).map(p => (
         <label key={p.id} className="check"><input type="checkbox" checked={value.includes(p.id)} onChange={() => toggle(p.id)} />
           {p.name} <span className="muted">{p.function}</span></label>))}</div>

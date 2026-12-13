@@ -19,6 +19,23 @@ public class VotingRuleTests
     public void Quorum_is_a_share_of_the_Praesidium_without_conflicted_members(int size, int eligible, int expected) =>
         Assert.Equal(expected, Voting.RequiredPresent(TwoThirds, size, eligible));
 
+    [Theory]
+    [InlineData(4, 3, 4, 3, true, false)] // nobody conflicted
+    [InlineData(4, 2, 4, 2, false, false)]
+    [InlineData(4, 3, 3, 2, true, false)] // one conflicted and present: counts for the presence
+    [InlineData(4, 4, 2, 2, true, false)]
+    [InlineData(4, 3, 2, 1, true, false)] // two conflicted and present, one other
+    [InlineData(4, 3, 3, 3, true, false)] // the conflicted person left, three others are enough anyway
+    [InlineData(4, 2, 2, 2, true, true)] // both conflicted left: accepted with the hint
+    [InlineData(4, 2, 3, 2, false, false)] // somebody without a conflict is missing too
+    [InlineData(4, 1, 2, 1, false, false)]
+    [InlineData(4, 3, 1, 0, false, false)] // only conflicted people present: nobody may vote
+    public void Present_members_with_a_conflict_count_for_the_quorum(int size, int present, int eligible, int presentEligible, bool met, bool hint)
+    {
+        var result = Voting.MeetingQuorum(TwoThirds, size, present, eligible, presentEligible);
+        Assert.Equal((met, hint), (result.Met, result.Note is not null));
+    }
+
     [Fact]
     public void The_share_of_the_quorum_is_checked()
     {
