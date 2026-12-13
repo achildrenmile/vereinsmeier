@@ -637,4 +637,61 @@ public class HandoverApiTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.SendAsync(Post, $"/api/handover/checklists/{id}/items", P, new { title = "x" }, "anna")).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.SendAsync(Post, $"/api/handover/checklists/{id}/refresh", P, null, "anna")).StatusCode);
     }
+
+    // --- Anonymisation of logins, unknown secret wordings, closing after a refresh ---
+
+    [Fact]
+    public async Task The_real_anonymisation_leaves_no_login_in_lists_and_entries()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        // Anna edits an entry of somebody else and starts and ticks a list about somebody else.
+        await app.JsonAsync(Post, "/api/handover/entries", P, new { kind = EntrustedKind.Account, name = "Hoster", holderIds = new[] { c.Bert.Id }, keptAt = "Passwortmanager" }, "anna");
+        var other = (await app.JsonAsync(Post, "/api/handover/checklists", P, new { memberId = c.Bert.Id }, "anna")).GetProperty("id").GetGuid();
+        foreach (var i in (await ChecklistAsync(app, other)).GetProperty("items").EnumerateArray().ToList())
+            (await app.SendAsync(Post, $"/api/handover/checklists/{other}/items/{i.GetProperty("id").GetGuid()}/tick", P, new { }, "anna")).EnsureSuccessStatusCode();
+        await app.JsonAsync(Post, $"/api/handover/checklists/{other}/close", P, null, "anna");
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var anna = await db.Members.SingleAsync(m => m.Id == c.Anna.Id);
+            (anna.Status, anna.ExitDate) = (MemberStatus.Left, new DateOnly(2026, 12, 12));
+            await db.SaveChangesAsync();
+        });
+        await app.InScopeAsync((sp, _) => sp.GetRequiredService<RetentionService>().AnonymiseNowAsync(c.Anna.Id));
+        var list = (await ChecklistAsync(app, other)).GetRawText();
+        var entries = (await app.SendAsync(Get, "/api/handover/entries", P, null, "paula"));
+        var by = await app.InScopeAsync((_, db) => db.EntrustedEntries.Select(e => e.UpdatedBy).ToListAsync());
+        Assert.True(!list.Contains("\"anna\"") && !by.Contains("anna"), $"list clean: {!list.Contains("\"anna\"")}; entries updated by: {string.Join(",", by)}");
+    }
+
+    [Theory]
+    [InlineData("Masterpasswort: geheim123")]
+    [InlineData("Passwort im Klartext: geheim123")]
+    [InlineData("Zugang geheim123")]
+    public async Task A_secret_the_check_does_not_know_stays_out_of_the_audit_log(string keptAt)
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        var body = new { kind = EntrustedKind.Account, name = "Hoster", holderIds = new[] { c.Anna.Id }, keptAt };
+        var r = await app.SendAsync(Post, "/api/handover/entries", P, body);
+        if (!r.IsSuccessStatusCode) return;
+        var id = JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
+        await StartAsync(app, c);
+        await app.JsonAsync(Put, $"/api/handover/entries/{id}", P, body with { keptAt = "Passwortmanager" });
+        Assert.Equal(0, await app.InScopeAsync((_, db) => db.AuditEntries.CountAsync(a => a.Changes.Contains("geheim123"))));
+    }
+
+    [Fact]
+    public async Task After_a_refresh_the_list_can_be_closed()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        var id = (await StartAsync(app, c)).GetProperty("id").GetGuid();
+        await EntryAsync(app, "Girokonto", EntrustedKind.BankAuthority, [c.Anna]);
+        await app.JsonAsync(Post, $"/api/handover/checklists/{id}/refresh", P, null, "paula");
+        foreach (var i in (await ChecklistAsync(app, id)).GetProperty("items").EnumerateArray().ToList())
+            (await app.SendAsync(Post, $"/api/handover/checklists/{id}/items/{i.GetProperty("id").GetGuid()}/tick", P, new { }, "paula")).EnsureSuccessStatusCode();
+        var r = await app.SendAsync(Post, $"/api/handover/checklists/{id}/close", P, null, "paula");
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+    }
 }

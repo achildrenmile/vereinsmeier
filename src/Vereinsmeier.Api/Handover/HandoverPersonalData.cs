@@ -54,6 +54,9 @@ public static class HandoverPersonalData
         }
         var logins = who?.Logins.ToList() ?? [];
         var byLogin = logins.Select(l => l.ToLower()).ToList();
+        if (byLogin.Count > 0)
+            foreach (var e in await db.EntrustedEntries.Where(e => byLogin.Contains(e.UpdatedBy.ToLower())).ToListAsync(ct))
+                e.UpdatedBy = Removed;
         foreach (var c in await db.HandoverChecklists.Include(c => c.Items).AsSplitQuery()
             .Where(c => c.MemberId == memberId || c.ClosedByMemberId == memberId
                 || c.Items.Any(i => i.SuccessorId == memberId)
