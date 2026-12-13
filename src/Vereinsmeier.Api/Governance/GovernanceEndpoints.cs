@@ -97,6 +97,7 @@ public static class GovernanceEndpoints
         g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
+            await gov.WithInvitedCountAsync(m, ct);
             var kept = await MinutesPeople.KeptAsync(db, id, ct);
             var present = await MinutesPeople.PresentAsync(db, m, kept, ct, club.Value.Offices);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);
@@ -113,9 +114,10 @@ public static class GovernanceEndpoints
         });
         g.MapPut("/meetings/{id:guid}/minutes", async (Guid id, MinutesInput input, GovernanceService gov, CancellationToken ct) =>
             await gov.SaveMinutesAsync(id, input.Minutes, ct));
-        g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
+        g.MapGet("/meetings/{id:guid}/minutes.pdf", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
+            await gov.WithInvitedCountAsync(m, ct);
             var present = await MinutesPeople.PresentAsync(db, m, await MinutesPeople.KeptAsync(db, id, ct), ct, club.Value.Offices);
             var motions = await db.Motions.Where(x => x.MeetingId == id).OrderBy(x => x.SubmittedAt).ToListAsync(ct);
             var resolutions = await db.Resolutions.Where(r => r.MeetingId == id).OrderBy(r => r.Number).ToListAsync(ct);

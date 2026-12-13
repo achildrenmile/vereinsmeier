@@ -1083,6 +1083,50 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("fee_payments", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Governance.AssemblyInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("DeliveredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("delivered_on");
+
+                    b.Property<Guid>("MeetingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<DateTimeOffset?>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<long?>("SentMailId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sent_mail_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assembly_invitations");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_assembly_invitations_member_id");
+
+                    b.HasIndex("MeetingId", "MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_assembly_invitations_meeting_id_member_id");
+
+                    b.ToTable("assembly_invitations", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Governance.CircularResolution", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1252,6 +1296,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<string>("Minutes")
                         .HasColumnType("text")
                         .HasColumnName("minutes");
+
+                    b.Property<int?>("NotInvitedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("not_invited_count");
 
                     b.Property<string>("OnlineLink")
                         .HasColumnType("text")

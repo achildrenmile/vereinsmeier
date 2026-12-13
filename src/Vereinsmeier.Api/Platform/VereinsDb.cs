@@ -30,6 +30,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<AuditReport> AuditReports => Set<AuditReport>();
     public DbSet<Meeting> Meetings => Set<Meeting>();
     public DbSet<MeetingPerson> MeetingPersons => Set<MeetingPerson>();
+    public DbSet<AssemblyInvitation> AssemblyInvitations => Set<AssemblyInvitation>();
     public DbSet<Motion> Motions => Set<Motion>();
     public DbSet<SentMail> SentMails => Set<SentMail>();
     public DbSet<CircularResolution> CircularResolutions => Set<CircularResolution>();
@@ -182,6 +183,11 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         {
             e.HasIndex(p => new { p.MeetingId, p.MemberId }).IsUnique();
             e.HasIndex(p => p.MemberId);
+        });
+        b.Entity<AssemblyInvitation>(e =>
+        {
+            e.HasIndex(i => new { i.MeetingId, i.MemberId }).IsUnique();
+            e.HasIndex(i => i.MemberId);
         });
         b.Entity<Motion>(e => e.HasIndex(m => m.MeetingId));
         b.Entity<CircularResolution>(e =>

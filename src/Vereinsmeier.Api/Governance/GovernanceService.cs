@@ -51,17 +51,36 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
 
         var invitees = await InviteesAsync(m, ct);
         if (invitees.Count == 0) throw new DomainException("Es gibt niemanden einzuladen.");
-        var subject = m.Body == ResolutionBody.GeneralAssembly
-            ? $"Einladung zur Generalversammlung {Club.Name} am {D(m.StartsAt, "dd.MM.yyyy")}"
-            : $"Einladung zur Präsidiumssitzung am {D(m.StartsAt, "dd.MM.yyyy")}";
+        var subject = InvitationSubject(m);
         var body = InvitationText(m);
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var sent = new List<(Member Member, SentMail Mail)>();
         foreach (var member in invitees)
-            await SendLoggedAsync(member.Email, subject, $"Liebe/r {member.FirstName},\n\n{body}", "invitation", m.Id, ct);
+            sent.Add((member, await SendLoggedAsync(member.Email, subject, $"Liebe/r {member.FirstName},\n\n{body}", InvitationKind, m.Id, ct)));
 
         m.InvitationSentAt = now;
-        m.InvitedCount = invitees.Count;
+        m.InvitedCount = sent.Count(x => x.Mail.Error is null);
         await db.SaveChangesAsync(ct);
+        if (m.Body == ResolutionBody.GeneralAssembly)
+        {
+            db.AssemblyInvitations.AddRange(sent.Select(x => new AssemblyInvitation { MeetingId = m.Id, MemberId = x.Member.Id, SentMailId = x.Mail.Id }));
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+        return m;
+    }
+
+    public const string InvitationKind = "invitation";
+
+    public string InvitationSubject(Meeting m) => m.Body == ResolutionBody.GeneralAssembly
+        ? $"Einladung zur Generalversammlung {Club.Name} am {D(m.StartsAt, "dd.MM.yyyy")}"
+        : $"Einladung zur Präsidiumssitzung am {D(m.StartsAt, "dd.MM.yyyy")}";
+
+    /// <summary>See <see cref="AssemblyInvitations.RefreshCountAsync"/>. For reading; nothing is saved here.</summary>
+    public async Task<Meeting> WithInvitedCountAsync(Meeting m, CancellationToken ct = default)
+    {
+        if (m is { Body: ResolutionBody.GeneralAssembly, InvitationSentAt: not null, ClosedAt: null }) await AssemblyInvitations.RefreshCountAsync(db, m, await InviteesAsync(m, ct), ct);
         return m;
     }
 
@@ -203,6 +222,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         RequireStarted(m);
         if (string.IsNullOrWhiteSpace(minutes)) throw new DomainException("Das Protokoll fehlt.");
         m.Minutes = minutes;
+        await WithInvitedCountAsync(m, ct);
         m.ClosedAt = clock.GetUtcNow();
         if (m.Body == ResolutionBody.GeneralAssembly) m.VotingTypes ??= Club.VotingTypes();
         await MinutesPeople.KeepAsync(db, m, ct, Club.Offices);
@@ -211,7 +231,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return m;
     }
 
-    private async Task SendLoggedAsync(string to, string subject, string body, string kind, Guid related, CancellationToken ct)
+    private async Task<SentMail> SendLoggedAsync(string to, string subject, string body, string kind, Guid related, CancellationToken ct)
     {
         var entry = new SentMail { At = clock.GetUtcNow(), To = to, Subject = subject, Kind = kind, RelatedId = related };
         try { await mail.SendAsync(to, subject, body, ct: ct); }
@@ -221,6 +241,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
             entry.Error = ex.Message;
         }
         db.SentMails.Add(entry);
+        return entry;
     }
 
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-AT");

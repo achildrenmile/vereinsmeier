@@ -4,9 +4,10 @@ import type { Member } from './Members'
 import { typeShort } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { AgendaSuggestions } from '../offices/Panels'
+import { AssemblyLetters } from '../governance/AssemblyLetters'
 import { MeetingRecord, MeetingResolutionForm, NotStarted, useStarted } from '../governance/MeetingExtras'
 
-type Meeting = { id: string; body: string; startsAt: string; location: string | null; onlineLink: string | null; agenda: string[]; invitationSentAt: string | null; invitedCount: number; presentMemberIds: string[]; votingTypes: string[] | null; closedAt: string | null }
+type Meeting = { id: string; body: string; startsAt: string; location: string | null; onlineLink: string | null; agenda: string[]; invitationSentAt: string | null; invitedCount: number; notInvitedCount: number | null; presentMemberIds: string[]; votingTypes: string[] | null; closedAt: string | null }
 
 const bodyText = (b: string) => (b === 'GeneralAssembly' ? 'Generalversammlung' : 'Präsidiumssitzung')
 const dt = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
@@ -41,15 +42,15 @@ export default function Meetings() {
         <table><tbody>{(list ?? []).map(m => (
           <tr key={m.id} className="clickable" onClick={() => setOpen(m)}>
             <td className="wrap">{dt(m.startsAt)}</td><td className="wrap">{bodyText(m.body).replace(/(?=sitzung|versammlung)/, '\u00ad')}</td>
-            <td>{m.closedAt ? <Badge>abgeschlossen</Badge> : m.invitationSentAt ? <Badge tone="ok">eingeladen ({m.invitedCount})</Badge> : <Badge tone="warn">nicht eingeladen</Badge>}</td>
+            <td>{m.closedAt ? <Badge>abgeschlossen</Badge> : m.invitationSentAt ? <><Badge tone="ok">eingeladen ({m.invitedCount})</Badge>{(m.notInvitedCount ?? 0) > 0 && <> <Badge tone="warn">Brief nötig ({m.notInvitedCount})</Badge></>}</> : <Badge tone="warn">nicht eingeladen</Badge>}</td>
           </tr>))}</tbody></table>
       </Card>
-      {open && <MeetingDetail key={open.id} m={open} onDone={() => { setOpen(null); reload() }} />}
+      {open && <MeetingDetail key={open.id} m={open} onDone={() => { setOpen(null); reload() }} onChange={reload} />}
     </>
   )
 }
 
-function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
+function MeetingDetail({ m, onDone, onChange }: { m: Meeting; onDone: () => void; onChange: () => void }) {
   const [preview] = useLoad(() => api.get<{ text: string; invitees: number }>(`/api/meetings/${m.id}/invitation-preview`))
   const [members] = useLoad(() => api.get<Member[]>('/api/members?status=Active'))
   const [present, setPresent] = useState<string[]>(m.presentMemberIds)
@@ -65,6 +66,7 @@ function MeetingDetail({ m, onDone }: { m: Meeting; onDone: () => void }) {
         <pre className="preview">{preview.text}</pre>
         <button disabled={busy} onClick={() => run(async () => { await api.post(`/api/meetings/${m.id}/invite`); onDone() })}>Einladung per E-Mail senden</button>
       </>}
+      {m.invitationSentAt && !m.closedAt && m.body === 'GeneralAssembly' && <AssemblyLetters meetingId={m.id} onChange={onChange} />}
       {m.invitationSentAt && !m.closedAt && <>
         <h3>Anwesenheit</h3>
         <div className="checks">{(members ?? []).map(x => (

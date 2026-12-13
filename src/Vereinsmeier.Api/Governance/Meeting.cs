@@ -14,6 +14,8 @@ public sealed class Meeting : IAudited
     public List<string> Agenda { get; set; } = [];
     public DateTimeOffset? InvitationSentAt { get; set; }
     public int InvitedCount { get; set; }
+    /// <summary>General assembly: members without a recorded invitation. Computed while open, fixed at closing; null: not known.</summary>
+    public int? NotInvitedCount { get; set; }
     public List<Guid> PresentMemberIds { get; set; } = [];
     public string? Minutes { get; set; }
     /// <summary>

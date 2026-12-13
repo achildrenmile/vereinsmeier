@@ -57,7 +57,7 @@ Priority: MVP / later. Paragraph references (§) refer to typical statutes of an
 
 **UC-B-03 Resolution register** – numbered list, searchable, PDF export, links to members and bookings. MVP.
 
-**UC-B-04 GA** – invitation to all members incl. supporting members at least 2 weeks before by email with agenda (tool blocks shorter notice), motions until 3 days before, online or on site, attendance list, votes (only ordinary members), minutes. Start time and closed minutes as in UC-B-01. MVP.
+**UC-B-04 GA** – invitation to all members incl. supporting members at least 2 weeks before by email with agenda (tool blocks shorter notice), motions until 3 days before, online or on site, attendance list, votes (only ordinary members), minutes. Start time and closed minutes as in UC-B-01. A member without an email address, whose mail failed finally, or who joined after the invitation does not count as invited and is listed as "Brief nötig"; the app prints the invitation as a letter, and a person records the real day of delivery (never in the future, shown as late after the notice period). The dashboard shows open letters with the last day of the notice period. This never blocks the assembly. Closed minutes keep the number of members with and without a recorded invitation. AC: Given a member without an address, When the invitation is sent, Then the member is not counted and a letter is offered; Given a mail that fails finally, Then the member is back on the list. MVP.
 
 ### Inventory
 **UC-I-01 Item** – name, category, serial number, location, value, purchase date, condition, responsible person, photo, QR label. MVP.
