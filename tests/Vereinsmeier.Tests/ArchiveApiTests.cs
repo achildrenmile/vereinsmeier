@@ -347,8 +347,11 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         await using var app = new App(pg, ("Club:Archive:MaxPagesPerScan", "2"), ("Club:Archive:MaxPagesPerBatch", "3"));
         var batch = await app.BatchAsync();
         var broken = await app.UploadAsync(batch, [.. "%PDF-1.4\nthis is not a pdf at all"u8], "kaputt.pdf");
+        app.Clock.Now = app.Clock.Now.AddSeconds(1);
         var large = await app.UploadAsync(batch, TestPdf.Make("Eins", "Zwei", "Drei"), "lang.pdf");
+        app.Clock.Now = app.Clock.Now.AddSeconds(1);
         var good = await app.UploadAsync(batch, TestPdf.Make(Resolution, "Seite 2\nText"), "gut.pdf");
+        app.Clock.Now = app.Clock.Now.AddSeconds(1);
         var tooMany = await app.UploadAsync(batch, TestPdf.Make(Resolution + " 2", "Seite 2\nText"), "batch.pdf");
         await app.ProcessAllAsync();
 
