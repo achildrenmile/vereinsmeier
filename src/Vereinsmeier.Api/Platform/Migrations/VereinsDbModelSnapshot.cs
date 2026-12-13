@@ -623,6 +623,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("claimed_at");
 
+                    b.PrimitiveCollection<List<int>>("ContentPages")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("content_pages");
+
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasColumnType("text")

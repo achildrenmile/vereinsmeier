@@ -115,7 +115,7 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
             || Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)).ToLowerInvariant() != scan.Sha256)
             throw new ScanException(ScanFailure.Unreadable);
 
-        if (type != "application/pdf") return [new(1, await OcrAsync(content, type, ct) ?? "")];
+        if (type != "application/pdf") return [new(1, await OcrAsync(content, type, ct) ?? "", true)];
 
         var count = (await ArchivePdf.ReadAsync(content, 0, o.MaxPixels, ct)).PageCount;
         if (count <= 0) throw new ScanException(ScanFailure.Unreadable);
@@ -130,7 +130,7 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
             var text = page.Text;
             if (text is null && page.Image is { } image && ReceiptFiles.Type(image) is "image/jpeg" or "image/png")
                 text = await OcrAsync(image, ReceiptFiles.Type(image)!, ct);
-            pages.Add(new(n, text ?? ""));
+            pages.Add(new(n, text ?? "", page.Text is not null || page.Image is not null));
         }
         return pages;
     }
@@ -154,6 +154,7 @@ public sealed class ArchiveProcessor(VereinsDb db, IFileStore store, IReceiptOcr
         scan.ClaimedAt = null;
         scan.Failure = null;
         scan.ProcessedAt = clock.GetUtcNow();
+        scan.ContentPages = pages.Where(p => p.HadContent || p.Letters > 0).Select(p => p.Number).ToList();
         foreach (var p in pages) db.ArchivePages.Add(new() { ScanId = id, Number = p.Number, Text = p.Text, Letters = p.Letters });
 
         var ranges = ArchiveRules.Split(pages);

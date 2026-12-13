@@ -13,7 +13,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Platform.Migrations
 {
     [DbContext(typeof(VereinsDb))]
-    [Migration("20261213044531_PaperArchive")]
+    [Migration("20261213054342_PaperArchive")]
     partial class PaperArchive
     {
         /// <inheritdoc />
@@ -625,6 +625,11 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<DateTimeOffset?>("ClaimedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("claimed_at");
+
+                    b.PrimitiveCollection<List<int>>("ContentPages")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("content_pages");
 
                     b.Property<string>("ContentType")
                         .IsRequired()

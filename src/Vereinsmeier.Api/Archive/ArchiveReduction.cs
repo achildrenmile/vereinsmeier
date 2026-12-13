@@ -56,8 +56,8 @@ public static class ArchiveReduction
             await source.CopyToAsync(memory, ct);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(MinimumLimit.TotalSeconds, keep.Length * Math.Max(1, options.RenderPageTimeoutSeconds))));
-            var expect = pageRows.ToDictionary(p => p.Number, p => p.Letters > 0);
-            copy = await ArchiveRender.PictureCopyAsync(memory.ToArray(), keep.Select(n => new RenderPage(n, expect.GetValueOrDefault(n))).ToList(), options, limit.Token);
+            var expect = scan.ContentPages.Concat(pageRows.Where(p => p.Letters > 0).Select(p => p.Number)).ToHashSet();
+            copy = await ArchiveRender.PictureCopyAsync(memory.ToArray(), keep.Select(n => new RenderPage(n, expect.Contains(n))).ToList(), options, limit.Token);
             sha = Convert.ToHexString(SHA256.HashData(copy)).ToLowerInvariant();
             if (await db.ArchiveScans.AnyAsync(s => s.Sha256 == sha && s.Id != scan.Id, ct)) return false;
             newKey = $"archive-scans/{clock.GetUtcNow():yyyy-MM}/{sha}-{Guid.NewGuid():N}.pdf";
@@ -93,6 +93,7 @@ public static class ArchiveReduction
         }
         ArchiveFiles.Queue(db, scan.StorageKey, clock);
         // Not marked: the audit entry keeps the hash of the file before and after.
+        scan.ContentPages = scan.ContentPages.Where(number.ContainsKey).Select(n => number[n]).ToList();
         (scan.Sha256, scan.Size, scan.PageCount, scan.StorageKey, scan.ReducedAt) = (sha, copy.Length, keep.Length, newKey, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return true;

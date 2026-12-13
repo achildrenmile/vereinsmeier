@@ -8,7 +8,8 @@ namespace Vereinsmeier.Api.Archive;
 /// <param name="Reasons">The rules that fired; the whole explanation of the type, no text of the document.</param>
 public sealed record Classification(ArchiveType Type, DateOnly? Date, string? Title, string[] Reasons, string? Unclear);
 
-public sealed record PageText(int Number, string Text)
+/// <param name="HadContent">The page had a text layer or a picture when it was read (no content kept): later a copy that comes out empty is refused.</param>
+public sealed record PageText(int Number, string Text, bool HadContent = false)
 {
     public int Letters => Text.Count(char.IsLetter);
     public bool IsBlank => Letters < ArchiveRules.BlankLetters;

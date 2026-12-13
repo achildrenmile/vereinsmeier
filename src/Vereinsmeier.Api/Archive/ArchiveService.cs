@@ -385,9 +385,9 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var pages = Enumerable.Range(doc.FirstPage, doc.LastPage - doc.FirstPage + 1).ToArray();
             limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(120, pages.Length * Math.Max(1, Options.RenderPageTimeoutSeconds))));
-            var letters = await db.ArchivePages.AsNoTracking().Where(p => p.ScanId == scan.Id && p.Number >= doc.FirstPage && p.Number <= doc.LastPage)
-                .ToDictionaryAsync(p => p.Number, p => p.Letters > 0, limit.Token);
-            return (await ArchiveRender.PictureCopyAsync(bytes, pages.Select(n => new RenderPage(n, letters.GetValueOrDefault(n))).ToList(), Options, limit.Token), "application/pdf");
+            var letters = (await db.ArchivePages.AsNoTracking().Where(p => p.ScanId == scan.Id && p.Number >= doc.FirstPage && p.Number <= doc.LastPage && p.Letters > 0)
+                .Select(p => p.Number).ToListAsync(limit.Token)).Concat(scan.ContentPages).ToHashSet();
+            return (await ArchiveRender.PictureCopyAsync(bytes, pages.Select(n => new RenderPage(n, letters.Contains(n))).ToList(), Options, limit.Token), "application/pdf");
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {

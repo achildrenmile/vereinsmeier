@@ -1227,4 +1227,26 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.True(copy.Length < ArchiveOptions.HardMaxFileBytes, $"{copy.Length} bytes");
         Assert.True(watch.Elapsed < TimeSpan.FromMinutes(4), $"{watch.Elapsed}");
     }
+
+    [Fact]
+    public async Task The_page_flag_outlives_the_text_and_refuses_a_copy_in_which_a_page_with_content_comes_out_empty()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        var scan = await app.UploadAsync(batch, TestPdf.Make(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        Assert.Equal([1, 2], await app.DbAsync(db => db.ArchiveScans.AsNoTracking().Where(x => x.Id == scan).Select(x => x.ContentPages).SingleAsync()));
+        var docs = await app.DocsAsync(batch);
+        await FileAsync(app, docs[0], new { type = "Contract", title = "Vertrag", date = "2020-01-01" });
+        await FileAsync(app, docs[1], new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        // The text is gone once everything is decided; the flag stays.
+        Assert.Equal(0, await app.DbAsync(db => db.ArchivePages.CountAsync()));
+        var key = (await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(x => x.Id == scan))).StorageKey;
+        // Page 1 is drawn empty now: the copy is refused and the removal stays an open task.
+        await File.WriteAllBytesAsync(PdfOf(app, key), TestPdf.Make("", ApplicationPage));
+        await AnonymiseAsync(app, anna.Id);
+        Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync(d => d.RemovalPending)));
+        Assert.Contains("Aufnahmeantrag", AllText(await File.ReadAllBytesAsync(PdfOf(app, key))));
+    }
 }

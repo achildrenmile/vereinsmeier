@@ -111,6 +111,8 @@ public sealed class ArchiveScan : IAudited
     public DateTimeOffset? ProcessedAt { get; set; }
     /// <summary>Set when pages were removed from the stored file (anonymisation of a person); the hash then differs from the upload. Without names.</summary>
     public DateTimeOffset? ReducedAt { get; set; }
+    /// <summary>Numbers of the pages that had a text layer or a picture when the scan was read. No content: only used to refuse a copy in which such a page comes out empty.</summary>
+    public List<int> ContentPages { get; set; } = [];
 }
 
 public static class ScanFailure
