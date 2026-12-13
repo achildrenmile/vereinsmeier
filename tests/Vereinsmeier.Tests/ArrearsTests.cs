@@ -100,10 +100,58 @@ public class ArrearsTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(3, await ReportAsync(app));
         var body = Assert.Single(await MailsAsync(app, ArrearsReportJob.Kind)).Body;
         Assert.Contains("Nicht erreicht", body);
-        Assert.Contains("Otto Ohne: 30,00 € offen. Die Frist für eine Beendigung hat noch nicht begonnen. Keine E-Mail-Adresse, und für die Vorschreibung ist keine Zustellung vermerkt.", body);
+        Assert.Contains("Vorschreibung nicht versendet", body);
+        Assert.Contains("- Otto Ohne: 30,00 € für 2026", body);
         Assert.Contains("Erna Brief: 30,00 € offen. Eine Beendigung ist laut Statuten seit 02.12.2026 möglich. Keine E-Mail-Adresse, und für den Erinnerungsbrief", body);
         Assert.Contains("Die letzte E-Mail konnte nicht zugestellt werden.", body);
         Assert.Equal(0, await ReportAsync(app));
+    }
+
+    [Fact]
+    public async Task Without_a_notice_no_period_runs_for_anybody_and_the_claim_stays_visible()
+    {
+        await using var app = new OnboardingApp(pg);
+        const string K = "kassier";
+        var (anna, otto) = (OnboardingApp.Member(11, "Anna", "Musterfrau", "anna@example.org"), OnboardingApp.Member(12, "Otto", "Ohne", ""));
+        var claims = new[] { Claim(anna, new(2026, 3, 31), null), Claim(otto, new(2026, 3, 31), null) };
+        await app.InScopeAsync(async (_, db) =>
+        {
+            await Officers.AddAsync(db, ("petra", "Präsident"));
+            db.Members.AddRange(anna, otto);
+            db.FeeClaims.AddRange(claims);
+            await db.SaveChangesAsync();
+        });
+
+        // Eight months after the due date: no reminder, no suggestion, no agenda item, but a point for the Kassier and the Präsidium.
+        Assert.Equal(0, await app.InScopeAsync(async (sp, _) => (await sp.GetRequiredService<FeeNotifier>().DailyAsync()).Sent));
+        Assert.Empty((await app.JsonAsync(HttpMethod.Get, "/api/fees/termination-suggestions", K)).EnumerateArray());
+        Assert.Empty((await app.JsonAsync(HttpMethod.Get, "/api/meetings/arrears-suggestions", P)).EnumerateArray());
+        var unsent = Assert.Single((await app.JsonAsync(HttpMethod.Get, "/api/fees/unsent-notices", K)).EnumerateArray());
+        Assert.Equal((2026, 1, 1, 60m), (unsent.GetProperty("year").GetInt32(), unsent.GetProperty("mails").GetInt32(), unsent.GetProperty("letters").GetInt32(), unsent.GetProperty("outstanding").GetDecimal()));
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await app.SendAsync(HttpMethod.Get, "/api/fees/unsent-notices", "mitglied")).StatusCode);
+        async Task<List<(string?, bool, string?)>> AttentionAsync() => (await app.JsonAsync(HttpMethod.Get, "/api/members/endings/attention", P)).GetProperty("arrears").EnumerateArray()
+            .Select(a => (a.GetProperty("name").GetString(), a.GetProperty("notSent").GetBoolean(), a.GetProperty("endingFrom").GetString())).ToList();
+        Assert.Equal([("Anna Musterfrau", true, null), ("Otto Ohne", true, null)], await AttentionAsync());
+
+        Assert.Equal(2, await ReportAsync(app));
+        Assert.Equal(0, await ReportAsync(app));
+        var mail = Assert.Single(await MailsAsync(app, ArrearsReportJob.Kind));
+        Assert.Equal("Vorschreibungen nicht versendet", mail.Subject);
+        Assert.Contains("- Anna Musterfrau: 30,00 € für 2026", mail.Body);
+        Assert.Contains("/beitraege?jahr=2026", mail.Body);
+        Assert.DoesNotContain("Tagesordnung", mail.Body);
+
+        // Sent today: the periods run from today, not from the due date in March.
+        Assert.Equal(1, (await app.JsonAsync(HttpMethod.Post, "/api/fees/runs/2026/notify", K)).GetProperty("sent").GetInt32());
+        Assert.Equal([("Otto Ohne", true, null)], await AttentionAsync());
+        Assert.Equal(0, await app.InScopeAsync(async (sp, _) => (await sp.GetRequiredService<FeeNotifier>().DailyAsync()).Sent));
+        Assert.Empty((await app.JsonAsync(HttpMethod.Get, "/api/fees/termination-suggestions", K)).EnumerateArray());
+        await app.InScopeAsync(async (_, db) =>
+        {
+            var c = await db.FeeClaims.SingleAsync(x => x.MemberId == anna.Id);
+            Assert.Equal((Today, null), (c.NotifiedOn!.Value, c.UnreachedReportedAt));
+            Assert.Equal(new DateOnly(2027, 2, 13), Dunning.EndingFrom(c, new ClubOptions()));
+        });
     }
 
     [Fact]

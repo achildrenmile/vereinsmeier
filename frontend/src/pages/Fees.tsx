@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api, date, eur, openFile, today } from '../api'
 import ClaimList, { useFeePeople, type Claim, type WriteOff } from '../fees/ClaimList'
 import ReminderLetters from '../fees/ReminderLetters'
@@ -8,12 +8,14 @@ import CsvImport from '../components/CsvImport'
 
 type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string; categoryLabel: string; withoutEmail: boolean }
 type Suggestion = { claimId: string; memberId: string; number: number | null; name: string; reference: string; outstanding: number; dueDate: string }
+export type UnsentNotices = { year: number; mails: number; letters: number; outstanding: number }
 type Notices = { exempt: string[]; warnings: string[] }
 type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
 type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
 
 export default function Fees({ praesidium }: { praesidium: boolean }) {
-  const [year, setYear] = useState(new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear())
+  const [params] = useSearchParams()
+  const [year, setYear] = useState(+(params.get('jahr') ?? 0) || (new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear()))
   const [due, setDue] = useState('')
   const [preview, setPreview] = useState<PreviewLine[] | null>(null)
   const [claims, error, reload] = useLoad(() => api.get<Claim[]>(`/api/fees/claims?year=${year}`), [year])
@@ -23,13 +25,24 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [writeOffs, writeOffError, reloadWriteOffs] = useLoad(() => api.get<WriteOff[]>('/api/fees/write-offs'))
   const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
   const [delivered, setDelivered] = useState({ mark: true, on: today() })
+  const [unsent, , reloadUnsent] = useLoad(() => api.get<UnsentNotices[]>('/api/fees/unsent-notices'))
+  // Right after the fee run the page goes on to sending: without a notice no period runs and nobody is reminded.
+  const sendBox = useRef<HTMLDivElement>(null)
+  const [toSending, setToSending] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [people, peopleError, reloadPeople] = useFeePeople(year)
-  const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices() })
+  const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices(); reloadUnsent(); reloadSuggestions() })
   const open = (claims ?? []).filter(c => c.status === 'Open')
   const toPrint = (people ?? []).filter(p => p.withoutEmail && open.some(c => c.memberId === p.memberId))
   const unmarked = open.filter(c => !c.notifiedOn && toPrint.some(p => p.memberId === c.memberId))
   const toMail = open.filter(c => !c.notifiedOn && !toPrint.some(p => p.memberId === c.memberId))
+  const otherYears = (unsent ?? []).filter(u => u.year !== year)
+  useEffect(() => {
+    if (!toSending || !sendBox.current) return
+    sendBox.current.scrollIntoView({ block: 'center' })
+    sendBox.current.focus()
+    setToSending(false)
+  }, [toSending, claims, people])
 
   return (
     <>
@@ -47,8 +60,12 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
             <thead><tr><th>Nr.</th><th>Name</th><th>Kategorie</th><th>Betrag</th></tr></thead>
             <tbody>{preview.filter(p => p.amount > 0).map(p => <tr key={p.memberId}><td>{p.memberNumber}</td><td>{p.name}</td><td className="wrap">{p.categoryLabel}</td><td>{eur(p.amount)}</td></tr>)}</tbody>
           </table>}
-          <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Beiträge angelegt.`); setPreview(null) })}>Beiträge anlegen</button>
+          <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Beiträge angelegt.`); setPreview(null); setToSending(r.created > 0) })}>Beiträge anlegen</button>
         </>}
+        {toMail.length + unmarked.length > 0 && <div className="notice" ref={sendBox} tabIndex={-1}>
+          <p><strong>Vorschreibung nicht versendet: {toMail.length + unmarked.length}</strong></p>
+          <p>Ohne Vorschreibung laufen keine Fristen, und es gehen keine Erinnerungen hinaus. Bitte jetzt versenden{unmarked.length > 0 && toMail.length > 0 ? ': per E-Mail und als Brief' : unmarked.length > 0 ? ' (als Brief)' : ''}.</p>
+        </div>}
         {toMail.length > 0 && <button disabled={busy} onClick={() => run(async () => {
           const r = await api.post<{ sent: number; failed: number; withoutEmail: number }>(`/api/fees/runs/${year}/notify`)
           setMsg(`${r.sent} Beitragsvorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
@@ -67,6 +84,7 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
             }
           })}>Briefe als PDF ({toPrint.length})</button>
         </>}
+        {otherYears.map(u => <p key={u.year} className="warning">Auch für {u.year} {u.mails + u.letters === 1 ? 'ist eine Vorschreibung' : `sind ${u.mails + u.letters} Vorschreibungen`} nicht versendet. <button className="link" onClick={() => { setYear(u.year); setPreview(null) }}>{u.year} anzeigen</button></p>)}
         {msg && <p className="ok">{msg}</p>}
         <ErrorBox error={actionError ?? error} />
       </Card>

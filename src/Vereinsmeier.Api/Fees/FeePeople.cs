@@ -13,6 +13,9 @@ public sealed record FeePersonDto(Guid MemberId, int? Number, string Name, bool 
 /// <summary>A suggestion only: a person opens the member, picks a resolution and ends the membership (UC-M-05).</summary>
 public sealed record TerminationSuggestionDto(Guid ClaimId, Guid MemberId, int? Number, string Name, string Reference, decimal Outstanding, DateOnly DueDate);
 
+/// <summary>Open claims of a year whose notice was never sent (mail) or delivered (letter).</summary>
+public sealed record UnsentNoticesDto(int Year, int Mails, int Letters, decimal Outstanding);
+
 /// <param name="Date">Day on which the letters were handed over or posted.</param>
 public sealed record LettersDeliveredInput(DateOnly Date, List<Guid>? ClaimIds);
 
@@ -40,6 +43,12 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
             .Select(c => new TerminationSuggestionDto(c.Id, c.MemberId, members.GetValueOrDefault(c.MemberId)?.Number, members.GetValueOrDefault(c.MemberId)?.FullName ?? "",
                 c.Reference, c.Outstanding, c.DueDate)).ToList();
     }
+
+    /// <summary>Per year what still has to be sent. No reminder goes out for these claims and no period runs (UC-F-03).</summary>
+    public async Task<List<UnsentNoticesDto>> UnsentAsync(CancellationToken ct = default) =>
+        (await (from c in db.FeeClaims.AsNoTracking() join m in db.Members.AsNoTracking() on c.MemberId equals m.Id
+            where c.Status == ClaimStatus.Open && c.NotifiedOn == null && c.Amount > c.PaidAmount select new { c, Letter = m.Email.Trim() == "" }).ToListAsync(ct))
+        .GroupBy(x => x.c.Year).OrderBy(g => g.Key).Select(g => new UnsentNoticesDto(g.Key, g.Count(x => !x.Letter), g.Count(x => x.Letter), g.Sum(x => x.c.Outstanding))).ToList();
 
     /// <summary>The letters of everybody with an open claim and no e-mail address, as one PDF to print (UC-F-01).</summary>
     public async Task<byte[]> LettersAsync(int year, CancellationToken ct = default)
@@ -70,7 +79,7 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
         var marked = 0;
         foreach (var c in claims.Where(c => c.NotifiedOn is null))
         {
-            (c.NotifiedOn, c.NotifiedByLetter) = (input.Date, true);
+            (c.NotifiedOn, c.NotifiedByLetter, c.UnreachedReportedAt) = (input.Date, true, null);
             marked++;
         }
         await db.SaveChangesAsync(ct);
@@ -88,6 +97,7 @@ public static class FeePeopleEndpoints
     {
         var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
         fees.MapGet("/people", (int year, FeePeopleService s, CancellationToken ct) => s.ForYearAsync(year, ct));
+        fees.MapGet("/unsent-notices", (FeePeopleService s, CancellationToken ct) => s.UnsentAsync(ct));
         fees.MapGet("/termination-suggestions", (FeePeopleService s, CancellationToken ct) => s.TerminationSuggestionsAsync(ct));
         fees.MapGet("/runs/{year:int}/letters.pdf", async (int year, FeePeopleService s, CancellationToken ct) =>
             Results.File(await s.LettersAsync(year, ct), "application/pdf", $"Vorschreibungen-{year}-Briefe.pdf"));
