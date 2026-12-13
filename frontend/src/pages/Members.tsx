@@ -105,6 +105,7 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
   const [exitReason, setExitReason] = useState('Voluntary')
   const [exitDate, setExitDate] = useState(today())
   const [confirming, setConfirming] = useState(false)
+  const needsResolution = exitReason === 'Arrears' || exitReason === 'Expelled'
   const [run, error, busy] = useAction(onDone)
 
   return (
@@ -142,14 +143,16 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
             <option value="Expelled">Beendigung durch Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
           <Field label="Datum"><input type="date" value={exitDate} onChange={e => { setExitDate(e.target.value); setConfirming(false) }} /></Field>
         </div>
-        {(exitReason === 'Arrears' || exitReason === 'Expelled') && <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
-          {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
-        {!confirming && <button className="secondary" onClick={() => setConfirming(true)}>{exitReason === 'Voluntary' ? 'Austritt erfassen …' : 'Mitgliedschaft beenden …'}</button>}
+        {needsResolution && (adopted.length === 0
+          ? <p className="warning">Dafür ist ein angenommener Beschluss des Präsidiums nötig. Bitte zuerst unter <Link to="/beschluesse">Beschlüsse</Link> erfassen.</p>
+          : <Field label="Beschluss des Präsidiums"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
+            {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>)}
+        {!confirming && <button className="secondary" disabled={needsResolution && !resolutionId} onClick={() => setConfirming(true)}>{exitReason === 'Voluntary' ? 'Austritt erfassen …' : 'Mitgliedschaft beenden …'}</button>}
         {confirming && <>
           <p className="warning">{m.firstName} {m.lastName} ist ab {date(exitDate)} kein aktives Mitglied mehr. Das lässt sich nicht rückgängig machen.</p>
           <div className="row">
             <button disabled={busy} onClick={() => run(() => api.post(`/api/members/${m.id}/exit`, {
-              reason: exitReason, date: exitDate, resolutionId: exitReason === 'Arrears' || exitReason === 'Expelled' ? resolutionId : null,
+              reason: exitReason, date: exitDate, resolutionId: needsResolution ? resolutionId : null,
             }))}>Endgültig eintragen</button>
             <button className="secondary" disabled={busy} onClick={() => setConfirming(false)}>Abbrechen</button>
           </div>
