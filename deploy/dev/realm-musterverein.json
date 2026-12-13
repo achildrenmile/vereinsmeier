@@ -59,6 +59,7 @@
     },
     {
       "clientId": "vereinsmeier-web",
+      "baseUrl": "http://localhost:5173/",
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,

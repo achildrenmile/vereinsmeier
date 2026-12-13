@@ -252,6 +252,9 @@ if realm.get('resetPasswordAllowed'):
                         ('conditional-sub-flow-executed', {'flow_to_check': has, 'check_result': 'not-executed'}), ('deny-access-authenticator', {})])
     if not (mail and top.index(mail) < h < g): rp.append('privileged users without TOTP are not excluded: they could set it up with the mail alone')
 check('password reset off or safe', rp)
+# Without a Home URL the page after the new password has no link (keycloak.v2; the theme vereinsmeier also uses VM_THEME_APP_URL).
+nl = [c for c in own_public if c.get('standardFlowEnabled') and not c.get('baseUrl')]
+if realm.get('resetPasswordAllowed') and nl: print('INFO  no Home URL on: %s (the last page of a password reset may have no link)' % names(nl))
 
 # Service accounts (invitation client): confidential, no browser flows, only manage-users of realm-management
 sa = []
