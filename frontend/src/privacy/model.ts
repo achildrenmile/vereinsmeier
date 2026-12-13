@@ -61,8 +61,8 @@ export const kindHint: Record<RequestKind, string> = {
   Erasure: 'Die Vorschau zeigt, was gelöscht werden kann und was bleiben muss.',
   Restriction: 'Die App sperrt die Daten nicht automatisch. Halte in der Antwort fest, welche Daten der Verein bis wann nicht verwendet.',
   Portability: 'Der Export ist maschinenlesbar (JSON).',
-  Objection: 'Ein Widerspruch betrifft Verarbeitungen auf Basis eines berechtigten Interesses. Prüf, ob es zwingende Gründe gibt, und begründe die Entscheidung.',
-  ConsentWithdrawal: 'Ein Widerruf gilt ab sofort. Die Foto-Einwilligung eines Mitglieds kannst du hier direkt widerrufen.',
+  Objection: 'Ein Widerspruch betrifft Verarbeitungen auf Basis eines berechtigten Interesses. Prüf, ob es zwingende Gründe gibt, und begründe die Entscheidung. Rundschreiben kannst du hier direkt abstellen; bei Werbung ist keine Abwägung möglich.',
+  ConsentWithdrawal: 'Ein Widerruf gilt ab sofort. Die Einwilligungen eines Mitglieds zu Fotos und zu Werbung kannst du hier direkt widerrufen.',
 }
 export const outcomeText: Record<Outcome, string> = { Fulfilled: 'erfüllt', PartlyFulfilled: 'teilweise erfüllt', Refused: 'abgelehnt' }
 export const riskText: Record<Risk, [string, Tone]> = {

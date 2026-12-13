@@ -60,7 +60,9 @@ public static class DatabaseAccounts
         await db.Database.OpenConnectionAsync(ct);
         try
         {
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_lock({MigrationLock})", ct);
+            // The wait can take as long as all migrations of the other process.
+            await using (var wait = new NpgsqlCommand($"SELECT pg_advisory_lock({MigrationLock})", (NpgsqlConnection)db.Database.GetDbConnection()) { CommandTimeout = 600 })
+                await wait.ExecuteNonQueryAsync(ct);
             await db.Database.MigrateAsync(ct);
             // After a failure the lock ends with the connection; an unlock there could hide the reason.
             await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock({MigrationLock})", ct);

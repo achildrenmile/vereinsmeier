@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
+using Vereinsmeier.Api.CircularMails;
 using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
@@ -63,6 +64,10 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<PrivacyInformation> PrivacyInformation => Set<PrivacyInformation>();
     public DbSet<ConsentTextVersion> ConsentTextVersions => Set<ConsentTextVersion>();
 
+    public DbSet<CircularMail> CircularMails => Set<CircularMail>();
+    public DbSet<CircularAttachment> CircularAttachments => Set<CircularAttachment>();
+    public DbSet<CircularRecipient> CircularRecipients => Set<CircularRecipient>();
+    public DbSet<CircularTestMail> CircularTestMails => Set<CircularTestMail>();
     public DbSet<OfficeTerm> OfficeTerms => Set<OfficeTerm>();
     public DbSet<AuthorityReport> AuthorityReports => Set<AuthorityReport>();
     public DbSet<ClubServiceAddress> ClubServiceAddresses => Set<ClubServiceAddress>();
@@ -219,6 +224,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(s => s.Course).HasColumnType("text");
             e.Property(s => s.MemberTypes).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Auditors).HasColumnType("text").HasDefaultValue("");
+            e.Property(s => s.CircularMail).HasColumnType("text").HasDefaultValue("");
             e.Property(s => s.Offices).HasColumnType("text").HasDefaultValue("");
         });
         b.Entity<MembershipApplication>(e =>
@@ -293,6 +299,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(l => l.Status).HasConversion<string>();
         });
         b.AddPrivacy();
+        b.AddCircularMails();
         b.AddOffices();
         b.Entity<AuditEntry>(e =>
         {

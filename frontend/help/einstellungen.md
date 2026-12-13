@@ -25,6 +25,7 @@ Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue
 - **Mahnstufen**: Wie viele Tage nach der Fälligkeit welche Mahnung rausgeht. Mit **Stufe hinzufügen** ergänzt du eine.
 - **Online-Antrag**: Mit **Online-Antrag offen** schaltest du das Formular frei. Hier stehen auch die Erklärungstexte und Fristen. Mehr dazu unter [Anträge](/hilfe/antraege).
 - **Kurs**: Du kannst einen Kurs im Mitgliedsantrag anbieten.
+- **Rundschreiben**: Antwortadresse, Löschfrist für die Empfängerlisten und der Text der Einwilligung zu Werbung. Mehr dazu unter [Rundschreiben](/hilfe/rundschreiben).
 - **Mailtexte**: Texte für Vorschreibung, Mahnung, Rückgabe-Erinnerung, Aufnahme und Ablehnung. Platzhalter in geschwungenen Klammern wie `{vorname}` ersetzt die App beim Versand.
 - **Postausgang**: Mails, die noch warten oder fehlgeschlagen sind. Mit **Erneut senden** versuchst du es noch einmal.
 

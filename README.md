@@ -63,6 +63,10 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `RateLimit:PerMinute` | 300 | Requests per user, or per client address without login |
 | `RateLimit:ApplicationsPerHour`, `RateLimit:ApplicationsPerDay` | 5, four times the hourly value | Submissions of the public form per client and hour, and per network and day |
 | `RateLimit:ConfirmationsPerHour` | 60 | Requests with the links from mails per client |
+| `Mail:CircularMailsPerHour` | 100 | Circular mails per hour; set it below the limit of the mail provider (ADR 0013) |
+| `Mail:CircularTestMailsPerHour` | 10 | Test mails of circular mails per account and hour |
+| `Mail:CircularAttachmentsMaxMb` | 5 | All attachments of one circular mail together (at most 25) |
+| `RateLimit:MailPreferencesPerHour` | 60 | Requests per address and hour to the links that switch circular mails off |
 | `ConnectionStrings:Migrations`, `Db:AppRole`, `Db:RequireLimitedAccount` | – | Separate database accounts for migration and operation, see [hardening.md](docs/operations/hardening.md#2-database-one-account-to-migrate-one-to-run) |
 | `Club:SettingsCacheSeconds` | 30 | Cache for the settings stored in the app |
 | `Club:Takeover:RetentionDays` | 90 | Staged data from old member lists is deleted this many days after the last import (ADR 0010) |

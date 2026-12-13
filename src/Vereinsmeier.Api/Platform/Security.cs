@@ -35,6 +35,8 @@ public static class RateLimits
     public const string Applications = "applications";
     /// <summary>Opening and confirming the links in application mails.</summary>
     public const string Confirmations = "application-confirmations";
+    /// <summary>The links to switch circular mails off (UC-N-01).</summary>
+    public const string MailPreferences = "mail-preferences";
 
     /// <summary>
     /// Key of the client for the limits: CF-Connecting-IP (set by Cloudflare) if the request comes from a trusted proxy,
@@ -73,6 +75,7 @@ public static class RateLimits
         services.AddSingleton(proxies);
         string Client(HttpContext ctx) => Bucket(ClientIp(ctx, proxies));
         var confirmationsPerHour = cfg.GetValue("RateLimit:ConfirmationsPerHour", 60);
+        var mailPreferencesPerHour = cfg.GetValue("RateLimit:MailPreferencesPerHour", 60);
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -98,6 +101,9 @@ public static class RateLimits
             // A household may share one IP and every link takes two requests.
             o.AddPolicy(Confirmations, ctx => RateLimitPartition.GetFixedWindowLimiter(Client(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = confirmationsPerHour, Window = TimeSpan.FromHours(1) }));
+            // After a circular mail many members may come from one address; applicants must not be locked out by that.
+            o.AddPolicy(MailPreferences, ctx => RateLimitPartition.GetFixedWindowLimiter(Client(ctx),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = mailPreferencesPerHour, Window = TimeSpan.FromHours(1) }));
         });
     }
 }
