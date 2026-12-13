@@ -11,6 +11,7 @@ export default function Sources({ overview, onChange }: { overview: Overview; on
   const [kind, setKind] = useState<Kind>('MemberList')
   const [name, setName] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  const [statusVersion, setStatusVersion] = useState(0)
   const [run, error, busy] = useAction(onChange)
 
   return (
@@ -30,13 +31,13 @@ export default function Sources({ overview, onChange }: { overview: Overview; on
         </form>
         <ErrorBox error={error} />
       </Card>
-      {overview.sources.some(s => s.kind === 'MemberList' || s.kind === 'ApplicationForms') && <RecognitionCard />}
-      {overview.sources.map(s => <SourceCard key={s.id} source={s} overview={overview} open={open === s.id} onToggle={() => setOpen(open === s.id ? null : s.id)} onChange={onChange} />)}
+      {overview.sources.some(s => s.kind === 'MemberList' || s.kind === 'ApplicationForms') && <RecognitionCard onChange={() => setStatusVersion(v => v + 1)} />}
+      {overview.sources.map(s => <SourceCard key={s.id} source={s} overview={overview} open={open === s.id} onToggle={() => setOpen(open === s.id ? null : s.id)} onChange={onChange} statusVersion={statusVersion} />)}
     </>
   )
 }
 
-function SourceCard({ source: s, overview, open, onToggle, onChange }: { source: Source; overview: Overview; open: boolean; onToggle: () => void; onChange: () => void }) {
+function SourceCard({ source: s, overview, open, onToggle, onChange, statusVersion }: { source: Source; overview: Overview; open: boolean; onToggle: () => void; onChange: () => void; statusVersion: number }) {
   const [run, error, busy] = useAction(onChange)
   return (
     <Card title={s.name} actions={s.kind !== 'Completion' && <button className="secondary" aria-expanded={open} onClick={onToggle}>{open ? 'Schließen' : s.lastImportAt ? 'Neue Datei importieren' : 'Importieren'}</button>}>
@@ -47,7 +48,7 @@ function SourceCard({ source: s, overview, open, onToggle, onChange }: { source:
       {open && (s.kind === 'BankStatement'
         ? <><BankImport source={s} overview={overview} onDone={onChange} /><h3>Oder als Datei</h3><FileImport source={s} overview={overview} onDone={onChange} /></>
         : <FileImport source={s} overview={overview} onDone={onChange} />)}
-      {(s.kind === 'MemberList' || s.kind === 'ApplicationForms') && <SourceImages source={s} />}
+      {(s.kind === 'MemberList' || s.kind === 'ApplicationForms') && <SourceImages source={s} statusVersion={statusVersion} />}
       <button className="link" disabled={busy} onClick={() => {
         if (confirm(`Quelle „${s.name}“ mit allen Einträgen löschen? Personen, die nur hier vorkommen, verschwinden samt Notizen.`)) void run(() => api.del(`${base}/sources/${s.id}`))
       }}>Quelle löschen</button>

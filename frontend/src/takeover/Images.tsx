@@ -13,16 +13,18 @@ const empty = (): Row => Object.fromEntries(recognisedFields.map(f => [f, '']))
 const fromResult = (r: RecognisedRow): Row => Object.fromEntries(recognisedFields.map(f => [f, r[key(f)] ?? '']))
 
 /** UC-T-05 status of the optional recognition: where pictures would go, what is missing, and the switch. */
-export function RecognitionCard() {
+export function RecognitionCard({ onChange }: { onChange: () => void }) {
   const [status, error, reload] = useLoad(() => api.get<RecognitionStatus>('/api/recognition'))
-  const [run, actionError, busy] = useAction(reload)
+  const [run, actionError, busy] = useAction(() => { reload(); onChange() })
   if (!status) return <ErrorBox error={error} />
   return (
     <Card title="Bilder lesen lassen (KI, optional)">
       <p>Fotos von Papierlisten und Formularen kannst du von Hand abtippen oder von einem KI-Dienst als Vorschlag lesen lassen. Tabellen und Dateien (Excel, CSV) liest die App immer selbst und sendet sie nie.</p>
       <p><strong>Zustand: </strong><Badge tone={status.active ? 'ok' : 'neutral'}>{status.active ? 'an' : 'aus'}</Badge>{' '}
         Schlüssel auf dem Server: <strong>{status.keyConfigured ? 'eingerichtet' : 'nicht eingerichtet'}</strong></p>
-      {!status.active && status.missing.length > 0 && <p className="muted">Es fehlt: {status.missing.join(', ')}. Den Eintrag und die Freigabe machst du unter <Link to="/datenschutz">Datenschutz</Link>, Dienstleister.</p>}
+      {!status.active && status.missing.length > 0 && <><p className="muted">Damit die Erkennung angeboten wird, fehlt noch:</p>
+        <ul className="muted">{status.missing.map(m => <li key={m}>{m.replace(/\.$/, '')}</li>)}</ul>
+        <p className="muted">Den Eintrag und die Freigabe machst du unter <Link to="/datenschutz">Datenschutz</Link>, Dienstleister.</p></>}
       <p className="muted">Ziel: {status.provider}, {status.country}, Server {status.host}, Modell {status.model}. Heute {status.usage.imagesToday} von {status.usage.dailyImageLimit} Bildern, in diesem Monat {status.usage.costThisMonth.toLocaleString('de-AT', { maximumFractionDigits: 4 })} von {status.usage.monthlyCostLimit.toLocaleString('de-AT')} US-Dollar.</p>
       {status.enabled
         ? <button className="secondary" disabled={busy} onClick={() => void run(() => api.put('/api/recognition/enabled', { enabled: false }))}>Ausschalten</button>
@@ -33,9 +35,9 @@ export function RecognitionCard() {
 }
 
 /** The pictures of one source: shown, optionally released one by one or as a marked batch, and entered by a person. */
-export function SourceImages({ source }: { source: Source }) {
+export function SourceImages({ source, statusVersion }: { source: Source; statusVersion: number }) {
   const [jobs, error, reload] = useLoad(() => api.get<ImageJob[]>(`${base}/sources/${source.id}/images`), [source.id])
-  const [status, , reloadStatus] = useLoad(() => api.get<RecognitionStatus>('/api/recognition'))
+  const [status, , reloadStatus] = useLoad(() => api.get<RecognitionStatus>('/api/recognition'), [statusVersion])
   const [marked, setMarked] = useState<string[]>([])
   const [seen, setSeen] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
