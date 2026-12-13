@@ -543,4 +543,313 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.True(await app.DbAsync(db => db.AuditEntries.AnyAsync(a => a.Entity == nameof(ArchiveScan))));
         Assert.Null(await app.DbAsync(db => AuditChain.FirstBrokenAsync(db)));
     }
+
+    // --- Documents of other people, taken-over resolutions and anonymisation ---
+
+    private const string Bill = "Rechnung Nr. 4711\nBaumarkt Muster\nRechnungsdatum 03.12.2026\nSumme EUR 12,90\nMwSt 20%";
+    private const string ApplicationPage = "Aufnahmeantrag Anna Musterfrau\nHiermit beantrage ich die Aufnahme. Geburtsdatum 01.01.1980 Testgasse 5";
+
+    private static string AllText(byte[] pdf)
+    {
+        using var d = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        return string.Join("\n", d.GetPages().Select(p => p.Text));
+    }
+
+    private static async Task<Member> LeftMemberAsync(App app)
+    {
+        var anna = Person(1, "Anna", "Musterfrau", MemberStatus.Left);
+        anna.ExitDate = new DateOnly(2024, 1, 1);
+        await app.DbAsync(async db => { db.Members.Add(anna); await db.SaveChangesAsync(); return 0; });
+        return anna;
+    }
+
+    private static async Task AnonymiseAsync(App app, Guid member)
+    {
+        app.Clock.Now = new DateTimeOffset(2027, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        await app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync());
+        Assert.NotNull(await app.DbAsync(db => db.Members.Where(m => m.Id == member).Select(m => m.AnonymisedAt).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task A_receipt_made_from_one_page_holds_only_that_page()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Equal(2, docs.Count);
+        var scan = docs[0].GetProperty("scanId").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.RawAsync(HttpMethod.Get, $"/archive/scans/{scan}/file", null, "kassier")).StatusCode);
+        var filed = await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[0].GetProperty("id").GetGuid()}/file", new { type = "Receipt", title = "Beleg", date = "2026-12-03", amount = 12.90, supplier = "Baumarkt" });
+        var r = await app.RawAsync(HttpMethod.Get, $"/receipts/{filed.GetProperty("receiptId").GetGuid()}/file", null, "kassier");
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.DoesNotContain("Aufnahmeantrag", AllText(await r.Content.ReadAsByteArrayAsync()));
+    }
+
+    [Fact]
+    public async Task The_application_of_an_anonymised_member_is_gone_from_every_stored_file()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(Bill, ApplicationPage));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[0].GetProperty("id").GetGuid()}/file", new { type = "Receipt", title = "Beleg", date = "2026-12-03", amount = 12.90, supplier = "Baumarkt" });
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[1].GetProperty("id").GetGuid()}/file", new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        await AnonymiseAsync(app, anna.Id);
+        var left = Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories).Where(f => AllText(File.ReadAllBytes(f)).Contains("Aufnahmeantrag Anna")).Select(f => Path.GetRelativePath(app.Root, f)).ToList();
+        Assert.True(left.Count == 0, string.Join(" | ", left));
+    }
+
+    [Fact]
+    public async Task Title_and_file_name_of_a_filed_letter_lose_the_name_of_an_anonymised_member()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make("Betreff: Austritt von Anna Musterfrau\nSehr geehrte Damen und Herren,\nmit freundlichen Grüßen\nam 01.02.2020"), "Musterfrau-Austritt.pdf");
+        await app.ProcessAllAsync();
+        var id = (await app.DocsAsync(batch)).Single().GetProperty("id").GetGuid();
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Letter", title = "Austritt Anna Musterfrau", date = "2020-02-01", personIds = new[] { anna.Id } });
+        await AnonymiseAsync(app, anna.Id);
+        var d = await app.CallAsync(HttpMethod.Get, $"/archive/documents/{id}");
+        Assert.Equal("Anonymisiert", d.GetProperty("title").GetString());
+        Assert.DoesNotContain("Musterfrau", d.GetRawText());
+    }
+
+    [Fact]
+    public async Task Titles_of_contracts_and_shared_applications_lose_the_name()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var bert = Person(2, "Bert", "Beispiel");
+        await app.DbAsync(async db => { db.Members.Add(bert); await db.SaveChangesAsync(); return 0; });
+        var a = await OneDocAsync(app, await app.BatchAsync("a"), TestPdf.Make("Zettel eins ohne Art und Hinweis"));
+        var b = await OneDocAsync(app, await app.BatchAsync("b"), TestPdf.Make("Zettel zwei ohne Art und Hinweis"));
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{a}/file", new { type = "Application", title = "Familienantrag Anna Musterfrau", personIds = new[] { anna.Id, bert.Id } });
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{b}/file", new { type = "Contract", title = "Leihvertrag Anna Musterfrau", date = "2020-01-01", personIds = new[] { anna.Id } });
+        await AnonymiseAsync(app, anna.Id);
+        var titles = await app.DbAsync(db => db.ArchiveDocuments.Select(x => x.Title).ToListAsync());
+        Assert.True(titles.All(t => !t!.Contains("Musterfrau")), string.Join(" | ", titles));
+    }
+
+    [Fact]
+    public async Task An_undecided_document_of_an_anonymised_member_loses_its_recognised_text()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var id = await OneDocAsync(app, await app.BatchAsync(), TestPdf.Make(ApplicationPage));
+        Assert.Contains(anna.Id, (await app.DbAsync(db => db.ArchiveDocuments.AsNoTracking().SingleAsync(d => d.Id == id))).SuggestedPersonIds);
+        await AnonymiseAsync(app, anna.Id);
+        // Years later, after every daily job.
+        app.Clock.Now = new DateTimeOffset(2040, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        await app.ScopeAsync(s => s.GetServices<Vereinsmeier.Api.Applications.IDailyMemberJob>().Single(j => j.Name == "archive-retention").RunAsync());
+        var text = string.Concat(await app.DbAsync(db => db.ArchivePages.Select(p => p.Text).ToListAsync())) + string.Concat(await app.DbAsync(db => db.ArchiveDocuments.Select(p => p.SuggestedTitle).ToListAsync()));
+        Assert.DoesNotContain("Musterfrau", text);
+    }
+
+    [Fact]
+    public async Task A_taken_over_resolution_cannot_admit_or_expel_somebody_today()
+    {
+        await using var app = new App(pg);
+        var applicant = Person(1, "Carl", "Bewerber", MemberStatus.Applied);
+        (applicant.Number, applicant.EntryDate) = (null, null);
+        var member = Person(2, "Dora", "Aktiv");
+        member.EntryDate = new DateOnly(2010, 1, 1);
+        await app.DbAsync(async db => { db.Members.AddRange(applicant, member); await db.SaveChangesAsync(); return 0; });
+        // Any sheet of paper, filed by one person, without votes, quorum or conflict check.
+        var id = await OneDocAsync(app, await app.BatchAsync(), TestPdf.Make("Einkaufszettel Brot und Butter"));
+        var filed = await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Resolution", body = "Praesidium", title = "Irgendetwas", date = "2019-03-14" });
+        var resolution = filed.GetProperty("resolutionId").GetGuid();
+
+        var admit = await app.RawAsync(HttpMethod.Post, $"/members/{applicant.Id}/admit", new { resolutionId = resolution, type = "Ordinary" });
+        var exit = await app.RawAsync(HttpMethod.Post, $"/members/{member.Id}/exit", new { reason = "Expelled", date = "2019-03-14", resolutionId = resolution });
+        var result = await app.DbAsync(db => db.Members.AsNoTracking().OrderBy(m => m.LastName).Select(m => $"{m.LastName}: {m.Status} entry {m.EntryDate} exit {m.ExitDate}").ToListAsync());
+        Assert.True(admit.StatusCode == HttpStatusCode.UnprocessableEntity && exit.StatusCode == HttpStatusCode.UnprocessableEntity, $"admit {admit.StatusCode}, exit {exit.StatusCode}; {string.Join(" | ", result)}");
+    }
+
+    [Fact]
+    public async Task Numbers_outside_the_lists_are_refused()
+    {
+        await using var app = new App(pg);
+        var a = await OneDocAsync(app, await app.BatchAsync("a"), TestPdf.Make("Zettel eins ohne Art und Hinweis"));
+        var b = await OneDocAsync(app, await app.BatchAsync("b"), TestPdf.Make("Zettel zwei ohne Art und Hinweis"));
+        var r1 = await app.RawAsync(HttpMethod.Post, $"/archive/documents/{a}/file", new { type = 99, title = "x" });
+        var r2 = await app.RawAsync(HttpMethod.Post, $"/archive/documents/{b}/file", new { type = "Resolution", body = 99, outcome = 77, date = "2019-01-01", title = "x" });
+        Assert.True(!r1.IsSuccessStatusCode && !r2.IsSuccessStatusCode, $"{r1.StatusCode} {await r1.Content.ReadAsStringAsync()} | {r2.StatusCode} {await r2.Content.ReadAsStringAsync()}");
+    }
+
+    [Fact]
+    public async Task The_file_name_stays_out_of_the_audit_log_when_filed_as_receipt()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(Bill), "Spende-Ottilie-Quellenfrei.pdf");
+        await app.ProcessAllAsync();
+        var id = (await app.DocsAsync(batch)).Single().GetProperty("id").GetGuid();
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Receipt", title = "Beleg", date = "2026-12-03", amount = 12.90, supplier = "Baumarkt" });
+        var rows = await app.DbAsync(db => db.AuditEntries.Where(a => a.Changes.Contains("Quellenfrei")).Select(a => a.Entity).ToListAsync());
+        Assert.True(rows.Count == 0, string.Join(",", rows));
+    }
+
+    [Fact]
+    public async Task Anonymising_while_the_last_open_page_is_discarded_leaves_no_file()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(ApplicationPage, "", "Zettel ohne Art und Hinweis"));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Equal(2, docs.Count);
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[0].GetProperty("id").GetGuid()}/file", new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        app.Clock.Now = new DateTimeOffset(2027, 1, 20, 10, 0, 0, TimeSpan.Zero);
+        // The audit lock is held, so both have read before either one writes.
+        var connection = app.Factory.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["ConnectionStrings:Db"]!;
+        await using var gate = new Npgsql.NpgsqlConnection(connection);
+        await gate.OpenAsync();
+        await using var tx = await gate.BeginTransactionAsync();
+        await new Npgsql.NpgsqlCommand("SELECT pg_advisory_xact_lock(7300802)", gate, tx).ExecuteNonQueryAsync();
+        var discard = Task.Run(() => app.RawAsync(HttpMethod.Post, $"/archive/documents/{docs[1].GetProperty("id").GetGuid()}/discard"));
+        var anonymise = Task.Run(() => app.ScopeAsync(s => s.GetRequiredService<RetentionService>().RunAsync()));
+        await Task.Delay(3000);
+        await tx.CommitAsync();
+        Assert.True((await discard).IsSuccessStatusCode);
+        await anonymise;
+        Assert.NotNull(await app.DbAsync(db => db.Members.Where(m => m.Id == anna.Id).Select(m => m.AnonymisedAt).SingleAsync()));
+        var states = await app.DbAsync(db => db.ArchiveDocuments.Select(d => d.Status.ToString()).ToListAsync());
+        var files = Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories);
+        Assert.True(files.Length == 0, $"{files.Length} file(s), documents: {string.Join(",", states)}");
+    }
+
+    // --- Concurrency and downloads ---
+
+    [Fact]
+    public async Task Parallel_filing_splitting_and_discarding_give_one_decision_and_gapless_numbers()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        await app.UploadAsync(batch, TestPdf.Make(Enumerable.Range(1, 12).Select(i => i % 2 == 1 ? $"Beschluss Nr. {i}\nDatum: 14.03.2019\nDas Praesidium beschliesst einstimmig." : "Seite 2\nText der Fortsetzung").ToArray()));
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        Assert.Equal(6, docs.Count);
+        var all = new List<Task<HttpResponseMessage>>();
+        foreach (var d in docs)
+        {
+            var url = $"/archive/documents/{d.GetProperty("id").GetGuid()}";
+            var body = new { type = "Resolution", body = "Praesidium", title = "T", date = "2019-03-14" };
+            all.Add(app.RawAsync(HttpMethod.Post, url + "/file", body));
+            all.Add(app.RawAsync(HttpMethod.Post, url + "/split", new { page = d.GetProperty("lastPage").GetInt32() }));
+            all.Add(app.RawAsync(HttpMethod.Post, url + "/file", body));
+            all.Add(app.RawAsync(HttpMethod.Post, url + "/join"));
+            all.Add(app.RawAsync(HttpMethod.Post, url + "/discard"));
+        }
+        var results = await Task.WhenAll(all);
+        Assert.DoesNotContain(results, r => (int)r.StatusCode >= 500);
+        var numbers = await app.DbAsync(db => db.Resolutions.OrderBy(r => r.Number).Select(r => r.Number).ToListAsync());
+        Assert.Equal(Enumerable.Range(1, numbers.Count), numbers);
+        var ranges = await app.DbAsync(db => db.ArchiveDocuments.OrderBy(d => d.FirstPage).Select(d => new { d.FirstPage, d.LastPage, d.Status, d.ResolutionId }).ToListAsync());
+        for (var i = 1; i < ranges.Count; i++) Assert.True(ranges[i].FirstPage > ranges[i - 1].LastPage, "overlap");
+        Assert.Equal(numbers.Count, ranges.Count(r => r.ResolutionId != null));
+        Assert.All(ranges.Where(r => r.Status == DocumentStatus.Filed), r => Assert.NotNull(r.ResolutionId));
+    }
+
+    [Fact]
+    public async Task A_file_that_looks_like_a_web_page_is_served_as_a_download_that_runs_nothing()
+    {
+        await using var app = new App(pg);
+        var batch = await app.BatchAsync();
+        var id = await app.UploadAsync(batch, [.. "<html><script>alert(1)</script>\n%PDF-1.4\n"u8], "seite.html");
+        var r = await app.RawAsync(HttpMethod.Get, $"/archive/scans/{id}/file");
+        Assert.Equal("application/pdf", r.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", r.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("nosniff", r.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Contains("default-src 'none'", r.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.UploadRawAsync(batch, [.. "<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>"u8], "a.svg")).StatusCode);
+        foreach (var role in new[] { "kassier", "rechnungspruefer", "mitglied", "schriftfuehrer" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await app.RawAsync(HttpMethod.Get, $"/archive/scans/{id}/file", null, role)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Taken_over_resolutions_are_listed_only_where_an_old_decision_is_the_source()
+    {
+        await using var app = new App(pg);
+        var id = await OneDocAsync(app, await app.BatchAsync(), TestPdf.Make("Einkaufszettel Brot und Butter"));
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Resolution", body = "Praesidium", title = "Alt", date = "2019-03-14" });
+        Assert.Equal(0, (await app.CallAsync(HttpMethod.Get, "/resolutions")).GetArrayLength());
+        Assert.Equal(1, (await app.CallAsync(HttpMethod.Get, "/resolutions?historic=true")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_taken_over_resolution_cannot_be_the_reason_for_a_booking_or_a_change_of_type()
+    {
+        await using var app = new App(pg);
+        var member = Person(1, "Dora", "Aktiv");
+        member.EntryDate = new DateOnly(2010, 1, 1);
+        await app.DbAsync(async db => { db.Members.Add(member); await db.SaveChangesAsync(); return 0; });
+        var id = await OneDocAsync(app, await app.BatchAsync(), TestPdf.Make("Einkaufszettel Brot und Butter"));
+        var resolution = (await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Resolution", body = "Praesidium", title = "Alt", date = "2019-03-14" })).GetProperty("resolutionId").GetGuid();
+        var change = await app.RawAsync(HttpMethod.Post, $"/members/{member.Id}/type", new { type = "Supporting", resolutionId = resolution });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, change.StatusCode);
+        var link = await app.RawAsync(HttpMethod.Put, $"/resolutions/{resolution}/links", new { memberIds = Array.Empty<Guid>(), cashEntryIds = new[] { Guid.NewGuid() } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, link.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_page_that_cannot_be_removed_is_an_open_task_that_is_never_silent_and_is_done_later()
+    {
+        await using var app = new App(pg);
+        var anna = await LeftMemberAsync(app);
+        var batch = await app.BatchAsync();
+        var pdf = TestPdf.Make(Bill, ApplicationPage);
+        var scan = await app.UploadAsync(batch, pdf);
+        await app.ProcessAllAsync();
+        var docs = await app.DocsAsync(batch);
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[0].GetProperty("id").GetGuid()}/file", new { type = "Other", title = "Zettel" });
+        await app.CallAsync(HttpMethod.Post, $"/archive/documents/{docs[1].GetProperty("id").GetGuid()}/file", new { type = "Application", title = "Antrag", personIds = new[] { anna.Id } });
+        var path = Path.Combine(app.Root, (await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync(s => s.Id == scan))).StorageKey);
+        await File.WriteAllBytesAsync(path, [.. "%PDF-1.4\nbroken"u8]);
+
+        await AnonymiseAsync(app, anna.Id);
+        var overview = await app.CallAsync(HttpMethod.Get, "/archive");
+        Assert.Equal(1, overview.GetProperty("removalsOpen").GetInt32());
+        var doc = await app.CallAsync(HttpMethod.Get, $"/archive/documents/{docs[1].GetProperty("id").GetGuid()}");
+        Assert.True(doc.GetProperty("removalPending").GetBoolean());
+        Assert.Equal("Anonymisiert", doc.GetProperty("title").GetString());
+        Assert.Equal(0, (await app.CallAsync(HttpMethod.Post, "/archive/removals/retry")).GetProperty("done").GetInt32());
+
+        await File.WriteAllBytesAsync(path, pdf);
+        var retried = await app.CallAsync(HttpMethod.Post, "/archive/removals/retry");
+        Assert.Equal(1, retried.GetProperty("done").GetInt32());
+        Assert.Equal(0, retried.GetProperty("open").GetInt32());
+        var files = Directory.GetFiles(app.Root, "*.pdf", SearchOption.AllDirectories).Where(f => AllText(File.ReadAllBytes(f)).Contains("Aufnahmeantrag")).ToList();
+        Assert.Empty(files);
+        var reduced = await app.DbAsync(db => db.ArchiveScans.AsNoTracking().SingleAsync());
+        Assert.NotNull(reduced.ReducedAt);
+        Assert.Equal(1, reduced.PageCount);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(Path.Combine(app.Root, reduced.StorageKey)))).ToLowerInvariant(), reduced.Sha256);
+        Assert.Equal((1, 1), await app.DbAsync(async db => { var d = await db.ArchiveDocuments.AsNoTracking().SingleAsync(); return (d.FirstPage, d.LastPage); }));
+    }
+
+    [Fact]
+    public async Task Batches_that_wait_for_long_are_reminded_of_once_and_nothing_is_deleted()
+    {
+        await using var app = new App(pg, ("Club:Archive:OpenReminderDays", "30"));
+        var boss = Person(1, "Paula", "Praesident");
+        boss.PraesidiumFunction = "Präsident";
+        await app.DbAsync(async db => { db.Members.Add(boss); await db.SaveChangesAsync(); return 0; });
+        await OneDocAsync(app, await app.BatchAsync(), TestPdf.Make("Zettel ohne Art und Hinweis"));
+        async Task<int> RunAsync() { await app.ScopeAsync(s => s.GetServices<Vereinsmeier.Api.Applications.IDailyMemberJob>().Single(j => j.Name == "archive-retention").RunAsync()); return await app.DbAsync(db => db.SentMails.CountAsync(m => m.Kind == "archive-open-reminder")); }
+        app.Clock.Now = Start.AddDays(20);
+        Assert.Equal(0, await RunAsync());
+        app.Clock.Now = Start.AddDays(31);
+        Assert.Equal(1, await RunAsync());
+        Assert.Equal(1, await RunAsync());
+        Assert.Equal(1, (await app.CallAsync(HttpMethod.Get, "/archive")).GetProperty("batches")[0].GetProperty("waitingTooLong").GetInt32());
+        Assert.Equal(1, await app.DbAsync(db => db.ArchiveDocuments.CountAsync()));
+        var mail = await app.DbAsync(db => db.SentMails.Where(m => m.Kind == "archive-open-reminder").Select(m => m.Subject).SingleAsync());
+        Assert.DoesNotContain("Ordner", mail);
+    }
 }

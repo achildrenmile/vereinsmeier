@@ -26,6 +26,8 @@ public sealed class ArchiveOptions
     /// <summary>Tries per scan; after that it is marked as failed and waits for a person.</summary>
     public int MaxAttempts { get; set; } = 3;
     public int PollSeconds { get; set; } = 5;
+    /// <summary>Undecided documents have no time limit, but a batch that waits longer than this many days is reminded of. Nothing is deleted without a person.</summary>
+    public int OpenReminderDays { get; set; } = 30;
 
     /// <summary>Points a type needs, and the lead over the next one, before a suggestion counts as clear (see ArchiveRules).</summary>
     public int ClearScore { get; set; } = 4;
@@ -96,6 +98,8 @@ public sealed class ArchiveScan : IAudited
     public DateTimeOffset UploadedAt { get; set; }
     public string UploadedBy { get; set; } = "";
     public DateTimeOffset? ProcessedAt { get; set; }
+    /// <summary>Set when pages were removed from the stored file (anonymisation of a person); the hash then differs from the upload. Without names.</summary>
+    public DateTimeOffset? ReducedAt { get; set; }
 }
 
 public static class ScanFailure
@@ -161,6 +165,8 @@ public sealed class ArchiveDocument : IAudited
     public Guid? ResolutionId { get; set; }
     public Guid? ReceiptId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>The person of this document was anonymised and its pages still have to be removed from the stored file: an open task for the Präsidium.</summary>
+    public bool RemovalPending { get; set; }
 }
 
 public static class Unclear
@@ -170,6 +176,7 @@ public static class Unclear
     public const string NoDate = "no-date";
     public const string ManyDates = "many-dates";
     public const string NoText = "no-text";
+    public const string PersonRemoved = "person-removed";
 
     public static string Text(string? code) => code switch
     {
@@ -178,6 +185,7 @@ public static class Unclear
         NoDate => "Es wurde kein Datum erkannt.",
         ManyDates => "Es stehen mehrere Daten oben auf der Seite.",
         NoText => "Es wurde kein Text erkannt.",
+        PersonRemoved => "Eine genannte Person wurde anonymisiert, der erkannte Text dieser Seiten wurde gelöscht.",
         null => "",
         _ => "Bitte prüfen.",
     };

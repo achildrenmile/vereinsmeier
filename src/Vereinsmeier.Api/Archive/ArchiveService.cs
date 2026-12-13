@@ -91,7 +91,8 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
     }
 
     /// <summary>Removes a scan nobody filed from: the pending documents, the recognised text and the file.</summary>
-    public async Task DeleteScanAsync(Guid scanId, CancellationToken ct = default)
+    /// <param name="withDocuments">Only for a scan whose pages of an anonymised person could not be removed: the whole file goes with all its documents.</param>
+    public async Task DeleteScanAsync(Guid scanId, bool withDocuments = false, CancellationToken ct = default)
     {
         string key;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
@@ -99,7 +100,8 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
             await ArchiveModel.LockAsync(db, ct);
             var scan = await db.ArchiveScans.FirstOrDefaultAsync(s => s.Id == scanId, ct) ?? throw Refused("Datei nicht gefunden.");
             if (scan.Status == ScanStatus.Processing) throw Refused("Die Datei wird gerade gelesen. Bitte gleich noch einmal versuchen.");
-            if (await db.ArchiveDocuments.AnyAsync(d => d.ScanId == scanId && d.Status == DocumentStatus.Filed, ct))
+            var pending = await db.ArchiveDocuments.AnyAsync(d => d.ScanId == scanId && d.RemovalPending, ct);
+            if (await db.ArchiveDocuments.AnyAsync(d => d.ScanId == scanId && d.Status == DocumentStatus.Filed, ct) && !(withDocuments && pending))
                 throw Refused("Aus dieser Datei sind schon Unterlagen abgelegt. Das Original bleibt erhalten.");
             key = scan.StorageKey;
             await RemoveScanAsync(scan, ct);
@@ -186,6 +188,8 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
     public async Task<ArchiveDocument> FileAsync(Guid id, FileInput input, CancellationToken ct = default)
     {
         var type = input.Type ?? throw Refused("Bitte die Art der Unterlage wählen.");
+        // A number outside the lists would be stored as it is: only the known values count.
+        if (!Enum.IsDefined(type) || input.Body is { } b && !Enum.IsDefined(b) || input.Outcome is { } o && !Enum.IsDefined(o)) throw Refused("Ungültige Angabe.");
         var title = ReceiptFiles.Line(input.Title, MaxTitle) ?? throw Refused("Bitte einen Titel eingeben.");
         var today = ClubTime.Today(clock);
         InputRules.RequireDate(input.Date, "Datum");
@@ -305,23 +309,24 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         var category = ReceiptFiles.Line(input.Category, 100);
         var closed = await db.FiscalYears.AnyAsync(f => f.Year == date.Year, ct);
 
-        var whole = doc.FirstPage == 1 && doc.LastPage == Math.Max(1, scan.PageCount);
-        var hash = whole ? scan.Sha256
-            : Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes($"{scan.Sha256}:{doc.FirstPage}-{doc.LastPage}"))).ToLowerInvariant();
+        // Only the pages of this document go to the receipts: the Kassier must not read the other documents of the same scan.
+        var (bytes, contentType) = await PagesOfAsync(doc, scan, ct);
+        var hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         if (await db.Receipts.AnyAsync(r => r.Sha256 == hash, ct)) throw Refused("Dieser Beleg ist schon im Belegeingang oder abgelegt.");
 
         var now = clock.GetUtcNow();
-        var ext = ReceiptFiles.Extension(scan.ContentType);
-        var fileName = ReceiptFiles.Name(scan.FileName, scan.ContentType);
+        var ext = ReceiptFiles.Extension(contentType);
+        // A neutral name: the name of the scan file may hold names of people.
+        var fileName = "Papierarchiv" + ext;
         var receipt = new Receipt
         {
-            Sha256 = hash, OriginalFileName = fileName, ContentType = scan.ContentType, Size = scan.Size, Source = ReceiptSource.Upload,
+            Sha256 = hash, OriginalFileName = fileName, ContentType = contentType, Size = bytes.Length, Source = ReceiptSource.Upload,
             Sender = null, ReceivedAt = now, Note = $"Papierarchiv, Seite {doc.FirstPage}–{doc.LastPage}",
         };
         string key;
         if (closed)
         {
-            key = await CopyAsync(scan, "archive/", ReceiptRules.FiledName(date, supplier, amount, fileName), ct);
+            key = await SaveCopyAsync(bytes, "archive/", ReceiptRules.FiledName(date, supplier, amount, fileName), ct);
             receipt.StorageKey = key;
             receipt.FiledName = key["archive/".Length..];
             receipt.Status = ReceiptStatus.Confirmed;
@@ -333,7 +338,7 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         }
         else
         {
-            key = await CopyAsync(scan, "inbox/" + now.ToString("yyyy-MM") + "/", $"{hash}-{Guid.NewGuid():N}{ext}", ct);
+            key = await SaveCopyAsync(bytes, "inbox/" + now.ToString("yyyy-MM") + "/", $"{hash}-{Guid.NewGuid():N}{ext}", ct);
             receipt.StorageKey = key;
             receipt.SuggestedDate = date;
             receipt.SuggestedAmount = amount;
@@ -343,9 +348,35 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
         return (receipt.Id, key);
     }
 
-    private async Task<string> CopyAsync(ArchiveScan scan, string folder, string name, CancellationToken ct)
+    /// <summary>
+    /// The content of exactly the pages of this document. A whole file (or a picture, which is one page) is taken as it is; for a
+    /// part of a PDF a new file is made. If that is not possible the document is refused and the person is told what to do.
+    /// </summary>
+    private async Task<(byte[] Bytes, string ContentType)> PagesOfAsync(ArchiveDocument doc, ArchiveScan scan, CancellationToken ct)
     {
         await using var source = await store.OpenAsync(scan.StorageKey, ct) ?? throw Refused("Die Datei zu diesem Scan fehlt im Speicher.");
+        using var memory = new MemoryStream();
+        await source.CopyToAsync(memory, ct);
+        var bytes = memory.ToArray();
+        var whole = doc.FirstPage == 1 && doc.LastPage == Math.Max(1, scan.PageCount);
+        if (whole) return (bytes, scan.ContentType);
+        if (scan.ContentType != "application/pdf") throw Refused(NotCut);
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, Options.ScanTimeoutMinutes)));
+            return (await ArchivePdf.KeepPagesAsync(bytes, Enumerable.Range(doc.FirstPage, doc.LastPage - doc.FirstPage + 1).ToArray(), limit.Token), "application/pdf");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            throw Refused(NotCut);
+        }
+    }
+
+    private const string NotCut = "Die Seiten dieses Belegs lassen sich nicht aus der Datei herauslösen. Bitte scanne den Beleg einzeln ein oder lege ihn im Belegeingang ab.";
+
+    private async Task<string> SaveCopyAsync(byte[] content, string folder, string name, CancellationToken ct)
+    {
         for (var i = 1; ; i++)
         {
             var target = folder + (i == 1 ? name : Path.ChangeExtension(name, null) + $"_{i}" + Path.GetExtension(name));
@@ -354,10 +385,9 @@ public sealed class ArchiveService(VereinsDb db, IFileStore store, TimeProvider 
                 await existing.DisposeAsync();
                 continue;
             }
-            source.Position = 0;
             try
             {
-                await store.SaveAsync(target, source, ct);
+                await store.SaveAsync(target, new MemoryStream(content), ct);
                 return target;
             }
             catch (IOException)

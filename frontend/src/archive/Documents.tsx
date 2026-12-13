@@ -85,9 +85,11 @@ export function Filed({ onChange }: { onChange: () => void }) {
         <strong>{d.title}</strong> <Badge>{typeText[d.type ?? 'Other']}</Badge>{d.resolutionLabel && <> <Badge tone="neutral">{d.resolutionLabel}</Badge></>}
         <div className="muted">{d.date ? `${date(d.date)}, ` : ''}{d.scanName}, {pages(d)}</div>
         <div className="muted">Aufbewahrung: {d.retainUntil ? <>bis {date(d.retainUntil)}{d.retentionDue && <> <Badge tone="warn">fällig</Badge></>}</> : 'dauerhaft'}</div>
+        {d.removalPending && <div role="status"><Badge tone="bad">Offen</Badge> Die Seiten dieser Unterlage müssen noch aus dem Scan entfernt werden (Person anonymisiert).</div>}
         {d.otherDocuments > 0 && <div className="muted">Der Scan bleibt, solange eines seiner {d.otherDocuments + 1} Dokumente aufbewahrt wird.</div>}
         <div className="row">
           <button className="secondary" onClick={() => void run(() => openFile(`${base}/scans/${d.scanId}/file`))}>Scan ansehen</button>
+          {d.removalPending && <button className="secondary" disabled={busy} onClick={() => { if (confirm('Den ganzen Scan mit allen seinen Unterlagen endgültig löschen?')) void run(() => api.del(`${base}/scans/${d.scanId}?withDocuments=true`)) }}>Scan samt Unterlagen löschen</button>}
           {d.retentionDue && !d.resolutionId && !d.receiptId && <button className="secondary" disabled={busy} onClick={() => { if (confirm('Diese Unterlage endgültig löschen?')) void run(() => api.del(`${base}/documents/${d.id}`)) }}>Löschen</button>}
         </div>
       </li>)}</ul>

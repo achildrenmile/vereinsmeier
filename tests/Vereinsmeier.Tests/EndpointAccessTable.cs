@@ -65,6 +65,7 @@ public static class EndpointAccessTable
         new("/api/archive/documents/{id:guid}/join", "POST", Praesidium),
         new("/api/archive/documents/{id:guid}/split", "POST", Praesidium),
         new("/api/archive/questions", "GET", Praesidium),
+        new("/api/archive/removals/retry", "POST", Praesidium),
         new("/api/archive/scans/{id:guid}", "DELETE", Praesidium),
         new("/api/archive/scans/{id:guid}/file", "GET", Praesidium),
         new("/api/archive/scans/{id:guid}/retry", "POST", Praesidium),

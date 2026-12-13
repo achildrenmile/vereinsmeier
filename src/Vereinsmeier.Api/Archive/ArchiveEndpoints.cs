@@ -19,11 +19,11 @@ public sealed record ScanDto(Guid Id, Guid BatchId, string FileName, string Cont
 public sealed record DocumentDto(Guid Id, Guid ScanId, Guid BatchId, string ScanName, int FirstPage, int LastPage, string Status,
     string SuggestedType, DateOnly? SuggestedDate, string? SuggestedTitle, string[] Reasons, List<ArchiveRef> SuggestedPersons, string? Unclear,
     string? UnclearText, string? Type, DateOnly? Date, string? Title, List<ArchiveRef> Persons, DateTimeOffset? FiledAt, string? FiledBy,
-    DateOnly? RetainUntil, bool RetentionDue, Guid? ResolutionId, string? ResolutionLabel, Guid? ReceiptId, string ScanSha256, int OtherDocuments);
+    DateOnly? RetainUntil, bool RetentionDue, Guid? ResolutionId, string? ResolutionLabel, Guid? ReceiptId, string ScanSha256, int OtherDocuments, bool RemovalPending);
 
-public sealed record BatchDto(Guid Id, string Name, DateTimeOffset CreatedAt, string CreatedBy, int Scans, int Waiting, int Failed, int Questions, int ToConfirm, int Filed);
+public sealed record BatchDto(Guid Id, string Name, DateTimeOffset CreatedAt, string CreatedBy, int Scans, int Waiting, int Failed, int Questions, int ToConfirm, int Filed, int WaitingTooLong);
 
-public sealed record ArchiveOverview(List<BatchDto> Batches, int Questions, int Due, ArchiveLimits Limits);
+public sealed record ArchiveOverview(List<BatchDto> Batches, int Questions, int Due, ArchiveLimits Limits, int RemovalsOpen, int OpenReminderDays);
 public sealed record ArchiveLimits(long MaxFileBytes, int MaxPagesPerScan, int MaxScansPerBatch, int MaxPagesPerBatch, bool TextRecognition);
 
 /// <summary>UC-T-06: the paper archive. Everything is for the Präsidium: applications and letters hold personal data of third parties.</summary>
@@ -59,7 +59,7 @@ public static class ArchiveEndpoints
             await db.ArchiveScans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) is { } scan
                 ? await ReceiptFiles.ServeAsync(new Receipt { StorageKey = scan.StorageKey, OriginalFileName = scan.FileName }, store, ct) : Results.NotFound());
         a.MapPost("/scans/{id:guid}/retry", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.RetryAsync(id, ct)));
-        a.MapDelete("/scans/{id:guid}", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.DeleteScanAsync(id, ct)));
+        a.MapDelete("/scans/{id:guid}", (Guid id, bool? withDocuments, ArchiveService s, CancellationToken ct) => Done(s.DeleteScanAsync(id, withDocuments == true, ct)));
 
         a.MapGet("/questions", (ArchiveQueries q, CancellationToken ct) => q.DocumentsAsync(DocumentStatus.Question, null, null, null, ct));
         a.MapGet("/documents", (ArchiveQueries q, DocumentStatus? status, ArchiveType? type, int? year, string? text, CancellationToken ct) =>
@@ -74,6 +74,9 @@ public static class ArchiveEndpoints
         });
         a.MapPost("/documents/{id:guid}/discard", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.DiscardAsync(id, ct)));
         a.MapDelete("/documents/{id:guid}", (Guid id, ArchiveService s, CancellationToken ct) => Done(s.DeleteDocumentAsync(id, ct)));
+        // The open task after an anonymisation: remove the pages of the person from the stored scans.
+        a.MapPost("/removals/retry", async (VereinsDb db, IFileStore store, TimeProvider clock, CancellationToken ct) =>
+            new { done = await ArchivePersonalData.RetryPendingAsync(db, store, clock, ct), open = await ArchivePersonalData.OpenTasksAsync(db, ct) });
         return api;
     }
 
@@ -90,21 +93,23 @@ public sealed class ArchiveQueries(VereinsDb db, IOptions<ClubOptions> club, IOp
     public async Task<ArchiveOverview> OverviewAsync(CancellationToken ct)
     {
         var scans = await db.ArchiveScans.AsNoTracking().Select(s => new { s.Id, s.BatchId, s.Status }).ToListAsync(ct);
-        var docs = await db.ArchiveDocuments.AsNoTracking().Select(d => new { d.ScanId, d.Status }).ToListAsync(ct);
+        var docs = await db.ArchiveDocuments.AsNoTracking().Select(d => new { d.ScanId, d.Status, d.CreatedAt }).ToListAsync(ct);
         var byScan = scans.ToDictionary(s => s.Id, s => s.BatchId);
         var batches = await db.ArchiveBatches.AsNoTracking().OrderByDescending(b => b.CreatedAt).ToListAsync(ct);
         var today = ClubTime.Today(clock);
         var o = club.Value.Archive;
+        var late = ClubTime.StartOfDay(today.AddDays(-Math.Max(1, o.OpenReminderDays)));
         return new(batches.Select(b =>
         {
             var mine = scans.Where(s => s.BatchId == b.Id).ToList();
             var its = docs.Where(d => byScan[d.ScanId] == b.Id).ToList();
             return new BatchDto(b.Id, b.Name, b.CreatedAt, b.CreatedBy, mine.Count, mine.Count(s => s.Status is ScanStatus.Queued or ScanStatus.Processing),
                 mine.Count(s => s.Status == ScanStatus.Failed), its.Count(d => d.Status == DocumentStatus.Question), its.Count(d => d.Status == DocumentStatus.Suggested),
-                its.Count(d => d.Status == DocumentStatus.Filed));
+                its.Count(d => d.Status == DocumentStatus.Filed), its.Count(d => d.Status is DocumentStatus.Question or DocumentStatus.Suggested && d.CreatedAt < late));
         }).ToList(), docs.Count(d => d.Status == DocumentStatus.Question),
             await db.ArchiveDocuments.CountAsync(d => d.Status == DocumentStatus.Filed && d.RetainUntil != null && d.RetainUntil <= today, ct),
-            new(o.MaxFileBytes, o.MaxPagesPerScan, o.MaxScansPerBatch, o.MaxPagesPerBatch, ocr.Value.Enabled));
+            new(o.MaxFileBytes, o.MaxPagesPerScan, o.MaxScansPerBatch, o.MaxPagesPerBatch, ocr.Value.Enabled),
+            await db.ArchiveDocuments.CountAsync(d => d.RemovalPending, ct), Math.Max(1, o.OpenReminderDays));
     }
 
     public async Task<BatchDto> BatchesAsync(ArchiveBatch b, CancellationToken ct) =>
@@ -171,7 +176,7 @@ public sealed class ArchiveQueries(VereinsDb db, IOptions<ClubOptions> club, IOp
             return new DocumentDto(d.Id, d.ScanId, s.BatchId, s.FileName, d.FirstPage, d.LastPage, d.Status.ToString(), d.SuggestedType.ToString(), d.SuggestedDate,
                 d.SuggestedTitle, d.Reasons.Length == 0 ? [] : d.Reasons.Split(", "), d.SuggestedPersonIds.Select(Ref).ToList(), d.UnclearReason, d.UnclearReason is null ? null : Unclear.Text(d.UnclearReason),
                 d.Type?.ToString(), d.Date, d.Title, d.PersonIds.Select(Ref).ToList(), d.FiledAt, d.FiledBy, d.RetainUntil, d.Status == DocumentStatus.Filed && d.RetainUntil <= today,
-                d.ResolutionId, d.ResolutionId is { } r ? labels.GetValueOrDefault(r) : null, d.ReceiptId, s.Sha256, Math.Max(0, ofScan.GetValueOrDefault(d.ScanId) - 1));
+                d.ResolutionId, d.ResolutionId is { } r ? labels.GetValueOrDefault(r) : null, d.ReceiptId, s.Sha256, Math.Max(0, ofScan.GetValueOrDefault(d.ScanId) - 1), d.RemovalPending);
         }).ToList();
     }
 }

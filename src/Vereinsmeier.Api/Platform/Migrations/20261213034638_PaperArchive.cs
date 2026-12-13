@@ -80,7 +80,8 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     failure = table.Column<string>(type: "text", nullable: true),
                     uploaded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     uploaded_by = table.Column<string>(type: "text", nullable: false),
-                    processed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    processed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    reduced_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -117,7 +118,8 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     retain_until = table.Column<DateOnly>(type: "date", nullable: true),
                     resolution_id = table.Column<Guid>(type: "uuid", nullable: true),
                     receipt_id = table.Column<Guid>(type: "uuid", nullable: true),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    removal_pending = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {

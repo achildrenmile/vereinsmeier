@@ -469,6 +469,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("receipt_id");
 
+                    b.Property<bool>("RemovalPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("removal_pending");
+
                     b.Property<Guid?>("ResolutionId")
                         .HasColumnType("uuid")
                         .HasColumnName("resolution_id");
@@ -606,6 +610,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");
+
+                    b.Property<DateTimeOffset?>("ReducedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reduced_at");
 
                     b.Property<string>("Sha256")
                         .IsRequired()

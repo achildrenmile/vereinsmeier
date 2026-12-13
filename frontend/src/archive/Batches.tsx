@@ -20,16 +20,17 @@ export function Batches({ overview, onChange }: { overview: Overview; onChange: 
         </form>
         <ErrorBox error={error} />
       </Card>
-      {overview.batches.map(b => <BatchCard key={b.id} batch={b} open={open === b.id} onToggle={() => setOpen(open === b.id ? null : b.id)} onChange={onChange} />)}
+      {overview.batches.map(b => <BatchCard key={b.id} batch={b} days={overview.openReminderDays} open={open === b.id} onToggle={() => setOpen(open === b.id ? null : b.id)} onChange={onChange} />)}
     </>
   )
 }
 
-function BatchCard({ batch: b, open, onToggle, onChange }: { batch: Batch; open: boolean; onToggle: () => void; onChange: () => void }) {
+function BatchCard({ batch: b, days, open, onToggle, onChange }: { batch: Batch; days: number; open: boolean; onToggle: () => void; onChange: () => void }) {
   const [run, error, busy] = useAction(onChange)
   return (
     <Card title={b.name} actions={<button className="secondary" aria-expanded={open} onClick={onToggle}>{open ? 'Schließen' : 'Öffnen'}</button>}>
       <p className="muted">{b.scans} Dateien{b.waiting > 0 && `, ${b.waiting} warten`}{b.failed > 0 && `, ${b.failed} nicht lesbar`}; {b.questions} Fragen, {b.toConfirm} zu bestätigen, {b.filed} abgelegt. Angelegt am {date(b.createdAt)} von {b.createdBy}.</p>
+      {b.waitingTooLong > 0 && <p role="status"><Badge tone="warn">Wartet</Badge> {b.waitingTooLong} Unterlagen warten seit mehr als {days} Tagen auf eine Entscheidung. Es wird nichts ohne dich abgelegt oder gelöscht.</p>}
       {open && <BatchDetail batch={b} onChange={onChange} />}
       <ErrorBox error={error} />
       {open && <button className="link" disabled={busy} onClick={() => { if (confirm('Den Stapel mit allen noch nicht abgelegten Dateien löschen?')) void run(() => api.del(`${base}/batches/${b.id}`)) }}>Stapel löschen</button>}
