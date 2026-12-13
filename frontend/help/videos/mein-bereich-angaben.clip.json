@@ -1,0 +1,31 @@
+{
+  "id": "mein-bereich-angaben",
+  "title": "Die eigenen Angaben in Mein Bereich ändern",
+  "article": "mein-bereich",
+  "status": "draft",
+  "login": "kassier",
+  "start": "/mein-bereich",
+  "sources": [
+    "src/pages/MyArea.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Unter „Mein Bereich“ siehst du die Angaben, die der Verein von dir hat.",
+      "do": "show",
+      "role": "heading",
+      "name": "Mein Bereich"
+    },
+    {
+      "say": "Ändere zum Beispiel die Telefonnummer.",
+      "do": "fill",
+      "label": "Telefon",
+      "value": "+43 660 1111111"
+    },
+    {
+      "say": "Klicke auf „Speichern“.",
+      "do": "click",
+      "role": "button",
+      "name": "Speichern"
+    }
+  ]
+}

@@ -5,9 +5,11 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { covers, parseArticle, type Article } from '../src/help/article.ts'
 import { references } from '../src/help/markdown.ts'
+import { assetsOf, lengthProblems, validateScript, type ClipScript } from '../src/help/clip.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const helpDir = join(root, 'help')
+const videosDir = join(helpDir, 'videos')
 
 export function routesOf(appSource: string): string[] {
   const routes = [...appSource.matchAll(/<Route\s+path="([^"]+)"/g)].map(m => m[1].replace(/\/\*$/, '') || '/')
@@ -16,8 +18,35 @@ export function routesOf(appSource: string): string[] {
 
 export type Report = { errors: string[]; articles: Article[] }
 
+/** `files`: file name → content of help/videos/*.clip.json; `assets`: names below help/videos/assets; `exists`: whether a path below frontend/ exists. */
+export type ClipInput = { files: Record<string, string>; assets: string[]; exists: (path: string) => boolean }
+
+/** Every clip script is valid and points to an existing article, its source files and uploads exist, ids and playlist positions are unique (UC-H-02). */
+export function checkClips(clips: ClipInput, articleIds: string[]): string[] {
+  const errors: string[] = [], ids = new Map<string, string>(), positions = new Map<string, string>()
+  for (const [name, source] of Object.entries(clips.files)) {
+    const at = `help/videos/${name}`
+    let script: ClipScript
+    try { script = JSON.parse(source) } catch (e) { errors.push(`${at}: not valid JSON (${(e as Error).message}).`); continue }
+    const problems = validateScript(script, name)
+    if (problems.length) { errors.push(...problems.map(p => `${at}: ${p}`)); continue }
+    if (!articleIds.includes(script.article)) errors.push(`${at}: article "${script.article}" does not exist; use the file name of an article in help/ without .md.`)
+    if (ids.has(script.id)) errors.push(`${at}: id ${script.id} is also used by ${ids.get(script.id)}.`)
+    ids.set(script.id, name)
+    if (script.playlist) {
+      const key = `${script.playlist}/${script.order ?? 0}`
+      if (positions.has(key)) errors.push(`${at}: position ${script.order ?? 0} in the playlist ${script.playlist} is also used by ${positions.get(key)}.`)
+      positions.set(key, name)
+    }
+    for (const src of script.sources ?? []) if (!clips.exists(src)) errors.push(`${at}: source file ${src} does not exist below frontend/.`)
+    for (const a of assetsOf(script)) if (!clips.assets.includes(a)) errors.push(`${at}: the uploaded file ${a} is not in help/videos/assets/.`)
+    if (script.status === 'ready') errors.push(...lengthProblems(script).map(p => `${at}: ${p}`))
+  }
+  return errors
+}
+
 /** `files`: file name → content of help/*.md; `images`: names below help/img; `routes`: the routes of the app. */
-export function check(files: Record<string, string>, images: string[], routes: string[]): Report {
+export function check(files: Record<string, string>, images: string[], routes: string[], clips?: ClipInput): Report {
   const errors: string[] = [], articles: Article[] = []
   for (const [name, source] of Object.entries(files)) {
     const id = name.replace(/\.md$/, '')
@@ -36,6 +65,7 @@ export function check(files: Record<string, string>, images: string[], routes: s
     if (!articles.some(a => a.page && covers(a.page, route)))
       errors.push(`The page ${route} has no help article. Copy help/TEMPLATE.md.txt to help/<name>.md, set "page: ${route.replace(/\/:.*$/, '')}" and write the article (see README, "In-app help").`)
   }
+  if (clips) errors.push(...checkClips(clips, articles.map(a => a.id)))
   return { errors, articles }
 }
 
@@ -45,14 +75,21 @@ function main() {
   const imgDir = join(helpDir, 'img')
   const images = existsSync(imgDir) ? readdirSync(imgDir) : []
   const size = images.reduce((n, f) => n + statSync(join(imgDir, f)).size, 0)
-  const { errors, articles } = check(files, images, routesOf(readFileSync(join(root, 'src/App.tsx'), 'utf8')))
+  const clipFiles: Record<string, string> = {}
+  if (existsSync(videosDir)) for (const f of readdirSync(videosDir).filter(f => f.endsWith('.clip.json')).sort()) clipFiles[f] = readFileSync(join(videosDir, f), 'utf8')
+  const assetsDir = join(videosDir, 'assets')
+  const assets = existsSync(assetsDir) ? readdirSync(assetsDir) : []
+  const { errors, articles } = check(files, images, routesOf(readFileSync(join(root, 'src/App.tsx'), 'utf8')),
+    { files: clipFiles, assets, exists: p => !p.includes('..') && existsSync(join(root, p)) })
+  const assetSize = assets.reduce((n, f) => n + statSync(join(assetsDir, f)).size, 0)
+  if (assetSize > 1_000_000) errors.push(`help/videos/assets is ${(assetSize / 1e6).toFixed(1)} MB; the files uploaded in clips must stay small (below 1 MB in total).`)
   if (size > 3_000_000) errors.push(`help/img is ${(size / 1e6).toFixed(1)} MB; keep the images below 3 MB in total (WebP, small).`)
   if (errors.length) {
     console.error('Help check failed:\n' + errors.map(e => '  - ' + e).join('\n'))
     console.error('\nTemplate (help/TEMPLATE.md.txt):\n\n' + readFileSync(join(helpDir, 'TEMPLATE.md.txt'), 'utf8'))
     process.exit(1)
   }
-  console.log(`Help check passed: ${articles.length} articles, ${images.length} images (${(size / 1e3).toFixed(0)} kB).`)
+  console.log(`Help check passed: ${articles.length} articles, ${images.length} images (${(size / 1e3).toFixed(0)} kB), ${Object.keys(clipFiles).length} clip scripts.`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main()

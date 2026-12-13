@@ -1,0 +1,39 @@
+{
+  "id": "mitglieder-finden",
+  "title": "Mitglieder finden und ansehen",
+  "article": "mitglieder",
+  "playlist": "einfuehrung",
+  "order": 30,
+  "status": "draft",
+  "login": "praesident",
+  "start": "/mitglieder",
+  "sources": [
+    "src/pages/Members.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Unter „Mitglieder“ steht die Liste aller Mitglieder des Vereins.",
+      "do": "show",
+      "role": "heading",
+      "name": "Mitglieder"
+    },
+    {
+      "say": "Tippe in das Feld „Suchen“ einen Namen, eine E-Mail-Adresse oder ein Rufzeichen.",
+      "do": "fill",
+      "label": "Suchen",
+      "value": "Anna"
+    },
+    {
+      "say": "Ein Klick auf eine Zeile öffnet darunter die Karte des Mitglieds.",
+      "do": "click",
+      "role": "text",
+      "name": "Anna Beispiel"
+    },
+    {
+      "say": "Mit „Liste als CSV“ lädst du die angezeigte Auswahl als Datei herunter.",
+      "do": "click",
+      "role": "button",
+      "name": "Liste als CSV"
+    }
+  ]
+}

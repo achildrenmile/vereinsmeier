@@ -1,0 +1,36 @@
+{
+  "id": "hilfe-nutzen",
+  "title": "Die Hilfe und die Suche nutzen",
+  "article": "hilfe",
+  "playlist": "einfuehrung",
+  "order": 20,
+  "status": "draft",
+  "login": "praesident",
+  "start": "/mitglieder",
+  "sources": [
+    "src/help/Help.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Oben auf jeder Seite steht „Hilfe“. Ein Klick öffnet den Hilfetext der Seite, auf der du gerade bist.",
+      "do": "click",
+      "role": "link",
+      "name": "Hilfe"
+    },
+    {
+      "say": "Alle Hilfetexte findest du in der Liste. Zurück geht es mit „Alle Hilfetexte“.",
+      "do": "click",
+      "role": "link",
+      "name": "Alle Hilfetexte"
+    },
+    {
+      "say": "Im Feld „Suchen“ tippst du ein Wort, zum Beispiel „Beitrag“. Die Liste zeigt nur passende Hilfetexte.",
+      "do": "fill",
+      "label": "Suchen",
+      "value": "Beitrag"
+    },
+    {
+      "say": "Mit „Drucken“ druckst du einen Hilfetext ohne Menü aus."
+    }
+  ]
+}

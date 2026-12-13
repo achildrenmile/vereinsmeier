@@ -1,0 +1,37 @@
+{
+  "id": "beitragslauf-starten",
+  "title": "Beiträge vorschreiben",
+  "article": "beitraege",
+  "status": "draft",
+  "login": "kassier",
+  "start": "/beitraege",
+  "sources": [
+    "src/pages/Fees.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Unter „Beiträge“ startest du den Beitragslauf des Jahres.",
+      "do": "show",
+      "role": "heading",
+      "name": "Beitragslauf"
+    },
+    {
+      "say": "Wähle das Zahlungsziel und klicke auf „Vorschau“. Du siehst, für wie viele Mitglieder ein Beitrag entsteht.",
+      "do": "click",
+      "role": "button",
+      "name": "Vorschau"
+    },
+    {
+      "say": "Passt alles, klicke auf „Forderungen anlegen“.",
+      "do": "click",
+      "role": "button",
+      "name": "Forderungen anlegen"
+    },
+    {
+      "say": "Mit „Vorschreibungen per E-Mail senden“ gehen die Mails raus. Wer keine hat, bekommt einen Brief.",
+      "do": "click",
+      "role": "button",
+      "name": "Vorschreibungen per E-Mail senden"
+    }
+  ]
+}

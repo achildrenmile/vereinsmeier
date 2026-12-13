@@ -1,0 +1,22 @@
+{
+  "id": "beleg-ablegen",
+  "title": "Einen Beleg fotografieren und ablegen",
+  "article": "belege",
+  "playlist": "einfuehrung",
+  "order": 50,
+  "status": "ready",
+  "login": "kassier",
+  "start": "/belege",
+  "sources": ["src/pages/Receipts.tsx", "src/cash/ReceiptLink.tsx"],
+  "steps": [
+    { "say": "Du hast einen Beleg bekommen, zum Beispiel einen Kassabon oder eine Rechnung. Hier unter „Belege“ sammelt der Verein sie.", "do": "show", "role": "heading", "name": "Beleg erfassen" },
+    { "say": "Schreibe zuerst auf, von wem der Beleg ist und was er kostet, zum Beispiel „Musterbaumarkt 12,90“.", "do": "fill", "label": "Notiz (Lieferant Betrag)", "value": "Musterbaumarkt 12,90" },
+    { "say": "Wähle dann die Datei aus. Am Handy kannst du direkt ein Foto machen. Ein Foto im Format JPEG oder PNG oder ein PDF geht.", "do": "upload", "nth": 0, "file": "beleg-musterbaumarkt.png", "see": "Musterbaumarkt 12,90", "hold": 1 },
+    { "say": "Der Beleg steht jetzt in der Liste und hat den Stand „zu prüfen“. Klicke ihn an.", "do": "click", "role": "text", "name": "Musterbaumarkt 12,90" },
+    { "say": "Darunter öffnet sich „Beleg prüfen“. Die App liest Datum, Betrag und Lieferant aus dem Bild nur als Vorschlag. Vergleiche mit dem Beleg.", "do": "show", "role": "textbox", "name": "Betrag", "see": "Beleg prüfen", "hold": 1 },
+    { "say": "Schreibe bei „Kategorie“ hinein, wofür das Geld war, zum Beispiel „Material“.", "do": "fill", "label": "Kategorie", "value": "Material" },
+    { "say": "Gibt es die Buchung dazu schon in der Kassa, kannst du sie hier wählen. Sonst verknüpfst du sie später.", "do": "show", "role": "combobox", "name": "Gehört zu Buchung" },
+    { "say": "Ein Klick auf „Bestätigen und ablegen“, und der Beleg ist abgelegt. Erst dieser Klick macht den Beleg gültig, vorher ist es nur ein Vorschlag.", "do": "click", "role": "button", "name": "Bestätigen und ablegen", "hold": 1 },
+    { "say": "Abgelegte Belege findest du über den Filter oben in der Liste. Ist ein Beleg nicht brauchbar, wählst du „Verwerfen“.", "do": "select", "label": "Status", "value": "Confirmed", "hold": 1 }
+  ]
+}

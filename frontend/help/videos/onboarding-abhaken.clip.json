@@ -1,0 +1,28 @@
+{
+  "id": "onboarding-abhaken",
+  "title": "Das Onboarding neuer Mitglieder abhaken",
+  "article": "onboarding",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/onboarding",
+  "sources": [
+    "src/pages/Onboarding.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Hier stehen die Mitglieder, bei denen noch etwas offen ist.",
+      "do": "show",
+      "role": "heading",
+      "name": "Onboarding"
+    },
+    {
+      "say": "Erledige den Punkt außerhalb der App, zum Beispiel in der Telegram-Gruppe."
+    },
+    {
+      "say": "Klicke bei dem Punkt auf „Erledigt“. Die App merkt sich Datum und Namen.",
+      "do": "click",
+      "role": "button",
+      "name": "Erledigt"
+    }
+  ]
+}

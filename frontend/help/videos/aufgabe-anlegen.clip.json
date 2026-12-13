@@ -1,0 +1,37 @@
+{
+  "id": "aufgabe-anlegen",
+  "title": "Eine Aufgabe anlegen und erledigen",
+  "article": "aufgaben",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/aufgaben",
+  "sources": [
+    "src/pages/Tasks.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Klicke auf „Neue Aufgabe“.",
+      "do": "click",
+      "role": "button",
+      "name": "Neue Aufgabe"
+    },
+    {
+      "say": "Schreibe, was zu tun ist.",
+      "do": "fill",
+      "label": "Was ist zu tun",
+      "value": "Beispielaufgabe"
+    },
+    {
+      "say": "Wähle, wer verantwortlich ist und bis wann. Mit „Aufgabe speichern“ bekommt die Person eine E-Mail.",
+      "do": "click",
+      "role": "button",
+      "name": "Aufgabe speichern"
+    },
+    {
+      "say": "Ist die Aufgabe erledigt, klickt die Person auf „Erledigt“.",
+      "do": "click",
+      "role": "button",
+      "name": "Erledigt"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "sitzung-einladen",
+  "title": "Eine Sitzung anlegen und einladen",
+  "article": "sitzungen",
+  "status": "draft",
+  "login": "praesident",
+  "start": "/sitzungen",
+  "sources": [
+    "src/pages/Meetings.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Im Kasten „Neue Sitzung“ legst du eine Sitzung an.",
+      "do": "show",
+      "role": "heading",
+      "name": "Neue Sitzung"
+    },
+    {
+      "say": "Wähle den Beginn und schreibe Ort und Tagesordnung auf, ein Punkt pro Zeile.",
+      "do": "fill",
+      "label": "Ort",
+      "value": "Vereinsheim"
+    },
+    {
+      "say": "Klicke auf „Anlegen“.",
+      "do": "click",
+      "role": "button",
+      "name": "Anlegen"
+    },
+    {
+      "say": "Öffne die Sitzung, lies die Vorschau und sende die Einladung mit „Einladung per E-Mail senden“.",
+      "do": "click",
+      "role": "button",
+      "name": "Einladung per E-Mail senden"
+    }
+  ]
+}

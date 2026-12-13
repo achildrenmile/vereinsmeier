@@ -1,0 +1,31 @@
+{
+  "id": "pruefung-befund",
+  "title": "Als Rechnungsprüfer einen Befund erfassen",
+  "article": "pruefung",
+  "status": "draft",
+  "login": "kassier",
+  "start": "/pruefung",
+  "sources": [
+    "src/pages/Audit.tsx"
+  ],
+  "steps": [
+    {
+      "say": "Unter „Prüfung“ stellst du das Jahr ein. Rechnung und Kassabuch kannst du öffnen.",
+      "do": "show",
+      "role": "heading",
+      "name": "Rechnungsprüfung"
+    },
+    {
+      "say": "Fällt dir etwas auf, schreibst du es bei „Befund“ auf.",
+      "do": "fill",
+      "label": "Befund",
+      "value": "Beispielbefund"
+    },
+    {
+      "say": "Klicke auf „Befund speichern“. Kassier und Präsidium antworten darauf.",
+      "do": "click",
+      "role": "button",
+      "name": "Befund speichern"
+    }
+  ]
+}
