@@ -22,8 +22,12 @@ export default function ProcessorsTab() {
         <p>Diese Dienste bleiben aus, bis der Eintrag vollständig ist und ein Präsidiumsmitglied sie freigegeben hat.</p>
         {services?.map(s => <div key={s.key} className="choice">
           <div><strong>{s.name}</strong> <Badge tone={s.allowed ? 'ok' : 'neutral'}>{s.allowed ? 'freigegeben' : 'aus'}</Badge>
-            {s.missing.length > 0 && <div className="muted">Es fehlt: {s.missing.join(', ')}</div>}</div>
-          {!list?.some(p => p.serviceKey === s.key) && <button className="secondary" onClick={() => setAdding({ ...empty, serviceKey: s.key, purpose: s.name })}>Eintrag anlegen</button>}
+            {s.missing.length > 0 && <div className="muted">Es fehlt: {s.missing.join(', ')}</div>}
+            {s.template && <details><summary>Vorlage: Empfänger, Drittland, Aufbewahrung</summary>
+              <p><strong>Empfänger:</strong> {s.template.recipient}</p><p><strong>Drittland:</strong> {s.template.safeguards}</p>
+              <p><strong>Aufbewahrung beim Anbieter:</strong> {s.template.retention}</p><p className="muted">Quellen: {s.template.sources}</p>
+              <p className="muted">Alles mit „[bitte prüfen“ muss der Verein selbst klären. Die App gibt keine Rechtsauskunft. Den Vertrag mit dem Anbieter und die Antwort auf die Frage nach dem Drittland trägst du selbst ein.</p></details>}</div>
+          {!list?.some(p => p.serviceKey === s.key) && <button className="secondary" onClick={() => setAdding(s.template ? { ...empty, serviceKey: s.key, name: s.template.name, purpose: s.template.purpose, dataCategories: s.template.dataCategories, place: s.template.place, thirdCountry: s.template.thirdCountry, safeguards: s.template.safeguards } : { ...empty, serviceKey: s.key, purpose: s.name })}>{s.template ? 'Eintrag aus Vorlage anlegen' : 'Eintrag anlegen'}</button>}
         </div>)}
       </Card>
       <Card title="Dienstleister und Empfänger">

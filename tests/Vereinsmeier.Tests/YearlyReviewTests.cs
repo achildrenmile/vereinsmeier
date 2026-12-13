@@ -209,12 +209,14 @@ public class YearlyReviewTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
             var adult = OnboardingApp.Member(2, "Alex", "Alt", "alex@example.org");
             adult.BirthDate = new DateOnly(1980, 5, 1);
             db.Members.AddRange(kid, adult);
+            db.RecognitionSettings.Add(new Vereinsmeier.Api.Recognition.RecognitionSetting { Enabled = true });
             db.Processors.Add(new Processor { Name = "KI-Anbieter", Kind = ProcessorKind.Processor, ServiceKey = ExternalServices.AiRecognition, UpdatedAt = DateTimeOffset.UnixEpoch, UpdatedBy = "x" });
             await db.SaveChangesAsync();
         });
         var review = await StartAsync(app);
         var url = $"/api/privacy/reviews/{Id(review)}";
         Assert.Equal(["KI-Erkennung von Bildern und Scans", "Jugendarbeit"], review.GetProperty("suggestions").EnumerateArray().Select(s => S(s, "subject")));
+        Assert.Contains("eingeschaltet", review.GetProperty("suggestions")[0].GetProperty("reason").GetString());
         Assert.Contains("1 aktive Mitglieder sind unter 18.", review.GetProperty("suggestions")[1].GetProperty("reason").GetString());
         await FillAsync(app, Id(review));
         await RefusedAsync(app, Post, $"{url}/complete", new { }, "Neue Verarbeitung „KI-Erkennung von Bildern und Scans“: noch nicht eingeschätzt");

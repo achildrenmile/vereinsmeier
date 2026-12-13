@@ -209,6 +209,12 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Prüfwerte (Hash) der Einträge aus früheren Listen", "Damit ein erneuter Import dieser Listen dich nicht wieder anlegt (Art. 6 Abs. 1 lit. f DSGVO).", staged.DeletesOn));
             }
         }
+        // Pictures of lists may show this person, and what was read from them too. They are not searched by name, so a person has to look.
+        if (found.Staged.Own.Count > 0 && await db.RecognitionJobs.AsNoTracking().CountAsync(j => j.OwnerKind == Recognition.RecognitionOwners.TakeoverSource, ct) is var pictures and > 0)
+        {
+            manual.Add($"Bilder von Listen in der Übernahme ({pictures}) und die daraus gelesenen Vorschläge prüfen: Sie können Angaben dieser Person zeigen und bleiben bis zur Löschung der Übernahme. Bei Bedarf unter Übernahme, Fotos und Scans löschen.");
+            stays.Add(new("Bilder von Listen in der Übernahme und gelesene Vorschläge", $"{ProcessingTemplates.Todo}: Sie zeigen oft viele Personen und können nicht einzeln gelöscht werden. Bitte prüfen, ob sie diese Person zeigen, und gegebenenfalls das Bild löschen. Sonst werden sie mit der Übernahme gelöscht.]", found.Staged.DeletesOn));
+        }
         if (found.Staged.GuardianIn.Count > 0)
             stays.Add(new("Angaben als erziehungsberechtigte Person in der Übernahme", "Sie gehören zu den Angaben der minderjährigen Person und werden mit diesen gelöscht.", found.Staged.DeletesOn));
 

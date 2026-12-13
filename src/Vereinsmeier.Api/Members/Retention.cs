@@ -232,6 +232,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         await TakeoverModel.LockAsync(db, ct);
         await Archive.ArchiveModel.LockAsync(db, ct);
         await Handover.HandoverService.LockAsync(db, ct);
+        await CircularMails.CircularMailMapping.LockAsync(db, ct);
     }
 
     /// <summary>False: something came up since the candidates were read, e.g. a handover was started.</summary>

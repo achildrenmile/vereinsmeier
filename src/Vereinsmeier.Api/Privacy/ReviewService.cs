@@ -290,7 +290,8 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
 
         var suggestions = new List<SuggestionDto>();
         if (active.Any(p => p.ServiceKey == ExternalServices.AiRecognition))
-            suggestions.Add(new(ExternalServices.All.Single(s => s.Key == ExternalServices.AiRecognition).Name, "Der Dienst ist bei den Dienstleistern eingetragen.", false));
+            suggestions.Add(new(ExternalServices.All.Single(s => s.Key == ExternalServices.AiRecognition).Name, await db.RecognitionSettings.AsNoTracking().AnyAsync(s => s.Enabled, ct)
+                ? "Der Dienst ist bei den Dienstleistern eingetragen, und die Bilderkennung ist eingeschaltet." : "Der Dienst ist bei den Dienstleistern eingetragen.", false));
         var youth = await db.Members.AsNoTracking().CountAsync(m => m.Status == MemberStatus.Active && m.BirthDate != null && m.BirthDate > today.AddYears(-18), ct);
         if (youth > 0) suggestions.Add(new(ReviewSubjects.Youth, $"{youth} aktive Mitglieder sind unter 18.", false));
         return (facts, suggestions);

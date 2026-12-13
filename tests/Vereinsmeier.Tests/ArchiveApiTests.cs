@@ -280,9 +280,9 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal("P-Ü-001", first.GetProperty("resolutionLabel").GetString());
         Assert.Equal("P-Ü-002", second.GetProperty("resolutionLabel").GetString());
 
-        var regular = await app.CallAsync(HttpMethod.Post, "/resolutions", new { body = "Praesidium", title = "Laufender Beschluss", text = "Text", yes = 3, no = 0, abstain = 0 });
+        var regular = await app.CallAsync(HttpMethod.Post, "/resolutions", new { body = "Praesidium", title = "Laufender Beschluss", text = "Text", yes = 3, no = 0, abstain = 0, reason = "keine Sitzung nötig" });
         Assert.Equal("P-2026-001", regular.GetProperty("label").GetString());
-        Assert.Equal("P-2026-002", (await app.CallAsync(HttpMethod.Post, "/resolutions", new { body = "Praesidium", title = "Noch einer", text = "Text", yes = 3, no = 0, abstain = 0 })).GetProperty("label").GetString());
+        Assert.Equal("P-2026-002", (await app.CallAsync(HttpMethod.Post, "/resolutions", new { body = "Praesidium", title = "Noch einer", text = "Text", yes = 3, no = 0, abstain = 0, reason = "keine Sitzung nötig" })).GetProperty("label").GetString());
 
         // The register shows the original date and the day of the entry, who entered it, the number on the paper and the scan.
         var found = (await app.CallAsync(HttpMethod.Get, "/resolutions/search?q=P-%C3%9C-001")).EnumerateArray().Single();

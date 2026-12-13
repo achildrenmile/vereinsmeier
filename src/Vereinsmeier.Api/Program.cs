@@ -17,12 +17,15 @@ using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
+using Vereinsmeier.Api.Recognition;
 using Vereinsmeier.Api.Takeover;
 using Vereinsmeier.Api.Tasks;
 
 // Reads one PDF in a process of its own, see PdfContent.
 if (args is [PdfContent.Argument, var maxPixels]) return await PdfContent.RunAsync(maxPixels);
 if (args is [ArchivePdf.Argument, var page, var archivePixels]) return await ArchivePdf.RunAsync(page, archivePixels);
+// Decodes one uploaded picture in a process of its own, see ImageContent.
+if (args is [ImageContent.Argument, var edge, var quality, var sourcePixels]) return await ImageContent.RunAsync(edge, quality, sourcePixels);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o =>
@@ -95,7 +98,8 @@ if (role is "worker" or "all")
 }
 builder.Services.AddMemberLifecycle(runWorker: role is "worker" or "all");
 builder.Services.AddScoped<PraesidiumMail>().AddOffices(runWorker: role is "worker" or "all").AddAuditors().AddHandover();
-builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails().AddTasks().AddArchive(runWorker: role is "worker" or "all");
+builder.Services.AddApplicationIntake().AddAdmission().AddOnboarding().AddTakeover().AddPrivacy().AddCircularMails().AddTasks().AddArchive(runWorker: role is "worker" or "all")
+    .AddRecognition(builder.Configuration, runWorker: role is "worker" or "all");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -167,6 +171,7 @@ api.MapAssemblyInvitations();
 api.MapPrivacy();
 api.MapCircularMails();
 api.MapTasks();
+api.MapRecognition();
 
 // Members
 var members = api.MapGroup("/members").RequireAuthorization(Policies.Praesidium);

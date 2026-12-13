@@ -64,3 +64,22 @@ export const linkText: Record<LinkState, [string, 'ok' | 'warn' | 'neutral']> = 
 }
 export const dateTime = (d: string) => `${date(d)}, ${new Date(d).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`
 export const base = '/api/takeover'
+
+export type JobStatus = 'Uploaded' | 'Released' | 'Sending' | 'Done' | 'Failed' | 'Refused' | 'Confirmed'
+export const recognisedFields = ['FirstName', 'LastName', 'Email', 'Phone', 'CallSign', 'BirthDate', 'Street', 'PostalCode', 'City', 'EntryDate'] as const
+export type RecognisedField = (typeof recognisedFields)[number]
+export type RecognisedRow = Record<'firstName' | 'lastName' | 'email' | 'phone' | 'callSign' | 'birthDate' | 'street' | 'postalCode' | 'city' | 'entryDate', string>
+export type ImageJob = {
+  id: string; status: JobStatus; width: number; height: number; sizeBytes: number; sha256: string; uploadedAt: string; uploadedBy: string
+  releasedAt: string | null; releasedBy: string | null; sentAt: string | null; model: string | null; failure: string; failureText: string | null
+  result: { rows: RecognisedRow[]; illegible: boolean } | null
+}
+export type RecognitionStatus = {
+  enabled: boolean; keyConfigured: boolean; provider: string; host: string; model: string; country: string; entryComplete: boolean; missing: string[]
+  missingToSwitchOn: string[]; active: boolean; destination: string
+  usage: { imagesToday: number; dailyImageLimit: number; costThisMonth: number; monthlyCostLimit: number }
+}
+export const jobText: Record<JobStatus, [string, 'ok' | 'warn' | 'neutral']> = {
+  Uploaded: ['nicht gesendet', 'neutral'], Released: ['freigegeben, wartet', 'warn'], Sending: ['wird gelesen', 'warn'], Done: ['Vorschlag da', 'ok'],
+  Failed: ['nicht gelesen', 'warn'], Refused: ['nicht gelesen', 'warn'], Confirmed: ['übernommen', 'ok'],
+}

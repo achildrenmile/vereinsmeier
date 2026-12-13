@@ -28,4 +28,5 @@ Hier hältst du Datenpannen fest, zum Beispiel eine E-Mail an die falsche Person
 - Bei hohem Risiko ist „Keine Meldung“ nicht möglich.
 - Die App schlägt die nächsten Schritte vor, entschieden wird von Menschen.
 - Mit **Verlauf** siehst du, wer wann etwas geändert hat.
+- Unter **Dienstleister** legst du bei **Optionale externe Dienste** mit **Eintrag aus Vorlage anlegen** den Eintrag für die KI-Erkennung von Bildern an. Die Vorlage nennt Empfänger, Drittland (USA), Zweck und Aufbewahrung mit Quellen. Alles mit „[bitte prüfen“ muss der Verein selbst klären; solange die Markierung steht, kann der Dienst nicht freigegeben werden. Ein Präsidiumsmitglied gibt den Dienst dann mit **Dienst freigeben** frei. Jede Änderung am Eintrag zieht die Freigabe zurück. Die App gibt keine Rechtsauskunft.
 - Das Präsidium sieht zusätzlich diese Reiter: **Verzeichnis**, **Dienstleister**, **Anfragen**, **Datenpannen**, **Information und Einwilligungen**, [Jahresprüfung](/hilfe/jahrespruefung-datenschutz) und **Kontakt**. Als Kassier siehst du nur die **Datenpannen**.
