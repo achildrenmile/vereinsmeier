@@ -17,7 +17,7 @@ Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue
 
 ### Die Kästen im Überblick
 
-- **Einstellungen**: **Vereinsname**, **Freigabegrenze Ausgaben**, **IBAN** und **BIC (optional)**. Die App prüft die IBAN beim Tippen.
+- **Einstellungen**: **Vereinsname**, **Freigabegrenze Ausgaben** (Ausgaben darüber bleiben ein **Entwurf**, bis eine andere Person sie freigibt), **IBAN** und **BIC (optional)**. Die App prüft die IBAN beim Tippen.
 - **Beitragskategorien**: Bezeichnung, **Jahresbeitrag (€)**, **Höchstalter** und **Nachweis nötig**. Mit **Kategorie hinzufügen** legst du eine neue an.
 - **Mitgliedsarten**: Für jede Art legst du fest, wer über den Wechsel beschließt, ob sie in der Generalversammlung stimmen darf und ob sie Beitrag zahlt.
 - **Präsidium und Vereinsbehörde**: Funktionen laut Statuten, Dauer der Funktionsperiode und Erinnerungen. Mehr dazu unter [Funktionen & Meldungen](/hilfe/funktionen).

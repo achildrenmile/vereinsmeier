@@ -25,6 +25,6 @@ Du bist Kassier oder Kassierin. Hier siehst du, womit du anfängst und in welche
 
 - Die App macht Vorschläge, zum Beispiel für Beleg-Werte, Zuordnungen von Zahlungen oder die Beendigung wegen Rückstand. Du oder das Präsidium entscheidet.
 - Nichts wird rückwirkend geändert. Abgeschlossene Jahre sind gesperrt.
-- Größere Ausgaben braucht eine zweite Person zur Freigabe.
+- Ausgaben über der Freigabegrenze (Einstellungen) braucht eine zweite Person zur Freigabe.
 - Jede Änderung an Personen- und Finanzdaten wird im Änderungsprotokoll festgehalten.
 - Kommst du nicht weiter, hilft dir die Hilfe oben im Menü.

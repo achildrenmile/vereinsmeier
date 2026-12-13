@@ -10,7 +10,7 @@ Diese Reihenfolge hilft dir, wenn ihr die App neu einrichtet. Jeder Schritt hat 
 ## So geht's
 
 1. **Einstellungen prüfen.** Öffne im Menü **Einstellungen** und kontrolliere Vereinsname, IBAN, Beitragskategorien und Mitgliedsarten. Klicke auf **Speichern**. Mehr dazu: [Einstellungen](/hilfe/einstellungen).
-2. **Mitglieder ansehen.** Unter **Mitglieder** siehst du, wer bereits erfasst ist, und kannst Mitglieder anlegen oder ändern. Mehr dazu: [Mitglieder](/hilfe/mitglieder).
+2. **Mitglieder ansehen.** Unter **Mitglieder** siehst du, wer bereits erfasst ist. Neue Mitglieder kommen über **Anträge** oder die **Übernahme** alter Listen, hier änderst du die Mitgliedsart und beendest Mitgliedschaften. Mehr dazu: [Mitglieder](/hilfe/mitglieder).
 3. **Funktionen erfassen.** Trage unter **Funktionen & Meldungen** ein, wer welche Funktion hat. Mehr dazu: [Funktionen & Meldungen](/hilfe/funktionen).
 4. **Rechnungsprüfer/innen erfassen.** Trage sie unter **Rechnungsprüfer/innen** ein. Mehr dazu: [Rechnungsprüfer/innen](/hilfe/rechnungspruefer).
 5. **Anträge bearbeiten.** Neue Anträge liegen unter **Anträge**. Mehr dazu: [Anträge](/hilfe/antraege).

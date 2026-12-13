@@ -41,4 +41,4 @@ Hier führt das Präsidium die Mitgliederliste. Du suchst Mitglieder, siehst ihr
 - Die Mitgliedsart gilt ab dem Tag der Änderung, nichts wird rückdatiert. Offene Forderungen bleiben bestehen.
 - Das Eintrittsdatum trägst du nur ein, wenn du es sicher weißt. Die Änderung wird protokolliert.
 - Alte Anträge aus der Zeit vor dem Online-Antrag findest du über den Status **Anträge (vor dem Online-Antrag)**. Sie werden dort mit einem Beschluss mit **Aufnehmen** oder **Ablehnen** entschieden.
-- Nach einem Ausschluss oder Beitragsrückstand kannst du das **Kündigungsschreiben (PDF)** öffnen.
+- Das **Kündigungsschreiben (PDF)** gibt es nur, wenn die Mitgliedschaft wegen Beitragsrückstand oder durch Ausschluss mit einem erfassten Beschluss beendet wurde. Bei einem freiwilligen Austritt gibt es keines.

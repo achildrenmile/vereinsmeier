@@ -25,7 +25,7 @@ Fehlt einer Buchung die Kategorie, steht in der Liste **Buchungen** „Nicht zug
 
 ### Ausgaben freigeben
 
-Größere Ausgaben warten als **Entwurf**. Eine andere Person klickt in der Liste **Buchungen** auf **Freigeben**.
+Eine Ausgabe, die über der **Freigabegrenze Ausgaben** liegt (siehe [Einstellungen](/hilfe/einstellungen)), wartet als **Entwurf**. Eine andere Person klickt in der Liste **Buchungen** auf **Freigeben**.
 
 ### Konto anlegen
 
@@ -41,7 +41,7 @@ Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**)
 ## Was du wissen solltest
 
 - Beitragszahlungen und Bankbuchungen aus dem Kontoauszug-Import kommen von selbst ins Kassabuch.
-- Ausgaben über dem eingestellten Betrag brauchen zwei Personen. Wer die Buchung erfasst hat, kann sie nicht selbst freigeben (Vier-Augen-Prinzip).
+- Eine Ausgabe über der Freigabegrenze braucht zwei Personen: Wer die Buchung erfasst hat, kann sie nicht selbst freigeben (Vier-Augen-Prinzip). Einnahmen und Ausgaben bis zur Grenze sind sofort gebucht.
 - Abschließen kann nur das Präsidium. Es geht erst, wenn nichts mehr auf Freigabe wartet, jede Buchung eine Kategorie hat und die Kontostände geklärt sind.
 - Ein abgeschlossenes Jahr ist gesperrt. Nichts wird rückwirkend geändert.
 - Über der Liste steht, wie viele Ausgaben noch ohne Beleg sind. Belege legst du bei [Belege](/hilfe/belege) ab.
