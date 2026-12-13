@@ -57,6 +57,7 @@ builder.Services.AddDbContext<VereinsDb>((sp, o) => o
     .UseNpgsql(builder.Configuration.GetConnectionString("Db"))
     .UseSnakeCaseNamingConvention()
     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+builder.Services.AddSingleton<Vereinsmeier.Api.Help.HelpVideoStore>();
 builder.Services.AddScoped<MemberService>();
 builder.Services.AddScoped<ResolutionService>().AddScoped<DirectResolutionService>();
 builder.Services.AddScoped<GovernanceService>();
@@ -152,7 +153,8 @@ app.Use(async (ctx, next) =>
         // The API never answers with a page; if a browser opens a file of it directly, nothing in it may run or be embedded.
         h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
         h["Cross-Origin-Resource-Policy"] = "same-origin";
-        if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
+        // Nothing of the API is kept, except where an endpoint sets its own rule (the help clips, which are not secret and large).
+        if (ctx.Request.Path.StartsWithSegments("/api") && Microsoft.Extensions.Primitives.StringValues.IsNullOrEmpty(h.CacheControl)) h.CacheControl = "no-store";
         return Task.CompletedTask;
     });
     await next();
@@ -171,6 +173,7 @@ api.MapAssemblyInvitations();
 api.MapPrivacy();
 api.MapCircularMails();
 api.MapTasks();
+Vereinsmeier.Api.Help.HelpVideoEndpoints.MapHelpVideos(api);
 api.MapRecognition();
 
 // Members
