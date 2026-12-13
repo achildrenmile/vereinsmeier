@@ -15,7 +15,8 @@ export type Inline =
 export type Block =
   | { t: 'h'; level: 2 | 3; c: Inline[] }
   | { t: 'p'; c: Inline[] }
-  | { t: 'ol' | 'ul'; items: Inline[][] }
+  | { t: 'ol'; items: Inline[][] }
+  | { t: 'ul'; items: Inline[][] }
   | { t: 'quote'; c: Inline[] }
   | { t: 'pre'; v: string }
 
@@ -112,7 +113,7 @@ export function parseMarkdown(source: string): Block[] {
         else break
       }
       i--
-      blocks.push({ t: kind, items: items.map(parseInline) })
+      blocks.push({ t: kind, items: items.map(parseInline) } as Block)
       continue
     }
     para.push(line.trim())
@@ -125,7 +126,11 @@ const inlineText = (c: Inline[]): string => c.map(n => n.t === 'text' || n.t ===
 
 /** Plain text of an article body for the search. */
 export function plainText(source: string): string {
-  return parseMarkdown(source).map(b => b.t === 'pre' ? b.v : b.t === 'ol' || b.t === 'ul' ? b.items.map(inlineText).join('\n') : inlineText(b.c)).join('\n')
+  return parseMarkdown(source).map(b => {
+    if (b.t === 'pre') return b.v
+    if (b.t === 'ol' || b.t === 'ul') return b.items.map(inlineText).join('\n')
+    return inlineText(b.c)
+  }).join('\n')
 }
 
 /** All image paths and links of a body, for the CI check. */
@@ -135,6 +140,9 @@ export function references(source: string): { images: { alt: string; src: string
     if (n.t === 'img') images.push({ alt: n.alt, src: n.src })
     else if (n.t === 'link') { links.push(n.href); walk(n.c) } else if (n.t === 'strong' || n.t === 'em') walk(n.c)
   })
-  for (const b of parseMarkdown(source)) if (b.t === 'ol' || b.t === 'ul') b.items.forEach(walk); else if (b.t !== 'pre') walk(b.c)
+  for (const b of parseMarkdown(source)) {
+    if (b.t === 'ol' || b.t === 'ul') b.items.forEach(walk)
+    else if (b.t !== 'pre') walk(b.c)
+  }
   return { images, links }
 }
