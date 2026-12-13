@@ -42,12 +42,12 @@ export default function Archive() {
   )
 }
 
-/** The open task after an anonymisation: the pages of that person are still in a stored scan. */
+/** The open task: pages that still have to leave a stored scan (anonymisation, retention, discarded pages), or files that could not be deleted. */
 function Removals({ count, onChange }: { count: number; onChange: () => void }) {
   const [run, error, busy] = useAction(onChange)
   return (
     <Card title="Offene Aufgabe">
-      <p role="alert">Bei {count} Unterlagen anonymisierter Personen konnten die Seiten nicht aus dem gespeicherten Scan entfernt werden. Die App versucht es täglich noch einmal und erinnert per Mail.
+      <p role="alert">Bei {count} Aufgaben konnten Seiten nicht aus dem gespeicherten Scan entfernt oder Dateien nicht gelöscht werden (anonymisierte Personen, abgelaufene Aufbewahrung, verworfene Seiten). Die App versucht es täglich noch einmal und erinnert per Mail.
         Du kannst es jetzt noch einmal versuchen. Hilft das nicht, öffne „Abgelegt“: Dort kannst du den ganzen Scan mit allen seinen Unterlagen löschen. Scanne die übrigen Unterlagen dann neu ein.</p>
       <ErrorBox error={error} />
       <button disabled={busy} onClick={() => void run(() => api.post('/api/archive/removals/retry'))}>Noch einmal versuchen</button>

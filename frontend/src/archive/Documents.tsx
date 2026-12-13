@@ -45,7 +45,7 @@ export function Pending({ doc: d, members, onChange }: { doc: Doc; members: Memb
       <ErrorBox error={error} />
       <div className="row">
         <button disabled={busy || !f.type || !f.title} onClick={() => void run(() => api.post(`${base}/documents/${d.id}/file`, body))}>Ablegen</button>
-        <button className="secondary" disabled={busy} onClick={() => { if (confirm('Nichts davon ablegen?')) void run(() => api.post(`${base}/documents/${d.id}/discard`)) }}>Verwerfen</button>
+        <button className="secondary" disabled={busy} onClick={() => { if (confirm('Nichts davon ablegen? Sobald alle Unterlagen dieser Datei entschieden sind, werden verworfene Seiten endgültig aus der gespeicherten Datei entfernt. Das lässt sich nicht rückgängig machen.')) void run(() => api.post(`${base}/documents/${d.id}/discard`)) }}>Verwerfen</button>
         <button className="secondary" disabled={busy} onClick={() => void run(() => api.post(`${base}/documents/${d.id}/join`))}>Mit der nächsten verbinden</button>
         {d.lastPage > d.firstPage && <>
           <Field label="Teilen ab Seite"><input type="number" min={d.firstPage + 1} max={d.lastPage} value={page} onChange={e => setPage(e.target.value)} style={{ maxWidth: '6rem' }} /></Field>
