@@ -36,7 +36,7 @@ Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue
 Im Kasten **Online-Antrag** steht eine Liste mit dem, was vorher fertig sein soll. **Öffnen** führt dich zur passenden Seite.
 
 1. **Nötig** sind eine veröffentlichte Datenschutzinformation und ein freigegebenes Verarbeitungsverzeichnis, das die Aufnahme von Mitgliedern enthält. Ohne sie lässt sich der Haken nicht setzen.
-2. **Empfohlen** sind der Rahmenbeschluss und eine Test-E-Mail. Fehlen sie, kannst du trotzdem öffnen und bekommst beim Speichern einen Hinweis.
+2. **Empfohlen** sind der Rahmenbeschluss und eine Test-E-Mail. Fehlen sie, kannst du trotzdem öffnen und bekommst beim Öffnen einen Hinweis.
 3. Setze den Haken bei **Online-Antrag offen** und klicke auf **Speichern**.
 
 Schließen kannst du immer. Ein Formular, das schon offen ist, bleibt offen. Die Liste zeigt dann, was noch fehlt.

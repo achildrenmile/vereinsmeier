@@ -293,6 +293,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
 
         var row = await db.ClubSettings.SingleOrDefaultAsync(s => s.Id == ClubSettings.SingletonId, ct);
         var application = input.Application is null ? null : Clean(input.Application);
+        var opening = false;
         if (application is not null)
         {
             var before = Copy(club.Value);
@@ -301,7 +302,8 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
                 errors.Add("Ein Erklärungstext wurde geändert: Bitte auch die Textversion ändern.");
             else if (errors.Count == 0 && await Privacy.ConsentTexts.RecordAsync(db, Clean(before.Application), application, clock.GetUtcNow(), actor.Name, ct) is { } error)
                 errors.Add(error);
-            if (application.OnlineOpen && !before.Application.OnlineOpen) errors.AddRange(await OpeningProblemsAsync(application, ct));
+            opening = application.OnlineOpen && !before.Application.OnlineOpen;
+            if (opening) errors.AddRange(await OpeningProblemsAsync(application, ct));
         }
         if (input.CircularMail is { } circular && errors.Count == 0)
         {
@@ -354,7 +356,8 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         row.ApplyTo(o);
         var checks = await OpeningChecks.ListAsync(db, o.Application, ct);
         var warnings = input.Offices is null ? [] : await SeatWarningsAsync(o.Offices, ct);
-        if (application is { OnlineOpen: true }) warnings.AddRange(checks.Where(c => !c.Done).Select(c => $"Der Online-Antrag ist offen, aber das fehlt noch: {c.Text}"));
+        // Only when it is opened: while it is open, the list on the settings page shows what is missing.
+        if (opening) warnings.AddRange(checks.Where(c => !c.Done).Select(c => $"Der Online-Antrag ist offen, aber das fehlt noch: {c.Text}"));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, o.Tasks, StatuteSettings.From(o), o.PraesidiumQuorum, true, row.UpdatedAt, row.UpdatedBy,
             MailTemplate.Placeholders, ClubBranding.Inspect(o), warnings, Suggestion(o), checks);
