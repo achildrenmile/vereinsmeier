@@ -26,6 +26,7 @@ import Onboarding from './pages/Onboarding'
 import Privacy from './pages/Privacy'
 import PrivacyInformation from './pages/PrivacyInformation'
 import Takeover from './pages/Takeover'
+import Archive from './pages/Archive'
 import CompleteData from './pages/CompleteData'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
@@ -92,6 +93,7 @@ export default function App() {
     ['/antraege', 'Anträge', isPraesidium(r)],
     ['/onboarding', 'Onboarding', isPraesidium(r)],
     ['/uebernahme', 'Übernahme', isPraesidium(r)],
+    ['/papierarchiv', 'Papierarchiv', isPraesidium(r)],
     ['/beitraege', 'Beiträge', isFinance(r)],
     ['/belege', 'Belege', isFinance(r)],
     ['/kassa', 'Kassa', isFinanceRead(r)],
@@ -130,10 +132,11 @@ export default function App() {
             <Route path="/antraege/:id" element={<ApplicationDetail />} />
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/uebernahme" element={<Takeover />} />
+            <Route path="/papierarchiv" element={<Archive />} />
             <Route path="/funktionen/*" element={<Offices />} />
             <Route path="/rechnungspruefer" element={<Auditors />} />
           </>}
-          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/funktionen/*', '/rechnungspruefer'].map(p =>
+          {!isPraesidium(r) && ['/antraege/*', '/onboarding', '/uebernahme', '/papierarchiv', '/funktionen/*', '/rechnungspruefer'].map(p =>
             <Route key={p} path={p} element={<p>Diese Seite ist nur für das Präsidium.</p>} />)}
           <Route path="/beitraege" element={<Fees />} />
           <Route path="/belege" element={<Receipts />} />

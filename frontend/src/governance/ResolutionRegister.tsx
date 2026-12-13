@@ -56,7 +56,7 @@ function RegisterRow({ r, open, onToggle, onChanged }: { r: ResolutionDetail; op
   return <>
     <tr className="clickable" onClick={onToggle}>
       <td>{r.label}</td><td className="hide-sm">{date(r.date)}</td>
-      <td>{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}</td>
+      <td>{r.title}{r.circularId && <span className="muted"> (Umlauf)</span>}{r.historic && <> <Badge tone="neutral">übernommen</Badge></>}</td>
       <td className="hide-sm">{r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D)'}</td>
       <td><Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge></td>
     </tr>
@@ -71,8 +71,9 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
   return (
     <div className="detail">
       <dl className="facts">
-        <dt>Organ</dt><dd>{bodyLabel(r.body)}, {date(r.date)}</dd>
-        <dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – Dirimierung durch den Präsidenten'}</dd>
+        <dt>Organ</dt><dd>{bodyLabel(r.body)}, {date(r.date)}{r.historic && ' (Originaldatum)'}</dd>
+        {r.historic && <><dt>Übernommen</dt><dd>eingetragen am {date(r.enteredAt)} von {r.enteredBy}{r.originalNumber && `, Nummer auf dem Papier: ${r.originalNumber}`}</dd></>}
+        {!r.historic && <><dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – Dirimierung durch den Präsidenten'}</dd></>}
         {r.requiresAllPraesidium && <><dt>Erfordernis</dt><dd>§ 15.3 – Zustimmung aller nicht befangenen Präsidiumsmitglieder</dd></>}
         {r.conflicted.length > 0 && <><dt>Befangen</dt><dd>{r.conflicted.map(x => x.label).join(', ')}</dd></>}
         {r.members.length > 0 && <><dt>Mitglieder</dt><dd>{r.members.map(x => x.label).join(', ')}</dd></>}
@@ -83,6 +84,7 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
       <ErrorBox error={error} />
       <div className="row">
         <button className="secondary" onClick={() => run(() => openFile(`/api/resolutions/${r.id}/pdf`))}>PDF</button>
+        {r.scanId && <button className="secondary" onClick={() => run(() => openFile(`/api/archive/scans/${r.scanId}/file`))}>Scan ansehen</button>}
         {!edit && <button className="link" onClick={() => setEdit(true)}>Verknüpfungen bearbeiten</button>}
         {edit && <button disabled={busy} onClick={() => run(() => api.put(`/api/resolutions/${r.id}/links`, { memberIds: links.members, cashEntryIds: links.cashEntries }))}>Verknüpfungen speichern</button>}
       </div>

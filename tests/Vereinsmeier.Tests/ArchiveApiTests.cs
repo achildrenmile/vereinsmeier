@@ -494,7 +494,7 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.DoesNotContain(oldLetter, left);
         Assert.DoesNotContain(letter, left);
         await app.CallAsync(HttpMethod.Delete, $"/archive/documents/{contract}");
-        await app.FailsAsync(HttpMethod.Delete, $"/archive/documents/{application}", null, "Frist");
+        await app.FailsAsync(HttpMethod.Delete, $"/archive/documents/{application}", null, "Aufbewahrungsfrist");
 
         // Anonymisation: the application goes with its scan.
         var applicationScan = docs[application].ScanId;
