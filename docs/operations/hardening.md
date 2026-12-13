@@ -14,6 +14,9 @@ Tick every line or write down why it does not apply.
       web to nothing; ingress to web, API and Keycloak; API to database, Keycloak and mail server; worker to database,
       Keycloak, mail and IMAP; Keycloak to its database and mail server.
 - [ ] Outbound traffic of the API and the worker is limited to those targets (no general internet access).
+- [ ] Image recognition (UC-T-05, ADR 0017) is off until the Präsidium switches it on. If the club does not use it, leave
+      `Recognition__ApiKey` unset. If it does: the key is a secret of the deployment (secret store, not the repo), and outbound
+      traffic to the provider (`api.anthropic.com`, port 443) is allowed for the worker only, not for the API or other workloads.
 - [ ] The Keycloak admin console (`/admin`, realm `master`) is reachable only from an admin network or by VPN, not
       through the public host name. Block `/admin` and `/realms/master` on the public proxy.
 - [ ] `/metrics` and `/health` of Keycloak (management port) are not routed publicly.

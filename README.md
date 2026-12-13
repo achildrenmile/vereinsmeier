@@ -59,6 +59,11 @@ Club values (`Club:*`) are defaults; the Präsidium can override name, IBAN, fee
 | `Mail:ReceiptMaxMessageMegabytes`, `Mail:ReceiptMaxAttachments` | 50, 20 | Larger receipt mails are not loaded; more attachments are not read |
 | `Mail:ReceiptAuthServId` | – | Name of the own mail server in its `Authentication-Results` header, e.g. `mx.example.org`. Recommended: then only senders confirmed by that server count (ADR 0004) |
 | `Receipts:Ocr:MaxPixels` | 50000000 | Larger pictures are stored without text recognition |
+| `Recognition__ApiKey` | – | **Secret.** Key of the Claude API for the optional image recognition (UC-T-05, ADR 0017). Without it the function stays off. Never commit it |
+| `Recognition:Model` | claude-haiku-5-5 | Model, without date suffix |
+| `Recognition:DailyImageLimit`, `Recognition:MonthlyCostLimit` | 50, 5 | Images per day and US dollars per month; nothing is sent beyond them |
+| `Recognition:InputPricePerMillion`, `Recognition:OutputPricePerMillion` | 0.10, 0.50 | US dollars per million tokens, for the cost limit; check the provider's price list |
+| `Recognition:BaseUrl`, `Recognition:TimeoutSeconds`, `Recognition:MaxAttempts` | api.anthropic.com, 60, 2 | Destination (only tests change it), timeout and requests per release |
 | `RateLimit:TrustedProxies` | – | Addresses or networks (CIDR, comma-separated or as list) of the reverse proxy that connects to the API. Recommended: only from there the header `CF-Connecting-IP` is accepted as client address; the app reminds of a missing value at start |
 | `RateLimit:PerMinute` | 300 | Requests per user, or per client address without login |
 | `RateLimit:ApplicationsPerHour`, `RateLimit:ApplicationsPerDay` | 5, four times the hourly value | Submissions of the public form per client and hour, and per network and day |
