@@ -39,7 +39,7 @@ Hier führt das Präsidium die Mitgliederliste. Du suchst Mitglieder, siehst ihr
 - Nur das Präsidium kann diese Seite nutzen.
 - Neue Mitglieder erscheinen hier, sobald sie Mitglied sind: bei kostenloser Mitgliedschaft mit der Annahme des Antrags, sonst erst wenn der erste Beitrag bezahlt ist.
 - Ein Wechsel der Mitgliedsart und ein Ausschluss brauchen einen angenommenen Beschluss, den du vorher unter **Beschlüsse** erfasst.
-- Die Mitgliedsart gilt ab dem Tag der Änderung, nichts wird rückdatiert. Offene Forderungen bleiben bestehen.
+- Die Mitgliedsart gilt ab dem Tag der Änderung, nichts wird rückdatiert. Offene Beiträge bleiben bestehen.
 - Das Eintrittsdatum trägst du nur ein, wenn du es sicher weißt. Die Änderung wird protokolliert.
 - Alte Anträge aus der Zeit vor dem Online-Antrag findest du über den Status **Anträge (vor dem Online-Antrag)**. Sie werden dort mit einem Beschluss mit **Aufnehmen** oder **Ablehnen** entschieden.
 - Das **Kündigungsschreiben (PDF)** gibt es nur, wenn die Mitgliedschaft wegen Beitragsrückstand oder durch Ausschluss mit einem erfassten Beschluss beendet wurde. Bei einem Austritt gibt es keines.

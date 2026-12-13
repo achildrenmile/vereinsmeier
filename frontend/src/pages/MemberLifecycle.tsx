@@ -40,7 +40,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
             <div>{p.name} <span className="muted">{typeLabel(p.type)}{p.payer && ', zahlt den Beitrag'}</span></div>
             {p.canPay && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${p.id}/household-payer`))}>Zahlt ab jetzt</button>}
           </li>))}</ul>
-        <p className="muted">Der Beitragslauf verrechnet den Haushalt über die zahlende Person. Bestehende Forderungen bleiben, wo sie sind.</p>
+        <p className="muted">Der Beitragslauf verrechnet den Haushalt über die zahlende Person. Bestehende Beiträge bleiben, wo sie sind.</p>
       </>}
 
       {data.status === 'Active' && <>
@@ -64,8 +64,8 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
       </>}
 
       {data.openClaims.length > 0 && <>
-        <h3>Offene Forderungen</h3>
-        <p className="muted">Ein Wechsel der Mitgliedsart löscht keine bestehende Forderung.</p>
+        <h3>Offene Beiträge</h3>
+        <p className="muted">Ein Wechsel der Mitgliedsart löscht keine bestehenden Beitrag.</p>
         <ul>{data.openClaims.map(c => <li key={c.id}>{c.reference}: {eur(c.outstanding)} offen, fällig {date(c.dueDate)}</li>)}</ul>
       </>}
 
