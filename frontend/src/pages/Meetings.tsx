@@ -13,6 +13,7 @@ const dt = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'medi
 
 export default function Meetings() {
   const [list, error, reload] = useLoad(() => api.get<Meeting[]>('/api/meetings'))
+  const [rules] = useLoad(() => api.get<{ generalAssemblyNoticeDays: number }>('/api/meetings/rules'))
   const [open, setOpen] = useState<Meeting | null>(null)
   const [f, setF] = useState({ body: 'Praesidium', startsAt: '', location: '', onlineLink: '', agenda: '' })
   const [run, actionError, busy] = useAction(reload)
@@ -29,7 +30,7 @@ export default function Meetings() {
         </div>
         <Field label="Tagesordnung (ein Punkt pro Zeile)"><textarea rows={5} value={f.agenda} onChange={e => setF({ ...f, agenda: e.target.value })} /></Field>
         {f.body === 'GeneralAssembly' && <AgendaSuggestions on={f.startsAt.slice(0, 10)} agenda={f.agenda} onAdd={line => setF({ ...f, agenda: [f.agenda.trimEnd(), line].filter(Boolean).join('\n') })} />}
-        {f.body === 'GeneralAssembly' && <p className="muted">Die Einladung geht an alle aktiven Mitglieder (auch Förder- und Ehrenmitglieder) und muss mindestens 14 Tage vorher raus.</p>}
+        {f.body === 'GeneralAssembly' && <p className="muted">Die Einladung geht an alle aktiven Mitglieder (auch Förder- und Ehrenmitglieder) und muss mindestens {rules?.generalAssemblyNoticeDays ?? '…'} Tage vorher raus.</p>}
         <ErrorBox error={actionError} />
         <button disabled={busy} onClick={() => run(() => api.post('/api/meetings', {
           body: f.body, startsAt: new Date(f.startsAt).toISOString(), location: f.location || null, onlineLink: f.onlineLink || null,

@@ -94,6 +94,7 @@ public static class GovernanceEndpoints
         });
 
         // Meetings: details, minutes (UC-B-01, UC-B-04)
+        g.MapGet("/meetings/rules", (IOptions<ClubOptions> club) => new { generalAssemblyNoticeDays = club.Value.GeneralAssemblyNoticeDays });
         g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();

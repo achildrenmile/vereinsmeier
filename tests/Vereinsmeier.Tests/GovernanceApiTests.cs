@@ -77,7 +77,7 @@ public class GovernanceApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     {
         await using var f = Factory(new FakeMail());
         var http = f.CreateClient();
-        string[] urls = ["/api/resolutions/search", "/api/resolutions/export.pdf", "/api/circulars", "/api/praesidium"];
+        string[] urls = ["/api/resolutions/search", "/api/resolutions/export.pdf", "/api/circulars", "/api/praesidium", "/api/meetings/rules"];
         foreach (var url in urls)
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync(url)).StatusCode);
@@ -85,6 +85,8 @@ public class GovernanceApiTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(As(HttpMethod.Get, url, "rechnungspruefer"))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(As(HttpMethod.Get, url, "vizepraesident"))).StatusCode);
         }
+        var rules = await (await http.SendAsync(As(HttpMethod.Get, "/api/meetings/rules", "praesident"))).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(f.Services.GetRequiredService<IOptions<ClubOptions>>().Value.GeneralAssemblyNoticeDays, rules.GetProperty("generalAssemblyNoticeDays").GetInt32());
         Assert.Equal(HttpStatusCode.Forbidden,
             (await http.SendAsync(As(HttpMethod.Post, "/api/circulars", "kassier", body: new { title = "x", text = "y", deadline = DateTimeOffset.UtcNow.AddDays(1) }))).StatusCode);
     }

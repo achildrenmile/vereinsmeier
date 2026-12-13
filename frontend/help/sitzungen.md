@@ -27,7 +27,7 @@ Hier planst du Präsidiumssitzungen und Generalversammlungen, lädst per E-Mail 
 ## Was du wissen solltest
 
 - Anwesenheit, Beschlüsse und Abschluss gehen erst ab dem Beginn der Sitzung. Nichts wird rückwirkend erfasst.
-- Die Einladung zur Generalversammlung muss mindestens 14 Tage vorher rausgehen und geht an alle aktiven Mitglieder. Zur Präsidiumssitzung lädt die App das Präsidium ein.
+- Die Einladung zur Generalversammlung muss mindestens die Frist vorher rausgehen, die beim Anlegen unter **Neue Sitzung** steht (meist 14 Tage), und geht an alle aktiven Mitglieder. Zur Präsidiumssitzung lädt die App das Präsidium ein.
 - Die App rechnet nicht mit: Du gibst die Stimmen ein, sie prüft Beschlussfähigkeit und Stimmenzahl. Bei Gleichstand gibt der Präsident die entscheidende Stimme ab. Befangene Mitglieder hakst du an; sie zählen nicht mit.
 - Bei der Generalversammlung zählen nur Anwesende, deren Mitgliedsart ein Stimmrecht hat.
 - Ändert ein Beschluss die Statuten, hakst du das an. Dann entsteht eine Meldung an die Vereinsbehörde (siehe [Funktionen & Meldungen](/hilfe/funktionen)).
