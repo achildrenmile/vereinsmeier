@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
+using Vereinsmeier.Api.Recognition;
 
 namespace Vereinsmeier.Api.Takeover;
 
@@ -31,6 +32,8 @@ public sealed class TakeoverCleanup(VereinsDb db, IOptions<ClubOptions> club)
         db.TakeoverInvitations.RemoveRange(await db.TakeoverInvitations.ToListAsync(ct));
         db.TakeoverRows.RemoveRange(await db.TakeoverRows.ToListAsync(ct));
         db.TakeoverPersons.RemoveRange(persons);
+        // The pictures and what was read from them go with the batch (UC-T-05); their images follow by cascade.
+        db.RecognitionJobs.RemoveRange(await db.RecognitionJobs.Where(j => j.OwnerKind == RecognitionOwners.TakeoverSource).ToListAsync(ct));
         db.TakeoverSources.RemoveRange(await db.TakeoverSources.ToListAsync(ct));
         return persons.Count;
     }
@@ -52,6 +55,7 @@ public sealed class TakeoverCleanup(VereinsDb db, IOptions<ClubOptions> club)
         await DeleteMailsAsync(db, invitations.Select(i => i.Id).ToList(), ct);
         db.TakeoverInvitations.RemoveRange(invitations);
         db.TakeoverRows.RemoveRange(rows);
+        db.RecognitionJobs.RemoveRange(await db.RecognitionJobs.Where(j => j.OwnerKind == RecognitionOwners.TakeoverSource && j.OwnerId == id).ToListAsync(ct));
         foreach (var p in state.Persons.Values.Where(p => p.HouseholdPersonId is { } h && goneIds.Contains(h) && !goneIds.Contains(p.Id))) p.HouseholdPersonId = null;
         db.TakeoverPersons.RemoveRange(gone);
         db.TakeoverSources.Remove(source);

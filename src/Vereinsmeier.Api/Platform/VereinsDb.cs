@@ -9,6 +9,7 @@ using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Privacy;
 using Vereinsmeier.Api.Receipts;
+using Vereinsmeier.Api.Recognition;
 using Vereinsmeier.Api.Takeover;
 
 namespace Vereinsmeier.Api.Platform;
@@ -58,6 +59,10 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<ProcessingActivity> ProcessingActivities => Set<ProcessingActivity>();
     public DbSet<RecordVersion> RecordVersions => Set<RecordVersion>();
     public DbSet<Processor> Processors => Set<Processor>();
+    public DbSet<RecognitionSetting> RecognitionSettings => Set<RecognitionSetting>();
+    public DbSet<RecognitionJob> RecognitionJobs => Set<RecognitionJob>();
+    public DbSet<RecognitionImage> RecognitionImages => Set<RecognitionImage>();
+    public DbSet<RecognitionUsageDay> RecognitionUsage => Set<RecognitionUsageDay>();
     public DbSet<DataSubjectRequest> DataSubjectRequests => Set<DataSubjectRequest>();
     public DbSet<DataBreach> DataBreaches => Set<DataBreach>();
     public DbSet<PrivacyInformation> PrivacyInformation => Set<PrivacyInformation>();
@@ -286,6 +291,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(c => c.To).HasConversion<string>();
         });
         TakeoverModel.Configure(b);
+        RecognitionModel.Configure(b);
         b.Entity<AccountLink>(e =>
         {
             e.HasIndex(l => l.Subject).IsUnique();

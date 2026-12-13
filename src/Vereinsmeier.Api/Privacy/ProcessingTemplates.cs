@@ -21,6 +21,7 @@ public static class ProcessingTemplates
     public const string Mail = "mail";
     public const string Login = "login";
     public const string Privacy = "privacy";
+    public const string AiRecognition = "ai-recognition";
 
     public const string Todo = "[bitte ergänzen";
 
@@ -109,5 +110,11 @@ public static class ProcessingTemplates
             "Anfragende Personen, Mitglieder, Kontaktperson für Datenschutz",
             "Name, E-Mail, Art und Inhalt der Anfrage, Art der Identitätsprüfung, Antwort, Fristen; Erklärungen mit Textversion, Zeitpunkt und Widerruf",
             "Intern: Präsidium, Kontaktperson für Datenschutz. Extern: im Anlassfall die Datenschutzbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]"),
+        new(AiRecognition, "Optionale KI-Erkennung von Bildern und Scans (nur wenn der Verein sie einschaltet)",
+            "Vorschlag der Daten aus fotografierten Listen und Formularen der Mitgliederübernahme, damit sie nicht von Hand abgetippt werden müssen. Nur einzeln oder als markierter Stapel freigegebene Bilder werden an den Dienst gesendet; Listen und Tabellen werden in der App gelesen und nie gesendet. Eine Person prüft jeden Vorschlag und bestätigt ihn. [bitte prüfen: Der Verein entscheidet, ob er die Funktion überhaupt einsetzt.]",
+            "Art. 6 Abs. 1 lit. f DSGVO (richtige und vollständige Mitgliederliste mit vertretbarem Aufwand); [bitte prüfen: Interessenabwägung, Notwendigkeit gegenüber dem Abtippen von Hand, und ob die Information der betroffenen Personen reicht]",
+            "Personen auf den Listen und Formularen, die der Verein übernimmt, auch Personen, die kein Mitglied werden",
+            "Das freigegebene Bild (verkleinert, ohne Metadaten wie Aufnahmeort oder Kamera) mit allem, was darauf steht, meist Name, Adresse, E-Mail, Telefon, Geburtsdatum und Rufzeichen; zurück kommt der gelesene Text als Vorschlag. Die App sendet keine Namen, Dateinamen oder Kennungen dazu. Sie protokolliert, welches Bild (Prüfwert), wer, wann und mit welchem Modell freigegeben hat, nicht den Inhalt.",
+            "Intern: Präsidium. Extern: Auftragsverarbeiter nach Eintrag unter „Dienstleister“ (Anthropic, USA, Drittland); [bitte ergänzen: Anbieter für Hosting]"),
     ];
 }

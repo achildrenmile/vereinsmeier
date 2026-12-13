@@ -236,6 +236,30 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
             Pairs.Count(p => p.Effect == "Unchanged"), Missing.Count(r => r.Data != "{}"), Pairs.Count(p => p.Effect == "Done"));
     }
 
+    /// <summary>
+    /// Stores rows that a person typed or confirmed from a picture (UC-T-05), cleaned like the cells of a file. The caller
+    /// holds the lock of the takeover and saves. The Präsidium-checked values are the only ones that get here.
+    /// </summary>
+    internal async Task<ImportCounts> StageRowsAsync(Guid sourceId, IEnumerable<Dictionary<TakeoverField, string>> values, CancellationToken ct)
+    {
+        var source = await FileSourceAsync(sourceId, ct);
+        var rows = new List<StagedRow>();
+        var line = 0;
+        foreach (var v in values)
+        {
+            line++;
+            var data = new Dictionary<TakeoverField, string>();
+            foreach (var (field, raw) in v.OrderBy(x => x.Key))
+                foreach (var (f, value) in TakeoverValues.Clean(field, raw ?? "", club.Value, Today, out _)) data.TryAdd(f, value);
+            if (data.Count == 0) continue;
+            var natural = NaturalKey(data);
+            rows.Add(new(line, natural, natural, data));
+        }
+        rows = rows.DistinctBy(r => (r.Key, r.ContentHash)).ToList();
+        if (rows.Count == 0) throw new DomainException("Keine Zeile enthält verwertbare Daten.");
+        return await StoreAsync(source, rows, ct);
+    }
+
     private static string KeyHash(Guid sourceId, string key) => TakeoverValues.Hash(sourceId.ToString("N"), key);
 
     /// <summary>

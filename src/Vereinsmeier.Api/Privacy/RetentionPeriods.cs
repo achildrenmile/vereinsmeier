@@ -85,6 +85,12 @@ public static class RetentionPeriods
                 "Datenpannen-Register, Verarbeitungsverzeichnis und Datenschutzinformation: dauerhaft als Nachweis (Art. 5 Abs. 2 DSGVO).",
                 "Einwilligungen und Erklärungen: Löschung mit der Anonymisierung des Mitglieds.",
             ],
+            ProcessingTemplates.AiRecognition =>
+            [
+                "Bilder und gelesene Vorschläge in der App: Löschung zusammen mit dem Arbeitsbereich der Übernahme, spätestens " + Days(Math.Max(1, club.Takeover.RetentionDays)) + " nach dem letzten Import.",
+                "Beim Dienst: nach den Angaben des Anbieters werden Eingaben und Antworten im Normalfall innerhalb von 30 Tagen gelöscht (Quelle: https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data). [bitte prüfen: Frist, Ausnahmen (etwa bei Verstößen gegen die Nutzungsbedingungen oder rechtlichen Pflichten) und ob eine Vereinbarung ohne Speicherung (Zero Data Retention) gewünscht ist]",
+                "Das Protokoll der App enthält Prüfwert, Person, Zeitpunkt und Modell, keine Inhalte; es bleibt dauerhaft.",
+            ],
             _ => [],
         };
         return string.Join("\n", lines);

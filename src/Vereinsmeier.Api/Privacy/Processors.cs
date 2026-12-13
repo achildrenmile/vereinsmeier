@@ -5,7 +5,10 @@ using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Privacy;
 
-public sealed record ExternalService(string Key, string Name);
+/// <summary>Suggested content of the entry under "Dienstleister". Everything the club has to check is marked "[bitte prüfen".</summary>
+public sealed record ProcessorTemplate(string Name, string Purpose, string DataCategories, string Place, bool ThirdCountry, string Safeguards, string Recipient, string Retention, string Sources);
+
+public sealed record ExternalService(string Key, string Name, ProcessorTemplate? Template = null);
 
 /// <summary>Optional external services of this app. Each is off until <see cref="ExternalServiceGate"/> allows it.</summary>
 public static class ExternalServices
@@ -13,7 +16,16 @@ public static class ExternalServices
     /// <summary>Recognition of images and scans (UC-T-05).</summary>
     public const string AiRecognition = "ai-recognition";
 
-    public static readonly IReadOnlyList<ExternalService> All = [new(AiRecognition, "KI-Erkennung von Bildern und Scans")];
+    public static readonly IReadOnlyList<ExternalService> All = [new(AiRecognition, "KI-Erkennung von Bildern und Scans", new ProcessorTemplate(
+        "Anthropic, PBC (Claude API)",
+        "Lesen von fotografierten Listen und Formularen der Mitgliederübernahme als Vorschlag, den eine Person prüft und bestätigt. Nur freigegebene Bilder werden gesendet.",
+        "Das freigegebene Bild mit allem, was darauf steht (meist Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen). Keine Metadaten, keine Namen oder Kennungen aus der App.",
+        "USA. [bitte prüfen: Verarbeitungsort laut Vertrag und Liste der Unterauftragsverarbeiter]",
+        true,
+        "[bitte prüfen: Der Auftragsverarbeitungsvertrag des Anbieters (Data Processing Addendum) ist Teil seiner Geschäftsbedingungen und nennt die EU-Standardvertragsklauseln (Module 2 und 3). Ob der Anbieter außerdem am EU-US Data Privacy Framework teilnimmt, hat der Verein selbst zu prüfen.]",
+        "Auftragsverarbeiter (Empfänger: Anthropic, PBC, und die Unterauftragsverarbeiter laut Liste des Anbieters)",
+        "Eingaben und Antworten werden nach Angabe des Anbieters im Normalfall innerhalb von 30 Tagen gelöscht, mit Ausnahmen (zum Beispiel Verstöße gegen Nutzungsbedingungen, rechtliche Pflichten). Eine Vereinbarung ohne Speicherung gibt es auf Anfrage. [bitte prüfen]",
+        "https://www.anthropic.com/legal/data-processing-addendum; https://www.anthropic.com/subprocessors; https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data (Stand 2026-12-13, vom Verein zu prüfen)"))];
 }
 
 /// <param name="Missing">What is missing, in German; empty if the service may be used.</param>
@@ -92,7 +104,7 @@ public sealed record ProcessorDto(Guid Id, string Name, ProcessorKind Kind, stri
     string Safeguards, DateOnly? AgreementDate, string? AgreementUrl, bool HasAgreementFile, List<Guid> ActivityIds, DateOnly? EndedOn,
     DateTimeOffset? ReleasedAt, string? ReleasedBy, List<string> Missing, DateTimeOffset UpdatedAt);
 
-public sealed record ServiceStateDto(string Key, string Name, bool Allowed, IReadOnlyList<string> Missing);
+public sealed record ServiceStateDto(string Key, string Name, bool Allowed, IReadOnlyList<string> Missing, ProcessorTemplate? Template);
 
 /// <summary>List of processors and recipients. Every change of an entry withdraws its release.</summary>
 public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFileStore files, ICurrentActor actor, TimeProvider clock, ILogger<ProcessorService> log)
@@ -112,7 +124,7 @@ public sealed class ProcessorService(VereinsDb db, ExternalServiceGate gate, IFi
         foreach (var s in ExternalServices.All)
         {
             var state = await gate.CheckAsync(s.Key, ct);
-            result.Add(new(s.Key, s.Name, state.Allowed, state.Missing));
+            result.Add(new(s.Key, s.Name, state.Allowed, state.Missing, s.Template));
         }
         return result;
     }
