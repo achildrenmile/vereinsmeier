@@ -78,7 +78,7 @@ public static class ReviewItems
     [
         new(Record, "Verzeichnis von Verarbeitungstätigkeiten", "Stimmt das Verzeichnis noch mit dem überein, was der Verein tatsächlich mit Daten macht?", "/datenschutz/verzeichnis"),
         new(Processors, "Dienstleister und Empfänger", "Ist die Liste vollständig, und gibt es für jeden Auftragsverarbeiter einen gültigen Vertrag?", "/datenschutz/dienstleister"),
-        new(Accounts, "Benutzerkonten und Rollen", "Haben nur Personen mit aktueller Funktion eine Rolle im Login-System?", "/funktionen"),
+        new(Accounts, "Benutzerkonten und Rollen", "Haben nur Personen mit aktueller Funktion eine Rolle im Zugang?", "/funktionen"),
         new(Deletions, "Fällige Löschungen", "Sind alle Daten gelöscht, deren Aufbewahrungsfrist abgelaufen ist, und ist nichts liegen geblieben?", "/zugaenge"),
         new(Requests, "Offene Anfragen", "Sind alle Anfragen von Betroffenen beantwortet oder in Arbeit, und wurden die Fristen eingehalten?", "/datenschutz/anfragen"),
         new(Information, "Datenschutzinformation", "Entspricht die veröffentlichte Datenschutzinformation dem aktuellen Stand?", "/datenschutz/information"),

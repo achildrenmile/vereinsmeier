@@ -35,7 +35,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
             var ids = linked.Select(l => l.ClaimId).Distinct().ToList();
             if (m.Body != ResolutionBody.Praesidium || ids.Count != linked.Count || linked.Any(l => l.Item < 0 || l.Item >= m.Agenda.Count) || linked.DistinctBy(l => l.Item).Count() != linked.Count
                 || await db.FeeClaims.CountAsync(c => ids.Contains(c.Id), ct) != ids.Count)
-                throw new DomainException("Die Verknüpfung der Tagesordnung mit den Forderungen ist ungültig. Bitte die Seite neu laden.");
+                throw new DomainException("Die Verknüpfung der Tagesordnung mit den Beiträgen ist ungültig. Bitte die Seite neu laden.");
             db.MeetingAgendaClaims.AddRange(linked.Select(l => new MeetingAgendaClaim { MeetingId = m.Id, Item = l.Item, ClaimId = l.ClaimId }));
         }
         await db.SaveChangesAsync(ct);

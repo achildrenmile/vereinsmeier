@@ -44,7 +44,7 @@ export default function Applications() {
             </tr>
           ))}</tbody>
         </table>}
-        <p className="muted">Anträge kommen über das <a className="tap" href="/antrag" target="_blank">Online-Formular</a> oder werden hier vom Papier übernommen.
+        <p className="muted">Anträge kommen über das <a className="tap" href="/antrag" target="_blank">Online-Formular</a> oder werden hier vom Papier erfasst.
           {formOpen != null && <> Das Online-Formular ist derzeit <strong>{formOpen ? 'offen' : 'geschlossen'}</strong>{!formOpen && <> (Einstellungen, Online-Antrag)</>}.</>}</p>
       </Card>
       {paper && <PaperForm onCancel={() => setPaper(false)} onSaved={id => { if (id) nav(`/antraege/${id}`); else { setPaper(false); reload() } }} />}

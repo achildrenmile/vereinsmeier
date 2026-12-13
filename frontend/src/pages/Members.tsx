@@ -74,7 +74,7 @@ export default function Members() {
           </tbody>
         </table>
         <button className="secondary" disabled={busy} onClick={() => run(() => download(`/api/members/export.csv?${csv}`, 'mitglieder.csv'))}>Liste als CSV</button>
-        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>{formOpen === false && ' (derzeit geschlossen)'} und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
+        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>{formOpen === false && ' (derzeit geschlossen)'} und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald sie Mitglied sind: bei kostenloser Mitgliedschaft mit der Annahme, sonst sobald der erste Beitrag bezahlt ist.</p>
       </Card>
       <ExpiringProofs version={version} onOpen={id => setParams({ mitglied: id })} />
       {current && <MemberDetail key={current.id} m={members?.find(x => x.id === current.id) ?? current} scroll={!!linked} arrears={!!linked && params.get('austritt') === 'Arrears'} onChanged={changed} resolutions={resolutions ?? []} onDone={() => { setSelected(null); changed() }} />}
@@ -125,12 +125,12 @@ function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { 
         {m.appliedOn && <><dt>Antrag</dt><dd>{date(m.appliedOn)}</dd></>}
         {m.takenOverAt && <><dt>Übernommen</dt><dd>am {date(m.takenOverAt)}{m.takenOverBy && ` von ${m.takenOverBy}`}</dd></>}
         {(m.status === 'Active' || m.status === 'Left') && <><dt>Eintritt</dt><dd><EntryDate m={m} onChanged={onChanged} /></dd></>}
-        {m.exitDate && <><dt>Austritt</dt><dd>{date(m.exitDate)}</dd></>}
+        {m.exitDate && <><dt>Ende der Mitgliedschaft</dt><dd>{date(m.exitDate)}</dd></>}
       </dl>
       {m.status === 'Applied' && <>
         <h3>Aufnahme</h3>
         <p className="muted">Dieser Antrag stammt aus der Zeit vor dem Online-Antrag und wird noch mit einem Beschluss entschieden.</p>
-        {adopted.length === 0 ? <p className="muted">Zuerst den Aufnahmebeschluss unter „Beschlüsse“ erfassen.</p> : <>
+        {adopted.length === 0 ? <p className="muted">Zuerst den Aufnahmebeschluss unter <Link to="/beschluesse">Beschlüsse</Link> erfassen.</p> : <>
           <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
             {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>
           <Field label="Art"><select value={type} onChange={e => setType(e.target.value)}>
@@ -142,7 +142,7 @@ function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { 
           </div>
         </>}
       </>}
-      {m.status === 'Active' && <ExitForm memberId={m.id} resolutions={resolutions} suggested={arrears} onDone={onDone} />}
+      {m.status === 'Active' && <ExitForm memberId={m.id} name={`${m.firstName} ${m.lastName}`} resolutions={resolutions} suggested={arrears} onDone={onDone} />}
       {(m.status === 'Active' || m.status === 'Left') && <>
         <FeeCategory key={`${m.id}-${m.feeCategory}`} memberId={m.id} onChanged={onChanged} />
         <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />

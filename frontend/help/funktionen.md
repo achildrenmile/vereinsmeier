@@ -12,7 +12,7 @@ Hier hältst du fest, wer im Präsidium welche Funktion hat und von wann bis wan
 ### Eine Funktionsperiode erfassen
 
 1. Öffne im Menü **Funktionen & Meldungen** und bleibe im Reiter **Funktionen**.
-2. Klicke auf **Funktionsperiode erfassen**.
+2. Klicke auf **Funktionsperiode erfassen**. Es öffnet sich der Kasten **Neue Funktionsperiode**.
 3. Wähle die **Funktion**, das **Mitglied** und die **Bestellung** (Wahl durch die Generalversammlung oder Kooptierung durch das Präsidium).
 4. Wähle den passenden Beschluss aus dem Register. Beginn und geplantes Ende füllt die App aus; du kannst sie ändern.
 5. Klicke auf **Prüfen**. Lies die Hinweise, hake bei Warnungen das Kästchen zum Weiterspeichern an und klicke auf **Speichern**.
@@ -41,7 +41,7 @@ Bei einer Wiederwahl oder Nachfolge erfasst du stattdessen eine neue Funktionspe
 - Die App meldet nichts selbst. Sie bereitet vor und erinnert, melden muss eine Person. Neue Vertreter und eine neue Zustellanschrift sind innerhalb von vier Wochen zu melden.
 - Das Präsidium braucht mindestens zwei Personen. Die App warnt, wenn es weniger sind.
 - Nichts wird rückwirkend geändert. Nachträge sind als „nachgetragen“ oder „rückwirkend eingetragen“ gekennzeichnet.
-- Die App vergibt keine Rollen im Anmeldesystem. Sie zeigt im Kasten **Rollen im Login-System** nur, was zu tun ist. Hake es mit **Ist vergeben** oder **Ist entzogen** ab, wenn es erledigt ist.
+- Die App vergibt keine Rollen im Zugang. Sie zeigt im Kasten **Rollen im Zugang** nur, was zu tun ist. Hake es mit **Ist vergeben** oder **Ist entzogen** ab, wenn es erledigt ist.
 - Geburtsort und Anschrift für eine Meldung werden nach der Meldung gelöscht, spätestens nach der eingestellten Frist.
 - Alle Änderungen stehen unter **Änderungen an Funktionsperioden**. Einen Fehleintrag löschst du mit **Fehleintrag löschen**; auch gelöschte Einträge bleiben dort sichtbar.
 - Die Werte (Funktionen, Dauer, Erinnerung) stellst du unter [Einstellungen](/hilfe/einstellungen) ein.

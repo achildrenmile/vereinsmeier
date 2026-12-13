@@ -48,7 +48,7 @@ export default function MyArea() {
       <MyHandover />
       <Card title="Datenauskunft">
         <p>Lade alle Daten herunter, die der Verein über dich gespeichert hat (Mitgliedsdaten, Verlauf, Beiträge, Zahlungen, Ausleihen, Einwilligungen, versendete E-Mails).</p>
-        <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export', 'datenauskunft.json'))}>Meine Daten herunterladen (JSON)</button>
+        <button className="secondary" disabled={busy} onClick={() => run(() => download('/api/me/export', 'datenauskunft.json'))}>Meine Daten herunterladen</button>
         <ErrorBox error={actionError} />
       </Card>
     </>
@@ -85,12 +85,12 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
       {member.requestedEmail
         ? <p className="muted">Änderung auf <strong>{member.requestedEmail}</strong> wartet auf Bestätigung durch das Präsidium.</p>
         : <>
-          <p className="muted">Die E-Mail-Adresse verwenden wir für Vorschreibungen und Einladungen. Eine Änderung bestätigt das Präsidium. Deine Anmelde-Adresse änderst du zusätzlich in deinem Konto.</p>
+          <p className="muted">Die E-Mail-Adresse verwenden wir für Beitragsvorschreibungen und Einladungen. Eine Änderung bestätigt das Präsidium. Lehnt das Präsidium sie ab, bleibt deine bisherige Adresse bestehen und du kannst eine neue anfragen. Deine Anmelde-Adresse änderst du zusätzlich in deinem Konto.</p>
           <div className="row">
             <input type="email" autoComplete="email" aria-label="Neue E-Mail-Adresse" placeholder="neue E-Mail-Adresse" value={email} onChange={e => setEmail(e.target.value)} />
             <button className="secondary" disabled={busy || !email.includes('@')} onClick={() => run(async () => {
               await api.post('/api/me/email-change', { email }); setEmail(''); setMsg('Änderung angefragt.')
-            })}>Anfragen</button>
+            })}>Änderung anfragen</button>
           </div>
         </>}
       {msg && <p className="ok">{msg}</p>}

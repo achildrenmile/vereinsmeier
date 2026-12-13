@@ -26,7 +26,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
   const body = { personIds: chosen.map(i => i.personId), resolutionId: resolutionId || null }
 
   if (result) return <Card title="Übernommen"><p role="status" className="ok">{result}</p>
-    <p>Die neuen Mitglieder findest du unter „Übernommen“. Dort kannst du sie einzeln zum Login einladen.</p>
+    <p>Die neuen Mitglieder findest du unter „Übernommen“. Dort kannst du sie einzeln zum Zugang einladen.</p>
     <button className="secondary" onClick={() => { setResult(null); setFinal(null); reload() }}>Weiter</button></Card>
 
   if (final) {
@@ -65,7 +65,7 @@ export default function Execute({ overview, onChange }: { overview: Overview; on
         <p className="muted">Wählbar sind angenommene Beschlüsse seit dem {date(start)}. Für ordentliche Mitglieder und Ehrenmitglieder ist ein Beschluss nötig. Der Beschluss behält sein Datum, die Übernahme bekommt das heutige.</p>
         <ErrorBox error={error ?? actionError} />
         {preview && preview.items.length === 0 && <p>Noch niemand ist als Mitglied entschieden.</p>}
-        {preview && preview.items.length === 0 && preview.notMembers > 0 && <p className="muted">Personen mit „kein Mitglied“ werden mit der nächsten Übernahme oder am Ende der Frist gelöscht. Früher geht es mit „Arbeitsbereich löschen“ unter „Quellen“.</p>}
+        {preview && preview.items.length === 0 && preview.notMembers > 0 && <p className="muted">Personen mit „kein Mitglied“ werden mit der nächsten Übernahme oder am Ende der Frist gelöscht. Früher geht es im Schritt „1. Quellen“ mit „Alles löschen“.</p>}
       </Card>
       {blocked.length > 0 && <Card title={`Noch nicht möglich (${blocked.length})`}>
         {blocked.map(i => <div key={i.personId} className="choice"><div><strong>{i.name}</strong><ul>{i.problems.map(p => <li key={p}>{p}</li>)}</ul></div></div>)}

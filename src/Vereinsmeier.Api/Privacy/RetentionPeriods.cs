@@ -25,7 +25,7 @@ public static class RetentionPeriods
             ],
             ProcessingTemplates.Members =>
             [
-                $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern keine Forderung, Ausleihe oder Betroffenenanfrage offen ist und keine Funktionsperiode im Präsidium oder als Rechnungsprüfer läuft.",
+                $"Personendaten: Anonymisierung {Months(club.PersonalDataRetentionMonths)} nach dem Austritt, sofern kein Beitrag, keine Ausleihe und keine Betroffenenanfrage offen ist und keine Funktionsperiode im Präsidium oder als Rechnungsprüfer läuft.",
                 "Die Begründung einer Beendigung wegen Beitragsrückstand oder eines Ausschlusses wird mit allen Fassungen zum selben Zeitpunkt gelöscht.",
                 "Danach bleiben nur Mitgliedsnummer, Daten der Mitgliedschaft, Art und Tag einer Beendigung und Beträge ohne Namen.",
             ],

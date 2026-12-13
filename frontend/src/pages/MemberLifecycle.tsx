@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, date, eur } from '../api'
 import { decidedByText, typeLabel } from '../memberTypes'
 import type { WriteOff } from '../fees/ClaimList'
@@ -40,7 +41,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
             <div>{p.name} <span className="muted">{typeLabel(p.type)}{p.payer && ', zahlt den Beitrag'}</span></div>
             {p.canPay && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${p.id}/household-payer`))}>Zahlt ab jetzt</button>}
           </li>))}</ul>
-        <p className="muted">Der Beitragslauf verrechnet den Haushalt über die zahlende Person. Bestehende Forderungen bleiben, wo sie sind.</p>
+        <p className="muted">Der Beitragslauf verrechnet den Haushalt über die zahlende Person. Bestehende Beiträge bleiben, wo sie sind.</p>
       </>}
 
       {data.status === 'Active' && <>
@@ -55,7 +56,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
             {usable.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
         </div>
         {target && <>
-          {usable.length === 0 && <p className="muted">Nötig ist ein {decidedByText(target.decidedBy)}. Bitte zuerst unter „Sitzungen“ oder „Beschlüsse“ erfassen.</p>}
+          {usable.length === 0 && <p className="muted">Nötig ist ein {decidedByText(target.decidedBy)}. Bitte zuerst unter <Link to="/sitzungen">Sitzungen</Link> oder <Link to="/beschluesse">Beschlüsse</Link> erfassen.</p>}
           {target.warnings.map(w => <p key={w} className="warning">{w}</p>)}
           {target.warnings.length > 0 && <label className="check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Ich habe die Hinweise gelesen und möchte die Art trotzdem ändern.</label>}
           <button disabled={busy || !chosen || (target.warnings.length > 0 && !confirmed)}
@@ -64,8 +65,8 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
       </>}
 
       {data.openClaims.length > 0 && <>
-        <h3>Offene Forderungen</h3>
-        <p className="muted">{data.status === 'Left' ? 'Offene Forderungen bleiben nach dem Austritt bestehen. Es gehen keine Erinnerungen mehr hinaus.' : 'Ein Wechsel der Mitgliedsart löscht keine bestehende Forderung.'}</p>
+        <h3>Offene Beiträge</h3>
+        <p className="muted">{data.status === 'Left' ? 'Offene Beiträge bleiben nach dem Austritt bestehen. Es gehen keine Erinnerungen mehr hinaus.' : 'Ein Wechsel der Mitgliedsart löscht keinen bestehenden Beitrag.'}</p>
         <ul>{data.openClaims.map(c => <li key={c.id}>{c.reference}: {eur(c.outstanding)} offen, fällig {date(c.dueDate)}</li>)}</ul>
       </>}
 
@@ -75,7 +76,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
       </>}
 
       {writeOffs != null && writeOffs.length > 0 && <>
-        <h3>Abgeschriebene Forderungen</h3>
+        <h3>Abgeschriebene Beiträge</h3>
         <ul>{writeOffs.map(w => <li key={w.claimId}>{w.reference}: {eur(w.amount)} am {date(w.at)} von {w.by}. <span className="muted">{w.reason}{w.resolution && ` (${w.resolution})`}</span></li>)}</ul>
       </>}
 

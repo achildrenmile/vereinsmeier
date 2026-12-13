@@ -42,7 +42,7 @@ public class ClaimWriteOffTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         var (m, claim) = await SeedAsync(app);
         Assert.Contains("Begründung fehlt", await OnboardingApp.ErrorAsync(await WriteOffAsync(app, claim.Id, " ")));
         Assert.Equal(HttpStatusCode.NoContent, (await WriteOffAsync(app, claim.Id)).StatusCode);
-        Assert.Contains("Nur eine offene Forderung", await OnboardingApp.ErrorAsync(await WriteOffAsync(app, claim.Id)));
+        Assert.Contains("Nur ein offener Beitrag", await OnboardingApp.ErrorAsync(await WriteOffAsync(app, claim.Id)));
 
         await app.InScopeAsync(async (sp, db) =>
         {

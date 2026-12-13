@@ -12,7 +12,7 @@ Hier führst du das Beschlussregister des Präsidiums und der Generalversammlung
 ### Umlaufbeschluss starten
 
 1. Öffne im Menü **Beschlüsse**.
-2. Klicke im Kasten **Umlaufbeschlüsse** auf **Neuer Umlaufbeschluss**. Den Knopf siehst du nur, wenn dein Zugang mit deinem Mitgliedseintrag verknüpft ist.
+2. Klicke im Kasten **Umlaufbeschlüsse** auf **Neuer Umlaufbeschluss**. Ist dein Zugang nicht mit deinem Mitgliedseintrag verknüpft (oder hat dein Eintrag keine Funktion im Präsidium), gibt es den Knopf nicht. Statt seiner steht dort ein Hinweis, und unter dem Kasten erklärt ein Text, was zu tun ist.
 3. Gib **Antrag (Titel)**, **Antragstext** und die **Frist** ein.
 4. Klicke auf **Starten und Präsidium per E-Mail informieren**.
 5. Jedes Präsidiumsmitglied stimmt selbst mit **Ja**, **Nein** oder **Enthaltung** ab. Das Ergebnis ermittelt die App nach Ablauf der Frist oder wenn alle abgestimmt haben.
@@ -35,8 +35,8 @@ Das ist die Ausnahme. Schriftlich beschließt das Präsidium sonst mit einem Uml
 - Beschlüsse aus einer Sitzung erfasst du bei der Sitzung (siehe [Sitzungen](/hilfe/sitzungen)), damit die Anwesenheit mit dabei ist. Ohne Sitzung erfasst wird nur für das Präsidium. Der Beschluss ist im Register als **ohne Sitzung erfasst** gekennzeichnet.
 - Das Datum ist immer der heutige Tag. Nichts wird rückwirkend eingetragen.
 - Die App entscheidet nicht. Du trägst ein, was die Personen beschlossen haben; sie prüft nur die Regeln, zum Beispiel die Mehrheit.
-- Bei Gleichstand gibt der Präsident die entscheidende Stimme. Befangene Mitglieder hakst du an; sie stimmen nicht mit.
-- Bei Geschäften mit einem Präsidiumsmitglied braucht es die Zustimmung aller nicht befangenen Mitglieder. Dafür gibt es ein eigenes Kästchen.
+- Bei Gleichstand gibt der Präsident die entscheidende Stimme (Dirimierung). Im Register steht dafür `(D)`. Befangene Mitglieder hakst du an; sie stimmen nicht mit.
+- Bei Geschäften mit einem Präsidiumsmitglied braucht es laut Statuten (§ 15.3) die Zustimmung aller nicht befangenen Mitglieder. Dafür gibt es ein eigenes Kästchen.
 - Statutenänderungen und die Auflösung des Vereins beschließt nur die Generalversammlung, mit zwei Dritteln der gültigen Stimmen (oder der Mehrheit, die euer Verein festgelegt hat). Enthaltungen zählen dabei nicht, und es gibt keine entscheidende Stimme.
 - Nach einem angenommenen Beschluss fragt die App, ob eine [Aufgabe](/hilfe/aufgaben) folgt. **Keine Aufgabe** genügt als Antwort.
 - Mit **Verknüpfungen bearbeiten** verbindest du einen Beschluss mit Mitgliedern und Buchungen.

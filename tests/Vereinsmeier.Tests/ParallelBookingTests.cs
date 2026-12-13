@@ -33,7 +33,7 @@ public class ParallelBookingTests(PostgresFixture pg) : IClassFixture<PostgresFi
 
         var errors = await t.AtOnceAsync(Pay, Pay);
 
-        Assert.Equal("DomainException: Die Forderung ist nicht mehr offen.", Assert.Single(errors, e => e is not null));
+        Assert.Equal("DomainException: Der Beitrag ist nicht mehr offen.", Assert.Single(errors, e => e is not null));
         Assert.Equal(30m, (await t.ReadAsync(db => db.FeeClaims.SingleAsync())).PaidAmount);
         Assert.Equal(1, await t.ReadAsync(db => db.FeePayments.CountAsync()));
         Assert.Equal(30m, await t.ReadAsync(db => db.CashEntries.SumAsync(e => e.Amount)));
@@ -93,7 +93,7 @@ public class ParallelBookingTests(PostgresFixture pg) : IClassFixture<PostgresFi
 
         var errors = await t.AtOnceAsync(db => t.Fees(db).AssignAsync(first.Id, claim.Id), db => t.Fees(db).AssignAsync(second.Id, claim.Id));
 
-        Assert.Equal("DomainException: Die Forderung ist nicht mehr offen.", Assert.Single(errors, e => e is not null));
+        Assert.Equal("DomainException: Der Beitrag ist nicht mehr offen.", Assert.Single(errors, e => e is not null));
         Assert.Equal(30m, (await t.ReadAsync(db => db.FeeClaims.SingleAsync())).PaidAmount);
         Assert.Equal(1, await t.ReadAsync(db => db.BankTransactions.CountAsync(x => x.MatchedClaimId == null)));
     }

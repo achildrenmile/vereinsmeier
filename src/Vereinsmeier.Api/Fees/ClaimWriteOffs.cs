@@ -47,9 +47,9 @@ public sealed class ClaimWriteOffService(VereinsDb db, ICurrentActor actor, Time
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // A payment that is being recorded at the same time must not get lost.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM fee_claims WHERE id = {claimId} FOR UPDATE", ct);
-        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Forderung nicht gefunden.");
+        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Beitrag nicht gefunden.");
         await db.Entry(claim).ReloadAsync(ct);
-        if (claim.Status != ClaimStatus.Open || claim.Outstanding <= 0) throw new DomainException("Nur eine offene Forderung kann abgeschrieben werden.");
+        if (claim.Status != ClaimStatus.Open || claim.Outstanding <= 0) throw new DomainException("Nur ein offener Beitrag kann abgeschrieben werden.");
         db.ClaimWriteOffs.Add(new ClaimWriteOff
         {
             ClaimId = claim.Id, Amount = claim.Outstanding, Reason = reason, ResolutionId = input.ResolutionId, At = clock.GetUtcNow(), By = actor.Name,
@@ -91,9 +91,9 @@ public sealed class ClaimWriteOffService(VereinsDb db, ICurrentActor actor, Time
         await BookingLock.SharedAsync(db, ct);
         var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM fee_claims WHERE id = {claimId} FOR UPDATE", ct);
-        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Forderung nicht gefunden.");
+        var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Beitrag nicht gefunden.");
         await db.Entry(claim).ReloadAsync(ct);
-        if (claim.Status != ClaimStatus.Cancelled) throw new DomainException("Diese Forderung ist nicht abgeschrieben.");
+        if (claim.Status != ClaimStatus.Cancelled) throw new DomainException("Dieser Beitrag ist nicht abgeschrieben.");
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (tx.Amount <= 0) throw new DomainException("Nur Gutschriften können zugeordnet werden.");
         PaymentMatcher.Apply(new MatchResult(tx, claim, MatchKind.Reference));

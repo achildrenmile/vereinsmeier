@@ -315,7 +315,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
     /// <summary>Notes that a person changed the role in the identity provider. The app itself changes no role.</summary>
     public Task NoteRoleAsync(Guid id, bool granted, CancellationToken ct = default) => ChangeAsync(id, t =>
     {
-        if (RoleOf(t.Function) is null) throw new DomainException("Zu dieser Funktion gehört keine Login-Rolle.");
+        if (RoleOf(t.Function) is null) throw new DomainException("Zu dieser Funktion gehört keine Rolle im Zugang.");
         if (granted)
         {
             if (!OfficeRules.HoldsOn(t, Today)) throw new DomainException("Die Rolle wird nur für eine laufende Funktion vergeben.");
@@ -447,7 +447,7 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
         var unknown = unrecorded.SelectMany(m => OfficeFunctions.Split(m.PraesidiumFunction)).Where(x => !Options.Functions.Any(f => OfficeFunctions.Same(f.Name, x))).Distinct().ToList();
         if (unknown.Count > 0) warnings.Add($"Nicht in den Einstellungen: „{string.Join("“, „", unknown)}“. Ob diese Funktion schon besetzt ist, kann die App nicht prüfen.");
         if (AssemblyWarning(assembly, today) is { } ga) warnings.Add(ga);
-        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Login-Rollen von Präsidiumsmitgliedern sind zu prüfen.");
+        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Rollen im Zugang von Präsidiumsmitgliedern sind zu prüfen.");
         return new(OfficeRules.MinimumPersons, holders.Count, Options.TermYears, Options.ResignationNeedsSuccessor, Options.Functions, warnings, assembly,
             unrecorded.Select(m => new UnrecordedDto(m.Id, m.FullName, m.PraesidiumFunction!)).ToList(), terms);
     }

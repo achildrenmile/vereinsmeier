@@ -14,14 +14,14 @@ Im Menü siehst du diese Einträge:
 - **Übersicht**: die Startseite.
 - **Mein Bereich**: deine eigenen Angaben.
 - **Kassa**: das Kassabuch zum Ansehen. Siehe [Kassa](/hilfe/kassa).
-- **Prüfung**: hier arbeitest du. Siehe [Prüfung](/hilfe/pruefung).
+- **Rechnungsprüfung**: hier arbeitest du. Siehe [Prüfung](/hilfe/pruefung).
 - **Hilfe**: alle Hilfetexte.
 
 Und so gehst du vor:
 
 1. Öffne **Kassa** und wähle das Jahr. Sieh dir **Einnahmen**, **Ausgaben**, **Ergebnis** und die Buchungen an.
 2. Lade bei **Kassa** das Kassabuch mit **CSV für Rechnungsprüfer** herunter, wenn du es in einer Tabelle prüfen willst.
-3. Öffne **Prüfung** und stelle das Jahr ein.
+3. Öffne **Rechnungsprüfung** und stelle das Jahr ein.
 4. Sieh dir die Belege unter **Belege des Jahres** an und vergleiche sie mit den Buchungen.
 5. Halte Auffälligkeiten bei **Befund erfassen** fest.
 6. Wenn alles geprüft ist, schreibst du den **Prüfbericht**.

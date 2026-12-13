@@ -247,9 +247,9 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
         var overview = await offices.OverviewAsync(ct);
         var roles = overview.Terms.Count(t => t.RoleSuggestion is not null);
         f = facts[ReviewItems.Accounts] = [];
-        if (roles > 0) f.Add(new($"{roles} Login-Rollen von Präsidiumsmitgliedern sind zu prüfen (Vorschlag: Rolle vergeben oder entziehen).", true));
+        if (roles > 0) f.Add(new($"{roles} Rollen im Zugang von Präsidiumsmitgliedern sind zu prüfen (Vorschlag: Rolle vergeben oder entziehen).", true));
         if (overview.Unrecorded.Count > 0) f.Add(new($"{overview.Unrecorded.Count} Präsidiumsmitglieder haben keine eingetragene Funktionsperiode.", true));
-        if (f.Count == 0) f.Add(new("Die App kennt keine Abweichung zwischen Funktionsperioden und Rollen. Sie sieht nur die vermerkten Rollen, nicht alle Konten im Login-System."));
+        if (f.Count == 0) f.Add(new("Die App kennt keine Abweichung zwischen Funktionsperioden und Rollen. Sie sieht nur die vermerkten Rollen, nicht alle Konten im Anmeldedienst."));
 
         var candidates = await retention.PreviewAsync(30, ct);
         var due = candidates.Where(c => c.Due).ToList();

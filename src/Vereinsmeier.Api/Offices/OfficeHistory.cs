@@ -37,8 +37,8 @@ public static class OfficeHistory
         OfficeChange.ResignationUndone => "Rücktritt zurückgenommen",
         OfficeChange.EndUndone => "Ende zurückgenommen, die Funktion läuft wieder",
         OfficeChange.HistoryReopened => "Ende zurückgenommen: Aus einem Eintrag der Vereinsgeschichte wurde eine laufende Funktion",
-        OfficeChange.RoleGranted => "Login-Rolle als vergeben eingetragen",
-        OfficeChange.RoleWithdrawn => "Login-Rolle als entzogen eingetragen",
+        OfficeChange.RoleGranted => "Rolle im Zugang als vergeben eingetragen",
+        OfficeChange.RoleWithdrawn => "Rolle im Zugang als entzogen eingetragen",
         _ => "Geändert",
     };
 

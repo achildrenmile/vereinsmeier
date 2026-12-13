@@ -248,7 +248,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
             if (inForce)
             {
                 if (conflict is null) valid.Add(t.PersonKey);
-                if (t.MemberId is { } id && !linked.Contains(id)) hints.Add("Noch kein Zugriff: Das Login-Konto ist nicht mit dem Mitglied verknüpft.");
+                if (t.MemberId is { } id && !linked.Contains(id)) hints.Add("Noch kein Zugriff: Der Zugang ist nicht mit dem Mitglied verknüpft.");
                 if (lastDay.AddDays(-club.Value.Auditors.ReminderDays) <= today && !person.Any(x => x.StartsOn > t.StartsOn)) endingSoon.Add(t.PersonKey);
                 if (ChangeHint(AuditorRules.ConsecutiveTerms(t, person, assemblies), club.Value.Auditors.ChangeHintAfterTerms, endingSoon.Contains(t.PersonKey)) is { } change) hints.Add(change);
             }
@@ -272,7 +272,7 @@ public sealed class AuditorService(VereinsDb db, AuditorDirectory directory, Aud
             if (d.StatementOverdue(today)) warnings.Add($"Die Einnahmen-Ausgaben-Rechnung {d.Year} war bis {d.StatementDue:dd.MM.yyyy} fällig (§ 21 VerG).");
             if (d.AuditOverdue(today)) warnings.Add($"Die Rechnungsprüfung {d.Year} war bis {d.AuditDue:dd.MM.yyyy} fällig (§ 21 VerG).");
         }
-        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Rollen von Rechnungsprüfer/innen sind im Login-System zu vergeben oder zu entziehen.");
+        if (terms.Any(t => t.RoleSuggestion is not null)) warnings.Add("Rollen von Rechnungsprüfer/innen sind im Zugang zu vergeben oder zu entziehen.");
         return new(AuditorRules.Minimum, valid.Count, club.Value.Auditors.TermYears, warnings, lastYear, terms);
     }
 

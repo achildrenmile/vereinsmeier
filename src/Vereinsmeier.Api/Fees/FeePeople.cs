@@ -66,7 +66,7 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
         var claims = await (from c in db.FeeClaims join m in db.Members on c.MemberId equals m.Id
             where ids.Contains(c.Id) && c.Year == year && c.Status == ClaimStatus.Open && m.Email.Trim() == "" select c).ToListAsync(ct);
         if (ids.Count == 0 || claims.Count != ids.Count)
-            throw new DomainException("Als Brief vermerkt werden nur offene Forderungen von Mitgliedern ohne E-Mail-Adresse. Bitte die Seite neu laden.");
+            throw new DomainException("Als Brief vermerkt werden nur offene Beiträge von Mitgliedern ohne E-Mail-Adresse. Bitte die Seite neu laden.");
         var marked = 0;
         foreach (var c in claims.Where(c => c.NotifiedOn is null))
         {

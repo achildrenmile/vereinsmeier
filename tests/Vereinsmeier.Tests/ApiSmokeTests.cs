@@ -150,7 +150,7 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             // Allowed; the unknown claim is a domain error, not an authorization failure.
             var pay = await http.SendAsync(Pay(role));
             Assert.Equal(HttpStatusCode.UnprocessableEntity, pay.StatusCode);
-            Assert.Contains("Forderung nicht gefunden", await pay.Content.ReadAsStringAsync());
+            Assert.Contains("Beitrag nicht gefunden", await pay.Content.ReadAsStringAsync());
             var preview = await http.SendAsync(Upload(role));
             Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
             Assert.Contains("\"total\":1", await preview.Content.ReadAsStringAsync());

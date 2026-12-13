@@ -291,7 +291,7 @@ public class HandoverApiTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         Assert.Contains("Zeichnungsberechtigung bei der Bank: Girokonto", titles);
         Assert.DoesNotContain(titles, t => t.Contains("Domain"));
         Assert.Contains("INV-0001 Messgerät", titles);
-        Assert.Contains(titles, t => t.StartsWith("Login-Rolle „kassier“"));
+        Assert.Contains(titles, t => t.StartsWith("Rolle „Kassier“ im Zugang entziehen"));
         Assert.Equal(3, titles.Count(t => t.Contains("Unterlagen") || t.Contains("Schlüssel, Zugangskarten") || t.Contains("Chatgruppen")));
 
         var list = await StartAsync(app, c);

@@ -47,7 +47,7 @@ public sealed class ReminderLetterService(VereinsDb db, TimeProvider clock, IOpt
     {
         if (input.Date > Today) throw new DomainException("Das Datum der Zustellung darf nicht in der Zukunft liegen.");
         var letters = (input.Letters ?? []).Distinct().ToList();
-        if (letters.Count == 0 || letters.DistinctBy(l => l.ClaimId).Count() != letters.Count) throw new DomainException("Bitte je Forderung genau einen Brief auswählen.");
+        if (letters.Count == 0 || letters.DistinctBy(l => l.ClaimId).Count() != letters.Count) throw new DomainException("Bitte je Beitrag genau einen Brief auswählen.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Two people who record the same letters: the second one waits and then finds nothing left.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM fee_claims WHERE id = ANY({letters.Select(l => l.ClaimId).ToArray()}) ORDER BY id FOR UPDATE", ct);

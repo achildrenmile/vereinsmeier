@@ -45,7 +45,7 @@ export default function FeeCategory({ memberId, onChanged }: { memberId: string;
         {choice?.problem && <p className="warning">{choice.problem}</p>}
         {warnings.map(w => <p key={w} className="warning">{w}</p>)}
         {warnings.length > 0 && <label className="check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Ich habe die Hinweise gelesen und möchte die Kategorie trotzdem ändern.</label>}
-        <p className="muted">Gilt ab dem nächsten Beitragslauf. Bestehende Forderungen bleiben unverändert.</p>
+        <p className="muted">Gilt ab dem nächsten Beitragslauf. Bestehende Beiträge bleiben unverändert.</p>
         <div className="row">
           <button disabled={busy || !choice || !!choice.problem || unchanged || !form.reason.trim() || (warnings.length > 0 && !confirmed)}>Änderung speichern</button>
           <button type="button" className="link" onClick={() => setForm(null)}>Abbrechen</button>

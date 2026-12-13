@@ -43,12 +43,16 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
         {preview && <>
           <PreviewTable lines={preview} />
           <p>{preview.length} Mitglieder, davon {preview.filter(p => p.amount > 0).length} mit Beitrag, Summe {eur(preview.reduce((s, p) => s + p.amount, 0))}.</p>
-          <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Forderungen angelegt.`); setPreview(null) })}>Forderungen anlegen</button>
+          {preview.some(p => p.amount > 0) && <table>
+            <thead><tr><th>Nr.</th><th>Name</th><th>Kategorie</th><th>Betrag</th></tr></thead>
+            <tbody>{preview.filter(p => p.amount > 0).map(p => <tr key={p.memberId}><td>{p.memberNumber}</td><td>{p.name}</td><td className="wrap">{p.categoryLabel}</td><td>{eur(p.amount)}</td></tr>)}</tbody>
+          </table>}
+          <button disabled={busy} onClick={() => run(async () => { const r = await api.post<{ created: number }>(`/api/fees/runs/${year}`, { dueDate: due }); setMsg(`${r.created} Beiträge angelegt.`); setPreview(null) })}>Beiträge anlegen</button>
         </>}
         {toMail.length > 0 && <button disabled={busy} onClick={() => run(async () => {
           const r = await api.post<{ sent: number; failed: number; withoutEmail: number }>(`/api/fees/runs/${year}/notify`)
-          setMsg(`${r.sent} Vorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
-        })}>Vorschreibungen per E-Mail senden ({toMail.length})</button>}
+          setMsg(`${r.sent} Beitragsvorschreibungen verschickt, ${r.failed} fehlgeschlagen, ${r.withoutEmail} ohne E-Mail.`)
+        })}>Beitragsvorschreibungen per E-Mail senden ({toMail.length})</button>}
         {toPrint.length > 0 && <>
           <p>Ohne E-Mail-Adresse, bitte ausdrucken und verschicken: {toPrint.map(p => p.name).join(', ')}.</p>
           {unmarked.length > 0 && <div className="row">
@@ -76,7 +80,7 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
           const fd = new FormData(); fd.append('file', file)
           run(async () => {
             const r = await api.post<{ read: number; new: number; duplicates: number; matched: number; unmatched: number }>('/api/fees/bank-import/camt053', fd)
-            setMsg(`${r.read} Buchungen gelesen, ${r.new} neu, ${r.duplicates} schon bekannt, ${r.matched} Beiträge zugeordnet, ${r.unmatched} Gutschriften offen.`)
+            setMsg(`${r.read} Buchungen gelesen, ${r.new} neu, ${r.duplicates} schon bekannt, ${r.matched} Beiträge zugeordnet, ${r.unmatched} Gutschriften noch ohne Zuordnung (siehe unten).`)
           })
           e.target.value = ''
         }} />
@@ -114,7 +118,7 @@ function PreviewTable({ lines }: { lines: PreviewLine[] }) {
       <thead><tr><th>Kategorie</th><th>Mitglieder</th><th>Summe</th></tr></thead>
       <tbody>{[...groups].map(([label, g]) => <tr key={label}><td className="wrap">{label}</td><td>{g.length}</td><td>{eur(g.reduce((s, l) => s + l.amount, 0))}</td></tr>)}</tbody>
     </table>
-    {letters.length > 0 && <p className="warning">Ohne E-Mail-Adresse, bekommen einen Brief: {letters.map(l => `${l.name} (Nr. ${l.memberNumber})`).join(', ')}. Das PDF zum Ausdrucken gibt es nach dem Anlegen der Forderungen.</p>}
+    {letters.length > 0 && <p className="warning">Ohne E-Mail-Adresse, bekommen einen Brief: {letters.map(l => `${l.name} (Nr. ${l.memberNumber})`).join(', ')}. Das PDF zum Ausdrucken gibt es nach dem Anlegen der Beiträge.</p>}
   </>
 }
 
@@ -126,12 +130,12 @@ function TxRow({ t, claims, writeOffs, payments, refOf, onDone }: { t: Tx; claim
   const late = writeOffs.find(w => plain(t.remittanceInfo ?? '').includes(plain(w.reference)))
   const [run, error, busy] = useAction(onDone)
   const actions = <>
-    <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Forderung wählen …</option>
+    <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Beitrag wählen …</option>
       {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
       {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
-        {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Forderung'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
+        {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Beitrag'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
       </optgroup>}
-      {writeOffs.length > 0 && <optgroup label="Abgeschriebene Forderung">
+      {writeOffs.length > 0 && <optgroup label="Abgeschriebener Beitrag">
         {writeOffs.map(w => <option key={w.claimId} value={'w:' + w.claimId}>{w.reference} {w.name} (abgeschrieben {eur(w.amount)})</option>)}
       </optgroup>}</select>
     <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
@@ -145,7 +149,7 @@ function TxRow({ t, claims, writeOffs, payments, refOf, onDone }: { t: Tx; claim
     <tr>
       <td><span className="hide-sm">{date(t.bookingDate)}</span><span className="only-sm">{eur(t.amount)}<br /><span className="muted">{date(t.bookingDate)}</span></span></td>
       <td className="hide-sm">{eur(t.amount)}</td><td className="wrap">{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span>
-        {late && <p className="warning">Die Forderung {late.reference} ({late.name}) wurde am {date(late.at)} abgeschrieben. Bitte entscheiden, wohin die Zahlung gehört.</p>}</td>
+        {late && <p className="warning">Der Beitrag {late.reference} ({late.name}) wurde am {date(late.at)} abgeschrieben. Bitte entscheiden, wohin die Zahlung gehört.</p>}</td>
       <td className="hide-sm">{actions}</td>
     </tr>
     <tr className="only-sm"><td colSpan={2} className="wrap">{actions}</td></tr>

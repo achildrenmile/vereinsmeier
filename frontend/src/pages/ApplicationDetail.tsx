@@ -73,6 +73,7 @@ function View({ id }: { id: string }) {
 
       {a.status === 'Unconfirmed' && <Card title="Entscheidung">
         <p>Der Antrag ist noch nicht bestätigt. Entscheiden kannst du, sobald die E-Mail-Adresse{a.guardianName && ' und die erziehungsberechtigte Person'} bestätigt ist.</p>
+        <p className="muted">Die Person muss dafür den Link in der E-Mail anklicken, die sie nach dem Absenden bekommen hat.{a.guardianName && ' Auch die erziehungsberechtigte Person muss den Link in ihrer E-Mail anklicken.'} Bis dahin kannst du hier nichts tun. Kommt die E-Mail nicht an, bitte die Person, auch im Spam-Ordner nachzusehen.</p>
       </Card>}
       {decided && action && <p role="status">Über diesen Antrag ist schon entschieden: {label}.</p>}
       {a.status === 'Applied' && <Card title="Entscheidung">

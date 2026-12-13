@@ -273,7 +273,7 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
             if (t.Id != termId && !OfficeRules.HoldsOn(t, today)) continue;
             if (roles.FirstOrDefault(f => OfficeFunctions.Same(f.Name, t.Function))?.Role is not { } role) continue;
             if (t.RoleGrantedAt is null && t.RoleWithdrawnAt is null) continue;
-            Add(HandoverItemKind.Role, t.Id, $"Login-Rolle „{role}“ entziehen ({t.Function})",
+            Add(HandoverItemKind.Role, t.Id, $"Rolle „{OfficeFunctions.RoleName(role)}“ im Zugang entziehen ({t.Function})",
                 "Im Anmeldedienst: Rolle entziehen. Die App ändert keine Rollen; die Person trägt ein, dass es geschehen ist (Funktionen & Meldungen).");
         }
         if (m.Status == MemberStatus.Left || m.ExitDate is not null)

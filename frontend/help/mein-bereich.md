@@ -26,8 +26,8 @@ Wenn du die Seite zum ersten Mal öffnest und noch nichts verknüpft ist:
 ### E-Mail-Adresse ändern
 
 1. Trage unter **E-Mail-Adresse ändern** die neue Adresse ein.
-2. Klicke auf **Anfragen**.
-3. Das Präsidium bestätigt die Änderung. Bis dahin steht dort, dass sie auf Bestätigung wartet.
+2. Klicke auf **Änderung anfragen**.
+3. Das Präsidium bestätigt die Änderung. Bis dahin steht dort, dass sie auf Bestätigung wartet. Lehnt das Präsidium ab, bleibt deine bisherige Adresse bestehen und du kannst eine neue anfragen.
 
 ### E-Mails vom Verein
 
@@ -44,7 +44,7 @@ Abbestellen kannst du auch ohne Anmeldung mit dem Link am Ende jedes Rundschreib
 - **Ausleihen**: Was du gerade hast und bis wann du es zurückgibst.
 - **Erklärungen**: Die Erklärungen aus deinem Antrag. Die Einwilligungen zu Fotos und zu Werbung kannst du mit **Widerrufen** zurücknehmen und danach mit **Ja, widerrufen** bestätigen.
 - **Meine Übergabe**: Endet deine Funktion, siehst du hier, was du übergibst. Abhaken kann es nur das Präsidium.
-- **Datenauskunft**: Mit **Meine Daten herunterladen (JSON)** lädst du alle Daten herunter, die der Verein über dich gespeichert hat.
+- **Datenauskunft**: Mit **Meine Daten herunterladen** lädst du alle Daten herunter, die der Verein über dich gespeichert hat.
 
 ## Was du wissen solltest
 

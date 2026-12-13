@@ -46,7 +46,7 @@ Die App zeigt Personen, die vermutlich doppelt vorkommen. Klicke auf **Dieselbe 
 2. Hake bei **Bereit** die Personen an, die du übernehmen willst, und klicke auf **Weiter mit …**.
 3. Lies die Zusammenfassung und klicke auf den Knopf **… übernehmen**.
 
-Unter **Übernommen** siehst du danach die neuen Mitglieder und kannst sie mit **Zum Login einladen** einladen.
+Unter **Übernommen** siehst du danach die neuen Mitglieder und kannst sie mit **Zum Zugang einladen** einladen.
 
 ## Was du wissen solltest
 
@@ -57,4 +57,4 @@ Unter **Übernommen** siehst du danach die neuen Mitglieder und kannst sie mit *
 - Tabellen und Dateien (Excel, CSV) liest die App immer selbst. Sie werden nie an einen externen Dienst gesendet. Das gilt nur für Bilder, und nur für die, die du freigibst.
 - Ein vom KI-Dienst gelesener Wert ist nur ein Vorschlag. Er wird nicht verwendet, bevor du ihn bestätigst. Es gibt ein Tageslimit für Bilder und ein Monatslimit für die Kosten; darüber hinaus wird nichts gesendet.
 - Bilder und Vorschläge werden zusammen mit den übrigen Daten dieser Seite gelöscht.
-- Alle Daten, die nicht übernommen sind, werden nach einer Frist gelöscht. Das Datum steht oben auf der Seite. Daten von Personen mit **Kein Mitglied** werden bei der nächsten Übernahme gelöscht. Mit **Alles löschen** unter **Arbeitsbereich löschen** geht es sofort.
+- Alle Daten, die nicht übernommen sind, werden nach einer Frist gelöscht. Das Datum steht oben auf der Seite. Daten von Personen mit **Kein Mitglied** werden bei der nächsten Übernahme gelöscht. Im Schritt **1. Quellen** geht es sofort mit **Alles löschen** (Abschnitt **Arbeitsbereich löschen**).

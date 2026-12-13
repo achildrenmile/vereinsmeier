@@ -55,12 +55,12 @@ const imageTexts = (what: string): Record<LogoState, string> => ({
   Ok: `${what}: in Ordnung.`,
   Missing: `Die Datei für das ${what} fehlt. PDFs und Mails zeigen es nicht.`,
   Unreadable: `Die Datei für das ${what} ist nicht lesbar (erwartet: PNG oder JPEG bis 5 MB). PDFs und Mails zeigen es nicht.`,
-  OutsideDirectory: `Der Pfad für das ${what} liegt nicht im Branding-Verzeichnis und wird nicht verwendet.`,
+  OutsideDirectory: `Der Pfad für das ${what} liegt nicht im vorgesehenen Ordner des Betreibers und wird nicht verwendet.`,
   TooSmall: `Das ${what} ist zu klein für ein scharfes PDF und hochauflösende Bildschirme (mindestens 256 Pixel, empfohlen 1024 Pixel).`,
   WrongFormat: `Das ${what} hat ein Format, das PDFs nicht darstellen können (z. B. WEBP oder SVG). Bitte PNG oder JPEG verwenden; PDFs und Mails zeigen es sonst nicht.`,
 })
 const logoTexts = imageTexts('Logo'), emblemTexts = imageTexts('Wappen bzw. Emblem')
-const sourceTexts = { settings: 'aus den Einstellungen des Betriebs (Club__LogoPath, Club__PrimaryColor)', branding: 'aus dem Branding-Verzeichnis', none: 'nicht eingerichtet' }
+const sourceTexts = { settings: 'vom Betreiber festgelegt', branding: 'vom Betreiber hinterlegt', none: 'nicht eingerichtet' }
 
 /** Reports whether the logo of the web app loads and is large enough (SVG has no pixel size). */
 function useWebLogoProblem(src: string | null, what = 'Logo', tall = false) {
@@ -158,7 +158,7 @@ export default function Settings() {
         </p>
         <div className="grid2">
           <Field label="Vereinsname"><input value={s.name} onChange={e => set({ name: e.target.value })} /></Field>
-          <Field label="Freigabegrenze Ausgaben (€, Vier-Augen-Prinzip)">
+          <Field label="Freigabegrenze Ausgaben (€)">
             <input type="number" min="0" step="0.01" value={s.approvalThreshold} onChange={e => set({ approvalThreshold: +e.target.value })} />
           </Field>
           <Field label="IBAN">
@@ -167,11 +167,13 @@ export default function Settings() {
           </Field>
           <Field label="BIC (optional)"><input value={s.bic ?? ''} onChange={e => set({ bic: e.target.value || null })} autoComplete="off" /></Field>
         </div>
+        <p className="muted">Ausgaben über der Freigabegrenze bleiben ein Entwurf, bis eine andere Person sie freigibt (Vier-Augen-Prinzip).</p>
       </Card>
 
       <Card title="Beitragskategorien" actions={<button className="secondary" onClick={() => set({
         feeCategories: [...s.feeCategories, { key: '', label: '', amount: 0, maxAge: null, requiresProof: false, fallbackKey: 'single' }],
       })}>Kategorie hinzufügen</button>}>
+        <p className="muted">Der Schlüssel ist der Kurzname einer Kategorie, über den Mitglieder und Ersatzkategorien auf sie verweisen; ändere ihn nicht mehr, wenn die Kategorie schon vergeben ist. Wer das Höchstalter überschreitet oder den Nachweis nicht mehr hat, zahlt den Beitrag der Ersatzkategorie. „keine“ geht nur bei Kategorien ohne Höchstalter und ohne Nachweis.</p>
         {s.feeCategories.map((c, i) => (
           <fieldset key={i} className="card">
             <div className="grid3">
@@ -280,15 +282,16 @@ export default function Settings() {
           <input type="checkbox" checked={s.application.onlineOpen} onChange={e => setApp({ onlineOpen: e.target.checked })} />
           Online-Antrag offen
         </label>
-        <p className="muted">Solange das nicht angehakt ist, zeigt die Seite /antrag nur einen Hinweis, und der Server nimmt keine neuen Online-Anträge an. Bereits gestellte Anträge, ihre Bestätigung und Papieranträge funktionieren immer. Die Adresse /antrag verlinkt nur die Website des Vereins, die App selbst bietet sie nicht an.</p>
+        <p className="muted">Solange das nicht angehakt ist, zeigt das Online-Formular nur einen Hinweis, und der Server nimmt keine neuen Online-Anträge an. Bereits gestellte Anträge, ihre Bestätigung und Papieranträge funktionieren immer. Den Link zum Online-Formular setzt die Website des Vereins; die App selbst bietet ihn nicht an.</p>
         <Field label="Rahmenbeschluss, der die Aufnahme delegiert (Aktenzeichen, z. B. P-2026-001)">
           <input value={s.application.frameworkResolution ?? ''} onChange={e => setApp({ frameworkResolution: e.target.value || null })} />
         </Field>
         <p className="muted">Das Aktenzeichen wird bei jeder Entscheidung mitgespeichert. Ob der Beschluss vorliegt, prüft die App nicht.</p>
         <div className="grid2">
           <Field label="Link zu den Statuten"><input type="url" placeholder="https://" value={s.application.statutesUrl ?? ''} onChange={e => setApp({ statutesUrl: e.target.value || null })} /></Field>
-          <Field label="Link zur Datenschutzinformation (gilt nur, solange unter „Datenschutz“ keine Version veröffentlicht ist)"><input type="url" placeholder="https://" value={s.application.privacyUrl ?? ''} onChange={e => setApp({ privacyUrl: e.target.value || null })} /></Field>
+          <Field label="Link zur Datenschutzinformation"><input type="url" placeholder="https://" value={s.application.privacyUrl ?? ''} onChange={e => setApp({ privacyUrl: e.target.value || null })} /></Field>
         </div>
+        <p className="muted">Der Link zur Datenschutzinformation gilt nur, solange unter „Datenschutz“ keine Version veröffentlicht ist.</p>
         {declarationFields.map(([key, label]) => (
           <Field key={key} label={label}><textarea rows={3} value={s.application[key]} onChange={e => setApp({ [key]: e.target.value })} /></Field>
         ))}
@@ -343,7 +346,7 @@ export default function Settings() {
 
       <Card title="Erscheinungsbild">
         <p className="muted">
-          Logo, Farben, Name und Links kommen aus einem Verzeichnis (config.json mit Logo, Favicon und Schriften), das der Betrieb pflegt.
+          Logo, Farben, Name und Links legt die Person fest, die die App für euch betreut.
           Hier wird angezeigt, was gerade verwendet wird; geändert wird es dort.
         </p>
         <dl className="facts">
@@ -367,7 +370,7 @@ export default function Settings() {
         {b && b.logoMailTooLarge && <p className="error" role="alert">Das Logo ist für Mails zu groß (über 200 KB); Mails zeigen dann nur den Vereinsnamen.</p>}
         {b && b.emblem.mailTooLarge && <p className="error" role="alert">Das Wappen ist für Mails zu groß (über 200 KB); Mails zeigen es dann nicht.</p>}
         {b && b.logo === 'None' && <p className="muted">{logoTexts.None} PDFs und Mails zeigen nur den Vereinsnamen.</p>}
-        {b && b.problems.length > 0 && b.logo === 'None' && b.emblem.state === 'None' && <p className="error" role="alert">Das Branding-Verzeichnis hat Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
+        {b && b.problems.length > 0 && b.logo === 'None' && b.emblem.state === 'None' && <p className="error" role="alert">Die Dateien für Logo und Farben haben Fehler; Einzelheiten stehen im Protokoll des Servers.</p>}
         {logoProblem && <p className="error" role="alert">{logoProblem}</p>}
         {emblemProblem && <p className="error" role="alert">{emblemProblem}</p>}
         <p className="muted">Logo (links vom Namen) und Wappen (rechts, hoch und schmal, etwa 3:5) als PNG oder JPEG, am besten 1024 Pixel groß. WEBP und SVG zeigt die Web-App, PDFs aber nicht.</p>

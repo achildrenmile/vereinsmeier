@@ -5,25 +5,25 @@ page: /zugaenge
 order: 260
 ---
 
-Auf dieser Seite bestätigst du, dass ein Login zu einem Mitglied gehört, und entscheidest über Änderungen der E-Mail-Adresse. Außerdem siehst du, welche Daten bald aus Datenschutzgründen anonymisiert werden.
+Auf dieser Seite bestätigst du, dass ein Zugang zu einem Mitglied gehört, und entscheidest über Änderungen der E-Mail-Adresse. Außerdem siehst du, welche Daten bald aus Datenschutzgründen anonymisiert werden.
 
 ## So geht's
 
 ### Einen Zugang bestätigen
 
 1. Öffne im Menü **Zugänge & DSGVO**.
-2. Im Kasten **Zugänge bestätigen** siehst du Anfragen von Mitgliedern, die ihren Login mit ihrem Mitgliedseintrag verknüpfen wollen.
+2. Im Kasten **Zugänge: Anfragen bestätigen** siehst du Anfragen von Mitgliedern, die ihren Zugang mit ihrem Mitgliedseintrag verknüpfen wollen.
 3. Wähle bei **Mitglied wählen …** den richtigen Eintrag. Prüfe, ob Name und Mitgliedsnummer wirklich zur Person gehören.
 4. Klicke auf **Bestätigen**. Wenn die Anfrage nicht stimmt, klicke auf **Ablehnen**.
 
-### Eine neue E-Mail-Adresse übernehmen
+### Eine neue E-Mail-Adresse bestätigen
 
 1. Im Kasten **E-Mail-Änderungen** steht die alte und die neue Adresse.
-2. Klicke auf **Übernehmen** oder **Ablehnen**.
+2. Klicke auf **Bestätigen** oder **Ablehnen**.
 
 ### Löschfristen ansehen
 
-Der Kasten **Löschfristen (DSGVO)** ist nur zum Ansehen. Er zeigt, wessen Daten heute oder in den nächsten 30 Tagen anonymisiert werden.
+Der Kasten **DSGVO: Löschfristen** ist nur zum Ansehen. Er zeigt, wessen Daten heute oder in den nächsten 30 Tagen anonymisiert werden. Bei externen Rechnungsprüfer/innen steht dort, wann ihre Funktionsperiode endete.
 
 ## Was du wissen solltest
 

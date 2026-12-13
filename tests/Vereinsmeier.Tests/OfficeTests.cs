@@ -697,7 +697,7 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         await OkAsync(app, Delete, $"/api/offices/{id}");
 
         var changes = await ChangesAsync(app);
-        Assert.Equal(["Fehleintrag gelöscht", "Ende zurückgenommen, die Funktion läuft wieder", "Ende eingetragen", "Login-Rolle als vergeben eingetragen", "Erfasst"], Whats(changes));
+        Assert.Equal(["Fehleintrag gelöscht", "Ende zurückgenommen, die Funktion läuft wieder", "Ende eingetragen", "Rolle im Zugang als vergeben eingetragen", "Erfasst"], Whats(changes));
         Assert.All(changes, c => Assert.Equal(("Anna Musterfrau", "Präsident"), (c.GetProperty("name").GetString(), c.GetProperty("function").GetString())));
         (string?, string?) Field(int i, string name) => changes[i].GetProperty("fields").EnumerateArray().Where(f => f.GetProperty("field").GetString() == name)
             .Select(f => (f.GetProperty("from").GetString(), f.GetProperty("to").GetString())).Single();

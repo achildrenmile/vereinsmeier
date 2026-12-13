@@ -247,7 +247,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
                 stays.Add(new("Beschlüsse, Protokolle und Anträge an Sitzungen", "Nachweis der Vereinsgebarung (Art. 6 Abs. 1 lit. f, Art. 17 Abs. 3 lit. e DSGVO).", null));
             stays.Add(new("Frühere Werte im Änderungsprotokoll", "Das Protokoll ist unveränderbar, damit Änderungen an Mitglieds- und Finanzdaten nachweisbar bleiben (Art. 5 Abs. 2, Art. 17 Abs. 3 lit. e DSGVO).", null));
             if (await Offices.OfficePersonalData.LivesAtServiceAddressAsync(db, member, ct)) manual.Add("Die Zustellanschrift des Vereins scheint die Adresse dieser Person zu sein: bitte prüfen und ändern (Funktionen & Meldungen).");
-            if (await db.AccountLinks.AnyAsync(l => l.MemberId == member.Id, ct)) manual.Add("Login-Konto im Anmeldedienst löschen.");
+            if (await db.AccountLinks.AnyAsync(l => l.MemberId == member.Id, ct)) manual.Add("Zugang (Konto) im Anmeldedienst löschen.");
         }
         var years = club.Value.FinancialRetentionYears;
         var dates = await db.BankTransactions.Where(t => (t.MatchedClaimId != null && claimIds.Contains(t.MatchedClaimId.Value))
@@ -270,7 +270,7 @@ public sealed class RequestFulfilment(VereinsDb db, SelfService self, RetentionS
         if (member is null && senders.Count > 0 && found.Others.Count == 0 && !await db.Members.AnyAsync(m => senders.Contains(m.Email.ToLower()), ct))
         {
             if (!erasesAuditor && await db.AccountLinks.AnyAsync(l => l.MemberId == null && senders.Contains(l.Email.ToLower()), ct))
-                stays.Add(new("Anfrage zur Verknüpfung eines Login-Kontos", $"{ProcessingTemplates.Todo}: Grund]", null));
+                stays.Add(new("Anfrage zur Verknüpfung eines Zugangs", $"{ProcessingTemplates.Todo}: Grund]", null));
             if (await db.SentMails.AnyAsync(m => senders.Contains(m.To.ToLower()) && (m.RelatedId == null || !applicationIds.Contains(m.RelatedId.Value)), ct))
                 stays.Add(new("Zeitpunkt, Adresse und Betreff weiterer E-Mails an dich", $"{ProcessingTemplates.Todo}: Grund]", null));
         }

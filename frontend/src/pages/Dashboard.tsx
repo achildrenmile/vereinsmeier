@@ -8,7 +8,7 @@ import { HandoverWarnings } from '../handover/Panels'
 import { EndingAttention } from '../members/Ending'
 import InventoryAttention from '../inventory/InventoryAttention'
 import { OfficeWarnings } from '../offices/Panels'
-import { memberTypes, typeShort } from '../memberTypes'
+import { memberTypes, typePlural } from '../memberTypes'
 import { base, type Overview } from '../takeover/model'
 import { TaskTile } from '../tasks/Panels'
 import { Card, useLoad } from '../ui'
@@ -26,6 +26,9 @@ export default function Dashboard({ roles }: { roles: string[] }) {
   const [claims] = useLoad(() => (isFinance(roles) ? api.get<Claim[]>(`/api/fees/claims?year=${year}`) : Promise.resolve([])), [roles.join()])
   const [receipts] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/receipts?status=Pending') : Promise.resolve([])), [roles.join()])
   const [unmatched] = useLoad(() => (isFinance(roles) ? api.get<unknown[]>('/api/fees/bank-transactions/unmatched') : Promise.resolve([])), [roles.join()])
+
+  const welcome = !isPraesidium(roles) && !isFinance(roles)
+  const [me] = useLoad(() => (welcome ? api.get<{ member: unknown }>('/api/me') : Promise.resolve(null)), [roles.join()])
 
   const [auditors] = useLoad(() => (isPraesidium(roles) ? api.get<AuditorOverview>('/api/auditors') : Promise.resolve(null)), [roles.join()])
 
@@ -50,27 +53,31 @@ export default function Dashboard({ roles }: { roles: string[] }) {
     {isPraesidium(roles) && <InventoryAttention />}
     <div className="tiles">
       {isPraesidium(roles) && <>
-        <Card title="Mitglieder"><p className="big">{active.length}</p><p className="muted">{memberTypes.map(t => `${active.filter(m => m.type === t).length} ${typeShort(t)}`).join(', ')}</p></Card>
+        <Card title="Mitglieder"><p className="big">{active.length}</p><p className="muted">{memberTypes.map(t => `${active.filter(m => m.type === t).length} ${typePlural(t)}`).join(', ')}</p></Card>
         <Card title="Offene Anträge">
           <p className="big">{applications?.filter(a => a.status === 'Applied').length ?? '–'}</p>
           {unpaid > 0 && <p className="muted">{unpaid} angenommen, Zahlung offen</p>}
           {legacy > 0 && <p className="muted">Ältere Anträge unter <Link to="/mitglieder">Mitglieder</Link>: {legacy}</p>}
           <Link className="tap" to="/antraege">Zu den Anträgen</Link>
         </Card>
-        {takeover?.deletesAt && <Card title="Übernahme, noch offen">
+        {takeover?.deletesAt && <Card title="Noch nicht übernommene Personen">
           <p className="big">{takeover.open + takeover.members}</p>
-          <p className={takeover.deletionSoon ? 'error' : 'muted'}>Nicht übernommene Daten werden am {date(takeover.deletesAt)} gelöscht.</p>
+          <p className={takeover.deletionSoon ? 'error' : 'muted'}>Aus den alten Listen. Nicht übernommene Daten werden am {date(takeover.deletesAt)} gelöscht.</p>
           <Link className="tap" to="/uebernahme">Zur Übernahme</Link>
         </Card>}
       </>}
       {isFinance(roles) && <>
-        <Card title={`Beiträge ${year} offen`}><p className="big">{open.length}</p><p className="muted">{eur(open.reduce((s, c) => s + c.amount - c.paidAmount, 0))}</p></Card>
+        <Card title={`Beiträge ${year} offen`}><p className="big">{open.length}</p><p className="muted">{eur(open.reduce((s, c) => s + c.amount - c.paidAmount, 0))}</p><p className="muted">Beitragsjahr {year}. Ab Oktober zählt schon das nächste Jahr.</p></Card>
         <ApprovalTile praesidium={isPraesidium(roles)} />
         <Card title="Belege zu prüfen"><p className="big">{receipts?.length ?? '–'}</p></Card>
         <Card title="Zahlungen ohne Zuordnung"><p className="big">{unmatched?.length ?? '–'}</p></Card>
       </>}
       <TaskTile roles={roles} />
-      {!isPraesidium(roles) && !isFinance(roles) && <Card title="Willkommen"><p>Du bist angemeldet. Deine Daten, Beiträge und Ausleihen findest du unter <Link to="/mein-bereich">Mein Bereich</Link>.</p></Card>}
+      {welcome && <Card title="Willkommen">
+        <p>Du bist angemeldet. Deine Daten, Beiträge und Ausleihen findest du unter <Link to="/mein-bereich">Mein Bereich</Link>.</p>
+        {me && !me.member && <p>Dein Zugang ist noch nicht mit deinem Mitgliedseintrag verknüpft. Frage unter <Link to="/mein-bereich">Mein Bereich</Link> die Verknüpfung an.</p>}
+        {roles.includes('rechnungspruefer') && <p>Als Rechnungsprüfer/in kannst du die <Link to="/kassa">Kassa</Link> und die <Link to="/pruefung">Rechnungsprüfung</Link> öffnen.</p>}
+      </Card>}
     </div>
     </>
   )

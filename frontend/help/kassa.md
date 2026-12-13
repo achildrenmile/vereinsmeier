@@ -21,7 +21,7 @@ Das Kassabuch zeigt alle Einnahmen und Ausgaben eines Jahres, getrennt nach Kont
 2. Trage den **Betrag** ein. Eine Ausgabe schreibst du mit Minus.
 3. Fülle **Kategorie**, **Gegenpartei** und **Text** aus und klicke auf **Buchen**.
 
-Fehlt einer Buchung die Kategorie, steht in der Liste **Buchungen** „Nicht zugeordnet“. Trage die Kategorie dort ein und klicke auf **OK**.
+Fehlt einer Buchung die Kategorie, steht in der Liste **Buchungen** „Nicht zugeordnet“. Trage die Kategorie dort ein und klicke auf **Speichern**.
 
 ### Ausgaben freigeben
 
@@ -35,7 +35,7 @@ Kannst du nicht freigeben, sagt dir die App den Grund. Meist fehlt die Verknüpf
 
 ### Konto anlegen
 
-Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**), **Anfangsstand** und **Stichtag** an und klickst auf **Anlegen**. Bei einem Bankkonto kannst du **Hauptkonto** ankreuzen: Dorthin bucht der Kontoauszug-Import.
+Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**), **Anfangsstand** und **Stichtag** an und klickst auf **Anlegen**. Bei einem Bankkonto kannst du **Hauptkonto** ankreuzen: Dorthin bucht der Kontoauszug-Import. Es kann nur ein Hauptkonto geben.
 
 ### Jahr abschließen
 
@@ -51,7 +51,7 @@ Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**)
 - Wird aus einer großen Ausgabe eine **Umbuchung** oder umgekehrt, beginnt die Freigabe von vorne. Wer die Kategorie geändert hat, gibt nicht selbst frei.
 - Abschließen kann nur das Präsidium. Es geht erst, wenn nichts mehr auf Freigabe wartet, jede Buchung eine Kategorie hat und die Kontostände geklärt sind.
 - Ein abgeschlossenes Jahr ist gesperrt. Nichts wird rückwirkend geändert.
-- Über der Liste steht, wie viele Ausgaben noch ohne Beleg sind. Belege legst du bei [Belege](/hilfe/belege) ab.
+- Über der Liste steht, wie viele Buchungen auf Freigabe warten, wie viele ohne Kategorie sind und wie viele Ausgaben noch ohne Beleg sind. Belege legst du bei [Belege](/hilfe/belege) ab.
 - Jede Änderung wird im Änderungsprotokoll festgehalten.
 
 Die Prüfung durch die Rechnungsprüfer/innen steht in [Prüfung](/hilfe/pruefung).

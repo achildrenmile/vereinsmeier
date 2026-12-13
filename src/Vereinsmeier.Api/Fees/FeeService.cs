@@ -97,10 +97,10 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
         await BookingLock.SharedAsync(db, ct);
         var tx = await db.BankTransactions.LockAsync(transactionId, ct) ?? throw new DomainException("Buchung nicht gefunden.");
-        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Forderung nicht gefunden.");
+        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Beitrag nicht gefunden.");
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (tx.Amount <= 0) throw new DomainException("Nur Gutschriften können zugeordnet werden.");
-        if (claim.Status != ClaimStatus.Open) throw new DomainException("Die Forderung ist nicht mehr offen.");
+        if (claim.Status != ClaimStatus.Open) throw new DomainException("Der Beitrag ist nicht mehr offen.");
         PaymentMatcher.Apply(new MatchResult(tx, claim, MatchKind.Reference));
         // The books of a closed year stay as they are; the claim is paid nonetheless.
         if (await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry

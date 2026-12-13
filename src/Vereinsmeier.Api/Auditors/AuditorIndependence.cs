@@ -39,7 +39,7 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
             var roles = await accounts.RolesAsync(subject, address, ct);
             if (roles is null) return (null, false);
             return roles.Any(ConflictingRoles.Contains)
-                ? ("Das Login-Konto dieser Person hat eine Präsidiums- oder Kassier-Rolle. Rechnungsprüfer/innen müssen unabhängig sein.", true)
+                ? ("Der Zugang dieser Person hat eine Präsidiums- oder Kassier-Rolle. Rechnungsprüfer/innen müssen unabhängig sein.", true)
                 : (null, true);
         }
         catch (LoginServiceException ex)

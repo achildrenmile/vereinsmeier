@@ -20,7 +20,7 @@ export default function ClaimList({ year, claims, people, writeOffs, praesidium,
   const done = () => { setOpen(null); onChanged() }
 
   return (
-    <Card title={`Forderungen ${year}`}>
+    <Card title={`Beiträge ${year}`}>
       <table>
         <thead><tr><th>Mitglied</th><th>Betrag</th><th>Status</th><th className="hide-sm"></th></tr></thead>
         <tbody>{claims.map(c => {
@@ -82,7 +82,7 @@ function PauseForm({ memberId, name, pause, onCancel, onDone }: { memberId: stri
     }}>
       {pause
         ? <p>Mahnpause für {name} seit {date(pause.startsOn)}{pause.until && `, bis ${date(pause.until)}`}: {pause.reason} <span className="muted">({pause.startedBy})</span></p>
-        : <p className="muted">{name} bekommt ab heute keine Erinnerungen und wird nicht zur Beendigung vorgeschlagen. Die Forderungen bleiben offen.</p>}
+        : <p className="muted">{name} bekommt ab heute keine Erinnerungen und wird nicht zur Beendigung vorgeschlagen. Die Beiträge bleiben offen.</p>}
       <div className="grid2">
         <Field label={pause ? 'Warum endet die Pause?' : 'Begründung'}><input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></Field>
         {!pause && <Field label="Letzter Tag (leer: bis jemand sie beendet)"><input type="date" min={today()} value={until} onChange={e => setUntil(e.target.value)} /></Field>}

@@ -41,10 +41,10 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await BookingLock.SharedAsync(db, ct);
         if (input.ReceiptId is { } used) await ReceiptLinks.RequireFreeAsync(db, used, ct);
-        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Forderung nicht gefunden.");
+        var claim = await db.FeeClaims.LockAsync(claimId, ct) ?? throw new DomainException("Beitrag nicht gefunden.");
         if (claim.Status == ClaimStatus.Cancelled && !input.WrittenOff)
-            throw new DomainException("Diese Forderung wurde abgeschrieben. Bitte bestätigen, dass die Zahlung trotzdem dazu gehört.");
-        if (claim.Status != ClaimStatus.Open && !(claim.Status == ClaimStatus.Cancelled && input.WrittenOff)) throw new DomainException("Die Forderung ist nicht mehr offen.");
+            throw new DomainException("Dieser Beitrag wurde abgeschrieben. Bitte bestätigen, dass die Zahlung trotzdem dazu gehört.");
+        if (claim.Status != ClaimStatus.Open && !(claim.Status == ClaimStatus.Cancelled && input.WrittenOff)) throw new DomainException("Der Beitrag ist nicht mehr offen.");
         if (input.Amount <= 0) throw new DomainException("Betrag muss größer als 0 sein.");
         InputRules.RequireAmount(input.Amount);
         InputRules.RequireDate(input.Date, "Zahlungsdatum");
