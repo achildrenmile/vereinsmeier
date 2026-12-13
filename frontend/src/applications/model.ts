@@ -1,3 +1,5 @@
+import { publicRequest } from '../api'
+import { useLoad } from '../ui'
 import type { MemberType } from '../memberTypes'
 export type FormCategory = { key: string; label: string; amount: number; maxAge: number | null; requiresProof: boolean }
 export type DeclarationKind = 'Statutes' | 'Privacy' | 'Photo'
@@ -10,6 +12,8 @@ export type ApplicationForm = {
   confirmationDays: number
   /** Published version of the privacy information the form refers to. */
   privacyInformation: number | null
+  /** The club has opened the online application; closed: only paper applications and confirmations work. */
+  open: boolean
 }
 
 export type Person = { firstName: string; lastName: string; birthDate: string; email: string; phone: string; callSign: string }
@@ -112,3 +116,9 @@ export const parseAmount = (s: string) => {
 }
 export const toCents = (n: number) => Math.round(n * 100)
 export const formatAmount = (n: number) => n.toFixed(2).replace('.', ',')
+
+/** Whether the club has opened the online application; undefined while unknown, so nothing is offered by mistake. */
+export const useFormOpen = () => {
+  const [form] = useLoad(() => publicRequest<ApplicationForm>('GET', '/api/applications/form'))
+  return form?.open
+}

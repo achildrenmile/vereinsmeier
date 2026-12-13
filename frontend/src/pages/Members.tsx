@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, date, download, today } from '../api'
 import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
+import { useFormOpen } from '../applications/model'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import type { PhotoConsent } from '../privacy/model'
 import MemberLifecycle from './MemberLifecycle'
@@ -19,6 +20,7 @@ export default function Members() {
   const [photos] = useLoad(() => api.get<PhotoConsent[]>('/api/privacy/photo-consents'), [filter])
   const photo = new Map(photos?.map(p => [p.memberId, p]))
   const [resolutions] = useLoad(() => api.get<Resolution[]>('/api/resolutions'))
+  const formOpen = useFormOpen()
   const [selected, setSelected] = useState<Member | null>(null)
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
@@ -63,7 +65,7 @@ export default function Members() {
           </tbody>
         </table>
         <button className="secondary" disabled={busy} onClick={() => run(() => download(`/api/members/export.csv?${csv}`, 'mitglieder.csv'))}>Liste als CSV</button>
-        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a> und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
+        <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>{formOpen === false && ' (derzeit geschlossen)'} und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald der erste Beitrag bezahlt ist.</p>
       </Card>
       {selected && <MemberDetail key={selected.id} m={members?.find(x => x.id === selected.id) ?? selected} onChanged={reload} resolutions={resolutions ?? []} onDone={() => { setSelected(null); reload() }} />}
     </>

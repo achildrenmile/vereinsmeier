@@ -76,6 +76,11 @@ public sealed class ClubOptions
 
 public sealed class ApplicationOptions
 {
+    /// <summary>
+    /// The public form is open. Closed by default: the club opens it at go-live, and reaches it from its own website only.
+    /// Paper applications and everything about submitted applications work either way.
+    /// </summary>
+    public bool OnlineOpen { get; set; }
     /// <summary>Reference of the framework resolution that delegates the decision, e.g. "P-2026-001".</summary>
     public string? FrameworkResolution { get; set; }
     public string? StatutesUrl { get; set; }

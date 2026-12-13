@@ -33,9 +33,14 @@ public static class IntakeEndpoints
         });
         open.MapGet("/form", async (IOptions<ClubOptions> club, VereinsDb db, CancellationToken ct) =>
             FormDto.From(club.Value, await Privacy.PrivacyInformationService.CurrentNumberAsync(db, ct)));
-        open.MapGet("/challenge", (ApplicationChallenge c) => c.Issue());
-        open.MapPost("/", async (ApplicationForm form, ApplicationChallenge challenge, ApplicationIntake intake, CancellationToken ct) =>
+        open.MapGet("/challenge", (ApplicationChallenge c, IOptions<ClubOptions> club) =>
         {
+            ApplicationIntake.EnsureOpen(club.Value);
+            return c.Issue();
+        });
+        open.MapPost("/", async (ApplicationForm form, ApplicationChallenge challenge, ApplicationIntake intake, IOptions<ClubOptions> club, CancellationToken ct) =>
+        {
+            ApplicationIntake.EnsureOpen(club.Value);
             // Honeypot: the hidden "website" field is only filled in by bots; answer as if saved.
             if (string.IsNullOrEmpty(form.Website))
             {
