@@ -272,6 +272,15 @@ are normally built outside of this repository. The builder must:
 - [ ] Deploy by digest and keep the previous digest for a rollback.
 - [ ] Rebuild at least monthly, also without code changes, to pick up base image fixes.
 
+### Scheduled checks in this repository
+
+Besides the checks on every change (`ci.yml`), two workflows run on a schedule on the main branch:
+
+- `scheduled.yml` (daily): the two images with Trivy (fixable HIGH and CRITICAL), NuGet packages (every severity, indirect ones included) and npm packages (high and critical). A finding fails the run.
+- `zap-baseline.yml` (weekly): an OWASP ZAP baseline (passive scan) of the web and the API image, started in the runner with the dev stack and invented data. ZAP has the two containers of the run as its only targets. Accepted findings are in `deploy/zap/baseline.conf`, each with its reason and limited to one rule and one page; a new finding fails the run.
+
+Both logs print counts only, because the repository and its logs are public and a list of open findings would be a list of open weaknesses of every installation of the same version. A failed run is the signal: GitHub mails the people who maintain the workflow. For details run the same command locally (`trivy image`, `dotnet list package --vulnerable --include-transitive`, `npm audit` in `frontend/`, and for ZAP the baseline against the locally built web image with the same pinned ZAP image and `-c deploy/zap/baseline.conf`), and keep what you find private until it is fixed (SECURITY.md).
+
 ## 9. Admin hygiene
 
 - [ ] Every account with a privileged role (see `configure-mfa.sh`) has TOTP; the number of administrators is small.

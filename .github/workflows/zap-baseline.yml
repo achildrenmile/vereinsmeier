@@ -42,21 +42,23 @@ jobs:
       - name: ZAP baseline (counts only)
         run: |
           mkdir "$RUNNER_TEMP/zap" && chmod 777 "$RUNNER_TEMP/zap"
+          # Accepted findings with their reasons, each limited to a rule and a page (deploy/zap/baseline.conf). Their instances are removed from the report.
+          cp deploy/zap/baseline.conf "$RUNNER_TEMP/zap/baseline.conf"
           bad=0
           for target in web api; do
             # Output of ZAP goes to a file that is not uploaded. Only the target of this loop is in scope.
             docker run --rm --network "$NET" -v "$RUNNER_TEMP/zap:/zap/wrk:rw" \
               ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
-              zap-baseline.py -t "http://$target:8080" -J "$target.json" -I -m 3 \
+              zap-baseline.py -t "http://$target:8080" -c baseline.conf -J "$target.json" -I -m 3 \
               -z "-config globalexcludeurl.url_list.url\(0\).regex=^(?!http://$target:8080/).*\$ -config globalexcludeurl.url_list.url\(0\).enabled=true" \
               >"$RUNNER_TEMP/zap/$target.log" 2>&1 || true
             [ -s "$RUNNER_TEMP/zap/$target.json" ] || { echo "$target: the scan produced no result"; exit 2; }
-            high=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) >= 2)] | length' "$RUNNER_TEMP/zap/$target.json")
-            low=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) < 2)] | length' "$RUNNER_TEMP/zap/$target.json")
-            echo "$target: $high alert type(s) of medium risk or higher, $low of low risk or informational"
+            high=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) >= 2) | (.instances | length)] | add // 0' "$RUNNER_TEMP/zap/$target.json")
+            low=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) < 2) | (.instances | length)] | add // 0' "$RUNNER_TEMP/zap/$target.json")
+            echo "$target: $high finding(s) of medium risk or higher, $low of low risk or informational"
             bad=$((bad + high))
           done
-          [ "$bad" -eq 0 ] || { echo "::error::$bad alert type(s) of medium risk or higher; run the baseline locally for details"; exit 1; }
+          [ "$bad" -eq 0 ] || { echo "::error::$bad finding(s) of medium risk or higher; run the baseline locally for details"; exit 1; }
       - name: Remove the stack
         if: always()
         run: |
