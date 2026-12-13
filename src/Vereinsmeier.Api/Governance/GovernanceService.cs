@@ -213,6 +213,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
             input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.Kind, m.Body == ResolutionBody.Praesidium ? presentEligible.Count : null), ct, DayOf(m));
         r.MeetingId = m.Id;
         r.QuorumNote = quorumNote;
+        if (m.Body == ResolutionBody.Praesidium) r.PresentMemberIds = present.Select(x => x.Id).ToList();
         await db.SaveChangesAsync(ct);
         return r;
     }

@@ -87,9 +87,10 @@ public static class Majorities
         if (r.Kind != kind && r.Kind != ResolutionKind.Ordinary) throw new DomainException($"{r.Label} betrifft etwas anderes.");
         if (!r.MemberIds.Contains(memberId)) throw new DomainException($"Der Beschluss {r.Label} nennt dieses Mitglied nicht.");
 
-        var voters = meeting.PresentMemberIds.Count(p => p != memberId && !r.ConflictedMemberIds.Contains(p));
+        var present = r.PresentMemberIds ?? meeting.PresentMemberIds;
+        var voters = present.Count(p => p != memberId && !r.ConflictedMemberIds.Contains(p));
         var counts = $"Beschluss {r.Label}: Ja {r.Yes}, Nein {r.No}, Enthaltung {r.Abstain}; stimmberechtigt anwesend: {voters}, ohne die betroffene Person und ohne Befangene.";
-        if (r.Yes + r.No + r.Abstain > voters && meeting.PresentMemberIds.Contains(memberId) && !r.ConflictedMemberIds.Contains(memberId))
+        if (r.Yes + r.No + r.Abstain > voters && present.Contains(memberId) && !r.ConflictedMemberIds.Contains(memberId))
             throw new DomainException($"Die betroffene Person darf nicht mitstimmen. {counts}");
         if (reason == ExitReason.Expelled && club.Majorities.UnanimousExpulsion && !IsUnanimous(r, voters))
             throw new DomainException($"Ein Ausschluss braucht einen einstimmigen Beschluss: Alle anwesenden Präsidiumsmitglieder, die abstimmen dürfen, müssen mit Ja erfasst sein. Eine Enthaltung oder fehlende Stimme gilt nicht als einstimmig. {counts}");

@@ -255,6 +255,27 @@ public class EndingTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task An_expulsion_stays_valid_when_somebody_leaves_the_room_for_a_later_item()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await SetupAsync(app);
+        var adopted = await c.ResolveAsync("Expulsion", 3);
+        (await app.SendAsync(HttpMethod.Put, $"/api/meetings/{c.Meeting.Id}/attendance", P, new[] { c.Board[0].Id })).EnsureSuccessStatusCode();
+        (await c.Exit("Expelled", Id(adopted))).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task A_vote_that_was_not_unanimous_does_not_become_so_by_a_shorter_list()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await SetupAsync(app);
+        // An ordinary resolution: adopted, but one of three did not vote.
+        var r = await c.ResolveAsync("Ordinary", 2);
+        (await app.SendAsync(HttpMethod.Put, $"/api/meetings/{c.Meeting.Id}/attendance", P, new[] { c.Board[0].Id, c.Board[1].Id })).EnsureSuccessStatusCode();
+        Assert.Contains("stimmberechtigt anwesend: 3", await OnboardingApp.ErrorAsync(await c.Exit("Expelled", Id(r))));
+    }
+
+    [Fact]
     public async Task A_quorum_missed_only_because_of_conflicts_is_accepted_with_a_hint()
     {
         await using var app = new OnboardingApp(pg);

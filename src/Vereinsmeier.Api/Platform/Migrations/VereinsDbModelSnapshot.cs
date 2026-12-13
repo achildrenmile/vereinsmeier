@@ -1669,6 +1669,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("outcome");
 
+                    b.PrimitiveCollection<List<Guid>>("PresentMemberIds")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("present_member_ids");
+
                     b.Property<string>("QuorumNote")
                         .HasColumnType("text")
                         .HasColumnName("quorum_note");

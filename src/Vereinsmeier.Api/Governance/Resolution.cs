@@ -38,6 +38,12 @@ public sealed class Resolution : IAudited
     public string? QuorumNote { get; set; }
     /// <summary>Members excluded from the vote because of a conflict of interest.</summary>
     public List<Guid> ConflictedMemberIds { get; set; } = [];
+    /// <summary>
+    /// Präsidium meeting: who was present when it was decided. The attendance of the meeting may change afterwards, e.g. when
+    /// somebody leaves the room for a later item. Null: not recorded, then the list of the meeting counts.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<Guid>? PresentMemberIds { get; set; }
     /// <summary>Members the resolution concerns (admission, exit, contracts, …).</summary>
     public List<Guid> MemberIds { get; set; } = [];
     /// <summary>Cash book entries the resolution concerns (approval of expenses, …).</summary>
