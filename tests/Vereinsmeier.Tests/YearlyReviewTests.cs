@@ -41,7 +41,7 @@ public class YearlyReviewTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
     private static async Task FillAsync(OnboardingApp app, Guid id, string? skip = null)
     {
         var url = $"/api/privacy/reviews/{id}";
-        await app.JsonAsync(Put, $"{url}/backup-test", P, new { testedOn = "2026-12-01", note = "Sicherung zurückgespielt, App läuft mit den Daten." });
+        await app.JsonAsync(Put, $"{url}/backup-test", P, new { testedOn = ClubTime.Today(app.Clock).ToString("yyyy-MM-dd"), note = "Sicherung zurückgespielt, App läuft mit den Daten." });
         foreach (var item in ReviewItems.All.Where(i => i.Key != skip))
             await app.JsonAsync(Put, $"{url}/items/{item.Key}", P, new { done = true, note = (string?)null });
         await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "DataProtectionOfficer", decision = "NotNeeded", reason = "Keine umfangreiche Verarbeitung besonderer Daten." });
@@ -320,5 +320,71 @@ public class YearlyReviewTests(PostgresFixture pg) : IClassFixture<PostgresFixtu
         con.Open();
         using var cmd = new Npgsql.NpgsqlCommand(sql, con);
         return cmd.ExecuteScalar();
+    }
+
+    [Fact]
+    public async Task A_note_that_names_a_person_does_not_stay_in_the_audit_log()
+    {
+        await using var app = new OnboardingApp(pg);
+        var url = $"/api/privacy/reviews/{Id(await StartAsync(app))}";
+        await app.JsonAsync(Put, $"{url}/items/requests", P, new { done = false, note = "Anfrage von Ottilie Quellenfrei offen" });
+        await app.JsonAsync(Put, $"{url}/items/requests", P, new { done = false, note = (string?)null });
+        await app.JsonAsync(Put, $"{url}/backup-test", P, new { testedOn = "2026-12-01", note = "Quellenfrei hat die Sicherung geprüft" });
+        await app.JsonAsync(Put, $"{url}/assessments", P, new { kind = "ImpactAssessment", decision = "NotNeeded", reason = "Quellenfrei ist nicht betroffen" });
+        Assert.Equal(0, await app.InScopeAsync((_, db) => db.AuditEntries.CountAsync(a => a.Changes.Contains("Quellenfrei"))));
+        // The review itself keeps what was written.
+        Assert.Contains("Quellenfrei", await (await app.SendAsync(Get, url, P)).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_restore_test_counts_only_after_the_last_review_or_at_most_twelve_months_back_for_the_first()
+    {
+        await using var app = new OnboardingApp(pg);
+        var url = $"/api/privacy/reviews/{Id(await StartAsync(app))}";
+        foreach (var date in new[] { "0001-01-01", "2025-12-11", "2026-12-13" })
+            await RefusedAsync(app, Put, $"{url}/backup-test", new { testedOn = date, note = "x" }, date == "2026-12-13" ? "Zukunft" : "höchstens zwölf Monate");
+        var ok = await app.JsonAsync(Put, $"{url}/backup-test", P, new { testedOn = "2025-12-12", note = "x" });
+        Assert.Equal("2025-12-12", S(ok, "backupTestedOn"));
+
+        // A date stored before the rule, or an old one, keeps the point open with the reason.
+        await app.InScopeAsync(async (_, db) => { var r = await db.PrivacyReviews.SingleAsync(); r.BackupTestedOn = new DateOnly(1, 1, 1); await db.SaveChangesAsync(); });
+        Assert.Contains(Open(await app.JsonAsync(Get, url, P)), o => o.Contains("höchstens zwölf Monate"));
+
+        await FillAsync(app, Id(await app.JsonAsync(Get, url, P)));
+        await app.JsonAsync(Post, $"{url}/complete", P, new { });
+        // The next review: the test has to be younger than the last review.
+        var next = $"/api/privacy/reviews/{Id(await StartAsync(app))}";
+        await RefusedAsync(app, Put, $"{next}/backup-test", new { testedOn = "2026-12-12", note = "x" }, "nach der letzten Prüfung vom 12.12.2026");
+        app.Clock.Now = app.Clock.Now.AddDays(1);
+        await app.JsonAsync(Put, $"{next}/backup-test", P, new { testedOn = "2026-12-13", note = "x" });
+    }
+
+    [Fact]
+    public async Task Parallel_start_change_discard_and_completion_keep_a_completed_review_fixed()
+    {
+        await using var app = new OnboardingApp(pg);
+        var starts = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => app.SendAsync(Post, "/api/privacy/reviews", P)));
+        Assert.Single(starts, r => r.IsSuccessStatusCode);
+        for (var round = 0; round < 8; round++)
+        {
+            app.Clock.Now = app.Clock.Now.AddDays(1);
+            var open = await app.InScopeAsync((_, db) => db.PrivacyReviews.Where(r => r.CompletedAt == null).Select(r => (Guid?)r.Id).FirstOrDefaultAsync());
+            var id = open ?? Id(await StartAsync(app));
+            await FillAsync(app, id);
+            var url = $"/api/privacy/reviews/{id}";
+            var all = await Task.WhenAll(
+                app.SendAsync(Post, $"{url}/complete", P, new { summary = "eins" }),
+                app.SendAsync(Put, $"{url}/items/record", P, new { done = false }),
+                app.SendAsync(Put, $"{url}/assessments", P, new { kind = "ImpactAssessment", decision = "Needed", reason = "" }),
+                app.SendAsync(Post, $"{url}/complete", P, new { summary = "zwei" }),
+                app.SendAsync(Delete, url, P));
+            Assert.DoesNotContain(all, r => (int)r.StatusCode >= 500);
+            Assert.True(new[] { all[0], all[3] }.Count(r => r.IsSuccessStatusCode) <= 1);
+            if (!all[0].IsSuccessStatusCode && !all[3].IsSuccessStatusCode) continue;
+            var kept = await app.JsonAsync(Get, url, P);
+            Assert.True(kept.GetProperty("completed").GetBoolean());
+            Assert.All(kept.GetProperty("items").EnumerateArray(), i => Assert.True(i.GetProperty("done").GetBoolean()));
+            Assert.All(kept.GetProperty("assessments").EnumerateArray(), a => Assert.NotEqual("", S(a, "reason")));
+        }
     }
 }

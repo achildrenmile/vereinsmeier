@@ -36,13 +36,15 @@ public sealed class PrivacyReview : IAudited, IFinishable
     public DateTimeOffset StartedAt { get; set; }
     public string StartedBy { get; set; } = "";
     /// <summary>JSON of a list of <see cref="ReviewItemState"/>.</summary>
-    public string Checklist { get; set; } = "[]";
+    /// <summary>Holds the notes of the points, which may name a person: not copied into the audit log. The completed review keeps them.</summary>
+    [AuditRedacted] public string Checklist { get; set; } = "[]";
     /// <summary>JSON of a list of <see cref="ReviewAssessment"/>.</summary>
-    public string Assessments { get; set; } = "[]";
+    /// <summary>Free-text reasons: not copied into the audit log.</summary>
+    [AuditRedacted] public string Assessments { get; set; } = "[]";
     /// <summary>Entered by a person: the app cannot see a restore test.</summary>
     public DateOnly? BackupTestedOn { get; set; }
-    public string? BackupNote { get; set; }
-    public string? Summary { get; set; }
+    [AuditRedacted] public string? BackupNote { get; set; }
+    [AuditRedacted] public string? Summary { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     /// <summary>The day of completion in club time, set by the server.</summary>
     public DateOnly? CompletedOn { get; set; }
@@ -61,7 +63,10 @@ public sealed class PrivacyReview : IAudited, IFinishable
     public void Set(Dictionary<string, List<ReviewFact>> facts) => Facts = JsonSerializer.Serialize(facts, Json);
 }
 
-/// <summary>The points of the checklist, in this order.</summary>
+/// <summary>
+/// The points of the checklist, in this order. A new point (for example the handover list of UC-G-03) is added in this list only; if the app
+/// knows facts about it, add a block in <c>PrivacyReviewService.FactsAsync</c>. Completed reviews and reviews started earlier are not affected.
+/// </summary>
 public static class ReviewItems
 {
     public const string Record = "record", Processors = "processors", Accounts = "accounts", Deletions = "deletions",

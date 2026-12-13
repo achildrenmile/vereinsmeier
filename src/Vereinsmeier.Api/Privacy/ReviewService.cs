@@ -113,7 +113,7 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
     {
         var review = await DraftAsync(id, ct);
         if (input.TestedOn is not { } on) throw new DomainException("Das Datum des Tests fehlt.");
-        if (on > Today) throw new DomainException("Das Datum des Tests liegt in der Zukunft.");
+        if (ReviewRules.BackupDateProblem(on, await LastCompletedOnAsync(db, ct), Today) is { } problem) throw new DomainException(problem);
         review.BackupTestedOn = on;
         review.BackupNote = Input.Required(input.Note, "Notiz zum Test", 1000);
         await SaveAsync(ct);
@@ -155,7 +155,7 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
         await LockAsync(db, ct);
         var review = await DraftAsync(id, ct);
         var (facts, suggestions) = await FactsAsync(ct);
-        var open = ReviewRules.Open(review, Unassessed(review, suggestions), Today);
+        var open = ReviewRules.Open(review, Unassessed(review, suggestions), Today, await LastCompletedOnAsync(db, ct));
         if (open.Count > 0) throw new DomainException("Die Prüfung ist noch nicht vollständig: " + string.Join("; ", open) + ".");
         review.Summary = Input.Optional(input.Summary, "Zusammenfassung", 2000);
         review.Set(facts);
@@ -206,7 +206,7 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
         else (facts, suggestions) = await FactsAsync(ct);
 
         var items = r.Items();
-        var dto = ReviewItems.All.Select(i =>
+        var dto = ReviewItems.All.Where(i => !completed || items.Any(x => x.Key == i.Key)).Select(i =>
         {
             var s = items.FirstOrDefault(x => x.Key == i.Key);
             return new ReviewItemDto(i.Key, i.Title, i.Question, i.Link, s?.Done ?? false, s?.Note, s?.DoneAt, s?.DoneBy, facts.GetValueOrDefault(i.Key) ?? []);
@@ -214,7 +214,7 @@ public sealed class PrivacyReviewService(VereinsDb db, ProcessingRecord record, 
         var assessments = r.AssessmentList().Select(a => new AssessmentDto(a.Id, a.Kind.ToString(), ReviewRules.Label(a.Kind), a.Subject, a.Decision?.ToString(), a.Reason, a.UpdatedAt, a.UpdatedBy)).ToList();
         var assessed = r.AssessmentList().Where(a => a.Kind == ReviewTopic.NewProcessing).Select(a => a.Subject).ToList();
         suggestions = suggestions.Select(s => s with { Assessed = assessed.Contains(s.Subject, StringComparer.OrdinalIgnoreCase) }).ToList();
-        var open = completed ? [] : ReviewRules.Open(r, Unassessed(r, suggestions), Today);
+        var open = completed ? [] : ReviewRules.Open(r, Unassessed(r, suggestions), Today, await LastCompletedOnAsync(db, ct));
         return new(r.Id, r.Number, r.StartedAt, r.StartedBy, completed, r.CompletedOn, r.CompletedBy, r.CompletedOn is { } c ? ReviewRules.ValidUntil(c) : null,
             dto, r.BackupTestedOn, r.BackupNote, assessments, suggestions, open, r.Summary);
     }

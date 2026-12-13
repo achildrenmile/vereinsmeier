@@ -1,3 +1,5 @@
+using Vereinsmeier.Api.Platform;
+
 namespace Vereinsmeier.Api.Privacy;
 
 public enum ReviewState { Never, Current, Due }
@@ -21,8 +23,20 @@ public static class ReviewRules
     public static bool ReminderDue(DateOnly? lastReminderOn, int months, DateOnly today) =>
         lastReminderOn is not { } last || today >= last.AddMonths(Math.Max(1, months));
 
+    /// <summary>
+    /// Why a date does not count as the restore test of this review, or null. It has to be after the last completed review, so an old
+    /// test does not count twice; for the first review at most twelve months back. It cannot lie in the future.
+    /// </summary>
+    public static string? BackupDateProblem(DateOnly testedOn, DateOnly? lastCompletedOn, DateOnly today)
+    {
+        if (testedOn > today) return "Das Datum des Tests liegt in der Zukunft.";
+        if (lastCompletedOn is { } last)
+            return testedOn > last ? null : $"Der Test muss nach der letzten Prüfung vom {ClubTime.Text(last)} stattgefunden haben. Ein älterer Test zählt nicht noch einmal.";
+        return testedOn >= today.AddMonths(-Months) ? null : $"Der Test darf höchstens zwölf Monate zurückliegen (frühestens {ClubTime.Text(today.AddMonths(-Months))}).";
+    }
+
     /// <summary>What is missing before a review can be completed; empty: it can.</summary>
-    public static List<string> Open(PrivacyReview review, IReadOnlyCollection<string> unassessedSuggestions, DateOnly today)
+    public static List<string> Open(PrivacyReview review, IReadOnlyCollection<string> unassessedSuggestions, DateOnly today, DateOnly? lastCompletedOn = null)
     {
         var open = new List<string>();
         var items = review.Items();
@@ -30,7 +44,7 @@ public static class ReviewRules
             if (items.FirstOrDefault(i => i.Key == item.Key) is not { Done: true })
                 open.Add($"{item.Title}: noch nicht abgehakt");
         if (review.BackupTestedOn is null) open.Add("Test der Datenwiederherstellung: Datum fehlt");
-        else if (review.BackupTestedOn > today) open.Add("Test der Datenwiederherstellung: Das Datum liegt in der Zukunft");
+        else if (BackupDateProblem(review.BackupTestedOn.Value, lastCompletedOn, today) is { } problem) open.Add("Test der Datenwiederherstellung: " + problem);
         if (string.IsNullOrWhiteSpace(review.BackupNote)) open.Add("Test der Datenwiederherstellung: Notiz zum Ergebnis fehlt");
 
         var assessments = review.AssessmentList();

@@ -75,6 +75,18 @@ public class YearlyReviewRuleTests
         Assert.Contains(open, o => o.Contains("Jugendarbeit"));
     }
 
+    [Theory]
+    [InlineData("0001-01-01", null, false)]
+    [InlineData("2025-12-11", null, false)]
+    [InlineData("2025-12-12", null, true)]
+    [InlineData("2025-12-13", null, true)]
+    [InlineData("2026-12-13", null, false)]
+    [InlineData("2027-03-10", "2027-03-10", false)]
+    [InlineData("2027-03-11", "2027-03-10", true)]
+    [InlineData("2026-12-12", "2027-03-10", false)]
+    public void The_restore_test_has_to_be_recent(string tested, string? last, bool counts) =>
+        Assert.Equal(counts, ReviewRules.BackupDateProblem(DateOnly.Parse(tested), last is null ? null : DateOnly.Parse(last), new DateOnly(2026, 12, 12).AddDays(last is null ? 0 : 200)) is null);
+
     [Fact]
     public void The_restore_test_needs_a_date_not_in_the_future_and_a_note()
     {
