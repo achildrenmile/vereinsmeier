@@ -191,7 +191,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
             (var met, quorumNote) = Voting.MeetingQuorum(Club.Quorum, praesidium.Count, present.Count(x => praesidium.Any(p => p.Id == x.Id)), eligible, presentEligible.Count);
             if (m.InvitationSentAt is null || !met)
                 throw new DomainException($"Nicht beschlussfähig: alle müssen eingeladen und mindestens {Voting.Share(Club.Quorum, praesidium.Count)} von {praesidium.Count} anwesend sein."
-                    + (conflicted.Count == 0 ? "" : " Anwesende Befangene zählen mit. Fehlen Befangene, müssen alle anderen anwesend sein, soweit sie für diese Zahl nötig sind."));
+                    + (conflicted.Count == 0 ? "" : " Anwesende Befangene zählen mit."));
             if (votes > presentEligible.Count) throw new DomainException(conflicted.Count == 0
                 ? "Mehr Stimmen als Anwesende."
                 : "Mehr Stimmen als nicht befangene Anwesende.");
