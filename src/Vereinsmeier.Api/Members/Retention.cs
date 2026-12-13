@@ -276,7 +276,6 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             db.OnboardingItems.Remove(i);
         }
         await MinutesPeople.AnonymiseAsync(db, m.Id, ct);
-        proofs.AddRange(await Archive.ArchivePersonalData.AnonymiseAsync(db, files, clock, m.Id, ct));
         await PersonalData.AnonymiseAsync(db, m.Id, oldEmail, await db.Members.AnyAsync(o => o.Id != m.Id && o.Email.ToLower() == oldEmail.ToLower(), ct), ct);
         foreach (var t in await db.AuditorTerms.Where(t => t.MemberId == m.Id && t.EndNote != null).ToListAsync(ct))
         {
@@ -286,6 +285,8 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
         await Offices.OfficePersonalData.AnonymiseAsync(db, m.Id, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
+        // Last: it saves on its own (the stored scans are cut), and the steps above look for the links that are removed here.
+        proofs.AddRange(await Archive.ArchivePersonalData.AnonymiseAsync(db, files, clock, m.Id, ct));
         await db.SaveChangesAsync(ct);
         return proofs;
     }
