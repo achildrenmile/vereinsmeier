@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, date, eur, openFile, today } from '../api'
 import { userManager } from '../auth'
+import { jpegIfHeic } from '../receiptJpeg'
 import { ReceiptBooking, TargetSelect, targetInput, targetKey, type Target } from '../cash/ReceiptLink'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
@@ -28,10 +29,13 @@ export default function Receipts() {
         <Field label="Notiz (Lieferant Betrag)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Baumarkt 12,90" /></Field>
         <input type="file" accept="image/*,application/pdf" capture="environment" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]
-          if (!file) return
-          const fd = new FormData(); fd.append('file', file)
-          run(async () => { await api.post(`/api/receipts?note=${encodeURIComponent(note)}`, fd); setNote('') })
           e.target.value = ''
+          if (!file) return
+          // A HEIC photo is turned into a JPEG by the browser, so that the text on it can be read.
+          run(async () => {
+            const fd = new FormData(); fd.append('file', await jpegIfHeic(file))
+            await api.post(`/api/receipts?note=${encodeURIComponent(note)}`, fd); setNote('')
+          })
         }} />
         <ErrorBox error={actionError} />
       </Card>
@@ -51,6 +55,23 @@ export default function Receipts() {
   )
 }
 
+type CategoryHint = { category: string | null; source: string | null }
+
+/** Category suggestion from earlier receipts of the same supplier. Only shown, never filled in or sent by itself. */
+function useCategoryHint(on: boolean, supplier: string): CategoryHint | null {
+  const [hint, setHint] = useState<{ supplier: string; hint: CategoryHint } | null>(null)
+  useEffect(() => {
+    if (!on || supplier.trim().length < 3) return
+    let current = true
+    const timer = setTimeout(() => {
+      api.get<CategoryHint>(`/api/receipts/category-suggestion?supplier=${encodeURIComponent(supplier)}`)
+        .then(h => { if (current) setHint({ supplier, hint: h }) }).catch(() => { if (current) setHint(null) })
+    }, 400)
+    return () => { current = false; clearTimeout(timer) }
+  }, [on, supplier])
+  return hint && hint.supplier === supplier ? hint.hint : null
+}
+
 function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
   const [img, setImg] = useState<string | null>(null)
   const [f, setF] = useState({ date: r.suggestedDate ?? today(), amount: r.suggestedAmount ?? 0, supplier: r.suggestedSupplier ?? '', category: '' })
@@ -62,6 +83,7 @@ function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
   const suggested = suggestion ? targetKey(suggestion) : ''
   const target = chosen ?? suggested
   const [run, error, busy] = useAction(onDone)
+  const hint = useCategoryHint(r.status === 'Pending', f.supplier)
 
   useEffect(() => {
     if (!r.contentType.startsWith('image/') || r.contentType.includes('heic')) return
@@ -81,6 +103,9 @@ function ReceiptDetail({ r, onDone }: { r: Receipt; onDone: () => void }) {
           <SuggestionField label="Lieferant" ocr={r.suggestedSupplierByOcr}><input value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })} /></SuggestionField>
           <Field label="Kategorie"><input value={f.category} onChange={e => setF({ ...f, category: e.target.value })} placeholder="Material" /></Field>
         </div>
+        {hint?.category && f.category.trim() !== hint.category && <p className="suggestion" data-testid="category-hint">
+          <strong>Vorschlag für die Kategorie:</strong> {hint.category} ({hint.source}). <button type="button" className="link" onClick={() => setF({ ...f, category: hint.category! })}>Übernehmen</button>
+        </p>}
         {(r.suggestedDateByOcr || r.suggestedAmountByOcr || r.suggestedSupplierByOcr) &&
           <p className="muted">„erkannt“ = automatisch aus dem Beleg gelesen. Bitte mit dem Beleg vergleichen und bei Bedarf korrigieren.</p>}
         {link?.text ? <p>Gehört bereits zu: {link.text}</p> : <>

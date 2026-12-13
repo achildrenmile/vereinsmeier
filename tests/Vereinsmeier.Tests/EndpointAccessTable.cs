@@ -366,6 +366,7 @@ public static class EndpointAccessTable
         new("/api/privacy/settings", "PUT", Praesidium),
         new("/api/receipts", "GET", Finance),
         new("/api/receipts", "POST", Finance),
+        new("/api/receipts/category-suggestion", "GET", Finance),
         new("/api/receipts/free", "GET", Finance),
         new("/api/receipts/mailbox", "GET", Finance),
         new("/api/receipts/targets", "GET", Finance),
