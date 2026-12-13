@@ -35,7 +35,7 @@ public sealed record NewItemInput(string? Title, string? Hint);
 /// <summary>UC-G-03: what is entrusted to people and the handover when somebody leaves a function or the club.</summary>
 public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOptions<ClubOptions> club, ICurrentActor actor, TimeProvider clock)
 {
-    private const long LockKey = 7300830;
+    private const long LockKey = 7300850;
 
     private DateOnly Today => ClubTime.Today(clock);
     private HandoverOptions Options => club.Value.Handover;
@@ -477,16 +477,22 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
         return await DescribeAsync(c, ct);
     }, ct);
 
-    /// <summary>Adds what came after the start: new entries, loans and tasks of the person. Items already on the list stay as they are.</summary>
-    public Task<(ChecklistDto Checklist, int Added)> RefreshAsync(Guid id, CancellationToken ct = default) => LockedAsync(async () =>
+    /// <summary>Entries, loans and tasks of the person that are not on the list yet. Items already on the list stay as they are.</summary>
+    private async Task<List<HandoverItem>> NewItemsAsync(HandoverChecklist c, CancellationToken ct)
     {
-        var c = await OpenAsync(id, ct);
         if (c.MemberId is not { } mid) throw new DomainException("Die Person ist anonymisiert.");
         var m = await db.Members.AsNoTracking().FirstAsync(x => x.Id == mid, ct);
         var fresh = (await BuildAsync(m, c.OfficeTermId, c.Function, ct))
             .Where(i => i.Kind is not (HandoverItemKind.Standard or HandoverItemKind.Manual) && !c.Items.Any(x => x.Kind == i.Kind && x.SourceId == i.SourceId && (i.SourceId != null))).ToList();
         // The login of a person who left is not tied to a source.
-        fresh = fresh.Where(i => i.SourceId is not null || !c.Items.Any(x => x.Kind == i.Kind && x.SourceId is null && x.Title == i.Title)).ToList();
+        return fresh.Where(i => i.SourceId is not null || !c.Items.Any(x => x.Kind == i.Kind && x.SourceId is null && x.Title == i.Title)).ToList();
+    }
+
+    /// <summary>Adds what came after the start: new entries, loans and tasks of the person. Items already on the list stay as they are.</summary>
+    public Task<(ChecklistDto Checklist, int Added)> RefreshAsync(Guid id, CancellationToken ct = default) => LockedAsync(async () =>
+    {
+        var c = await OpenAsync(id, ct);
+        var fresh = await NewItemsAsync(c, ct);
         var sort = c.Items.Count == 0 ? 0 : c.Items.Max(i => i.Sort) + 1;
         foreach (var i in fresh)
         {
@@ -512,6 +518,9 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
         var closer = await MemberIdAsync(user, ct)
             ?? throw new DomainException("Dein Zugang ist mit keinem Mitglied verknüpft. So lässt sich nicht prüfen, dass nicht die Person selbst die Übergabe abschließt.");
         if (closer == c.MemberId) throw new DomainException("Die eigene Übergabe kann nicht selbst abgeschlossen werden. Bitte ein anderes Mitglied des Präsidiums.");
+        var added = await NewItemsAsync(c, ct);
+        if (added.Count > 0)
+            throw new DomainException("Seit dem Start ist Neues dazugekommen: " + string.Join("; ", added.Select(i => i.Title)) + ". Bitte zuerst „Neue Zugänge und Leihgaben übernehmen“ und die Punkte erledigen.");
         var derived = await DerivedAsync(c.Items.Where(i => i.DoneOn is null), ct);
         var missing = c.Items.OrderBy(i => i.Sort).Where(i => i.DoneOn is null && !(i.SourceId is { } s && derived.ContainsKey(s)) && string.IsNullOrWhiteSpace(i.Note)).ToList();
         if (missing.Count > 0)

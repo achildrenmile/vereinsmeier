@@ -19,7 +19,7 @@ public sealed class EntrustedEntry : IAudited
     public List<Guid> HolderIds { get; set; } = [];
     public Guid? DeputyId { get; set; }
     /// <summary>Where the access is kept, e.g. "Passwortmanager des Vereins". Never the secret itself.</summary>
-    public string KeptAt { get; set; } = "";
+    [AuditRedacted] public string KeptAt { get; set; } = "";
     /// <summary>An important access with a single holder is a warning.</summary>
     public bool Important { get; set; } = true;
     public DateTimeOffset UpdatedAt { get; set; }
@@ -65,7 +65,7 @@ public sealed class HandoverItem : IAudited
     public Guid? SourceId { get; set; }
     [AuditRedacted] public string Title { get; set; } = "";
     /// <summary>What the person has to do outside the app, e.g. at the bank or at the provider.</summary>
-    public string? Hint { get; set; }
+    [AuditRedacted] public string? Hint { get; set; }
     public Guid? SuccessorId { get; set; }
     /// <summary>The real day, set by the server; never chosen.</summary>
     public DateOnly? DoneOn { get; set; }
@@ -124,11 +124,33 @@ public static partial class HandoverRules
     public const int WeeklyDays = 7;
     public const string SecretMessage = "Bitte keine Passwörter, PINs oder Wiederherstellungscodes eintragen. Nenne nur, wo der Zugang verwahrt wird, zum Beispiel „Passwortmanager des Vereins“.";
 
-    [GeneratedRegex(@"\b(passwort|kennwort|password|passwd|pin|puk|tan|recovery|wiederherstellungs\w*|backup-?code|geheimzahl|zugangscode)\b\s*(ist|lautet|is|=|:)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex SecretPattern();
+    // A word that names a secret. "Passwortmanager" and "Passwort-Liste" are no keyword: they continue as one word.
+    [GeneratedRegex(@"(?<![\p{L}\d])(passw[oö]rt(?:er|e)?|kennw[oö]rt(?:er|e)?|password|passwd|pw|pin|puk|tan|recovery(?:[- ]?codes?)?|wiederherstellungs\p{L}*|backup-?codes?|geheimzahl|zugangscodes?)(?![\p{L}\d]|-\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SecretWord();
 
-    /// <summary>"Passwort: abc" and the like. This is a safety net next to the missing field, not a guarantee.</summary>
-    public static bool LooksLikeSecret(string? text) => !string.IsNullOrWhiteSpace(text) && SecretPattern().IsMatch(text);
+    [GeneratedRegex(@"^[\s:=\-–—,;.]*(?:(?:ist|lautet|is)(?![\p{L}\d])[\s:=\-–—,;.]*)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Separator();
+
+    // What may follow the word: nothing, another word of the list, or a place ("PIN: im Tresor des Vereinsheims").
+    [GeneratedRegex(@"^(?:und|oder|sowie|bzw|&|/|im|in|am|an|auf|bei|beim|vom|von|aus|liegt|liegen|verwahrt|hinterlegt|gespeichert|siehe|steht|stehen|beim|nicht|keine?|werden|wird)(?![\p{L}\d])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PlaceOrLink();
+
+    /// <summary>
+    /// "Passwort: abc", "Passwort geheim123", "PW - abc", "PIN 4711": a word for a secret followed by something that is not a place.
+    /// "PIN: im Tresor des Vereinsheims" is fine. This is a safety net next to the missing field, not a guarantee.
+    /// </summary>
+    public static bool LooksLikeSecret(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        foreach (Match m in SecretWord().Matches(text))
+        {
+            var rest = text[(m.Index + m.Length)..];
+            rest = rest[Separator().Match(rest).Length..];
+            if (rest.Length == 0 || PlaceOrLink().IsMatch(rest) || SecretWord().Match(rest) is { Success: true, Index: 0 }) continue;
+            return true;
+        }
+        return false;
+    }
 
     public static void RejectSecrets(params string?[] texts)
     {

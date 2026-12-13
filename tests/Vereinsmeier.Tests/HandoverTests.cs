@@ -25,7 +25,36 @@ public class HandoverRuleTests
     [InlineData("Passwortmanager des Vereins", false)]
     [InlineData("Tresor im Vereinsheim, Schlüssel beim Kassier", false)]
     [InlineData("Pinnwand im Clubraum", false)]
+    [InlineData("Passwort geheim123", true)]
+    [InlineData("PW: geheim123", true)]
+    [InlineData("PIN 4711", true)]
+    [InlineData("Kennwort - geheim123", true)]
+    [InlineData("Passwörter: geheim123", true)]
+    [InlineData("Passwort, geheim123", true)]
+    [InlineData("Passwort und PIN: 4711", true)]
+    [InlineData("PIN: im Tresor des Vereinsheims", false)]
+    [InlineData("Passwort im Passwortmanager", false)]
+    [InlineData("PIN und PUK beim Kassier", false)]
+    [InlineData("Passwort-Liste im Tresor", false)]
     public void Secrets_are_recognised_as_a_safety_net(string text, bool secret) => Assert.Equal(secret, HandoverRules.LooksLikeSecret(text));
+
+    [Fact]
+    public void Advisory_lock_numbers_of_the_code_are_unique()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Vereinsmeier.Api"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var found = new List<(string Number, string File)>();
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"(?:\b\w*Lock\w*|\bKey)\s*=\s*(0x[0-9A-Fa-f_]+|\d+)\s*;|advisory_xact_lock\((\d+)\)"))
+                found.Add((m.Groups[1].Success ? m.Groups[1].Value.Replace("_", "").ToLowerInvariant() : m.Groups[2].Value, Path.GetFileName(file)));
+        }
+        Assert.Contains(found, f => f.File == "HandoverService.cs");
+        var twice = found.GroupBy(f => f.Number).Where(g => g.Select(x => x.File).Distinct().Count() > 1).Select(g => g.Key + " in " + string.Join(", ", g.Select(x => x.File).Distinct())).ToList();
+        Assert.True(twice.Count == 0, "Advisory lock numbers used in more than one file: " + string.Join("; ", twice));
+    }
 
     [Fact]
     public void One_holder_or_none_is_a_single_holder()
@@ -523,5 +552,89 @@ public class HandoverApiTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         var text = Vereinsmeier.Api.Privacy.RetentionPeriods.For(Vereinsmeier.Api.Privacy.ProcessingTemplates.Handover, new ClubOptions(), new());
         Assert.Contains("36 Monate", text);
         await Task.CompletedTask;
+    }
+
+    // --- Secrets, anonymised lists, entries added after the start, access of the departing person ---
+
+    [Theory]
+    [InlineData("Passwort geheim123")]
+    [InlineData("PW: geheim123")]
+    [InlineData("PIN 4711")]
+    [InlineData("Passwörter: geheim123")]
+    [InlineData("Kennwort - geheim123")]
+    public async Task Common_ways_to_write_a_secret_are_refused_and_never_reach_the_audit_log(string keptAt)
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        var body = new { kind = EntrustedKind.Account, name = "Hoster", holderIds = new[] { c.Anna.Id }, keptAt };
+        var r = await app.SendAsync(Post, "/api/handover/entries", P, body);
+        if (r.IsSuccessStatusCode)
+        {
+            // The person notices the slip and corrects it.
+            var id = JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
+            await StartAsync(app, c);
+            await app.JsonAsync(Put, $"/api/handover/entries/{id}", P, body with { keptAt = "Passwortmanager" });
+        }
+        var audit = await app.InScopeAsync((_, db) => db.AuditEntries.Where(a => a.Changes.Contains(keptAt)).Select(a => a.Entity + " " + a.Action).ToListAsync());
+        Assert.True(!r.IsSuccessStatusCode && audit.Count == 0, $"{r.StatusCode}; still in the audit log: {string.Join(", ", audit)}");
+    }
+
+    [Theory]
+    [InlineData("PIN: im Tresor des Vereinsheims")]
+    [InlineData("Wiederherstellungscodes: im Tresor des Vereinsheims")]
+    public async Task The_place_where_a_code_is_kept_can_be_entered(string keptAt)
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        var r = await app.SendAsync(Post, "/api/handover/entries", P, new { kind = EntrustedKind.Account, name = "Hoster", holderIds = new[] { c.Anna.Id }, keptAt });
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_closed_list_names_nobody_after_the_anonymisation()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        var id = (await StartAsync(app, c)).GetProperty("id").GetGuid();
+        await app.JsonAsync(Post, $"/api/handover/checklists/{id}/items", P, new { title = "Schlüssel von Anna Musterfrau abholen" }, "paula");
+        // Anna still has her role and ticks her own items; Paula closes.
+        foreach (var i in (await ChecklistAsync(app, id)).GetProperty("items").EnumerateArray().ToList())
+            (await app.SendAsync(Post, $"/api/handover/checklists/{id}/items/{i.GetProperty("id").GetGuid()}/tick", P, new { }, "anna")).EnsureSuccessStatusCode();
+        await app.JsonAsync(Post, $"/api/handover/checklists/{id}/close", P, null, "paula");
+        await app.InScopeAsync(async (_, db) => { await HandoverPersonalData.AnonymiseAsync(db, c.Anna.Id); await db.SaveChangesAsync(); });
+        var raw = (await ChecklistAsync(app, id)).GetRawText();
+        Assert.False(raw.Contains("anna", StringComparison.OrdinalIgnoreCase), raw[..Math.Min(raw.Length, 1500)]);
+    }
+
+    [Fact]
+    public async Task Closing_tells_about_access_that_was_added_after_the_start()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        var id = (await StartAsync(app, c)).GetProperty("id").GetGuid();
+        await EntryAsync(app, "Girokonto", EntrustedKind.BankAuthority, [c.Anna]);
+        foreach (var i in (await ChecklistAsync(app, id)).GetProperty("items").EnumerateArray().ToList())
+            (await app.SendAsync(Post, $"/api/handover/checklists/{id}/items/{i.GetProperty("id").GetGuid()}/tick", P, new { }, "paula")).EnsureSuccessStatusCode();
+        var r = await app.SendAsync(Post, $"/api/handover/checklists/{id}/close", P, null, "paula");
+        Assert.True(r.StatusCode == HttpStatusCode.UnprocessableEntity, $"closed: {r.StatusCode}, Anna still holds the bank account");
+    }
+
+    [Fact]
+    public async Task Ok_the_departing_person_cannot_close_reopen_or_reach_another_list()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        var id = (await StartAsync(app, c)).GetProperty("id").GetGuid();
+        foreach (var i in (await ChecklistAsync(app, id)).GetProperty("items").EnumerateArray().ToList())
+            (await app.SendAsync(Post, $"/api/handover/checklists/{id}/items/{i.GetProperty("id").GetGuid()}/tick", P, new { }, "anna")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.SendAsync(Post, $"/api/handover/checklists/{id}/close", P, null, "anna")).StatusCode);
+        // Somebody else's list and record through the own view.
+        Assert.Equal(HttpStatusCode.NotFound, (await app.SendAsync(Get, $"/api/me/handover/{id}/record.pdf", "mitglied", null, "bert")).StatusCode);
+        Assert.Empty((await app.JsonAsync(Get, "/api/me/handover", "mitglied", null, "bert")).EnumerateArray());
+        foreach (var role in new[] { "kassier", "rechnungspruefer", "mitglied" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await app.SendAsync(Get, $"/api/handover/checklists/{id}/record.pdf", role, null, "anna")).StatusCode);
+        await app.JsonAsync(Post, $"/api/handover/checklists/{id}/close", P, null, "paula");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.SendAsync(Post, $"/api/handover/checklists/{id}/items", P, new { title = "x" }, "anna")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.SendAsync(Post, $"/api/handover/checklists/{id}/refresh", P, null, "anna")).StatusCode);
     }
 }

@@ -233,6 +233,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
     private async Task<List<string>> RemovePersonalDataAsync(Member m, CancellationToken ct)
     {
         var (oldFirstName, oldLastName, oldEmail) = (m.FirstName, m.LastName, m.Email);
+        var handoverIdentity = await Handover.HandoverPersonalData.IdentityAsync(db, m.Id, ct);
         var proofs = new List<string>();
         AuditRedaction.Mark(m);
         m.FirstName = AnonymisedName;
@@ -283,7 +284,7 @@ public sealed class RetentionService(VereinsDb db, TimeProvider clock, IOptions<
             t.EndNote = null;
         }
         await Offices.OfficePersonalData.AnonymiseAsync(db, m.Id, ct);
-        await Handover.HandoverPersonalData.AnonymiseAsync(db, m.Id, ct);
+        await Handover.HandoverPersonalData.AnonymiseAsync(db, m.Id, handoverIdentity, ct);
         await AnonymiseMailsAsync(m.Id, oldFirstName, oldLastName, oldEmail, ct);
         await TakeoverPersonalData.AnonymiseAsync(db, m.Id, ct);
         await db.SaveChangesAsync(ct);
