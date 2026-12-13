@@ -6,6 +6,7 @@
 # A finding of medium risk or higher fails the run.
 name: zap-baseline
 on:
+  push: { branches: [chore/scheduled-checks] }
   schedule:
     - cron: "41 4 * * 1"
 permissions: {}

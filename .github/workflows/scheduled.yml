@@ -4,6 +4,7 @@
 # Details: run the same command locally (see docs/operations/hardening.md, "Scheduled checks").
 name: scheduled-checks
 on:
+  push: { branches: [chore/scheduled-checks] }
   schedule:
     - cron: "17 3 * * *"
 permissions: {}
