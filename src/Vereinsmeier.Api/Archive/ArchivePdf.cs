@@ -84,6 +84,7 @@ public static class ArchivePdf
             var raw = img.RawBytes.ToArray();
             if (ReceiptFiles.Type(raw) is "image/jpeg" or "image/png") return (count, null, raw);
         }
-        return (count, null, null);
+        // A short text layer without a picture (a stamp, a page number) is still the text of the page.
+        return (count, text.Count(char.IsLetter) > 0 ? text : null, null);
     }
 }

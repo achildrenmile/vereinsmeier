@@ -206,7 +206,7 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
 
         var filed = await app.CallAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Letter", title = "Zettel zum Zelt", date = "2020-02-01" });
         Assert.Equal("Filed", filed.GetProperty("status").GetString());
-        Assert.Equal("praesident", filed.GetProperty("filedBy").GetString());
+        Assert.Equal("tester", filed.GetProperty("filedBy").GetString());
         // A filed document cannot be filed twice.
         await app.FailsAsync(HttpMethod.Post, $"/archive/documents/{id}/file", new { type = "Letter", title = "Nochmal" }, "schon bearbeitet");
     }
@@ -271,7 +271,7 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.True(found.GetProperty("historic").GetBoolean());
         Assert.Equal("2019-03-14", found.GetProperty("date").GetString());
         Assert.StartsWith("2026-12-12", found.GetProperty("enteredAt").GetString());
-        Assert.Equal("praesident", found.GetProperty("enteredBy").GetString());
+        Assert.Equal("tester", found.GetProperty("enteredBy").GetString());
         Assert.Equal("7/2019", found.GetProperty("originalNumber").GetString());
         Assert.NotEqual(Guid.Empty, found.GetProperty("scanId").GetGuid());
         Assert.Equal(4, (await app.CallAsync(HttpMethod.Get, "/resolutions/search")).GetArrayLength());
@@ -297,7 +297,7 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal((new DateOnly(2020, 12, 3), 12.90m, "Baumarkt Muster"), (c.Date, c.Amount, c.Supplier));
         Assert.StartsWith("archive/2020/", c.StorageKey);
         Assert.Null(c.BankTransactionId);
-        Assert.Equal("praesident", c.ConfirmedBy);
+        Assert.Equal("tester", c.ConfirmedBy);
         Assert.StartsWith("inbox/", o.StorageKey);
         Assert.Equal(20.00m, o.SuggestedAmount);
         foreach (var r in receipts) Assert.True(File.Exists(Path.Combine(app.Root, r.StorageKey)));
@@ -494,7 +494,7 @@ public class ArchiveApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.DoesNotContain(oldLetter, left);
         Assert.DoesNotContain(letter, left);
         await app.CallAsync(HttpMethod.Delete, $"/archive/documents/{contract}");
-        await app.FailsAsync(HttpMethod.Delete, $"/archive/documents/{memberLetter}", null, "Frist");
+        await app.FailsAsync(HttpMethod.Delete, $"/archive/documents/{application}", null, "Frist");
 
         // Anonymisation: the application goes with its scan.
         var applicationScan = docs[application].ScanId;
