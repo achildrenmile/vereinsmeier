@@ -1,0 +1,39 @@
+---
+title: Beschlüsse
+roles: [praesidium]
+page: /beschluesse
+order: 240
+---
+
+Hier führst du das Beschlussregister des Präsidiums und der Generalversammlung. Du kannst Umlaufbeschlüsse starten, Beschlüsse direkt erfassen und im Register suchen.
+
+## So geht's
+
+### Umlaufbeschluss starten
+
+1. Öffne im Menü **Beschlüsse**.
+2. Klicke im Kasten **Umlaufbeschlüsse** auf **Neuer Umlaufbeschluss**. Den Knopf siehst du nur, wenn dein Zugang mit deinem Mitgliedseintrag verknüpft ist.
+3. Gib **Antrag (Titel)**, **Antragstext** und die **Frist** ein.
+4. Klicke auf **Starten und Präsidium per E-Mail informieren**.
+5. Jedes Präsidiumsmitglied stimmt selbst mit **Ja**, **Nein** oder **Enthaltung** ab. Das Ergebnis ermittelt die App nach Ablauf der Frist oder wenn alle abgestimmt haben.
+
+### Beschluss direkt erfassen
+
+1. Gib im Kasten **Beschluss direkt erfassen** **Titel** und **Text** ein.
+2. Trage die Stimmen **Ja**, **Nein** und **Enthaltung** ein.
+3. Klicke auf **Beschluss speichern**.
+
+### Im Register suchen
+
+1. Gib im Kasten **Beschlussregister** Suchtext, **Jahr**, **Organ** oder **Mitglied** an und klicke auf **Suchen**.
+2. Klicke auf eine Zeile, um Details zu sehen. **PDF** erzeugt ein Dokument zum Beschluss oder zur ganzen Auswahl.
+
+## Was du wissen solltest
+
+- Beschlüsse aus einer Sitzung erfasst du bei der Sitzung (siehe [Sitzungen](/hilfe/sitzungen)), damit die Anwesenheit mit dabei ist. Direkt erfasst wird nur für das Präsidium.
+- Das Datum ist immer der heutige Tag. Nichts wird rückwirkend eingetragen.
+- Die App entscheidet nicht. Du trägst ein, was die Personen beschlossen haben; sie prüft nur die Regeln, zum Beispiel die Mehrheit.
+- Bei Gleichstand gibt der Präsident die entscheidende Stimme. Befangene Mitglieder hakst du an; sie stimmen nicht mit.
+- Bei Geschäften mit einem Präsidiumsmitglied braucht es die Zustimmung aller nicht befangenen Mitglieder. Dafür gibt es ein eigenes Kästchen.
+- Mit **Verknüpfungen bearbeiten** verbindest du einen Beschluss mit Mitgliedern und Buchungen.
+- Die Nummern (zum Beispiel P-2026-001) vergibt die App.

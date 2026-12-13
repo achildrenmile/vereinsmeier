@@ -1,0 +1,37 @@
+---
+title: Einstellungen
+roles: [praesidium]
+page: /einstellungen
+order: 270
+---
+
+Hier stellst du ein, wie die App für euren Verein arbeitet: Name, Bankverbindung, Beitragsarten, Mahnungen, Online-Antrag und Mailtexte. Ganz unten siehst du den Postausgang.
+
+## So geht's
+
+1. Öffne im Menü **Einstellungen**.
+2. Ändere die Werte in den Kästen weiter unten.
+3. Klicke ganz unten auf **Speichern**. Mit **Verwerfen** lädst du die gespeicherten Werte neu.
+
+Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue Anträge.
+
+### Die Kästen im Überblick
+
+- **Einstellungen**: **Vereinsname**, **Freigabegrenze Ausgaben**, **IBAN** und **BIC (optional)**. Die App prüft die IBAN beim Tippen.
+- **Beitragskategorien**: Bezeichnung, **Jahresbeitrag (€)**, **Höchstalter** und **Nachweis nötig**. Mit **Kategorie hinzufügen** legst du eine neue an.
+- **Mitgliedsarten**: Für jede Art legst du fest, wer über den Wechsel beschließt, ob sie in der Generalversammlung stimmen darf und ob sie Beitrag zahlt.
+- **Präsidium und Vereinsbehörde**: Funktionen laut Statuten, Dauer der Funktionsperiode und Erinnerungen. Mehr dazu unter [Funktionen & Meldungen](/hilfe/funktionen).
+- **Rechnungsprüfer/innen**: Dauer der Funktionsperiode und Erinnerung. Mehr dazu unter [Rechnungsprüfer/innen](/hilfe/rechnungspruefer).
+- **Mahnstufen**: Wie viele Tage nach der Fälligkeit welche Mahnung rausgeht. Mit **Stufe hinzufügen** ergänzt du eine.
+- **Online-Antrag**: Mit **Online-Antrag offen** schaltest du das Formular frei. Hier stehen auch die Erklärungstexte und Fristen. Mehr dazu unter [Anträge](/hilfe/antraege).
+- **Kurs**: Du kannst einen Kurs im Mitgliedsantrag anbieten.
+- **Mailtexte**: Texte für Vorschreibung, Mahnung, Rückgabe-Erinnerung, Aufnahme und Ablehnung. Platzhalter in geschwungenen Klammern wie `{vorname}` ersetzt die App beim Versand.
+- **Postausgang**: Mails, die noch warten oder fehlgeschlagen sind. Mit **Erneut senden** versuchst du es noch einmal.
+
+## Was du wissen solltest
+
+- Jede Änderung wird im Änderungsprotokoll festgehalten, mit Datum und Name.
+- Ändert sich ein Erklärungstext im Online-Antrag, musst du eine neue **Textversion** vergeben. Sonst lässt sich **Speichern** nicht klicken. So bleibt nachvollziehbar, wer welchem Text zugestimmt hat.
+- Was über die Statuten oder das Vereinsgesetz festgelegt ist, kannst du nicht ändern. Die Seite nennt es in grauer Schrift.
+- Der Kasten **Erscheinungsbild** zeigt nur an, was für Logo, Farben und Links verwendet wird. Geändert wird das nicht hier, sondern von der Person, die die App betreut.
+- Mehr zu den Beiträgen findest du unter [Beiträge](/hilfe/beitraege).
