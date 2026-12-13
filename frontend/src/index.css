@@ -180,3 +180,32 @@ h1:focus { outline: none; }
   .declaration > a, .declaration > p { margin-left: 2.3rem; }
   .declaration > a, td a, a.tap { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+/* In-app help: button in the header, list, articles. */
+.help-button { flex: none; color: var(--brand-ink); border: 1px solid currentColor; border-radius: 99px; padding: .2rem .7rem; text-decoration: none; font-size: .9rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; min-height: 2rem; }
+.help-button:hover { background: rgba(255,255,255,.15); }
+.help-button:focus-visible, .top button:focus-visible, .top a:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
+@media (max-width: 520px) { .help-button { padding: .2rem .55rem; } }
+@media (pointer: coarse) { .help-button { min-height: 44px; } }
+.help-list { padding-left: 1.1rem; }
+.help-list li { padding: .25rem 0; }
+.help-list a { display: inline-flex; align-items: center; min-height: 1.8rem; }
+.help-article { max-width: 46rem; overflow-wrap: anywhere; }
+.help-article ol, .help-article ul { padding-left: 1.4rem; }
+.help-article li { margin: .35rem 0; }
+.help-article code { background: #f1f4f8; border-radius: 4px; padding: .05rem .3rem; }
+.help-article pre { background: #f7f9fc; border: 1px solid var(--line); border-radius: 6px; padding: .6rem; overflow-x: auto; white-space: pre-wrap; }
+.help-tip { background: var(--brand-soft); border-left: 4px solid var(--brand); border-radius: 6px; padding: .5rem .8rem; }
+.help-img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; margin: .6rem 0; }
+.help-video { display: block; max-width: 100%; margin: .6rem 0; }
+.help-actions a { margin-left: .8rem; }
+@media print {
+  .top, nav, footer.legal, .no-print, .signin-again { display: none !important; }
+  .shell { display: block; }
+  main { max-width: none; padding: 0; }
+  .card { border: 0; padding: 0; overflow: visible; }
+  .help-article { max-width: none; }
+  .help-article a[href^="https://"]::after { content: " (" attr(href) ")"; font-size: .85em; }
+  .help-img, .help-article li { break-inside: avoid; }
+  body { background: #fff; }
+}
