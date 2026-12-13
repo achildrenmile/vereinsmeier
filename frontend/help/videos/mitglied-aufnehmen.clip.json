@@ -7,6 +7,9 @@
   "status": "ready",
   "login": "praesident",
   "start": "/antraege",
+  "seed": [
+    "antrag-offen.sql"
+  ],
   "sources": [
     "src/pages/Applications.tsx",
     "src/pages/ApplicationDetail.tsx",

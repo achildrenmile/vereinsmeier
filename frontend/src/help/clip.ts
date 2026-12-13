@@ -39,12 +39,14 @@ export type ClipScript = {
   viewport?: { width: number; height: number }
   /** Route the clip starts on. */
   start: string
+  /** Files in help/videos/seed/ with the invented data this clip needs on top of help/tools/seed.sql (the members). Only this clip is stale when one changes. */
+  seed?: string[]
   /** Files of the web app (relative to frontend/) whose change makes the clip stale; their content is part of the hash. */
   sources?: string[]
   steps: Step[]
 }
 
-export const RENDERER_VERSION = 1
+export const RENDERER_VERSION = 2
 /** Part of the hash: a change of the encoder settings changes every clip. */
 export const ENCODING = 'h264-high-crf30-10fps-yuv420p-mp4-faststart-no-audio'
 
@@ -52,6 +54,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,59}$/
 const LOGIN = /^[a-z][a-z0-9_-]{0,30}$/
 const PATH = /^\/[a-z0-9\-/]*$/
 const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const SEED = /^[A-Za-z0-9][A-Za-z0-9._-]*\.sql$/
 const SOURCE = /^[A-Za-z0-9_./-]+$/
 export const STEP_KINDS = ['goto', 'click', 'show', 'fill', 'select', 'check', 'upload'] as const
 
@@ -80,6 +83,7 @@ export function validateScript(input: unknown, fileName?: string): string[] {
     && (v!.height as number) >= 360 && (v!.height as number) <= 1080 && (v!.width as number) % 2 === 0 && (v!.height as number) % 2 === 0)) e.push('viewport: even width 360–1920 and height 360–1080.')
   if (s.sources !== undefined && !(Array.isArray(s.sources) && s.sources.every(x => typeof x === 'string' && SOURCE.test(x) && !x.includes('..') && !x.startsWith('/'))))
     e.push('sources: relative file names below frontend/.')
+  if (s.seed !== undefined && !(Array.isArray(s.seed) && s.seed.every(x => typeof x === 'string' && SEED.test(x)))) e.push('seed: names of .sql files in help/videos/seed/.')
   if (!Array.isArray(s.steps) || !s.steps.length) { e.push('steps: at least one step.'); return e }
   s.steps.forEach((raw, i) => {
     const at = `steps[${i}]`, st = raw as Record<string, unknown>

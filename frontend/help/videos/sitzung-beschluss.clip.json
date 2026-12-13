@@ -7,19 +7,81 @@
   "status": "ready",
   "login": "praesident",
   "start": "/sitzungen",
-  "sources": ["src/pages/Meetings.tsx", "src/governance/MeetingExtras.tsx"],
+  "seed": [
+    "sitzung-begonnen.sql"
+  ],
+  "sources": [
+    "src/pages/Meetings.tsx",
+    "src/governance/MeetingExtras.tsx"
+  ],
   "steps": [
-    { "say": "Unter „Sitzungen“ planst du Sitzungen und hältst fest, was beschlossen wurde. Die Einladung ist hier schon verschickt.", "do": "show", "role": "heading", "name": "Sitzungen" },
-    { "say": "Die Sitzung hat begonnen. Klicke sie in der Liste an.", "do": "click", "role": "text", "name": "Präsidiumssitzung" },
-    { "say": "Hake zuerst an, wer anwesend ist, und speichere die Anwesenheit. Ob die Sitzung beschlussfähig ist, prüft die App.", "do": "check", "label": "Paula Präsidentin", "see": "Anwesenheit" },
-    { "say": "Hake auch die anderen an, die da sind.", "do": "check", "label": "Karl Kassier" },
-    { "say": "Hake auch Anna Beispiel an und speichere die Anwesenheit.", "do": "check", "label": "Anna Beispiel" },
-    { "say": "Klicke auf „Anwesenheit speichern“.", "do": "click", "role": "button", "name": "Anwesenheit speichern", "hold": 1 },
-    { "say": "Jetzt der Beschluss. Gib ihm einen Titel, zum Beispiel „Messgerät anschaffen“.", "do": "fill", "label": "Titel", "value": "Messgerät anschaffen" },
-    { "say": "Schreibe den Wortlaut auf, wie er beschlossen wurde.", "do": "fill", "label": "Wortlaut", "value": "Das Präsidium beschließt, ein Messgerät um höchstens 120 Euro anzuschaffen." },
-    { "say": "Trage die Stimmen ein: drei Mal Ja. Die App zählt nicht mit, sie prüft nur Beschlussfähigkeit und Mehrheit.", "do": "fill", "label": "Ja", "value": "3" },
-    { "say": "Mit „Beschluss speichern“ ist der Beschluss im Register.", "do": "click", "role": "button", "name": "Beschluss speichern", "hold": 1 },
-    { "say": "Schreibe das Protokoll. Du kannst es als Entwurf speichern und später weiterschreiben.", "do": "fill", "label": "Protokoll", "value": "Anwesend: Präsidium, 3 Personen. Beschluss: Ein Messgerät wird angeschafft (3 Ja, 0 Nein)." },
-    { "say": "Klicke auf „Sitzung abschließen“. Danach lässt sich das Protokoll nicht mehr ändern.", "do": "click", "role": "button", "name": "Sitzung abschließen", "hold": 2 }
+    {
+      "say": "Unter „Sitzungen“ planst du Sitzungen und hältst fest, was beschlossen wurde. Die Einladung ist hier schon verschickt.",
+      "do": "show",
+      "role": "heading",
+      "name": "Sitzungen"
+    },
+    {
+      "say": "Die Sitzung hat begonnen. Klicke sie in der Liste an.",
+      "do": "click",
+      "role": "text",
+      "name": "Präsidiumssitzung"
+    },
+    {
+      "say": "Hake zuerst an, wer anwesend ist. Zum Präsidium gehören hier zwei Personen, beide sind da.",
+      "do": "check",
+      "label": "Paula Präsidentin",
+      "see": "Anwesenheit"
+    },
+    {
+      "say": "Auch der Kassier ist dabei. Ob die Sitzung beschlussfähig ist, prüft die App.",
+      "do": "check",
+      "label": "Karl Kassier"
+    },
+    {
+      "say": "Klicke auf „Anwesenheit speichern“.",
+      "do": "click",
+      "role": "button",
+      "name": "Anwesenheit speichern",
+      "hold": 1
+    },
+    {
+      "say": "Jetzt der Beschluss. Gib ihm einen Titel, zum Beispiel „Messgerät anschaffen“.",
+      "do": "fill",
+      "label": "Titel",
+      "value": "Messgerät anschaffen"
+    },
+    {
+      "say": "Schreibe den Wortlaut auf, wie er beschlossen wurde.",
+      "do": "fill",
+      "label": "Wortlaut",
+      "value": "Das Präsidium beschließt, ein Messgerät um höchstens 120 Euro anzuschaffen."
+    },
+    {
+      "say": "Trage die Stimmen ein: zweimal Ja. Die App zählt nicht mit, sie prüft nur Beschlussfähigkeit und Mehrheit.",
+      "do": "fill",
+      "label": "Ja",
+      "value": "2"
+    },
+    {
+      "say": "Mit „Beschluss speichern“ ist der Beschluss im Register.",
+      "do": "click",
+      "role": "button",
+      "name": "Beschluss speichern",
+      "hold": 1
+    },
+    {
+      "say": "Schreibe das Protokoll. Du kannst es als Entwurf speichern und später weiterschreiben.",
+      "do": "fill",
+      "label": "Protokoll",
+      "value": "Anwesend: Präsident und Kassier. Beschluss: Ein Messgerät wird angeschafft (2 Ja, 0 Nein)."
+    },
+    {
+      "say": "Klicke auf „Sitzung abschließen“. Danach lässt sich das Protokoll nicht mehr ändern.",
+      "do": "click",
+      "role": "button",
+      "name": "Sitzung abschließen",
+      "hold": 2
+    }
   ]
 }

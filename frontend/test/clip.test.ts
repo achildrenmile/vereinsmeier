@@ -55,7 +55,7 @@ test('the transcript reads the same cues back from the subtitle file', () => {
 })
 
 test('the hash changes with anything that changes the clip and with nothing else', () => {
-  const inputs = { 'help/videos/seed.sql': 'INSERT 1', 'src/pages/Receipts.tsx': Buffer.from('a') }
+  const inputs = { 'help/videos/seed/eigene.sql': 'INSERT 1', 'src/pages/Receipts.tsx': Buffer.from('a') }
   const base = clipHash(script(), inputs)
   assert.match(base, /^[0-9a-f]{32}$/)
   assert.equal(clipHash(script(), inputs), base, 'deterministic')
@@ -63,7 +63,7 @@ test('the hash changes with anything that changes the clip and with nothing else
   assert.notEqual(clipHash(script({ title: 'Anders' }), inputs), base, 'script')
   assert.notEqual(clipHash(script({ steps: [{ say: 'Anderer Text.' }] }), inputs), base, 'a subtitle')
   assert.notEqual(clipHash(script(), { ...inputs, 'src/pages/Receipts.tsx': Buffer.from('b') }), base, 'a source file of the page')
-  assert.notEqual(clipHash(script(), { ...inputs, 'help/videos/seed.sql': 'INSERT 2' }), base, 'seed data')
+  assert.notEqual(clipHash(script(), { ...inputs, 'help/videos/seed/eigene.sql': 'INSERT 2' }), base, 'seed data')
   assert.notEqual(clipHash(script(), { ...inputs, extra: 'x' }), base, 'a new input')
 })
 
@@ -81,8 +81,9 @@ test('only the changed clip is stale: another clip keeps its hash', () => {
 })
 
 test('the inputs of a script: its uploads, its sources and the seed', () => {
-  const names = inputNames(script({ sources: ['src/pages/Receipts.tsx'], steps: [{ say: 'x', do: 'upload', file: 'beleg.png' }] }))
-  assert.ok(names.includes('help/videos/assets/beleg.png') && names.includes('src/pages/Receipts.tsx') && names.includes('help/videos/seed.sql'))
+  const names = inputNames(script({ sources: ['src/pages/Receipts.tsx'], seed: ['eigene.sql'], steps: [{ say: 'x', do: 'upload', file: 'beleg.png' }] }))
+  assert.ok(names.includes('help/videos/assets/beleg.png') && names.includes('src/pages/Receipts.tsx') && names.includes('help/videos/seed/eigene.sql') && names.includes('help/tools/seed.sql'))
+  assert.ok(!inputNames(script()).includes('help/videos/seed/eigene.sql'), 'the data of another clip is not an input')
 })
 
 test('canonical text sorts keys', () => assert.equal(canonical({ b: 1, a: [{ d: 1, c: 2 }] }), '{"a":[{"c":2,"d":1}],"b":1}'))
@@ -125,6 +126,7 @@ test('check:help: sources, uploads, duplicates and positions', () => {
   assert.deepEqual(checkClips(clipInput(upload, 'beispiel.clip.json', ['a.png']), ['belege']), [])
   assert.match(checkClips(clipInput(long({ sources: ['src/gone.tsx'] }), 'beispiel.clip.json', [], () => false), ['belege'])[0], /source file src\/gone\.tsx does not exist/)
   const two = { files: { 'a.clip.json': JSON.stringify(long({ id: 'a', playlist: 'einfuehrung', order: 1 })), 'b.clip.json': JSON.stringify(long({ id: 'b', playlist: 'einfuehrung', order: 1 })) }, assets: [], exists: () => true }
+  assert.match(checkClips(clipInput(long({ seed: ['gone.sql'] }), 'beispiel.clip.json', [], () => false), ['belege'])[0], /seed file gone\.sql is not in help\/videos\/seed/)
   assert.match(checkClips(two, ['belege'])[0], /position 1 in the playlist einfuehrung/)
   assert.match(checkClips({ ...two, files: { 'x.clip.json': 'nope' } }, ['belege'])[0], /not valid JSON/)
 })

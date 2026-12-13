@@ -2,6 +2,7 @@ import type { ClipScript } from '../../src/help/clip.ts'
 export declare const frontendDir: string
 export declare const videosDir: string
 export declare const SEED_FILES: string[]
+export declare const seedPaths: (script: ClipScript) => string[]
 export declare function sha256(data: string | Uint8Array): string
 export declare function clipHash(script: unknown, inputs?: Record<string, string | Uint8Array>): string
 export declare function inputNames(script: ClipScript): string[]

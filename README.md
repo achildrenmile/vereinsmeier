@@ -127,19 +127,19 @@ Short videos with German subtitles (UC-H-02, [ADR 0018](docs/adr/0018-help-clips
 
 **For an operator.** Set `Help__VideosPath` to a directory with `<id>.mp4`, `<id>.vtt` and `<id>.json` per clip (read-only is enough, mount it like the branding directory). Where the files come from: render them yourself (below), or take a rendered set from a release, if the maintainers attached one (`help-clips-<version>.tar`). The files are served to signed-in accounts only, with range requests and an ETag; a new rendering replaces a clip at once. Nothing else to configure: the web server's CSP already allows `media-src 'self' blob:`.
 
-**A script** (`frontend/help/videos/<id>.clip.json`) is data: title, `article` (the help article it belongs to), `playlist` and `order`, the dev-realm `login`, the `start` route, `sources` (files of the pages it shows; a change makes the clip stale), and `steps`. Each step has the German subtitle `say` and may act: `goto`, `click`, `show`, `fill`, `select`, `check`, `upload`, with the target named by role and visible name. The subtitle file is generated from the same steps, so they cannot drift apart. `"status": "draft"` marks a script that is written down but not checked against the real pages and not rendered yet; all clips except the first three are drafts. `npm run check:help` checks scripts (valid, existing article, sources and uploads exist, one task of 20 to 150 s).
+**A script** (`frontend/help/videos/<id>.clip.json`) is data: title, `article` (the help article it belongs to), `playlist` and `order`, the dev-realm `login`, the `start` route, `sources` (files of the pages it shows; a change makes the clip stale), `seed` (its own invented data in `help/videos/seed/`) and `steps`. Each step has the German subtitle `say` and may act: `goto`, `click`, `show`, `fill`, `select`, `check`, `upload`, with the target named by role and visible name. The subtitle file is generated from the same steps, so they cannot drift apart. `"status": "draft"` marks a script that is written down but not checked against the real pages and not rendered yet; all clips except the first three are drafts. `npm run check:help` checks scripts (valid, existing article, sources and uploads exist, one task of 20 to 150 s).
 
 **Rendering** needs a local test instance with invented data (never a real club), Chromium and ffmpeg (tools of the person who renders, not shipped, not part of the build):
 
 ```
-# the dev stack of deploy/dev, the API and `npm run dev`; then, in frontend/ (--reset empties the test database and seeds it again before every clip):
+# the dev stack of deploy/dev, the API and `npm run dev`; then, in frontend/ (--reset runs before every clip, with $CLIP_SEEDS set to the seed files that clip names; here it empties the test database and seeds it again):
 node help/tools/render-clips.mjs --web http://localhost:5173 --out ../help-clips \
-  --reset "cat help/videos/reset.sql help/tools/seed.sql help/videos/seed.sql | docker exec -i <postgres container> psql -U vereinsmeier -d vereinsmeier -v ON_ERROR_STOP=1"
+  --reset "cat help/videos/reset.sql help/tools/seed.sql $CLIP_SEEDS | docker exec -i <postgres container> psql -U vereinsmeier -d vereinsmeier -v ON_ERROR_STOP=1"
 node help/tools/render-clips.mjs --list --out ../help-clips        # missing / stale / unchanged / draft
 node help/tools/render-clips.mjs --only beleg-ablegen --out ../help-clips --force
 ```
 
-Only clips whose hash changed (script, renderer version, uploaded files, `sources`, seed data) are rendered again; the files of the others are not touched. `--check` fails if a clip is stale or missing. Output: H.264 in MP4 (plays in Safari on iPhone, Chrome and Firefox), no audio, subtitles in a separate WebVTT file. No narration yet. `node --test` (in `frontend/`) tests hash and subtitle generation.
+Only clips whose hash changed (script, renderer version, uploaded files, `sources`, its own seed files and the members seed) are rendered again; the files of the others are not touched. `--check` fails if a clip is stale or missing. Output: H.264 in MP4 (plays in Safari on iPhone, Chrome and Firefox), no audio, subtitles in a separate WebVTT file. No narration yet. `node --test` (in `frontend/`) tests hash and subtitle generation.
 
 ## Online application
 

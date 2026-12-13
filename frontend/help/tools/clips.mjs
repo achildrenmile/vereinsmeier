@@ -7,8 +7,9 @@ import { assetsOf, canonical, ENCODING, RENDERER_VERSION, validateScript } from 
 
 export const frontendDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const videosDir = join(frontendDir, 'help', 'videos')
-/** The invented data every clip starts from; part of the hash of every clip. */
-export const SEED_FILES = ['help/tools/seed.sql', 'help/videos/seed.sql', 'help/videos/reset.sql']
+/** What every clip starts from (the empty database and the invented members); part of the hash of every clip. A clip names its own data in `seed`. */
+export const SEED_FILES = ['help/tools/seed.sql', 'help/videos/reset.sql']
+export const seedPaths = script => (script.seed ?? []).map(f => `help/videos/seed/${f}`)
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex')
 
@@ -23,7 +24,7 @@ export function clipHash(script, inputs = {}) {
 }
 
 /** Names of the input files of a script, relative to frontend/. A missing file is not an error here: it is hashed as absent. */
-export const inputNames = script => [...assetsOf(script).map(f => `help/videos/assets/${f}`), ...(script.sources ?? []), ...SEED_FILES].sort()
+export const inputNames = script => [...assetsOf(script).map(f => `help/videos/assets/${f}`), ...(script.sources ?? []), ...seedPaths(script), ...SEED_FILES].sort()
 
 export function readInputs(script, root = frontendDir) {
   const out = {}

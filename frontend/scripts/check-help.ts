@@ -39,6 +39,7 @@ export function checkClips(clips: ClipInput, articleIds: string[]): string[] {
       positions.set(key, name)
     }
     for (const src of script.sources ?? []) if (!clips.exists(src)) errors.push(`${at}: source file ${src} does not exist below frontend/.`)
+    for (const f of script.seed ?? []) if (!clips.exists(`help/videos/seed/${f}`)) errors.push(`${at}: the seed file ${f} is not in help/videos/seed/.`)
     for (const a of assetsOf(script)) if (!clips.assets.includes(a)) errors.push(`${at}: the uploaded file ${a} is not in help/videos/assets/.`)
     if (script.status === 'ready') errors.push(...lengthProblems(script).map(p => `${at}: ${p}`))
   }

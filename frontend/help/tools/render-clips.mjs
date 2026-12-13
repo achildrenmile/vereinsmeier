@@ -1,7 +1,7 @@
 // Renders the help clips (UC-H-02, ADR 0018): drives a real browser through the steps of a script against a local test
 // instance with invented data, takes a picture per moment, and encodes video (H.264 in MP4) and WebVTT subtitles.
 //   node render-clips.mjs --web http://localhost:5173 --out <directory> [--only id,id] [--force] [--draft] [--list|--check]
-//        [--password dev-only] [--reset "<command run before every clip>"] [--stills <directory>] [--max-load 12]
+//        [--password dev-only] [--reset "<command run before every clip, with $CLIP_SEEDS set to the seed files of the clip>"] [--stills <directory>] [--max-load 12]
 // Only a clip whose hash changed (script, renderer, uploaded files, source files, seed data) is rendered; the other files are not
 // touched. The browser and ffmpeg are tools of the person who renders, they are not part of the repository or the image.
 import { spawnSync } from 'node:child_process'
@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import { loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Browser, signIn, sleep } from './cdp.mjs'
-import { clipHash, frontendDir, loadScripts, readInputs, stateOf } from './clips.mjs'
+import { clipHash, frontendDir, loadScripts, readInputs, seedPaths, stateOf } from './clips.mjs'
 import { durationOf, lengthProblems, stepMillis, toVtt, RENDERER_VERSION } from '../../src/help/clip.ts'
 
 const argv = process.argv.slice(2)
@@ -69,7 +69,7 @@ const OVERLAY = `(() => {
   const mk = (id, css) => { const e = document.createElement('div'); e.id = id; e.setAttribute('aria-hidden', 'true'); e.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;display:none;' + css; document.body.appendChild(e); return e }
   const dot = mk('__vm_dot', 'width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(232,89,12,.85);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.5)')
   const ring = mk('__vm_ring', 'border:3px solid #e8590c;border-radius:6px;box-shadow:0 0 0 4px rgba(232,89,12,.25)')
-  const norm = s => (s ?? '').replace(/\\s+/g, ' ').trim()
+  const norm = s => (s ?? '').replace(/\\u00ad/g, '').replace(/\\s+/g, ' ').trim() // soft hyphens are invisible
   const shown = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
   const label = e => {
     const l = e.closest('label'); const own = l && !l.matches('.check') ? l.querySelector('span') : null
@@ -78,7 +78,7 @@ const OVERLAY = `(() => {
   const textOf = e => norm(e.getAttribute('aria-label') || e.innerText || e.value || e.title || e.alt)
   const SELECT = { button: 'button,[role=button],input[type=submit],input[type=button]', link: 'a[href],[role=link]',
     textbox: 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([type=hidden]),textarea', combobox: 'select',
-    checkbox: 'input[type=checkbox]', radio: 'input[type=radio]', heading: 'h1,h2,h3,h4,[role=heading]', file: 'input[type=file]', text: 'td,th,li,p,span,div,label' }
+    checkbox: 'input[type=checkbox]', radio: 'input[type=radio]', heading: 'h1,h2,h3,h4,[role=heading]', file: 'input[type=file]', text: 'a,button,td,th,li,p,span,div,label,strong,em' }
   window.__vm = {
     // The element a person would point at: by role and visible name (exact, else the name at its start). "text" is the smallest element holding the text.
     find(role, name, nth = 0) {
@@ -100,7 +100,8 @@ const OVERLAY = `(() => {
 async function renderClip({ script, hash }, browser, sessions) {
   const dir = join(work, script.id)
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
-  if (arg('reset')) { const r = spawnSync('sh', ['-c', arg('reset')], { stdio: 'inherit' }); if (r.status !== 0) fail('--reset failed') }
+  if (arg('reset')) { const seeds = seedPaths(script).map(f => join(frontendDir, f)).join(' ') // for the command: the data this clip needs, on top of the members
+    const r = spawnSync('sh', ['-c', arg('reset')], { stdio: 'inherit', cwd: frontendDir, env: { ...process.env, CLIP_SEEDS: seeds } }); if (r.status !== 0) fail('--reset failed') }
   if (!sessions.has(script.login)) sessions.set(script.login, await signIn(browser, web, script.login, password))
   const p = sessions.get(script.login)
   const { width, height } = script.viewport ?? { width: 1280, height: 720 }
@@ -155,7 +156,7 @@ async function renderClip({ script, hash }, browser, sessions) {
       case 'upload': await p.file('input[type=file]', join(frontendDir, 'help', 'videos', 'assets', step.file), step.nth ?? 0); break
     }
     if (step.see) await p.see(step.see, 30000)
-    await sleep(500); await p.eval(`__vm.frame(null)`)
+    await sleep(500); if (step.do !== 'show') await p.eval(`__vm.frame(null)`) // a pointed-at thing stays framed while the subtitle is read
     const rest = total - used
     if (rest < 500) throw new Error(`step ${i + 1} of ${script.id}: the movements take ${used} ms, longer than the subtitle (${total} ms); add "hold"`)
     await snap(rest); used = total
@@ -167,7 +168,7 @@ async function renderClip({ script, hash }, browser, sessions) {
   const list = frames.map(f => `file '${f.file}'\nduration ${(f.ms / 1000).toFixed(3)}`).join('\n') + `\nfile '${frames.at(-1).file}'\n`
   writeFileSync(join(dir, 'list.txt'), list)
   const mp4 = join(dir, `${script.id}.mp4`)
-  const r = spawnSync('nice', ['-n', '19', 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'),
+  const r = spawnSync('nice', ['-n', '19', 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-t', (durationOf(script) / 1000).toFixed(3), // the repeated last file would otherwise last as long as the one before
     '-vf', `fps=10,scale=${width}:${height},format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '30', '-tune', 'stillimage', '-profile:v', 'high', '-g', '50',
     '-threads', '1', '-an', '-movflags', '+faststart', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact', mp4], { stdio: 'inherit' })
   if (r.status !== 0) throw new Error('ffmpeg failed')
