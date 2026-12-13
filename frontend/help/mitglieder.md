@@ -31,7 +31,8 @@ Hier führt das Präsidium die Mitgliederliste. Du suchst Mitglieder, siehst ihr
 
 1. Öffne bei einem aktiven Mitglied den Abschnitt **Austritt oder Beendigung**. Ein Austritt ist der eigene Schritt des Mitglieds. Eine Beendigung ist der Schritt des Vereins, zum Beispiel wegen Beitragsrückstand oder durch Ausschluss.
 2. Wähle den **Grund** und das **Datum**. Bei einer Beendigung wegen Beitragsrückstand oder durch Ausschluss wählst du auch den **Beschluss**.
-3. Klicke auf **Beenden**.
+3. Klicke bei einem Austritt auf **Austritt erfassen …**, sonst auf **Mitgliedschaft beenden …**.
+4. Die Seite nennt, was geschieht, und weist darauf hin, dass sich das nicht rückgängig machen lässt. Erst mit **Endgültig eintragen** wird die Mitgliedschaft beendet. Mit **Abbrechen** ändert sich nichts.
 
 ## Was du wissen solltest
 

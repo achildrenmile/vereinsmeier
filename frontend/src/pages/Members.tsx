@@ -104,6 +104,7 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
   const [exitReason, setExitReason] = useState('Voluntary')
   const [exitDate, setExitDate] = useState(today())
+  const [confirming, setConfirming] = useState(false)
   const [run, error, busy] = useAction(onDone)
 
   return (
@@ -136,16 +137,23 @@ function MemberDetail({ m, resolutions, onDone, onChanged }: { m: Member; resolu
         <h3>Austritt oder Beendigung</h3>
         <p className="muted">Austritt: das Mitglied tritt von sich aus aus. Beendigung: der Verein beendet die Mitgliedschaft.</p>
         <div className="grid2">
-          <Field label="Grund"><select value={exitReason} onChange={e => setExitReason(e.target.value)}>
+          <Field label="Grund"><select value={exitReason} onChange={e => { setExitReason(e.target.value); setConfirming(false) }}>
             <option value="Voluntary">Austritt (das Mitglied tritt aus)</option><option value="Arrears">Beendigung wegen Beitragsrückstand (Beschluss)</option>
             <option value="Expelled">Beendigung durch Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
-          <Field label="Datum"><input type="date" value={exitDate} onChange={e => setExitDate(e.target.value)} /></Field>
+          <Field label="Datum"><input type="date" value={exitDate} onChange={e => { setExitDate(e.target.value); setConfirming(false) }} /></Field>
         </div>
         {(exitReason === 'Arrears' || exitReason === 'Expelled') && <Field label="Beschluss"><select value={resolutionId} onChange={e => setResolutionId(e.target.value)}>
           {adopted.map(r => <option key={r.id} value={r.id}>{r.label} {r.title}</option>)}</select></Field>}
-        <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/members/${m.id}/exit`, {
-          reason: exitReason, date: exitDate, resolutionId: exitReason === 'Arrears' || exitReason === 'Expelled' ? resolutionId : null,
-        }))}>Beenden</button>
+        {!confirming && <button className="secondary" onClick={() => setConfirming(true)}>{exitReason === 'Voluntary' ? 'Austritt erfassen …' : 'Mitgliedschaft beenden …'}</button>}
+        {confirming && <>
+          <p className="warning">{m.firstName} {m.lastName} ist ab {date(exitDate)} kein aktives Mitglied mehr. Das lässt sich nicht rückgängig machen.</p>
+          <div className="row">
+            <button disabled={busy} onClick={() => run(() => api.post(`/api/members/${m.id}/exit`, {
+              reason: exitReason, date: exitDate, resolutionId: exitReason === 'Arrears' || exitReason === 'Expelled' ? resolutionId : null,
+            }))}>Endgültig eintragen</button>
+            <button className="secondary" disabled={busy} onClick={() => setConfirming(false)}>Abbrechen</button>
+          </div>
+        </>}
       </>}
       {(m.status === 'Active' || m.status === 'Left') && <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />}
       <ErrorBox error={error} />
