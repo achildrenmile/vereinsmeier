@@ -28,4 +28,4 @@ Hier hältst du Datenpannen fest, zum Beispiel eine E-Mail an die falsche Person
 - Bei hohem Risiko ist „Keine Meldung“ nicht möglich.
 - Die App schlägt die nächsten Schritte vor, entschieden wird von Menschen.
 - Mit **Verlauf** siehst du, wer wann etwas geändert hat.
-- Das Präsidium sieht zusätzlich diese Reiter: **Verzeichnis**, **Dienstleister**, **Anfragen**, **Datenpannen**, **Information und Einwilligungen** und **Kontakt**. Als Kassier siehst du nur die **Datenpannen**.
+- Das Präsidium sieht zusätzlich diese Reiter: **Verzeichnis**, **Dienstleister**, **Anfragen**, **Datenpannen**, **Information und Einwilligungen**, [Jahresprüfung](/hilfe/jahrespruefung-datenschutz) und **Kontakt**. Als Kassier siehst du nur die **Datenpannen**.

@@ -15,6 +15,7 @@ public sealed class PrivacySettings : IAudited
     public static readonly Guid SingletonId = new("00000000-0000-0000-0000-000000000002");
     /// <summary>Starting value of the setting; the Präsidium decides and can change it in the app.</summary>
     public const int DefaultRequestRetentionMonths = 36;
+    public const int DefaultReviewReminderMonths = 1;
 
     public Guid Id { get; set; } = SingletonId;
     /// <summary>Postal address, email and register number of the association (Art. 30(1)(a) GDPR).</summary>
@@ -24,6 +25,8 @@ public sealed class PrivacySettings : IAudited
     [AuditRedacted] public string? ContactPhone { get; set; }
     /// <summary>Answered requests are deleted after this time.</summary>
     public int RequestRetentionMonths { get; set; } = DefaultRequestRetentionMonths;
+    /// <summary>Months between two reminders to do the yearly review while it is overdue (UC-P-06). The first reminder is sent at once.</summary>
+    public int ReviewReminderMonths { get; set; } = DefaultReviewReminderMonths;
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 }
@@ -254,6 +257,8 @@ public static class PrivacyMapping
         {
             if (e.Entity is IImmutableRecord && e.State is (EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException($"{e.Entity.GetType().Name} is immutable.");
+            if (e.Entity is IFinishable && e.State is (EntityState.Modified or EntityState.Deleted) && e.OriginalValues.GetValue<DateTimeOffset?>(nameof(IFinishable.CompletedAt)) is not null)
+                throw new InvalidOperationException($"{e.Entity.GetType().Name} is completed and fixed.");
             if (e.Entity is IPermanentRecord && e.State == EntityState.Deleted)
                 throw new InvalidOperationException($"{e.Entity.GetType().Name} must not be deleted.");
         }

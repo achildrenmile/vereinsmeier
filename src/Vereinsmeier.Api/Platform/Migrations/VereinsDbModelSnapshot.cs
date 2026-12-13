@@ -3275,6 +3275,81 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("privacy_information", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Privacy.PrivacyReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Assessments")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("assessments");
+
+                    b.Property<string>("BackupNote")
+                        .HasColumnType("text")
+                        .HasColumnName("backup_note");
+
+                    b.Property<DateOnly?>("BackupTestedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("backup_tested_on");
+
+                    b.Property<string>("Checklist")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("checklist");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("CompletedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("completed_by");
+
+                    b.Property<DateOnly?>("CompletedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("completed_on");
+
+                    b.Property<string>("Facts")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("facts");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("StartedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("started_by");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id")
+                        .HasName("pk_privacy_reviews");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_privacy_reviews_number");
+
+                    b.ToTable("privacy_reviews", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Privacy.PrivacySettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3302,6 +3377,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.Property<int>("RequestRetentionMonths")
                         .HasColumnType("integer")
                         .HasColumnName("request_retention_months");
+
+                    b.Property<int>("ReviewReminderMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("review_reminder_months");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

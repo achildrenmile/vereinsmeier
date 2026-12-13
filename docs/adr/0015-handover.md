@@ -51,4 +51,4 @@ Status: accepted (2026-12-12). Requirement: UC-G-03. Points under "To be confirm
 - The day of ticking is the day of the entry, not a chosen date.
 - The departing person only reads; the Präsidium ticks.
 - Suggestions only for the last six months.
-- The yearly check of the list belongs to UC-P-06 and is not built here.
+- The yearly check of the list is a point of the yearly review (UC-P-06, ADR 0011).

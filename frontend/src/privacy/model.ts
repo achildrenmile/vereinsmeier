@@ -48,7 +48,7 @@ export type Change = { at: string; actor: string; action: string; changes: Recor
 export type Information = { number: number; text: string; publishedOn: string }
 export type InformationItem = Information & { resolutionLabel: string | null; publishedBy: string; declarations: number }
 export type ConsentText = { id: string; version: string; statutesText: string; privacyText: string; photoText: string; recordedAt: string; recordedBy: string }
-export type PrivacySettings = { controllerDetails: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; requestRetentionMonths: number }
+export type PrivacySettings = { controllerDetails: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; requestRetentionMonths: number; reviewReminderMonths: number }
 export type PhotoConsent = { memberId: string; state: 'None' | 'Given' | 'Withdrawn'; since: string }
 
 export const kindText: Record<RequestKind, string> = {
@@ -74,3 +74,16 @@ export const dateTime = (t: string | null) => t
 
 /** Now as the value of a datetime-local input, in Austrian time. */
 export const nowLocal = () => new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 16).replace(' ', 'T')
+
+export type ReviewFact = { text: string; attention: boolean }
+export type ReviewItem = {
+  key: string; title: string; question: string; link: string | null; done: boolean; note: string | null; doneAt: string | null; doneBy: string | null; facts: ReviewFact[]
+}
+export type ReviewAssessment = { id: string; kind: 'DataProtectionOfficer' | 'ImpactAssessment' | 'NewProcessing'; label: string; subject: string | null; decision: 'Needed' | 'NotNeeded' | null; reason: string }
+export type Review = {
+  id: string; number: number; startedAt: string; startedBy: string; completed: boolean; completedOn: string | null; completedBy: string | null; validUntil: string | null
+  items: ReviewItem[]; backupTestedOn: string | null; backupNote: string | null; assessments: ReviewAssessment[]
+  suggestions: { subject: string; reason: string; assessed: boolean }[]; open: string[]; summary: string | null
+}
+export type ReviewListItem = { id: string; number: number; startedOn: string; completed: boolean; completedOn: string | null; completedBy: string | null; validUntil: string | null }
+export type ReviewStatus = { state: 'Never' | 'Current' | 'Due'; lastCompletedOn: string | null; validUntil: string | null; draftId: string | null; message: string }
