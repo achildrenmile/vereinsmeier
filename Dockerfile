@@ -29,12 +29,16 @@ RUN dotnet publish src/Vereinsmeier.Api/Vereinsmeier.Api.csproj -c Release -o /a
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e
 WORKDIR /app
 COPY --from=ocr /out/ /
+# The rendered help clips (ADR 0018). Not /help-clips: an installation that mounts its own set there keeps working, and an operator
+# can still point Help__VideosPath at any directory of their own. Git stores the files as 0644, so the non-root user below can read them.
+COPY help-clips/ /opt/vereinsmeier/help-clips/
 COPY --from=build /app .
 # OCR writes its temporary image to TMPDIR; with a read-only root file system mount a writable /tmp (emptyDir).
 ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata \
-    Receipts__Ocr__Enabled=true
+    Receipts__Ocr__Enabled=true \
+    Help__VideosPath=/opt/vereinsmeier/help-clips
 EXPOSE 8080
 USER 1654
 ENTRYPOINT ["dotnet", "Vereinsmeier.Api.dll"]

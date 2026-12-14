@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkClips } from '../scripts/check-help.ts'
+import { createHash } from 'node:crypto'
+import { checkClips, checkShippedClips } from '../scripts/check-help.ts'
 import { canonical, clock, cuesOf, durationOf, lengthProblems, parseVtt, stepMillis, timestamp, toVtt, validateScript, wrap, type ClipScript } from '../src/help/clip.ts'
 import { clipHash, inputNames, stateOf } from '../help/tools/clips.mjs'
 
@@ -149,4 +150,30 @@ test('zoom and prepare: optional, and checked when given', () => {
 test('the status does not change the hash: marking a clip as looked at does not render it again', () => {
   assert.equal(clipHash(script({ status: 'draft' })), clipHash(script({ status: 'ready' })))
   assert.notEqual(clipHash(script()), clipHash(script({ title: 'Anders' })))
+})
+
+const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
+/** A shipped set for the script `beispiel`, with right checksums. */
+const shipped = (over: Record<string, Buffer | null> = {}) => {
+  const files: Record<string, Buffer> = {
+    'beispiel.mp4': Buffer.from('video'), 'beispiel.vtt': Buffer.from('WEBVTT\n'),
+    'beispiel.json': Buffer.from(JSON.stringify({ id: 'beispiel', article: 'belege', hash: 'a'.repeat(32), duration: 60 })),
+  }
+  files['SHA256SUMS'] = Buffer.from(Object.entries(files).map(([n, b]) => `${sha(b)}  ${n}`).join('\n') + '\n')
+  for (const [n, b] of Object.entries(over)) if (b) files[n] = b; else delete files[n]
+  return files
+}
+
+test('shipped clips: a complete set with matching checksums passes', () => {
+  assert.deepEqual(checkShippedClips(shipped(), [script()], ['belege']), [])
+})
+
+test('shipped clips: a missing file, a wrong checksum, a wrong id, a stray file are errors', () => {
+  assert.match(checkShippedClips(shipped({ 'beispiel.vtt': null }), [script()], ['belege'])[0], /beispiel\.vtt is missing/)
+  assert.match(checkShippedClips({ ...shipped(), 'beispiel.mp4': Buffer.from('other') }, [script()], ['belege'])[0], /does not match its checksum/)
+  const wrongId = shipped(); wrongId['beispiel.json'] = Buffer.from(JSON.stringify({ id: 'anders', article: 'belege', hash: 'a'.repeat(32), duration: 60 }))
+  assert.ok(checkShippedClips(wrongId, [script()], ['belege']).some(e => /the app expects "beispiel"/.test(e)))
+  assert.match(checkShippedClips({ ...shipped(), 'old.mp4': Buffer.from('x') }, [script()], ['belege'])[0], /old\.mp4 belongs to no clip script/)
+  assert.match(checkShippedClips(shipped({ SHA256SUMS: null }), [script()], ['belege'])[0], /SHA256SUMS is missing/)
+  assert.ok(checkShippedClips(shipped(), [script()], ['mitglieder']).some(e => /not a help article/.test(e)))
 })

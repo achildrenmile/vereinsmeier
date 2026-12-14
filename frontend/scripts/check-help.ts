@@ -1,5 +1,6 @@
 // Fails if a page of the app has no help article or an article is broken. Run by CI: `npm run check:help`.
 // Pages are the <Route path="…"> entries of src/App.tsx; an article covers a route if its `page` is that route or a parent of it.
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +11,8 @@ import { assetsOf, lengthProblems, validateScript, type ClipScript } from '../sr
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const helpDir = join(root, 'help')
 const videosDir = join(helpDir, 'videos')
+/** The rendered clips that the API image ships (ADR 0018). */
+const clipsDir = join(root, '..', 'help-clips')
 
 export function routesOf(appSource: string): string[] {
   const routes = [...appSource.matchAll(/<Route\s+path="([^"]+)"/g)].map(m => m[1].replace(/\/\*$/, '') || '/')
@@ -43,6 +46,45 @@ export function checkClips(clips: ClipInput, articleIds: string[]): string[] {
     for (const a of assetsOf(script)) if (!clips.assets.includes(a)) errors.push(`${at}: the uploaded file ${a} is not in help/videos/assets/.`)
     if (script.status === 'ready') errors.push(...lengthProblems(script).map(p => `${at}: ${p}`))
   }
+  return errors
+}
+
+/**
+ * The rendered clips in help-clips/ are the set the API image ships (ADR 0018): every clip script has its mp4, vtt and json, the json carries the
+ * id of the script and the article the app expects, nothing else is in the folder, and SHA256SUMS lists exactly these files with the right checksums.
+ * `files`: file name → content (buffer) of everything in help-clips/. A clip that is merely stale is not an error here; render-clips.mjs --list shows it.
+ */
+export function checkShippedClips(files: Record<string, Buffer>, scripts: ClipScript[], articleIds: string[]): string[] {
+  const errors: string[] = [], at = 'help-clips'
+  const sums = new Map<string, string>()
+  const sumFile = files['SHA256SUMS']
+  if (!sumFile) errors.push(`${at}/SHA256SUMS is missing.`)
+  else for (const line of sumFile.toString('utf8').split('\n').filter(l => l.trim())) {
+    const m = /^([0-9a-f]{64}) [ *](\S+)$/.exec(line)
+    if (m) sums.set(m[2], m[1]); else errors.push(`${at}/SHA256SUMS: cannot read the line "${line}".`)
+  }
+  const expected = new Set<string>(['SHA256SUMS'])
+  for (const s of scripts) {
+    for (const ext of ['mp4', 'vtt', 'json']) {
+      const name = `${s.id}.${ext}`
+      expected.add(name)
+      if (!files[name]) { errors.push(`${at}/${name} is missing (every clip script needs mp4, vtt and json).`); continue }
+      const sum = sums.get(name)
+      if (!sum) errors.push(`${at}/SHA256SUMS has no line for ${name}.`)
+      else if (sum !== createHash('sha256').update(files[name]).digest('hex')) errors.push(`${at}/${name} does not match its checksum in SHA256SUMS.`)
+    }
+    if (!files[`${s.id}.json`]) continue
+    try {
+      const meta = JSON.parse(files[`${s.id}.json`].toString('utf8'))
+      if (meta.id !== s.id) errors.push(`${at}/${s.id}.json: id is "${meta.id}", the app expects "${s.id}".`)
+      if (meta.article !== s.article) errors.push(`${at}/${s.id}.json: article is "${meta.article}", the script says "${s.article}".`)
+      if (!articleIds.includes(meta.article)) errors.push(`${at}/${s.id}.json: article "${meta.article}" is not a help article.`)
+      if (!/^[0-9a-f]{16,64}$/.test(String(meta.hash))) errors.push(`${at}/${s.id}.json: hash is missing or not hexadecimal.`)
+      if (!(meta.duration > 0 && meta.duration <= 3600)) errors.push(`${at}/${s.id}.json: duration is not valid.`)
+    } catch (e) { errors.push(`${at}/${s.id}.json: not valid JSON (${(e as Error).message}).`) }
+  }
+  for (const name of Object.keys(files)) if (!expected.has(name)) errors.push(`${at}/${name} belongs to no clip script (delete it or add the script).`)
+  for (const name of sums.keys()) if (!expected.has(name)) errors.push(`${at}/SHA256SUMS lists ${name}, which belongs to no clip script.`)
   return errors
 }
 
@@ -82,6 +124,10 @@ function main() {
   const assets = existsSync(assetsDir) ? readdirSync(assetsDir) : []
   const { errors, articles } = check(files, images, routesOf(readFileSync(join(root, 'src/App.tsx'), 'utf8')),
     { files: clipFiles, assets, exists: p => !p.includes('..') && existsSync(join(root, p)) })
+  const scripts = Object.values(clipFiles).map(src => JSON.parse(src) as ClipScript)
+  const shipped: Record<string, Buffer> = {}
+  if (existsSync(clipsDir)) for (const f of readdirSync(clipsDir)) shipped[f] = readFileSync(join(clipsDir, f))
+  errors.push(...checkShippedClips(shipped, scripts, articles.map(a => a.id)))
   const assetSize = assets.reduce((n, f) => n + statSync(join(assetsDir, f)).size, 0)
   if (assetSize > 1_000_000) errors.push(`help/videos/assets is ${(assetSize / 1e6).toFixed(1)} MB; the files uploaded in clips must stay small (below 1 MB in total).`)
   if (size > 3_000_000) errors.push(`help/img is ${(size / 1e6).toFixed(1)} MB; keep the images below 3 MB in total (WebP, small).`)

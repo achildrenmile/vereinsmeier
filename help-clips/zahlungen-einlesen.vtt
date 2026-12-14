@@ -1,0 +1,39 @@
+WEBVTT
+Language: de
+
+1
+00:00:00.000 --> 00:00:09.400
+Wenn Mitglieder ihren Beitrag überwiesen
+haben, liest du den Kontoauszug der Bank
+ein. Die App ordnet die Zahlungen zu.
+
+2
+00:00:09.400 --> 00:00:16.200
+Im Kasten „Kontoauszug importieren
+(CAMT.053)“ lädst du die Datei deiner Bank
+hoch.
+
+3
+00:00:16.200 --> 00:00:22.600
+Wähle die Datei aus. Hier ist es ein
+Beispiel mit einer einzigen Überweisung.
+
+4
+00:00:22.600 --> 00:00:33.200
+Die App ordnet Gutschriften mit dem
+richtigen Verwendungszweck automatisch
+einem Beitrag zu und zeigt, wie viele es
+waren.
+
+5
+00:00:33.200 --> 00:00:43.900
+Unten steht der Beitrag jetzt auf
+„bezahlt“. Was die App nicht zuordnen
+kann, steht in einem eigenen Kasten und
+wird von Hand zugeordnet.
+
+6
+00:00:43.900 --> 00:00:53.300
+Geht die Datei nicht, gibt es auch einen
+Import aus einer CSV-Datei. Dabei prüfst
+du vorher die Vorschau.

@@ -12,6 +12,5 @@ TestResults/
 # dotnet-ef in the Linux container can create literal "bin\\Debug" folders
 *\\Debug/
 
-# Rendered help clips and the work files of the renderer
-/help-clips/
+# Work files of the clip renderer (the rendered clips in /help-clips are committed, ADR 0018)
 frontend/help/videos/.out/

@@ -1,2 +1,5 @@
 # Shell scripts must keep LF, also in a checkout on Windows
 *.sh text eol=lf
+
+# Rendered help clips are binary; plain git, no LFS (ADR 0018)
+*.mp4 binary
