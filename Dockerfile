@@ -30,8 +30,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c
 WORKDIR /app
 COPY --from=ocr /out/ /
 # The rendered help clips (ADR 0018). Not /help-clips: an installation that mounts its own set there keeps working, and an operator
-# can still point Help__VideosPath at any directory of their own.
-COPY --chmod=0644 help-clips/ /opt/vereinsmeier/help-clips/
+# can still point Help__VideosPath at any directory of their own. Git stores the files as 0644, so the non-root user below can read them.
+COPY help-clips/ /opt/vereinsmeier/help-clips/
 COPY --from=build /app .
 # OCR writes its temporary image to TMPDIR; with a read-only root file system mount a writable /tmp (emptyDir).
 ENV ASPNETCORE_URLS=http://+:8080 \
