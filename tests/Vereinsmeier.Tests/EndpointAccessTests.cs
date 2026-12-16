@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -10,7 +9,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
@@ -310,36 +308,11 @@ public partial class EndpointAccessTests(PostgresFixture pg) : IClassFixture<Pos
         AssertNone(problems);
     }
 
-    private sealed partial class WriteLog : DbCommandInterceptor
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Writes { get; } = new();
-
-        [GeneratedRegex(@"\b(INSERT\s+INTO|UPDATE\s+\w+\s+(AS\s+\w+\s+)?SET|DELETE\s+FROM)\b", RegexOptions.IgnoreCase)]
-        private static partial Regex Write();
-
-        private void Note(DbCommand command)
-        {
-            if (Write().IsMatch(command.CommandText)) Writes.Enqueue(command.CommandText);
-        }
-
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            Note(command);
-            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            Note(command);
-            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
-        }
-    }
-
     /// <summary>A GET request may be repeated, prefetched or opened from a link, so it only reads.</summary>
     [Fact]
     public async Task Reading_changes_nothing()
     {
-        var log = new WriteLog();
+        var log = new SqlWriteLog();
         await using var app = new OnboardingApp(pg);
         await using var f = App(app).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.ConfigureDbContext<VereinsDb>(o => o.AddInterceptors(log))));
         var http = f.CreateClient();
@@ -362,7 +335,7 @@ public partial class EndpointAccessTests(PostgresFixture pg) : IClassFixture<Pos
         {
             var role = rule.Access.Roles[0];
             problems.Add(Check(rule, role, true, default, await CallAsync(http, rule.Method, Url(rule.Route, records), role, Linked(role))));
-            while (log.Writes.TryDequeue(out var sql)) problems.Add($"GET {rule.Route} writes: {sql[..Math.Min(sql.Length, 120)]}");
+            problems.AddRange(log.Take().Select(sql => $"GET {rule.Route} writes: {sql}"));
         }
         AssertNone(problems);
     }
