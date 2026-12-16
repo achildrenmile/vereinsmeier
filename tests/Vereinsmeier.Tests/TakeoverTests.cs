@@ -29,6 +29,7 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         public FixedClock Clock { get; } = new(Start);
         public WebApplicationFactory<Program> Factory { get; }
         public HttpClient Http { get; }
+        public SqlWriteLog Writes { get; } = new();
 
         public App(PostgresFixture pg, params (string Key, string Value)[] settings)
         {
@@ -44,6 +45,7 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
                 b.ConfigureTestServices(s =>
                 {
                     s.AddSingleton<TimeProvider>(Clock);
+                    s.ConfigureDbContext<VereinsDb>(o => o.AddInterceptors(Writes));
                     s.AddAuthentication(o => { o.DefaultAuthenticateScheme = "test"; o.DefaultChallengeScheme = "test"; })
                         .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("test", _ => { });
                 });
@@ -414,6 +416,24 @@ public class TakeoverTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
     private static async Task<string> VersionAsync(App app, string token) =>
         (await app.CallAsync(HttpMethod.Post, "/takeover-completion/open", new { token }, null)).GetProperty("textVersion").GetString()!;
+
+    /// <summary>A mail scanner or a preview may open the link; only sending the form changes something.</summary>
+    [Fact]
+    public async Task Opening_the_personal_link_writes_nothing()
+    {
+        await using var app = new App(pg);
+        await app.ListAsync(Header + Anna);
+        var anna = await app.IdAsync("Anna Muster");
+        await app.DecideAsync(anna, TakeoverStatus.Member, "Interne Notiz");
+        await app.PostAsync($"/takeover/persons/{anna}/link");
+        var token = await app.TokenAsync("anna@example.org");
+        Assert.NotEmpty(app.Writes.Take());
+
+        for (var i = 0; i < 2; i++) await app.CallAsync(HttpMethod.Post, "/takeover-completion/open", new { token }, null);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await app.RawAsync(HttpMethod.Post, "/takeover-completion/open", new { token = token[..^3] }, null)).StatusCode);
+        var writes = app.Writes.Take();
+        Assert.True(writes.Count == 0, "Opening the link writes:\n" + string.Join("\n", writes));
+    }
 
     [Fact]
     public async Task Personal_link_shows_only_own_data_and_the_answer_waits_for_review()
