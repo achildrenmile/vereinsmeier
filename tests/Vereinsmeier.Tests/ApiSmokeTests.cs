@@ -203,4 +203,33 @@ public class ApiSmokeTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal("nosniff", withOtp.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("no-store", withOtp.Headers.CacheControl?.ToString());
     }
+
+    /// <summary>Refusals and errors carry the same protective headers as answers with data, and nothing of them is cached.</summary>
+    [Fact]
+    public async Task Refusals_and_errors_carry_the_security_headers()
+    {
+        await using var f = Factory();
+        var http = f.CreateClient();
+        var wrongInput = As(HttpMethod.Post, "/api/cash/entries", "kassier");
+        wrongInput.Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json");
+        foreach (var (request, status) in new[]
+        {
+            (new HttpRequestMessage(HttpMethod.Get, "/api/members"), HttpStatusCode.Unauthorized),
+            (As(HttpMethod.Get, "/api/members", "mitglied"), HttpStatusCode.Forbidden),
+            (As(HttpMethod.Get, "/api/members", "praesident", amr: "pwd"), HttpStatusCode.Forbidden),
+            (As(HttpMethod.Get, $"/api/members/{Guid.NewGuid()}", "praesident"), HttpStatusCode.NotFound),
+            (wrongInput, HttpStatusCode.BadRequest),
+        })
+        {
+            using var r = await http.SendAsync(request);
+            var what = $"{request.Method} {request.RequestUri}";
+            Assert.True(r.StatusCode == status, $"{what}: {r.StatusCode}");
+            Assert.Equal("nosniff", Assert.Single(r.Headers.GetValues("X-Content-Type-Options")));
+            Assert.Equal("DENY", Assert.Single(r.Headers.GetValues("X-Frame-Options")));
+            Assert.Equal("no-referrer", Assert.Single(r.Headers.GetValues("Referrer-Policy")));
+            Assert.Equal("default-src 'none'; frame-ancestors 'none'", Assert.Single(r.Headers.GetValues("Content-Security-Policy")));
+            Assert.True(r.Headers.CacheControl?.NoStore, what + " may be cached");
+            Assert.False(r.Headers.Contains("Server"), what + " names the server");
+        }
+    }
 }
