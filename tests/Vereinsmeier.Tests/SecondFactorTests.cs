@@ -252,6 +252,28 @@ public sealed class SecondFactorTests : IDisposable
             Assert.Contains("Off, Report, Enforce", Assert.Throws<InvalidOperationException>(() => Settings(wrong)).Message);
     }
 
+    private sealed class Environment(string name) : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "vereinsmeier";
+        public string ContentRootPath { get; set; } = "";
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
+    }
+
+    /// <summary>A switched-off check is easy to forget after the rollout; outside development the start says so as a warning.</summary>
+    [Theory]
+    [InlineData(null, "Production", "Warning: Second factor check of the API: Off")]
+    [InlineData(null, "Development", "Information: Second factor check of the API: Off")]
+    [InlineData("Report", "Production", "Information: Second factor check of the API: Report")]
+    [InlineData("Enforce", "Production", "Information: Second factor check of the API: Enforce")]
+    public async Task The_start_names_the_check_and_warns_if_it_is_off(string? mode, string environment, string line)
+    {
+        var log = new Lines();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(log));
+        await new SecondFactorStartup(Settings(mode), new Environment(environment), factory.CreateLogger<SecondFactorStartup>()).StartAsync(default);
+        Assert.StartsWith(line, Assert.Single(log.All));
+    }
+
     /// <summary>A new policy for a privileged role must not forget the second factor.</summary>
     [Fact]
     public async Task Every_endpoint_for_privileged_roles_asks_for_the_second_factor()
