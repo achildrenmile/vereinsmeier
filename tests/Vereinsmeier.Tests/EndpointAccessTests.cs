@@ -1,5 +1,5 @@
-using System.Data.Common;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -10,14 +10,16 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Vereinsmeier.Api.Applications;
 using Vereinsmeier.Api.Auditors;
 using Vereinsmeier.Api.Cash;
+using Vereinsmeier.Api.Fees;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 using Vereinsmeier.Api.Receipts;
+using Vereinsmeier.Api.Tasks;
 
 namespace Vereinsmeier.Tests;
 
@@ -310,36 +312,11 @@ public partial class EndpointAccessTests(PostgresFixture pg) : IClassFixture<Pos
         AssertNone(problems);
     }
 
-    private sealed partial class WriteLog : DbCommandInterceptor
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Writes { get; } = new();
-
-        [GeneratedRegex(@"\b(INSERT\s+INTO|UPDATE\s+\w+\s+(AS\s+\w+\s+)?SET|DELETE\s+FROM)\b", RegexOptions.IgnoreCase)]
-        private static partial Regex Write();
-
-        private void Note(DbCommand command)
-        {
-            if (Write().IsMatch(command.CommandText)) Writes.Enqueue(command.CommandText);
-        }
-
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            Note(command);
-            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            Note(command);
-            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
-        }
-    }
-
     /// <summary>A GET request may be repeated, prefetched or opened from a link, so it only reads.</summary>
     [Fact]
     public async Task Reading_changes_nothing()
     {
-        var log = new WriteLog();
+        var log = new SqlWriteLog();
         await using var app = new OnboardingApp(pg);
         await using var f = App(app).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.ConfigureDbContext<VereinsDb>(o => o.AddInterceptors(log))));
         var http = f.CreateClient();
@@ -362,8 +339,65 @@ public partial class EndpointAccessTests(PostgresFixture pg) : IClassFixture<Pos
         {
             var role = rule.Access.Roles[0];
             problems.Add(Check(rule, role, true, default, await CallAsync(http, rule.Method, Url(rule.Route, records), role, Linked(role))));
-            while (log.Writes.TryDequeue(out var sql)) problems.Add($"GET {rule.Route} writes: {sql[..Math.Min(sql.Length, 120)]}");
+            problems.AddRange(log.Take().Select(sql => $"GET {rule.Route} writes: {sql}"));
         }
         AssertNone(problems);
+    }
+
+    /// <summary>
+    /// UC-M-06: the endpoints for the own data show nothing of another member, and the id of another member's record
+    /// opens and changes nothing. New endpoints below /api/me are included by the table.
+    /// </summary>
+    [Fact]
+    public async Task Own_data_endpoints_never_reach_the_records_of_another_member()
+    {
+        var log = new SqlWriteLog();
+        await using var app = new OnboardingApp(pg);
+        await using var f = App(app).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.ConfigureDbContext<VereinsDb>(o => o.AddInterceptors(log))));
+        var http = f.CreateClient();
+        Guid claim, declaration, task;
+        await using (var scope = f.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VereinsDb>();
+            Member Linked(int number, string first)
+            {
+                var m = OnboardingApp.Member(number, first, "Muster", first.ToLowerInvariant() + "@example.org");
+                db.Members.Add(m);
+                db.AccountLinks.Add(new AccountLink { Subject = "u-" + first, Username = "u-" + first, Email = m.Email, MemberId = m.Id, Status = LinkStatus.Confirmed });
+                return m;
+            }
+            var (anna, bert) = (Linked(1, "Anna"), Linked(2, "Berthold"));
+            FeeClaim Claim(Member m, string reference) => new() { MemberId = m.Id, Year = Year, Category = "single", Amount = 30, DueDate = new(Year, 12, 31), Reference = reference };
+            var bertClaim = Claim(bert, "MV-2026-BERT");
+            var bertPhotos = new Declaration { MemberId = bert.Id, Kind = DeclarationKind.Photo, Text = "Fotos", TextVersion = "1", GivenAt = app.Clock.Now };
+            var bertTask = new ClubTask { Title = "Aufgabe von Berthold", ResponsibleId = bert.Id, DueOn = new(Year, 12, 31), AssignedOn = new(Year, 12, 1) };
+            db.AddRange(Claim(anna, "MV-2026-ANNA"), bertClaim, bertPhotos, bertTask);
+            await db.SaveChangesAsync();
+            (claim, declaration, task) = (bertClaim.Id, bertPhotos.Id, bertTask.Id);
+        }
+        log.Take();
+
+        string IdFor(string route) => (route.Contains("/declarations/") ? declaration : route.Contains("/tasks/") ? task : claim).ToString();
+        var own = EndpointAccessTable.Rules.Where(r => r.Route.StartsWith("/api/me") && (r.Access == Access.LinkedMember || r.Access == Access.SignedIn)).ToList();
+        Assert.Contains(own, r => r.Route.Contains("{id:guid}") && r.Method == "POST");
+        var problems = new List<string>();
+        foreach (var rule in own)
+        {
+            var byRecord = rule.Route.Contains("{id:guid}");
+            // Without an id an endpoint that changes something works on the own record only.
+            if (rule.Method != "GET" && !byRecord) continue;
+            var r = new HttpRequestMessage(new(rule.Method), Placeholder().Replace(rule.Route, _ => IdFor(rule.Route)));
+            r.Headers.Add("X-Test-Roles", "mitglied");
+            r.Headers.Add("X-Test-Sub", "u-Anna");
+            if (rule.Method != "GET") r.Content = JsonContent.Create(new { revision = 1, text = "Erledigt" });
+            using var res = await http.SendAsync(r);
+            var what = $"{rule.Method} {rule.Route}";
+            if (byRecord && (res.IsSuccessStatusCode || (int)res.StatusCode >= 500)) problems.Add($"{what} answers {(int)res.StatusCode} for a record of another member");
+            if (!byRecord && !res.IsSuccessStatusCode) problems.Add($"{what} refuses the own data with {(int)res.StatusCode}");
+            var text = await res.Content.ReadAsStringAsync();
+            problems.AddRange(new[] { "Berthold", "berthold@example.org", "MV-2026-BERT" }.Where(text.Contains).Select(m => $"{what} shows {m}"));
+            problems.AddRange(log.Take().Select(sql => $"{what} writes: {sql}"));
+        }
+        Assert.True(problems.Count == 0, $"{problems.Count} problem(s):\n" + string.Join("\n", problems));
     }
 }

@@ -107,14 +107,17 @@ public sealed class SecondFactorLog(SecondFactorSettings settings, TimeProvider 
     }
 }
 
-/// <summary>Says at start which check is active.</summary>
-public sealed class SecondFactorStartup(SecondFactorSettings settings, ILogger<SecondFactorStartup> logger) : IHostedService
+/// <summary>Says at start which check is active; outside development a switched-off check is a warning.</summary>
+public sealed class SecondFactorStartup(SecondFactorSettings settings, IHostEnvironment environment, ILogger<SecondFactorStartup> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
         if (settings.Legacy)
             logger.LogWarning("Auth:RequireMfa is deprecated and works like Auth:SecondFactor=Enforce. Tokens without acr \"{Level}\" or amr \"otp\" are refused "
                 + "for privileged roles. Set Auth:SecondFactor instead; it wins over Auth:RequireMfa, and Off or Report opens the app again", SecondFactorSettings.Level);
+        else if (settings.Mode == SecondFactorMode.Off && !environment.IsDevelopment())
+            logger.LogWarning("Second factor check of the API: Off. Privileged roles rely on the login provider alone; set Auth:SecondFactor "
+                + "to Report and then to Enforce (docs/operations/hardening.md)");
         else logger.LogInformation("Second factor check of the API: {Mode}", settings.Mode);
         return Task.CompletedTask;
     }
