@@ -26,7 +26,7 @@ COPY global.json Directory.Build.props Vereinsmeier.slnx ./
 COPY src/ src/
 RUN dotnet publish src/Vereinsmeier.Api/Vereinsmeier.Api.csproj -c Release -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8
 WORKDIR /app
 COPY --from=ocr /out/ /
 # The rendered help clips (ADR 0018). Not /help-clips: an installation that mounts its own set there keeps working, and an operator
