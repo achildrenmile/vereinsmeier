@@ -21,35 +21,7 @@ public static class PaymentMatcher
         IReadOnlyCollection<string>? applicationReferences = null,
         IReadOnlyCollection<string>? writtenOffReferences = null)
     {
-        var reserved = (applicationReferences ?? []).Concat(writtenOffReferences ?? []).Select(FeeRules.Normalize).Where(r => r != "").ToList();
-        var results = new List<MatchResult>();
-        var taken = new HashSet<Guid>();
-
-        foreach (var tx in transactions.Where(t => t.Amount > 0 && t.MatchedClaimId is null && t.MatchedApplicationId is null && !t.Ignored))
-        {
-            var text = FeeRules.Normalize(tx.RemittanceInfo);
-            if (reserved.Any(text.Contains)) continue;
-            var byRef = openClaims.Where(c => !taken.Contains(c.Id) && text.Contains(FeeRules.Normalize(c.Reference))).ToList();
-            if (byRef.Count == 1)
-            {
-                results.Add(new MatchResult(tx, byRef[0], MatchKind.Reference));
-                taken.Add(byRef[0].Id);
-                continue;
-            }
-            if (byRef.Count > 1) continue;
-
-            var payer = FeeRules.Normalize(tx.CounterpartyName) + " " + FeeRules.Normalize(tx.RemittanceInfo);
-            var byName = openClaims
-                .Where(c => !taken.Contains(c.Id) && c.Outstanding == tx.Amount && members.TryGetValue(c.MemberId, out var m)
-                    && payer.Contains(FeeRules.Normalize(m.LastName)) && m.LastName.Length > 1)
-                .ToList();
-            if (byName.Count == 1)
-            {
-                results.Add(new MatchResult(tx, byName[0], MatchKind.AmountAndName));
-                taken.Add(byName[0].Id);
-            }
-        }
-        return results;
+        throw new NotImplementedException("TODO");
     }
 
     public static void Apply(MatchResult match)
