@@ -39,11 +39,7 @@ public static class AdmissionRules
     /// </summary>
     public static decimal? ListTotal(MembershipApplication a, DateOnly today, ClubOptions club)
     {
-        if (a.FeeYear is not null) return a.Total;
-        if (a.Status is ApplicationStatus.Rejected or ApplicationStatus.Lapsed) return null;
-        if (club.FeeCategories.All(c => c.Key != a.FeeCategory)) return null;
-        try { return FeeRules.EffectiveCategory(a.FeeCategory, a.BirthDate, DateOnly.MaxValue, today, club).Amount + DefaultCourseFee(a, club); }
-        catch (InvalidOperationException) { return null; }
+        throw new NotImplementedException("TODO");
     }
 
     /// <param name="reasonRequired">False for the preview, where the reason may not have been typed yet.</param>
