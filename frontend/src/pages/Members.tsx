@@ -39,7 +39,7 @@ export default function Members() {
   const order = { number: (a: Member, b: Member) => (a.number ?? Infinity) - (b.number ?? Infinity) || byName(a, b), name: byName,
     type: (a: Member, b: Member) => typeShort(a.type).localeCompare(typeShort(b.type), 'de') || byName(a, b) }
   const shown = (members ?? []).filter(m => (!type || m.type === type)
-    && `${m.firstName} ${m.lastName} ${m.email} ${m.callSign ?? ''}`.toLowerCase().includes(q.toLowerCase())).sort(order[sort])
+    && `${m.firstName} ${m.lastName} ${m.email} ${m.callSign ?? ''} ${m.number ?? ''}`.toLowerCase().includes(q.toLowerCase())).sort(order[sort])
   const csv = new URLSearchParams(Object.entries({ status: filter, type, q }).filter(([, v]) => v))
   const head = (key: typeof sort, label: string) => (
     <th aria-sort={sort === key ? 'ascending' : undefined}><button className="link sort" onClick={() => setSort(key)}>{label}{sort === key && ' ↑'}</button></th>
