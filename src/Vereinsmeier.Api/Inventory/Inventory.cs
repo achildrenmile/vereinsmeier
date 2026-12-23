@@ -101,6 +101,8 @@ public sealed class InventoryService(VereinsDb db, TimeProvider clock, ICurrentA
 
     public async Task<Loan> ReturnAsync(Guid itemId, ReturnInput input, CancellationToken ct = default)
     {
+        // Checked before any mutation: a rejected return leaves loan and item unchanged.
+        InventoryRule.RequireCondition(input.Condition);
         var loan = await db.Loans.FirstOrDefaultAsync(l => l.ItemId == itemId && l.ReturnedOn == null, ct)
             ?? throw new DomainException("Der Gegenstand ist nicht verliehen.");
         var item = await db.InventoryItems.FindAsync([itemId], ct);

@@ -40,7 +40,7 @@ public sealed class InventoryEditing(VereinsDb db, TimeProvider clock)
 
     public async Task<InventoryItem> UpdateAsync(Guid id, ItemUpdateInput input, CancellationToken ct = default)
     {
-        if (!Enum.IsDefined(input.Condition)) throw new DomainException("Unbekannter Zustand.");
+        InventoryRule.RequireCondition(input.Condition);
         var item = await db.InventoryItems.FindAsync([id], ct) ?? throw new DomainException("Gegenstand nicht gefunden.");
         var i = await CheckAsync(db, new(input.Name, input.Category, input.SerialNumber, input.Location, input.Value, input.PurchaseDate, input.ResponsibleMemberId, input.Notes, input.NextCheckDue),
             ClubTime.Today(clock), item.ResponsibleMemberId, ct);
