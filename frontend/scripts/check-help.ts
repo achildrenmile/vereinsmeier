@@ -1,10 +1,11 @@
 // Fails if a page of the app has no help article or an article is broken. Run by CI: `npm run check:help`.
-// Pages are the <Route path="…"> entries of src/App.tsx; an article covers a route if its `page` is that route or a parent of it.
+// Pages are the <Route path="…"> entries of src/App.tsx (with login) and src/PublicRoutes.tsx (without login); an article covers
+// a route if its `page` is that route or a parent of it. Public pages need an article with `roles: [oeffentlich]`.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { covers, parseArticle, type Article } from '../src/help/article.ts'
+import { covers, parseArticle, PUBLIC_ROLE, type Article } from '../src/help/article.ts'
 import { references } from '../src/help/markdown.ts'
 import { assetsOf, lengthProblems, validateScript, type ClipScript } from '../src/help/clip.ts'
 
@@ -18,6 +19,10 @@ export function routesOf(appSource: string): string[] {
   const routes = [...appSource.matchAll(/<Route\s+path="([^"]+)"/g)].map(m => m[1].replace(/\/\*$/, '') || '/')
   return [...new Set(routes)]
 }
+
+/** Paths that App.tsx compares by hand. Only the return address of the login may do so; a public page belongs into PublicRoutes.tsx. */
+export const strayPaths = (appSource: string) =>
+  [...appSource.matchAll(/\bpath(?:name)?\s*===?\s*'(\/[^']*)'/g)].map(m => m[1]).filter(p => p !== '/callback')
 
 export type Report = { errors: string[]; articles: Article[] }
 
@@ -88,8 +93,8 @@ export function checkShippedClips(files: Record<string, Buffer>, scripts: ClipSc
   return errors
 }
 
-/** `files`: file name → content of help/*.md; `images`: names below help/img; `routes`: the routes of the app. */
-export function check(files: Record<string, string>, images: string[], routes: string[], clips?: ClipInput): Report {
+/** `files`: file name → content of help/*.md; `images`: names below help/img; `routes`: the routes behind the login; `publicRoutes`: those without. */
+export function check(files: Record<string, string>, images: string[], routes: string[], clips?: ClipInput, publicRoutes: string[] = []): Report {
   const errors: string[] = [], articles: Article[] = []
   for (const [name, source] of Object.entries(files)) {
     const id = name.replace(/\.md$/, '')
@@ -103,11 +108,15 @@ export function check(files: Record<string, string>, images: string[], routes: s
       if (!img.alt.trim()) errors.push(`help/${name}: image ${img.src} has no alt text.`)
     }
     for (const l of links) if (l.startsWith('/hilfe/') && !(l.slice(7) + '.md' in files)) errors.push(`help/${name}: link ${l} points to no article.`)
+    if (p.article.roles.includes(PUBLIC_ROLE))
+      for (const l of links) if (l.startsWith('/') && !publicRoutes.includes(l)) errors.push(`help/${name}: link ${l} leads behind the login; a public article links only to public pages.`)
   }
-  for (const route of routes) {
-    if (!articles.some(a => a.page && covers(a.page, route)))
-      errors.push(`The page ${route} has no help article. Copy help/TEMPLATE.md.txt to help/<name>.md, set "page: ${route.replace(/\/:.*$/, '')}" and write the article (see README, "In-app help").`)
+  const missing = (route: string, open: boolean) => {
+    if (articles.some(a => a.page && covers(a.page, route) && a.roles.includes(PUBLIC_ROLE) === open)) return
+    errors.push(`The ${open ? 'public page' : 'page'} ${route} has no help article. Copy help/TEMPLATE.md.txt to help/<name>.md, set "page: ${route.replace(/\/:.*$/, '')}"${open ? ` and "roles: [${PUBLIC_ROLE}]"` : ''} and write the article (see README, "In-app help").`)
   }
+  for (const route of routes) missing(route, false)
+  for (const route of publicRoutes) missing(route, true)
   if (clips) errors.push(...checkClips(clips, articles.map(a => a.id)))
   return { errors, articles }
 }
@@ -122,8 +131,11 @@ function main() {
   if (existsSync(videosDir)) for (const f of readdirSync(videosDir).filter(f => f.endsWith('.clip.json')).sort()) clipFiles[f] = readFileSync(join(videosDir, f), 'utf8')
   const assetsDir = join(videosDir, 'assets')
   const assets = existsSync(assetsDir) ? readdirSync(assetsDir) : []
-  const { errors, articles } = check(files, images, routesOf(readFileSync(join(root, 'src/App.tsx'), 'utf8')),
-    { files: clipFiles, assets, exists: p => !p.includes('..') && existsSync(join(root, p)) })
+  const app = readFileSync(join(root, 'src/App.tsx'), 'utf8')
+  const { errors, articles } = check(files, images, routesOf(app),
+    { files: clipFiles, assets, exists: p => !p.includes('..') && existsSync(join(root, p)) },
+    routesOf(readFileSync(join(root, 'src/PublicRoutes.tsx'), 'utf8')))
+  for (const p of strayPaths(app)) errors.push(`src/App.tsx compares the path with ${p}: list a public page in src/PublicRoutes.tsx, a page behind the login as a <Route>.`)
   const scripts = Object.values(clipFiles).map(src => JSON.parse(src) as ClipScript)
   const shipped: Record<string, Buffer> = {}
   if (existsSync(clipsDir)) for (const f of readdirSync(clipsDir)) shipped[f] = readFileSync(join(clipsDir, f))

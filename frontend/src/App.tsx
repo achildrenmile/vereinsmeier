@@ -6,8 +6,6 @@ import { getConfig } from './config'
 import { BrandGroup, LegalLinks } from './ui'
 import Dashboard from './pages/Dashboard'
 import Members from './pages/Members'
-import Application from './pages/Application'
-import ConfirmApplication from './pages/ConfirmApplication'
 import Resolutions from './pages/Resolutions'
 import Meetings from './pages/Meetings'
 import Fees from './pages/Fees'
@@ -26,14 +24,13 @@ import Applications from './pages/Applications'
 import ApplicationDetail from './pages/ApplicationDetail'
 import Onboarding from './pages/Onboarding'
 import Privacy from './pages/Privacy'
-import PrivacyInformation from './pages/PrivacyInformation'
 import Takeover from './pages/Takeover'
 import Archive from './pages/Archive'
-import CompleteData from './pages/CompleteData'
 import Help, { HelpButton } from './help/Help'
 import Videos, { VideosNavLink } from './help/Clips'
 import CircularMails from './pages/CircularMails'
-import StopMails from './pages/StopMails'
+import PublicHelp from './help/PublicHelp'
+import { publicPage } from './PublicRoutes'
 
 function Callback({ onUser }: { onUser: (u: User) => void }) {
   const nav = useNavigate()
@@ -107,12 +104,9 @@ export default function App() {
 
   const r = roles(user)
 
-  if (path === '/antrag') return <Application club={club} />
-  if (path === '/antrag/bestaetigen') return <ConfirmApplication />
-  const information = /^\/datenschutzinformation(?:\/(\d+))?$/.exec(path)
-  if (information) return <PrivacyInformation club={club} number={information[1]} />
-  if (path === '/meine-angaben') return <CompleteData />
-  if (path === '/abmelden') return <StopMails club={club} />
+  // The pages without login are listed in PublicRoutes.tsx, so that the help and layout checks know them.
+  const open = publicPage(club, path || '/')
+  if (open) return <><PublicHelp />{open}</>
   if (path === '/callback') return <Callback onUser={setUser} />
   if (!ready) return null
   if (!user)

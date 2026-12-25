@@ -108,7 +108,7 @@ Every page has a **Hilfe** button in the header that opens the article of that p
 ```
 ---
 title: Mitglieder
-roles: [praesidium]      # mitglied, kassier, praesidium, rechnungspruefer (a Präsidium login also gets "kassier" articles)
+roles: [praesidium]      # mitglied, kassier, praesidium, rechnungspruefer (a Präsidium login also gets "kassier" articles), or oeffentlich alone
 page: /mitglieder        # the route; also covers its sub-routes (/mitglieder/…); empty for a general article like "Erste Schritte"
 order: 30                # position in the list
 video: /club/help/x.mp4  # optional, a video of the same origin below /club/
@@ -117,7 +117,9 @@ video: /club/help/x.mp4  # optional, a video of the same origin below /club/
 
 A template is in [`frontend/help/TEMPLATE.md.txt`](frontend/help/TEMPLATE.md.txt); screenshots are WebP files in `frontend/help/img/` (invented data, small, with alt text), made by `frontend/help/tools/screenshots.mjs`.
 
-**CI check.** `npm run check:help` (run by CI before the build) fails if a `<Route path="…">` of `frontend/src/App.tsx` is not covered by an article's `page`, if an article's front matter is wrong, or if an image is missing, has no alt text or the images together exceed 3 MB. The message names the page and prints the template. So a pull request that adds a page has to add its article. `npm test` runs the tests of the parser and the check.
+**Pages without login** (listed in `frontend/src/PublicRoutes.tsx`) have their own **Hilfe** button, which opens the text on the page itself. Their articles have `roles: [oeffentlich]`, are written for people outside the club and link to nothing behind the login; all other articles are only shown after the login.
+
+**CI check.** `npm run check:help` (run by CI before the build) fails if a `<Route path="…">` of `frontend/src/App.tsx` or `PublicRoutes.tsx` is not covered by an article's `page` (a public page only by a public article), if an article's front matter is wrong, or if an image is missing, has no alt text or the images together exceed 3 MB. The message names the page and prints the template. So a pull request that adds a page has to add its article. `npm test` runs the tests of the parser and the check.
 
 **Markdown.** A small own subset (`frontend/src/help/markdown.ts`): `##`/`###` headings, paragraphs, numbered and bulleted lists, `>` tips, code blocks, bold, italic, code, links and images. The renderer builds React elements and never inserts HTML, so raw HTML and `<script>` in an article show as text; links are only internal (`/…`) or `https://` (no `javascript:`, `data:`, `http:` or `//host`), images only plain relative PNG/JPEG/WebP/GIF files (no SVG, no URLs). A general library (marked, markdown-it) would need a sanitizer on top and more code to trust, for features the articles do not use; the CSP stays unchanged.
 

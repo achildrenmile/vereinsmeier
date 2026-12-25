@@ -1,7 +1,11 @@
 // Pure code (no DOM, no React): also used by scripts/check-help.ts and the tests, so keep imports with the .ts extension.
 
-/** Who an article is for. `kassier` also covers the Präsidium (the app treats the Präsidium as finance), see helpRoles(). */
-export const ROLES = ['mitglied', 'kassier', 'praesidium', 'rechnungspruefer'] as const
+/**
+ * Who an article is for. `kassier` also covers the Präsidium (the app treats the Präsidium as finance), see helpRoles().
+ * `oeffentlich`: the help of a page without login; it is shown to everybody there and never mixed with other roles.
+ */
+export const PUBLIC_ROLE = 'oeffentlich'
+export const ROLES = ['mitglied', 'kassier', 'praesidium', 'rechnungspruefer', PUBLIC_ROLE] as const
 export type HelpRole = (typeof ROLES)[number]
 
 export const ROLE_LABEL: Record<HelpRole, string> = {
@@ -9,6 +13,7 @@ export const ROLE_LABEL: Record<HelpRole, string> = {
   kassier: 'Kassier',
   praesidium: 'Präsidium',
   rechnungspruefer: 'Rechnungsprüfer/innen',
+  oeffentlich: 'Alle, ohne Anmeldung',
 }
 
 export type Article = {
@@ -62,6 +67,7 @@ export function parseArticle(source: string, id: string, origin: 'builtin' | 'cl
   const names = rolesText.replace(/^\[|\]$/g, '').split(',').map(s => s.trim()).filter(Boolean)
   const bad = names.filter(n => !(ROLES as readonly string[]).includes(n))
   if (!names.length || bad.length) return { ok: false, error: `roles: erlaubt sind ${ROLES.join(', ')}${bad.length ? `; unbekannt: ${bad.join(', ')}` : ''}.` }
+  if (names.includes(PUBLIC_ROLE) && names.some(n => n !== PUBLIC_ROLE)) return { ok: false, error: `roles: ${PUBLIC_ROLE} steht allein, der Text ist ohne Anmeldung sichtbar.` }
   const pageText = meta.get('page')
   if (pageText === undefined) return { ok: false, error: 'page fehlt (leer lassen für einen allgemeinen Text).' }
   if (pageText && !PAGE.test(pageText)) return { ok: false, error: `page muss ein Pfad wie /mitglieder sein, nicht "${pageText}".` }

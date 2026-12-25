@@ -195,6 +195,11 @@ ul.list > li .row { margin-top: .4rem; }
 .help-button:focus-visible, .top button:focus-visible, .top a:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
 @media (max-width: 520px) { .help-button { padding: .2rem .55rem; } }
 @media (pointer: coarse) { .help-button { min-height: 44px; } }
+/* Help of the pages without login: a button above the page and the text in a dialog. */
+.public-help { display: flex; justify-content: flex-end; max-width: 640px; margin: 0 auto; padding: .4rem .6rem 0; }
+.public-help button { margin: 0; }
+.public-help dialog { width: min(36rem, calc(100vw - 1.5rem)); max-height: calc(100vh - 2rem); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; color: var(--ink); background: var(--card); overflow-wrap: anywhere; }
+.public-help dialog::backdrop { background: rgba(0,0,0,.45); }
 .help-list { padding-left: 1.1rem; }
 .help-list li { padding: .25rem 0; }
 .help-list a { display: inline-flex; align-items: center; min-height: 1.8rem; }
