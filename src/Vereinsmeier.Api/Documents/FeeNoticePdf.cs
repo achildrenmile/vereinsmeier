@@ -35,6 +35,7 @@ public static class FeeNoticePdf
 
     private static void AddLetter(Section section, ClubOptions club, Member member, FeeClaim claim, DateOnly date, DunningLevelOption? level)
     {
+        if (!BankDetails.IsValidIban(BankDetails.NormalizeIban(club.Iban))) throw new DomainException(BankDetails.InvalidIban);
         var address = section.AddParagraph();
         address.AddText(member.FullName);
         if (!string.IsNullOrWhiteSpace(member.Street)) { address.AddLineBreak(); address.AddText(member.Street); }

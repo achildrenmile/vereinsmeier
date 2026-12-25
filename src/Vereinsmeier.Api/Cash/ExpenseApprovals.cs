@@ -64,13 +64,13 @@ public static class ExpenseApprovalRules
 
 public sealed record ApprovalPersonDto(string Function, string By, DateTimeOffset At);
 
-/// <param name="State">"Approval": a draft that waits; "Review": booked by the bank import, to be checked afterwards; "Done".</param>
+/// <param name="State">"Approval": a draft that waits; "Review": booked by the bank import, to be checked afterwards; "Void": the line is to be voided; "Done".</param>
 /// <param name="EnteredAs">Function of the person who entered it, if it counts.</param>
 /// <param name="Missing">Plain text: whose approval is missing.</param>
 /// <param name="CategoryChanged">The approvals are needed again because the category was changed; EnteredBy is the person who changed it.</param>
 /// <param name="CanState">The signed-in person entered this draft without a recorded function and can add their own now.</param>
 public sealed record ApprovalDto(Guid EntryId, DateOnly Date, decimal Amount, string? Counterparty, string Text, string State, string EnteredBy, string? EnteredAs,
-    List<ApprovalPersonDto> Approvals, string? Missing, bool CanApprove, bool CanState, bool CategoryChanged);
+    List<ApprovalPersonDto> Approvals, string? Missing, bool CanApprove, bool CanState, bool CategoryChanged, string? VoidReason = null);
 
 /// <param name="Notice">Why the signed-in person cannot approve anything at the moment; only of interest to the Präsidium.</param>
 public sealed record ApprovalsDto(string? Notice, List<ApprovalDto> Items);
@@ -98,7 +98,8 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
     /// <summary>The person whose step waits for approval: who changed the category, else who entered the expense.</summary>
     private sealed record Starter(string By, string? Account, Guid? MemberId, string? Function);
 
-    private static Starter StarterOf(CashEntry e) => e.CategoryChangedBy is { } by
+    private static Starter StarterOf(CashEntry e) => e.VoidPending ? new(e.VoidedBy!, e.VoidedByAccount, e.VoidedByMemberId, e.VoidedByFunction)
+        : e.CategoryChangedBy is { } by
         ? new(by, e.CategoryChangedByAccount, e.CategoryChangedByMemberId, e.CategoryChangedByFunction)
         : new(e.CreatedBy, e.CreatedByAccount, e.CreatedByMemberId, e.CreatedByFunction);
 
@@ -109,7 +110,7 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
         return (s.MemberId is { } member && member == me.MemberId) || (s.Account is { } account ? account == Account : string.Equals(s.By, actor.Name, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool LacksFunction(CashEntry e) => e.Status == EntryStatus.Draft && StarterOf(e).Function is null;
+    private static bool LacksFunction(CashEntry e) => e.Status == EntryStatus.Draft && !e.VoidPending && StarterOf(e).Function is null;
 
     private bool HasApproved(ExpenseApproval a, Person me) => a.Account == Account || a.MemberId == me.MemberId;
 
@@ -132,17 +133,18 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await BookingLock.SharedAsync(db, ct);
         var (e, approvals) = await LoadAsync(entryId, ct);
-        if (IsStarter(e, me)) throw new DomainException($"Vier-Augen-Prinzip: {(e.CategoryChangedBy is null ? "Die eigene Buchung" : "Die eigene Änderung der Kategorie")} kannst du nicht selbst freigeben.");
+        if (IsStarter(e, me)) throw new DomainException($"Vier-Augen-Prinzip: {(e.VoidPending ? "Den eigenen Storno" : e.CategoryChangedBy is null ? "Die eigene Buchung" : "Die eigene Änderung der Kategorie")} kannst du nicht selbst freigeben.");
         if (approvals.Any(a => HasApproved(a, me))) throw new DomainException("Du hast diese Buchung bereits freigegeben. Es fehlt noch: " + MissingText(e, approvals) + ".");
         var missing = Missing(e, approvals);
         if (missing.Count > 0 && !missing.Contains(function)) throw new DomainException($"Deine Freigabe ist hier nicht nötig. Es fehlt noch: {MissingText(e, approvals)}.");
 
-        var approval = new ExpenseApproval { EntryId = e.Id, Round = e.ApprovalRound, Function = function, MemberId = member, Account = Account, By = actor.Name, At = clock.GetUtcNow() };
+        var approval = new ExpenseApproval { EntryId = e.Id, Round = e.CurrentRound, Function = function, MemberId = member, Account = Account, By = actor.Name, At = clock.GetUtcNow() };
         db.ExpenseApprovals.Add(approval);
         approvals.Add(approval);
         if (MissingText(e, approvals) is null)
         {
-            if (e.Status == EntryStatus.Draft) (e.Status, e.ApprovedBy) = (EntryStatus.Approved, actor.Name);
+            if (e.VoidPending) await EntryVoids.ApplyAsync(db, e, clock.GetUtcNow(), ct);
+            else if (e.Status == EntryStatus.Draft) (e.Status, e.ApprovedBy) = (EntryStatus.Approved, actor.Name);
             e.ReviewPending = false;
         }
         await db.SaveChangesAsync(ct);
@@ -175,11 +177,12 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM cash_entries WHERE id = {entryId} FOR UPDATE", ct);
         var e = await db.CashEntries.FindAsync([entryId], ct) ?? throw new DomainException("Buchung nicht gefunden.");
         await db.Entry(e).ReloadAsync(ct);
-        if (e.Status == EntryStatus.Approved && !e.ReviewPending) throw new DomainException("Buchung ist bereits freigegeben.");
+        if (e.Status == EntryStatus.Voided) throw new DomainException("Diese Buchung ist storniert.");
+        if (e.Status == EntryStatus.Approved && !e.ReviewPending && !e.VoidPending) throw new DomainException("Buchung ist bereits freigegeben.");
         // A confirmation changes nothing in the accounts, so it stays possible after the year was closed.
-        if (e.Status == EntryStatus.Draft && await ReceiptLinks.ClosedAsync(db, e.Date.Year, ct))
+        if ((e.Status == EntryStatus.Draft || e.VoidPending) && await ReceiptLinks.ClosedAsync(db, e.Date.Year, ct))
             throw new DomainException($"Das Jahr {e.Date.Year} ist abgeschlossen und kann nicht mehr geändert werden.");
-        return (e, await db.ExpenseApprovals.Where(a => a.EntryId == entryId && a.Round == e.ApprovalRound).ToListAsync(ct));
+        return (e, await db.ExpenseApprovals.Where(a => a.EntryId == entryId && a.Round == e.CurrentRound).ToListAsync(ct));
     }
 
     /// <summary>Without a year everything that is open; with a year also what is done.</summary>
@@ -187,27 +190,27 @@ public sealed class ExpenseApprovalService(VereinsDb db, ICurrentActor actor, Ti
     {
         if (year is < 1 or > 9998) throw new DomainException("Ungültiges Jahr.");
         var me = await MeAsync(ct);
-        var query = db.CashEntries.AsNoTracking();
+        var query = db.CashEntries.AsNoTracking().Where(e => e.Status != EntryStatus.Voided);
         if (year is { } y)
         {
             var (from, to) = (new DateOnly(y, 1, 1), new DateOnly(y, 12, 31));
-            query = query.Where(e => e.Date >= from && e.Date <= to && (e.Status == EntryStatus.Draft || e.ReviewPending || db.ExpenseApprovals.Any(a => a.EntryId == e.Id)));
+            query = query.Where(e => e.Date >= from && e.Date <= to && (e.Status == EntryStatus.Draft || e.ReviewPending || e.VoidReason != null || db.ExpenseApprovals.Any(a => a.EntryId == e.Id)));
         }
-        else query = query.Where(e => e.Status == EntryStatus.Draft || e.ReviewPending);
+        else query = query.Where(e => e.Status == EntryStatus.Draft || e.ReviewPending || e.VoidReason != null);
         var entries = await query.OrderBy(e => e.Date).ToListAsync(ct);
         var ids = entries.Select(e => e.Id).ToList();
         var approvals = (await db.ExpenseApprovals.AsNoTracking().Where(a => ids.Contains(a.EntryId)).OrderBy(a => a.At).ToListAsync(ct)).ToLookup(a => (a.EntryId, a.Round));
         return new(me.Notice, entries.Select(e =>
         {
-            var given = approvals[(e.Id, e.ApprovalRound)].ToList();
-            var open = e.Status == EntryStatus.Draft || e.ReviewPending;
+            var given = approvals[(e.Id, e.CurrentRound)].ToList();
+            var open = e.Status == EntryStatus.Draft || e.ReviewPending || e.VoidPending;
             var starter = StarterOf(e);
             var missing = open ? Missing(e, given) : [];
-            return new ApprovalDto(e.Id, e.Date, e.Amount, e.Counterparty, e.Text, !open ? "Done" : e.Status == EntryStatus.Draft ? "Approval" : "Review",
+            return new ApprovalDto(e.Id, e.Date, e.Amount, e.Counterparty, e.Text, !open ? "Done" : e.VoidPending ? "Void" : e.Status == EntryStatus.Draft ? "Approval" : "Review",
                 starter.By, starter.Function is { } f ? ExpenseApprovalRules.Label(f) : null,
                 given.Select(a => new ApprovalPersonDto(ExpenseApprovalRules.Label(a.Function), a.By, a.At)).ToList(), open ? MissingText(e, given) : null,
                 open && me.Function is { } mine && !IsStarter(e, me) && !given.Any(a => HasApproved(a, me)) && (missing.Count == 0 || missing.Contains(mine)),
-                open && LacksFunction(e) && me.Function is not null && IsStarter(e, me), e.CategoryChangedBy is not null);
+                open && LacksFunction(e) && me.Function is not null && IsStarter(e, me), e.CategoryChangedBy is not null && !e.VoidPending, e.VoidPending ? e.VoidReason : null);
         }).ToList());
     }
 }

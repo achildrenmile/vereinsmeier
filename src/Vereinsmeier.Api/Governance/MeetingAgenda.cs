@@ -17,7 +17,7 @@ public static class MeetingAgenda
         if (items.Count == 0) return lines;
         var ids = items.Select(i => i.c.Id).ToList();
         var paid = (await db.BankTransactions.AsNoTracking().Where(t => t.MatchedClaimId != null && ids.Contains(t.MatchedClaimId.Value)).Select(t => new { Claim = t.MatchedClaimId!.Value, On = t.BookingDate }).ToListAsync(ct))
-            .Concat(await db.FeePayments.AsNoTracking().Where(p => ids.Contains(p.ClaimId)).Select(p => new { Claim = p.ClaimId, On = p.PaymentDate }).ToListAsync(ct)).ToLookup(p => p.Claim, p => p.On);
+            .Concat(await db.FeePayments.AsNoTracking().Where(p => ids.Contains(p.ClaimId) && p.VoidedAt == null).Select(p => new { Claim = p.ClaimId, On = p.PaymentDate }).ToListAsync(ct)).ToLookup(p => p.Claim, p => p.On);
         var writtenOff = await db.ClaimWriteOffs.AsNoTracking().Where(w => ids.Contains(w.ClaimId)).ToDictionaryAsync(w => w.ClaimId, w => ClubTime.Date(w.At), ct);
         var day = ClubTime.Date(m.StartsAt);
         foreach (var i in items.Where(i => i.Item < lines.Count))

@@ -64,6 +64,7 @@ public static class ReceiptLinks
             var entry = await db.CashEntries.FindAsync([entryId], ct) ?? throw new DomainException("Buchung nicht gefunden.");
             await db.Entry(entry).ReloadAsync(ct);
             if (await ClosedAsync(db, entry.Date.Year, ct)) throw new DomainException($"Das Jahr {entry.Date.Year} ist abgeschlossen und kann nicht mehr geändert werden.");
+            EntryVoids.RequireNotVoided(entry);
             entries = [entry];
             bankId = entry.BankTransactionId;
         }
@@ -138,7 +139,7 @@ public sealed class ReceiptLinkService(VereinsDb db, CashService cash)
     public async Task<List<ReceiptTargetDto>> TargetsAsync(CancellationToken ct = default)
     {
         var closed = await db.FiscalYears.Select(f => f.Year).ToListAsync(ct);
-        var entries = await db.CashEntries.AsNoTracking().Where(e => e.ReceiptId == null && !closed.Contains(e.Date.Year)).ToListAsync(ct);
+        var entries = await db.CashEntries.AsNoTracking().Where(e => e.ReceiptId == null && e.Status != EntryStatus.Voided && !closed.Contains(e.Date.Year)).ToListAsync(ct);
         var lines = await db.BankTransactions.AsNoTracking()
             .Where(t => !closed.Contains(t.BookingDate.Year) && !db.CashEntries.Any(e => e.BankTransactionId == t.Id) && !db.Receipts.Any(r => r.BankTransactionId == t.Id)).ToListAsync(ct);
         return entries.GroupBy(e => e.BankTransactionId ?? e.Id)

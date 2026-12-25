@@ -17,7 +17,7 @@ Die Änderungen gelten ab sofort für Vorschreibungen, Mahnungen, Kassa und neue
 
 ### Die Kästen im Überblick
 
-- **Einstellungen**: **Vereinsname**, **Freigabegrenze Ausgaben (€)** (Ausgaben darüber bleiben ein **Entwurf**, bis der Präsident und ein Vizepräsident dahinter stehen), **IBAN** und **BIC (optional)**. Die App prüft die IBAN beim Tippen.
+- **Einstellungen**: **Vereinsname**, **Freigabegrenze Ausgaben (€)** (Ausgaben darüber bleiben ein **Entwurf**, bis der Präsident und ein Vizepräsident dahinter stehen), **IBAN** und **BIC (optional)**. Die App prüft die IBAN beim Tippen. Mit einer ungültigen IBAN kann sie keine Vorschreibungen und Erinnerungen verschicken; sie zeigt dann hier und bei [Beiträge](/hilfe/beitraege) einen Hinweis.
 - **Beitragskategorien**: **Schlüssel** (Kurzname der Kategorie), **Bezeichnung**, **Jahresbeitrag (€)**, **Höchstalter**, **Ersatzkategorie** (wer das Höchstalter überschreitet oder den Nachweis nicht mehr hat, zahlt deren Beitrag) und **Nachweis nötig**. Mit **Kategorie hinzufügen** legst du eine neue an.
 - **Mitgliedsarten**: Für jede Art legst du fest, wer über den Wechsel beschließt, ob sie in der Generalversammlung stimmen darf und ob sie Beitrag zahlt.
 - **Präsidium und Vereinsbehörde**: Funktionen laut Statuten, Dauer der Funktionsperiode und Erinnerungen. Mehr dazu unter [Funktionen & Meldungen](/hilfe/funktionen).

@@ -56,6 +56,10 @@ function BalanceRow({ year, l, canWrite, onDone }: { year: number; l: BalanceLin
     <ErrorBox error={error} />
   </>
 
+  const early = l.source !== 'Manual' ? l.statementDate ?? l.imported?.date : null
+  const earlyHint = early && early !== `${year}-12-31` && (l.statementBalance == null || l.source === 'Camt053')
+    ? <p className="warning">Der eingelesene Stand ist vom {date(early)}, nicht vom 31.12. Er passt nur, wenn danach nichts mehr gebucht wurde. Sonst trage den Stand vom 31.12. ein.</p> : null
+
   // On a phone the statement and the actions get a line of their own below the account.
   return <>
     <tr>
@@ -64,8 +68,8 @@ function BalanceRow({ year, l, canWrite, onDone }: { year: number; l: BalanceLin
       <td className="hide-sm">{statement}</td>
       <td className={l.difference ? 'neg wrap' : 'wrap'}>{l.difference == null ? '–' : eur(l.difference)}
         {l.acknowledgedNote && <><br /><span className="muted">{l.acknowledgedBy}: {l.acknowledgedNote}</span></>}</td>
-      <td className="hide-sm">{status}{actions}</td>
+      <td className="hide-sm">{status}{earlyHint}{actions}</td>
     </tr>
-    <tr className="only-sm"><td colSpan={3} className="wrap">{status} laut Auszug: {statement}{actions}</td></tr>
+    <tr className="only-sm"><td colSpan={3} className="wrap">{status} laut Auszug: {statement}{earlyHint}{actions}</td></tr>
   </>
 }

@@ -38,6 +38,8 @@ internal sealed class TestDatabase
     public ExpenseApprovalService Approvals(VereinsDb db, string actor) => new(db, new SwitchableActor(actor), Clock, Options.Create(Club));
     public FeeService Fees(VereinsDb db, string actor = "kassier") => new(db, Options.Create(Club), Cash(db, actor));
     public PaymentService Payments(VereinsDb db, string actor = "kassier") => new(db, Cash(db, actor), new SwitchableActor(actor), Clock);
+    public EntryVoidService Voids(VereinsDb db, string actor = "kassier") => new(db, new SwitchableActor(actor), Clock, Options.Create(Club));
+    public PaymentCorrectionService Corrections(VereinsDb db, string actor = "kassier") => new(db, Voids(db, actor), Cash(db, actor), new SwitchableActor(actor), Clock);
     public ReceiptService Receipts(VereinsDb db, string actor = "kassier") => new(db, Store, Clock, new SwitchableActor(actor));
 
     public async Task<T> AddAsync<T>(T entity) where T : class

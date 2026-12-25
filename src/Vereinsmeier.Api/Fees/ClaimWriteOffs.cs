@@ -32,7 +32,7 @@ public sealed record WriteOffInput(string? Reason, Guid? ResolutionId);
 public sealed record WriteOffDto(Guid ClaimId, Guid MemberId, string Name, int Year, string Reference, decimal ClaimAmount, decimal PaidAmount, decimal Amount,
     string Reason, string? Resolution, DateTimeOffset At, string By);
 
-public sealed record LatePaymentInput(Guid ClaimId);
+public sealed record LatePaymentInput(Guid ClaimId, bool Overpaid = false);
 
 public sealed class ClaimWriteOffService(VereinsDb db, ICurrentActor actor, TimeProvider clock)
 {
@@ -45,7 +45,8 @@ public sealed class ClaimWriteOffService(VereinsDb db, ICurrentActor actor, Time
             if (resolution.Outcome != ResolutionOutcome.Adopted) throw new DomainException("Dieser Beschluss wurde nicht angenommen.");
         }
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // A payment that is being recorded at the same time must not get lost.
+        // A payment or an import that runs at the same time must not get lost: the import takes the booking lock only.
+        await BookingLock.SharedAsync(db, ct);
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM fee_claims WHERE id = {claimId} FOR UPDATE", ct);
         var claim = await db.FeeClaims.FindAsync([claimId], ct) ?? throw new DomainException("Beitrag nicht gefunden.");
         await db.Entry(claim).ReloadAsync(ct);
@@ -77,15 +78,8 @@ public sealed class ClaimWriteOffService(VereinsDb db, ICurrentActor actor, Time
         .Select(x => new WriteOffDto(x.c.Id, x.m.Id, x.m.FullName.Trim(), x.c.Year, x.c.Reference, x.c.Amount, x.c.PaidAmount, x.w.Amount, x.w.Reason,
             x.r is null ? null : $"{x.r.Label} {x.r.Title}", x.w.At, x.w.By)).ToList();
 
-    /// <summary>
-    /// References of written-off claims. The import never assigns a credit that names one of them; it waits for a person,
-    /// also when the amount would fit another claim of the same member.
-    /// </summary>
-    public static Task<List<string>> ReferencesAsync(VereinsDb db, CancellationToken ct = default) =>
-        db.FeeClaims.Where(c => c.Status == ClaimStatus.Cancelled).Select(c => c.Reference).ToListAsync(ct);
-
     /// <summary>A person decides that a credit belongs to a written-off claim. The claim counts as paid once the full amount is there.</summary>
-    public async Task AssignLatePaymentAsync(Guid transactionId, Guid claimId, CancellationToken ct = default)
+    public async Task AssignLatePaymentAsync(Guid transactionId, Guid claimId, bool overpaid = false, CancellationToken ct = default)
     {
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
         await BookingLock.SharedAsync(db, ct);
@@ -96,13 +90,13 @@ public sealed class ClaimWriteOffService(VereinsDb db, ICurrentActor actor, Time
         if (claim.Status != ClaimStatus.Cancelled) throw new DomainException("Dieser Beitrag ist nicht abgeschrieben.");
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (tx.Amount <= 0) throw new DomainException("Nur Gutschriften können zugeordnet werden.");
+        BankCredits.RequireFits(tx, claim, overpaid);
         PaymentMatcher.Apply(new MatchResult(tx, claim, MatchKind.Reference));
         foreach (var entry in await db.CashEntries.Where(e => e.BankTransactionId == tx.Id).ToListAsync(ct))
         {
             if (await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct))
                 throw new DomainException($"Das Jahr {entry.Date.Year} ist abgeschlossen und kann nicht mehr geändert werden.");
-            entry.Category = CashCategories.Fees;
-            entry.FeeClaimId = claim.Id;
+            entry.MarkFee(claim.Id);
         }
         await db.SaveChangesAsync(ct);
         await dbTx.CommitAsync(ct);
@@ -122,7 +116,7 @@ public static class ClaimWriteOffEndpoints
         }).RequireAuthorization(Policies.Praesidium);
         fees.MapPost("/bank-transactions/{id:guid}/assign-written-off", async (Guid id, LatePaymentInput input, ClaimWriteOffService s, CancellationToken ct) =>
         {
-            await s.AssignLatePaymentAsync(id, input.ClaimId, ct);
+            await s.AssignLatePaymentAsync(id, input.ClaimId, input.Overpaid, ct);
             return Results.NoContent();
         });
         api.MapGet("/members/{id:guid}/write-offs", (Guid id, ClaimWriteOffService s, CancellationToken ct) => s.ListAsync(id, ct)).RequireAuthorization(Policies.Praesidium);

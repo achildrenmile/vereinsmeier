@@ -45,6 +45,8 @@ public class PaymentTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         IbanColumn = "IBAN", ReferenceColumns = ["Verwendungszweck"],
     };
 
+    private static (int, int, int, int, int) Counts(ImportResult r) => (r.Read, r.New, r.Duplicates, r.Matched, r.Unmatched);
+
     private static byte[] Csv(params string[] lines) =>
         BankCsv.GetEncoding("windows-1252").GetBytes("Buchungsdatum;Betrag;Name;IBAN;Verwendungszweck\r\n" + string.Join("\r\n", lines) + "\r\n");
 
@@ -59,7 +61,10 @@ public class PaymentTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             "10.12.2026;-8,90;Bank;;Kontoführung");
         var parsed = BankCsv.Parse(file, Format);
         var r = await c.Fees.ImportAsync(parsed.Transactions);
-        Assert.Equal(new ImportResult(4, 4, 0, 2, 1), r);
+        Assert.Equal((4, 4, 0, 2, 1), Counts(r));
+        // Only the credit without a reference is listed for a check.
+        var byName = Assert.Single(r.ByName);
+        Assert.Equal(("MV-2027-0002", "Max Beispiel", 40m), (byName.Reference, byName.Member, byName.Amount));
 
         await c.Db.Entry(c.Anna).ReloadAsync();
         await c.Db.Entry(c.Max).ReloadAsync();
@@ -70,14 +75,14 @@ public class PaymentTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         Assert.Equal(2, await c.Db.CashEntries.CountAsync(e => e.Category == CashCategories.Fees));
 
         // Re-import of the same file, and of a longer overlapping export: only the new line is added.
-        Assert.Equal(new ImportResult(4, 0, 4, 0, 0), await c.Fees.ImportAsync(BankCsv.Parse(file, Format).Transactions));
+        Assert.Equal((4, 0, 4, 0, 0), Counts(await c.Fees.ImportAsync(BankCsv.Parse(file, Format).Transactions)));
         var longer = Csv(
             "09.12.2026;30,00;Anna Musterfrau;AT611904300234573201;Mitgliedsbeitrag MV-2027-0001",
             "09.12.2026;40,00;Familie Beispiel;;Beitrag Familie",
             "10.12.2026;25,00;Unbekannt Gönner;;Spende",
             "10.12.2026;-8,90;Bank;;Kontoführung",
             "11.12.2026;15,00;Sepp Huber;;Spende");
-        Assert.Equal(new ImportResult(5, 1, 4, 0, 1), await c.Fees.ImportAsync(BankCsv.Parse(longer, Format).Transactions));
+        Assert.Equal((5, 1, 4, 0, 1), Counts(await c.Fees.ImportAsync(BankCsv.Parse(longer, Format).Transactions)));
         Assert.Equal(5, await c.Db.BankTransactions.CountAsync());
         Assert.Equal(5, await c.Db.CashEntries.CountAsync(e => e.AccountId == c.Bank.Id));
     }
