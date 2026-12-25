@@ -49,7 +49,7 @@ Läuft ein Nachweis bald ab, steht das Mitglied im Kasten **Nachweise prüfen**.
 2. Wähle den **Grund** und das **Datum**. Klicke bei einem Austritt auf **Austritt erfassen …**, sonst auf **Mitgliedschaft beenden …**.
 3. Die Seite nennt, was geschieht, und weist darauf hin, dass sich das nicht rückgängig machen lässt. Erst mit **Endgültig eintragen** wird die Mitgliedschaft beendet. Mit **Abbrechen** ändert sich nichts.
 
-Liegt das Datum eines Austritts in der Zukunft, trägst du ihn mit **Austritt eintragen** ein. Das Mitglied bleibt bis dahin aktiv, mit allen Rechten und Pflichten. In der Liste steht das Austrittsdatum beim Status. An diesem Tag setzt die App den Status von selbst auf **ausgetreten**.
+Liegt das Datum eines Austritts in der Zukunft, trägst du ihn mit **Austritt eintragen** ein. Das Mitglied bleibt bis dahin aktiv, mit allen Rechten und Pflichten. In der Liste steht das Austrittsdatum unter dem Namen. An diesem Tag setzt die App den Status von selbst auf **ausgetreten**.
 
 Überlegt es sich das Mitglied anders, öffne seine Karte und klicke unter **Geplanter Austritt** auf **Austritt zurückziehen …** und dann auf **Ja, zurückziehen**. Das geht bis zum Tag vor dem Austritt. So änderst du auch das Datum: zurückziehen und neu eintragen.
 

@@ -65,10 +65,11 @@ export default function Members() {
               <tr key={m.id} onClick={() => setSelected(m)} className="clickable">
                 <td>{m.number ?? '–'}</td>
                 <td>{m.firstName} {m.lastName}{m.callSign && <span className="muted"> {m.callSign}</span>}
+                  {m.status === 'Active' && m.exitDate && <div className="muted">Austritt {date(m.exitDate)}</div>}
                   {photos && <div className="only-sm muted">Fotos: <PhotoBadge consent={photo.get(m.id)} /></div>}</td>
                 <td className="hide-sm">{m.email}</td>
                 <td><Badge>{typeShort(m.type)}</Badge></td>
-                <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge>{m.status === 'Active' && m.exitDate && <div className="muted">Austritt {date(m.exitDate)}</div>}</td>
+                <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge></td>
                 <td className="hide-sm">{photos && <PhotoBadge consent={photo.get(m.id)} />}</td>
               </tr>
             ))}
