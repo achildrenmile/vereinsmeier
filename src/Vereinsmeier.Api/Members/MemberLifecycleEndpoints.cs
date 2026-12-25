@@ -15,7 +15,7 @@ public static class MemberLifecycleEndpoints
     public static IServiceCollection AddMemberLifecycle(this IServiceCollection services, bool runWorker)
     {
         services.AddScoped<MemberNotifier>();
-        services.AddScoped<MemberLifecycleService>().AddScoped<FeeCategoryService>().AddScoped<MembershipEndingService>();
+        services.AddScoped<MemberLifecycleService>().AddScoped<FeeCategoryService>().AddScoped<MembershipEndingService>().AddScoped<MemberCorrectionService>();
         if (runWorker) services.AddHostedService<ExitWorker>().AddHostedService<MemberDailyJobWorker>();
         return services;
     }
@@ -49,6 +49,6 @@ public static class MemberLifecycleEndpoints
             await s.TerminationLetterAsync(id, ct) is { } letter
                 ? Results.File(letter.Pdf, "application/pdf", letter.FileName)
                 : Results.NotFound());
-        return api.MapFeeCategories().MapMembershipEndings();
+        return api.MapMemberCorrections().MapFeeCategories().MapMembershipEndings();
     }
 }

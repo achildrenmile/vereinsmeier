@@ -44,6 +44,19 @@ public static class MinutesPeople
         db.MeetingPersons.AddRange(people.Select(x => new MeetingPerson { MeetingId = m.Id, MemberId = x.Id, Name = x.FullName, Function = functions[x.Id] }));
     }
 
+    /// <summary>
+    /// Before the name of a member is corrected: meetings closed before names were stored show the member record, so they get a row with
+    /// the name and function they show until now. The caller saves and holds the lock as for <see cref="KeepAsync"/>.
+    /// </summary>
+    public static async Task KeepNameAsync(VereinsDb db, Member member, string name, OfficeOptions offices, CancellationToken ct)
+    {
+        var id = member.Id;
+        var meetings = await db.Meetings.AsNoTracking().Where(m => m.ClosedAt != null && !db.MeetingPersons.Any(p => p.MeetingId == m.Id && p.MemberId == id)
+            && (m.PresentMemberIds.Contains(id) || db.Resolutions.Any(r => r.MeetingId == m.Id && r.ConflictedMemberIds.Contains(id)))).ToListAsync(ct);
+        foreach (var m in meetings)
+            db.MeetingPersons.Add(new MeetingPerson { MeetingId = m.Id, MemberId = id, Name = name, Function = (await OfficeDirectory.AtMeetingAsync(db, m, [member], offices, ct))[id] });
+    }
+
     /// <summary>What closed minutes keep, by member; empty for an open meeting and for one closed before the names were stored.</summary>
     public static Task<Dictionary<Guid, MeetingPerson>> KeptAsync(VereinsDb db, Guid meetingId, CancellationToken ct) =>
         db.MeetingPersons.AsNoTracking().Where(p => p.MeetingId == meetingId).ToDictionaryAsync(p => p.MemberId, ct);

@@ -258,6 +258,8 @@ public static class EndpointAccessTable
         new("/api/members/{id:guid}", "GET", Praesidium),
         new("/api/members/{id:guid}/admit", "POST", Praesidium),
         new("/api/members/{id:guid}/arrears-facts", "GET", Praesidium),
+        new("/api/members/{id:guid}/data", "GET", Praesidium),
+        new("/api/members/{id:guid}/data", "POST", Praesidium),
         new("/api/members/{id:guid}/ending", "GET", Praesidium),
         new("/api/members/{id:guid}/ending/informed", "POST", Praesidium),
         new("/api/members/{id:guid}/ending/mail", "GET", Praesidium),
