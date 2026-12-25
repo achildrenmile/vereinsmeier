@@ -177,8 +177,7 @@ public sealed class AdmissionMails(PraesidiumMail mail, IOptions<ClubOptions> op
     private (string, byte[], string) PaymentQr(MembershipApplication a)
     {
         RequireIban();
-        var name = Club.Name.Length > 70 ? Club.Name[..70] : Club.Name;
-        return ("Zahlung-QR.png", EpcQr.Png(EpcQr.Payload(name, Club.Iban, Club.Bic, a.Total, a.Reference!)), "image/png");
+        return ("Zahlung-QR.png", EpcQr.Png(EpcQr.Payload(Club.Name, Club.Iban, Club.Bic, a.Total, a.Reference!)), "image/png");
     }
 
     private async Task ToApplicantAsync(MembershipApplication a, MailText text, string kind, (string, byte[], string)? attachment, CancellationToken ct)

@@ -222,9 +222,19 @@ public static class BankCsv
                 if (debitMarkers.Contains(indicator, StringComparer.OrdinalIgnoreCase)) value = -value;
             }
 
-            if (!InputRules.IsYear(booking.Year) || !InputRules.IsAmount(value))
+            if (!InputRules.IsYear(booking.Year))
             {
-                errors.Add(new(lineNo, $"Datum „{dateText}“ oder Betrag „{amountText}“ liegt außerhalb des gültigen Bereichs."));
+                errors.Add(new(lineNo, $"Datum „{dateText}“ liegt außerhalb des gültigen Bereichs."));
+                continue;
+            }
+            if (Math.Abs(value) > InputRules.MaxAmount)
+            {
+                errors.Add(new(lineNo, $"Betrag „{amountText}“ ist zu hoch."));
+                continue;
+            }
+            if (decimal.Round(value, 2) != value)
+            {
+                errors.Add(new(lineNo, $"Betrag „{amountText}“ hat mehr als zwei Nachkommastellen."));
                 continue;
             }
 
