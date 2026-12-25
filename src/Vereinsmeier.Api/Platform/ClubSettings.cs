@@ -224,7 +224,7 @@ public static partial class MailTemplate
         ["Rejection"] = ["verein", "vorname", "nachname"],
     };
 
-    [GeneratedRegex(@"\{([a-z_]+)\}")]
+    [GeneratedRegex(@"\{([^{}]*)\}")]
     private static partial Regex Placeholder();
 
     public static string Render(string template, IReadOnlyDictionary<string, string> values) =>
