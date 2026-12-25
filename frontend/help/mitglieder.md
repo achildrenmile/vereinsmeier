@@ -75,5 +75,6 @@ Die Karte zeigt unter **Nach dem Austritt zu erledigen** (bei einem geplanten Au
 - Das Eintrittsdatum trägst du nur ein, wenn du es sicher weißt. Die Änderung wird protokolliert.
 - Alte Anträge aus der Zeit vor dem Online-Antrag findest du über den Status **Anträge (vor dem Online-Antrag)**. Sie werden dort mit einem Beschluss mit **Aufnehmen** oder **Ablehnen** entschieden.
 - Eine Beendigung wegen Beitragsrückstand geht erst ab dem Tag, den die Statuten erlauben. Die App nennt ihn.
+- Eine Beendigung durch den Verein gilt, sobald du sie einträgst. Ein Datum in der Zukunft nimmt die App nicht an: Trag sie an dem Tag ein, an dem sie gelten soll. Nur ein Austritt des Mitglieds lässt sich im Voraus eintragen.
 - Eine Begründung kannst du korrigieren. Die frühere Fassung bleibt für das Präsidium sichtbar.
 - Das **Schreiben (PDF)** gibt es nur, wenn die Mitgliedschaft wegen Beitragsrückstand oder durch Ausschluss mit einem erfassten Beschluss beendet wurde. Bei einem Austritt gibt es keines.

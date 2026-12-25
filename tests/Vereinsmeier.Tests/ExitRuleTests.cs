@@ -54,7 +54,8 @@ public class ExitRuleTests
         Assert.Null(Refusal(reason, decided, decided: decided));
         Assert.Null(Refusal(reason, Today, decided: decided));
         Assert.Contains("Beschluss", Refusal(reason, decided.AddDays(-1), decided: decided));
-        Assert.Contains("31.12.2027", Refusal(reason, new(2028, 1, 1), decided: decided));
+        // It takes effect when it is entered: with a later day the member would lose vote and login before the date on record.
+        Assert.Contains("Zukunft", Refusal(reason, Today.AddDays(1), decided: decided));
     }
 
     [Fact]

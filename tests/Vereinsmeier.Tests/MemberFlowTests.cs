@@ -172,6 +172,11 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         (end.MeetingId, end.MemberIds) = (meeting.Id, [m.Id]);
         db.FeeClaims.Add(new FeeClaim { MemberId = m.Id, Year = 2026, Category = "single", Amount = 30m, DueDate = new(2026, 1, 31), NotifiedOn = new(2026, 1, 1), Reference = "MV-2026-0001" });
         await db.SaveChangesAsync();
+        var future = await Assert.ThrowsAsync<DomainException>(() => members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), end.Id, ground: "Beitrag offen"));
+        Assert.Contains("Zukunft", future.Message);
+        Assert.Equal(MemberStatus.Active, (await db.Members.AsNoTracking().SingleAsync(x => x.Id == m.Id)).Status);
+        db.ChangeTracker.Clear();
+        clock.Now = new(2027, 2, 12, 10, 0, 0, TimeSpan.Zero);
         var left = await members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), end.Id, ground: "Beitrag offen");
         Assert.Equal(MemberStatus.Left, left.Status);
     }

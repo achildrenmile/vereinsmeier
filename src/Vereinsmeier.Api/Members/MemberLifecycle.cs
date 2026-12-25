@@ -62,7 +62,8 @@ public static class MemberLifecycleRules
 
     /// <summary>
     /// Nothing is backdated: a voluntary exit counts from today on, a termination from its resolution on. Only a death has
-    /// its real date in the past. Exits can be entered ahead until the end of the next year.
+    /// its real date in the past. A voluntary exit can be entered ahead until the end of the next year. The other kinds take effect
+    /// when they are entered, so a later day would take vote and login away before the date on record.
     /// </summary>
     public static void RequireExitDate(Member m, ExitReason reason, DateOnly date, Resolution? resolution, DateOnly today)
     {
@@ -75,8 +76,10 @@ public static class MemberLifecycleRules
         if (reason is ExitReason.Arrears or ExitReason.Expelled)
         {
             if (resolution is not null && date < resolution.Date) throw new DomainException($"Das Datum liegt vor dem Beschluss vom {resolution.Date:dd.MM.yyyy}.");
+            if (date > today) throw new DomainException("Das Datum darf nicht in der Zukunft liegen: Eine Beendigung durch den Verein gilt, sobald sie eingetragen ist. Bitte trag sie an dem Tag ein, an dem sie gelten soll.");
+            return;
         }
-        else if (date < today) throw new DomainException("Der Austritt darf nicht in der Vergangenheit liegen. Trag das heutige oder ein späteres Datum ein.");
+        if (date < today) throw new DomainException("Der Austritt darf nicht in der Vergangenheit liegen. Trag das heutige oder ein späteres Datum ein.");
         var last = new DateOnly(today.Year + 1, 12, 31);
         if (date > last) throw new DomainException($"Der Austritt kann höchstens bis {last:dd.MM.yyyy} im Voraus eingetragen werden.");
     }

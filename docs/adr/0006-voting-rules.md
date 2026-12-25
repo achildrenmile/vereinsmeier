@@ -34,6 +34,7 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 - **Arrears**: simple majority, with the casting vote as above.
 - **Expulsion**: unanimous. Everybody present who may vote says yes; the absent are not needed. A no, an abstention or a missing vote is not unanimous. The statutes do not mention abstentions; the app takes the strict reading and says so. There is no casting vote. Configurable: `Club:Majorities:UnanimousExpulsion` (default `true`).
 - Checked when the resolution is recorded and again when the exit is entered.
+- It takes effect when it is entered (added 2026-12-25). A future date is refused, otherwise the member would lose vote and login before the date on record. The date is not before the resolution.
 
 ## Statutes and dissolution (general assembly)
 - Changing the statutes and dissolving the association need two thirds of the valid votes: `3 * yes >= 2 * (yes + no)`. Abstentions do not count, at least one yes is needed, and there is no casting vote.

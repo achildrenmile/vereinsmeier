@@ -51,7 +51,7 @@ public sealed class MemberService(VereinsDb db, MemberNotifier? notifier = null,
     /// </summary>
     /// <remarks>
     /// A voluntary exit in the future is only entered: the member stays active until <see cref="CompleteExitsAsync"/> finds the date reached,
-    /// and until then it can be taken back. The other kinds take effect when they are entered.
+    /// and until then it can be taken back. The other kinds take effect when they are entered and cannot have a future date.
     /// </remarks>
     /// <param name="ground">The reason in words; only for arrears and expulsion.</param>
     public async Task<Member> ExitAsync(Guid memberId, ExitReason reason, DateOnly date, Guid? resolutionId, CancellationToken ct = default, string? ground = null)

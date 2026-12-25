@@ -30,7 +30,9 @@ export default function ExitForm({ memberId, name, resolutions, suggested, plann
   const ground = texts[reason] ?? (reason === 'Arrears' ? facts?.facts ?? '' : '')
   const tooEarly = reason === 'Arrears' && facts != null && !facts.possible
   const later = reason === 'Voluntary' && on > today()
-  const incomplete = !reason || !on || tooEarly || (!!kind && (!resolutionId || !ground.trim()))
+  // Only an exit of the member can wait for its date; the others take effect when they are entered.
+  const future = !!reason && reason !== 'Voluntary' && on > today()
+  const incomplete = !reason || !on || future || tooEarly || (!!kind && (!resolutionId || !ground.trim()))
 
   return (
     <>
@@ -41,8 +43,9 @@ export default function ExitForm({ memberId, name, resolutions, suggested, plann
         <Field label="Grund"><select value={reason} onChange={e => { setReason(e.target.value); setResolutionId(''); setConfirming(false) }}>
           {planned ? <option value="">bitte wählen</option> : <option value="Voluntary">Austritt (das Mitglied tritt aus)</option>}<option value="Arrears">Beendigung wegen Beitragsrückstand (Beschluss)</option>
           <option value="Expelled">Beendigung durch Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
-        <Field label="Datum"><input type="date" value={on} onChange={e => { setOn(e.target.value); setConfirming(false) }} /></Field>
+        <Field label="Datum"><input type="date" max={reason && reason !== 'Voluntary' ? today() : undefined} value={on} onChange={e => { setOn(e.target.value); setConfirming(false) }} /></Field>
       </div>
+      {future && <p className="warning">{reason === 'Deceased' ? 'Das Datum darf nicht in der Zukunft liegen.' : 'Das Datum darf nicht in der Zukunft liegen: Eine Beendigung durch den Verein gilt, sobald sie eingetragen ist. Bitte trag sie an dem Tag ein, an dem sie gelten soll.'}</p>}
       {tooEarly && <p className="warning">{facts.endingFrom
         ? `Laut Statuten ist die Beendigung wegen Beitragsrückstand erst ab ${date(facts.endingFrom)} möglich.`
         : facts.facts ? 'Der Beitragsrückstand zählt noch nicht: Für die Beitragsvorschreibung ist keine Zustellung vermerkt.' : 'Dieses Mitglied hat keinen offenen Beitrag.'}</p>}
