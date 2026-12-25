@@ -98,7 +98,9 @@ public class GovernanceFeatureTests(PostgresFixture pg) : IClassFixture<Postgres
         var c = await SetupAsync();
         var m = await InvitedPraesidiumMeetingAsync(c, [.. c.P]);
         var praesident = c.P[0];
-        var r = await c.Gov.ResolveAsync(m.Id, new("Ehrung Präsident", "", 1, 1, 1, true, false, [praesident.Id]), c.Res);
+        var ex = await Assert.ThrowsAsync<DomainException>(() => c.Gov.ResolveAsync(m.Id, new("Ehrung Präsident", "", 1, 1, 1, true, false, [praesident.Id]), c.Res));
+        Assert.Contains("ist befangen", ex.Message);
+        var r = await c.Gov.ResolveAsync(m.Id, new("Ehrung Präsident", "", 1, 1, 1, null, false, [praesident.Id]), c.Res);
         Assert.Equal(ResolutionOutcome.Rejected, r.Outcome);
         Assert.False(r.CastingVoteUsed);
     }
