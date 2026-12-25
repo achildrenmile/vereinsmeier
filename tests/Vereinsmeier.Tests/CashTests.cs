@@ -92,6 +92,31 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task Report_csv_and_statement_agree_about_entries_before_the_opening_date()
+    {
+        var (db, cash, actor, bank, _) = await SetupAsync();
+        var savings = new CashAccount { Name = "Sparbuch", Kind = AccountKind.Bank, OpeningBalance = 10m, OpeningDate = new DateOnly(2026, 3, 1) };
+        var later = new CashAccount { Name = "Neues Konto", Kind = AccountKind.Bank, OpeningBalance = 7m, OpeningDate = new DateOnly(2027, 1, 1) };
+        db.CashAccounts.AddRange(savings, later);
+        await db.SaveChangesAsync();
+        await cash.AddAsync(new(savings.Id, new DateOnly(2026, 2, 1), 100m, "Spenden", null, "zu früh", null));
+        await cash.AddAsync(new(savings.Id, new DateOnly(2026, 2, 2), -20m, "Material", null, "auch zu früh", null));
+        await cash.AddAsync(new(bank.Id, new DateOnly(2026, 4, 1), 40m, "Spenden", null, "zählt", null));
+
+        var report = await cash.ReportAsync(2026);
+        var statement = await new YearEndService(db, actor, TimeProvider.System).StatementAsync(2026);
+
+        Assert.Equal((40m, 0m, 40m), (report.Income, report.Expense, report.Result));
+        Assert.Equal((statement.Income, statement.Expense, statement.Result), (report.Income, report.Expense, report.Result));
+        Assert.Equal(statement.Accounts.Select(a => (a.AccountId, a.Opening, a.Closing)), report.Accounts.Select(a => (a.AccountId, a.Opening, a.Closing)));
+        Assert.DoesNotContain(report.Accounts, a => a.AccountId == later.Id);
+
+        var csv = Encoding.UTF8.GetString(await cash.ExportCsvAsync(2026)).Trim().Split('\n');
+        Assert.Equal(2, csv.Count(l => l.Contains(";vor Kontoeröffnung, nicht gerechnet;")));
+        Assert.Contains(";freigegeben;", Assert.Single(csv, l => l.Contains("zählt")));
+    }
+
+    [Fact]
     public async Task Bank_import_books_fee_payments_and_leaves_the_rest_uncategorized()
     {
         var (db, cash, _, bank, _) = await SetupAsync();
