@@ -19,7 +19,7 @@ public sealed record HouseholdPersonDto(Guid Id, string Name, string Type, bool 
 public sealed record MemberLifecycleDto(
     Guid MemberId, string Type, string Status, string? ExitReason, DateOnly? ExemptionProofUntil,
     bool TerminationLetterAvailable, List<TypeChangeDto> TypeChanges, List<TypeTargetDto> Targets, List<OpenClaimDto> OpenClaims,
-    List<HouseholdPersonDto> Household, string? HouseholdWarning, List<string> AfterExit);
+    List<HouseholdPersonDto> Household, string? HouseholdWarning, List<string> AfterExit, DateOnly? PlannedExit, bool CanWithdrawExit);
 
 public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOptions<ClubOptions> club)
 {
@@ -143,14 +143,18 @@ public sealed class MemberLifecycleService(VereinsDb db, TimeProvider clock, IOp
             targets, open,
             household.Count < 2 && m.HouseholdHeadId is null ? [] : household.Select(x => new HouseholdPersonDto(x.Id, x.FullName, x.Type.ToString(), x.Id == headId,
                 x.Id != headId && x.Status == MemberStatus.Active && Club.PaysFee(x.Type))).ToList(),
-            HouseholdFees.Unpaid(household, Club).Select(u => u.Text).FirstOrDefault(), await AfterExitAsync(m, ct));
+            HouseholdFees.Unpaid(household, Club).Select(u => u.Text).FirstOrDefault(), await AfterExitAsync(m, ct),
+            Membership.PlannedExit(m), Membership.CanWithdrawExit(m, Today));
     }
 
-    /// <summary>What a person still has to settle after the exit. The app changes none of it by itself.</summary>
+    /// <summary>What a person still has to settle after the exit, shown as soon as the exit is entered. The app changes none of it by itself.</summary>
     private async Task<List<string>> AfterExitAsync(Member m, CancellationToken ct)
     {
         var result = new List<string>();
-        if (m.Status != MemberStatus.Left || m.AnonymisedAt is not null) return result;
+        var planned = Membership.PlannedExit(m);
+        if ((m.Status != MemberStatus.Left && planned is null) || m.AnonymisedAt is not null) return result;
+        if (planned is not null && await PayingDependantsAsync(m, ct) is { Count: > 0 } others)
+            result.Add($"Zahlt den Beitrag auch für {string.Join(", ", others.Select(o => o.FullName))}: eine andere Person als Zahler/in festlegen, sonst wird ihnen ab dem Austritt kein Beitrag vorgeschrieben");
         var items = await (from l in db.Loans.AsNoTracking() join i in db.InventoryItems.AsNoTracking() on l.ItemId equals i.Id where l.MemberId == m.Id && l.ReturnedOn == null orderby l.DueOn select new { i, l.DueOn }).ToListAsync(ct);
         result.AddRange(items.Select(x => $"Ausleihe offen: {x.i.Name} ({x.i.Label}), Rückgabe bis {x.DueOn:dd.MM.yyyy}"));
         result.AddRange((await db.InventoryItems.AsNoTracking().Where(i => i.ResponsibleMemberId == m.Id).OrderBy(i => i.Number).ToListAsync(ct)).Select(i => $"Verantwortlich für {i.Name} ({i.Label}): neue Person festlegen"));

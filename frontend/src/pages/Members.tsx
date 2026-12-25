@@ -67,7 +67,7 @@ export default function Members() {
                   {photos && <div className="only-sm muted">Fotos: <PhotoBadge consent={photo.get(m.id)} /></div>}</td>
                 <td className="hide-sm">{m.email}</td>
                 <td><Badge>{typeShort(m.type)}</Badge></td>
-                <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge></td>
+                <td><Badge tone={statusText[m.status]?.[1]}>{statusText[m.status]?.[0] ?? m.status}</Badge>{m.status === 'Active' && m.exitDate && <div className="muted">Austritt {date(m.exitDate)}</div>}</td>
                 <td className="hide-sm">{photos && <PhotoBadge consent={photo.get(m.id)} />}</td>
               </tr>
             ))}
@@ -125,7 +125,7 @@ function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { 
         {m.appliedOn && <><dt>Antrag</dt><dd>{date(m.appliedOn)}</dd></>}
         {m.takenOverAt && <><dt>Übernommen</dt><dd>am {date(m.takenOverAt)}{m.takenOverBy && ` von ${m.takenOverBy}`}</dd></>}
         {(m.status === 'Active' || m.status === 'Left') && <><dt>Eintritt</dt><dd><EntryDate m={m} onChanged={onChanged} /></dd></>}
-        {m.exitDate && <><dt>Ende der Mitgliedschaft</dt><dd>{date(m.exitDate)}</dd></>}
+        {m.exitDate && <><dt>{m.status === 'Active' ? 'Geplanter Austritt' : 'Ende der Mitgliedschaft'}</dt><dd>{date(m.exitDate)}</dd></>}
       </dl>
       {m.status === 'Applied' && <>
         <h3>Aufnahme</h3>
@@ -142,10 +142,10 @@ function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { 
           </div>
         </>}
       </>}
-      {m.status === 'Active' && <ExitForm memberId={m.id} name={`${m.firstName} ${m.lastName}`} resolutions={resolutions} suggested={arrears} onDone={onDone} />}
+      {m.status === 'Active' && <ExitForm memberId={m.id} name={`${m.firstName} ${m.lastName}`} resolutions={resolutions} suggested={arrears} planned={m.exitDate} onDone={onDone} />}
       {(m.status === 'Active' || m.status === 'Left') && <>
         <FeeCategory key={`${m.id}-${m.feeCategory}`} memberId={m.id} onChanged={onChanged} />
-        <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />
+        <MemberLifecycle key={`${m.id}-${m.status}-${m.exitDate}`} memberId={m.id} name={`${m.firstName} ${m.lastName}`} exitDate={m.exitDate} resolutions={resolutions} onChanged={onChanged} />
       </>}
       <ErrorBox error={error} />
     </Card>

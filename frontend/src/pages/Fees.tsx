@@ -23,7 +23,7 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
   const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Suggestion[]>('/api/fees/termination-suggestions'))
   const [writeOffs, writeOffError, reloadWriteOffs] = useLoad(() => api.get<WriteOff[]>('/api/fees/write-offs'))
-  const [notices, , reloadNotices] = useLoad(() => api.get<Notices>('/api/fees/runs/notices'))
+  const [notices, , reloadNotices] = useLoad(() => api.get<Notices>(`/api/fees/runs/notices?year=${year}`), [year])
   const [delivered, setDelivered] = useState({ mark: true, on: today() })
   const [unsent, , reloadUnsent] = useLoad(() => api.get<UnsentNotices[]>('/api/fees/unsent-notices'))
   // Right after the fee run the page goes on to sending: without a notice no period runs and nobody is reminded.

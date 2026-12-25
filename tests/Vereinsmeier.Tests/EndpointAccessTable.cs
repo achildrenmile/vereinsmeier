@@ -265,6 +265,7 @@ public static class EndpointAccessTable
         new("/api/members/{id:guid}/ending/reason", "POST", Praesidium),
         new("/api/members/{id:guid}/entry-date", "PUT", Praesidium),
         new("/api/members/{id:guid}/exit", "POST", Praesidium),
+        new("/api/members/{id:guid}/exit/withdraw", "POST", Praesidium),
         new("/api/members/{id:guid}/fee-category", "GET", Praesidium),
         new("/api/members/{id:guid}/fee-category", "POST", Praesidium),
         new("/api/members/{id:guid}/household-payer", "POST", Praesidium),
