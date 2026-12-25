@@ -45,7 +45,10 @@ public sealed class ReceiptService(VereinsDb db, IFileStore store, TimeProvider 
         if (ocr is not null && (given.Date is null || given.Amount is null || given.Supplier is null))
             recognised = ReceiptRules.FromOcrText(await ocr.ReadTextAsync(file, ct), today);
         var s = new Suggestion(given.Date ?? recognised.Date, given.Amount ?? recognised.Amount, given.Supplier ?? recognised.Supplier);
-        var debits = await db.BankTransactions.Where(t => t.Amount < 0).ToListAsync(ct);
+        // A debit another receipt already took cannot be suggested: linking it would be refused.
+        var debits = await db.BankTransactions
+            .Where(t => t.Amount < 0 && !db.Receipts.Any(r => r.BankTransactionId == t.Id))
+            .ToListAsync(ct);
         var bank = ReceiptRules.MatchBankLine(debits, s.Date ?? today, s.Amount);
 
         // The name is never used twice, so a file left over from a failed attempt cannot block the next one.
