@@ -21,7 +21,7 @@ Hier steht, wem im Verein was anvertraut ist: Bankzugang, Domain, Schlüssel, Un
 
 ### Übergabe durchführen
 
-1. Im Reiter **Übergaben** schlägt die App Personen vor, deren Funktion oder Mitgliedschaft endet. Klicke auf **Übergabe starten**. Du kannst die Person auch selbst wählen.
+1. Im Reiter **Übergaben** schlägt die App Personen vor, deren Funktion oder Mitgliedschaft endet. Klicke auf **Übergabe starten**. Du kannst die Person auch selbst wählen. Enden mehrere Funktionen einer Person gemeinsam, stehen alle auf einer Checkliste.
 2. Wähle bei jedem Punkt die **Nachfolge** und klicke auf **Übergeben und abhaken**.
 3. Lässt sich etwas nicht übergeben, schreibe in das Feld **Vermerk**, warum, und klicke auf **Speichern**.
 4. Ist später etwas dazugekommen, holst du es mit **Neue Punkte übernehmen** in die Liste.

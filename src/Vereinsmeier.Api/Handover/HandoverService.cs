@@ -188,60 +188,62 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
 
     // ---- Suggestions and the items of a new checklist ----
 
-    private sealed record Source(Guid MemberId, Guid? TermId, HandoverReason Reason, string? Function, DateOnly? EndsOn, List<string> Why);
-
+    /// <summary>One checklist per person: all functions that end together are on it, and leaving the club as well.</summary>
     public async Task<List<SuggestionDto>> SuggestionsAsync(CancellationToken ct = default)
     {
         var today = Today;
-        var since = today.AddMonths(-Math.Max(1, Options.SuggestMonths));
+        var since = SuggestSince;
         var terms = await db.OfficeTerms.AsNoTracking().Where(t => !t.EndedWhenRecorded).ToListAsync(ct);
         var members = await db.Members.AsNoTracking().Where(m => m.AnonymisedAt == null && m.Status != MemberStatus.Applied && m.Status != MemberStatus.Rejected).ToListAsync(ct);
-        var byId = members.ToDictionary(m => m.Id);
-        var started = await db.HandoverChecklists.AsNoTracking().Select(c => new { c.MemberId, c.OfficeTermId, c.Reason, c.Status }).ToListAsync(ct);
+        var started = await db.HandoverChecklists.AsNoTracking().ToListAsync(ct);
         var withLogin = (await db.AccountLinks.AsNoTracking().Where(l => l.Status == LinkStatus.Confirmed).Select(l => l.MemberId).ToListAsync(ct)).OfType<Guid>().ToHashSet();
-        var sources = new List<Source>();
-
-        foreach (var t in terms)
-        {
-            if (!byId.ContainsKey(t.MemberId)) continue;
-            var resigned = t.EndedOn is null && t.ResignationReceivedOn is not null;
-            var ended = t.EndedOn is { } end && end >= since;
-            if (!resigned && !ended) continue;
-            // A re-election ends one term and starts the next one on the same day: nothing to hand over.
-            if (t.EndedOn is { } e && terms.Any(o => o.Id != t.Id && o.MemberId == t.MemberId && OfficeFunctions.Same(o.Function, t.Function) && OfficeRules.HoldsOn(o, e))) continue;
-            if (started.Any(s => s.OfficeTermId == t.Id)) continue;
-            sources.Add(new(t.MemberId, t.Id, resigned ? HandoverReason.ResignationDeclared : HandoverReason.FunctionEnded, t.Function, t.EndedOn,
-                [resigned ? $"Rücktritt als {t.Function} erklärt" : $"Funktion {t.Function} endet" + (t.EndedOn > today ? $" am {ClubTime.Text(t.EndedOn!.Value)}" : $" (seit {ClubTime.Text(t.EndedOn!.Value)})")]));
-        }
-        foreach (var m in members.Where(m => m.Status == MemberStatus.Left || m.ExitDate is not null))
-        {
-            if (m.ExitDate is { } exit && exit < since) continue;
-            if (started.Any(s => s.MemberId == m.Id && s.Reason == HandoverReason.MemberLeft)) continue;
-            var has = withLogin.Contains(m.Id) || await db.EntrustedEntries.AnyAsync(e => e.HolderIds.Contains(m.Id) || e.DeputyId == m.Id, ct)
-                || await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct) || (await tasks.OpenAsync(m.Id, ct)).Count > 0;
-            if (!has) continue;
-            sources.Add(new(m.Id, null, HandoverReason.MemberLeft, null, m.ExitDate,
-                [m.ExitDate is { } x ? $"Austritt am {ClubTime.Text(x)}" : "Ausgetreten"]));
-        }
+        var ending = HandoverRules.EndingTerms(terms, started, since).ToLookup(t => t.MemberId);
 
         var result = new List<SuggestionDto>();
-        foreach (var g in sources.GroupBy(s => s.MemberId))
+        foreach (var m in members)
         {
-            if (started.Any(s => s.MemberId == g.Key && s.Status == HandoverStatus.Open)) continue;
-            var first = g.OrderBy(s => s.Reason == HandoverReason.MemberLeft ? 0 : s.Reason == HandoverReason.FunctionEnded ? 1 : 2).First();
-            var m = byId[g.Key];
-            // A person who left and also held a function: one checklist, tied to the term so it is not suggested a second time.
-            var term = g.FirstOrDefault(s => s.TermId is not null);
-            var items = await BuildAsync(m, term?.TermId, term?.Function, ct);
-            result.Add(new(m.Id, m.FullName, term?.TermId, first.Reason.ToString(), term?.Function, first.EndsOn ?? m.ExitDate, g.SelectMany(s => s.Why).Distinct().ToList(), items.Select(i => Preview(i)).ToList()));
+            if (started.Any(s => s.MemberId == m.Id && s.Status == HandoverStatus.Open)) continue;
+            var left = await LeavesAsync(m);
+            var first = ending[m.Id].FirstOrDefault();
+            if (first is null && !left) continue;
+            // A person who left and also held a function: one checklist, tied to the terms so they are not suggested a second time.
+            var together = first is null ? [] : HandoverRules.Together(first, ending[m.Id], today);
+            var why = together.Select(t => Why(t, today)).ToList();
+            if (left) why.Add(m.ExitDate is { } x ? $"Austritt am {ClubTime.Text(x)}" : "Ausgetreten");
+            var reason = left ? HandoverReason.MemberLeft : first!.EndedOn is not null ? HandoverReason.FunctionEnded : HandoverReason.ResignationDeclared;
+            var items = await BuildAsync(m, together, ct);
+            result.Add(new(m.Id, m.FullName, first?.Id, reason.ToString(), HandoverRules.FunctionsOf(together), (left ? null : first!.EndedOn) ?? m.ExitDate, why.Distinct().ToList(), items.Select(Preview).ToList()));
         }
         return result.OrderBy(s => s.EndsOn ?? DateOnly.MaxValue).ThenBy(s => s.Name).ToList();
+
+        async Task<bool> LeavesAsync(Member m)
+        {
+            if (m.Status != MemberStatus.Left && m.ExitDate is null) return false;
+            if (m.ExitDate is { } exit && exit < since) return false;
+            if (started.Any(s => s.MemberId == m.Id && s.Reason == HandoverReason.MemberLeft)) return false;
+            return withLogin.Contains(m.Id) || await db.EntrustedEntries.AnyAsync(e => e.HolderIds.Contains(m.Id) || e.DeputyId == m.Id, ct)
+                || await db.Loans.AnyAsync(l => l.MemberId == m.Id && l.ReturnedOn == null, ct) || (await tasks.OpenAsync(m.Id, ct)).Count > 0;
+        }
+    }
+
+    private DateOnly SuggestSince => Today.AddMonths(-Math.Max(1, Options.SuggestMonths));
+
+    private static string Why(OfficeTerm t, DateOnly today) => t.EndedOn is not { } end ? $"Rücktritt als {t.Function} erklärt"
+        : $"Funktion {t.Function} endet" + (end > today ? $" am {ClubTime.Text(end)}" : $" (seit {ClubTime.Text(end)})");
+
+    /// <summary>The chosen term with those of the person that end together with it.</summary>
+    private async Task<List<OfficeTerm>> TogetherAsync(Guid memberId, Guid termId, CancellationToken ct)
+    {
+        var terms = await db.OfficeTerms.AsNoTracking().Where(t => t.MemberId == memberId).ToListAsync(ct);
+        var chosen = terms.FirstOrDefault(t => t.Id == termId) ?? throw new DomainException("Funktionsperiode nicht gefunden.");
+        var lists = await db.HandoverChecklists.AsNoTracking().Where(c => c.MemberId == memberId).ToListAsync(ct);
+        return HandoverRules.Together(chosen, HandoverRules.EndingTerms(terms.Where(t => !t.EndedWhenRecorded).ToList(), lists, SuggestSince), Today);
     }
 
     private static ItemDto Preview(HandoverItem i) => new(i.Id, i.Kind.ToString(), i.Title, i.Hint, null, "Open", null, null, null, false, false);
 
     /// <summary>The items a new checklist would have. Entries, loans and tasks come from their own modules and are not entered twice.</summary>
-    private async Task<List<HandoverItem>> BuildAsync(Member m, Guid? termId, string? function, CancellationToken ct)
+    private async Task<List<HandoverItem>> BuildAsync(Member m, IReadOnlyCollection<OfficeTerm> ending, CancellationToken ct)
     {
         var items = new List<HandoverItem>();
         var sort = 0;
@@ -270,7 +272,7 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
         var today = Today;
         foreach (var t in await db.OfficeTerms.AsNoTracking().Where(t => t.MemberId == m.Id && !t.EndedWhenRecorded).ToListAsync(ct))
         {
-            if (t.Id != termId && !OfficeRules.HoldsOn(t, today)) continue;
+            if (!ending.Any(e => e.Id == t.Id) && !OfficeRules.HoldsOn(t, today)) continue;
             if (roles.FirstOrDefault(f => OfficeFunctions.Same(f.Name, t.Function))?.Role is not { } role) continue;
             if (t.RoleGrantedAt is null && t.RoleWithdrawnAt is null) continue;
             Add(HandoverItemKind.Role, t.Id, $"Rolle „{OfficeFunctions.RoleName(role)}“ im Zugang entziehen ({t.Function})",
@@ -280,7 +282,7 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
             if (await db.AccountLinks.AnyAsync(l => l.MemberId == m.Id && l.Status == LinkStatus.Confirmed, ct))
                 Add(HandoverItemKind.Role, null, "Zugang im Anmeldedienst sperren oder löschen", "Im Anmeldedienst: das Konto der Person sperren. Die App löscht keine Konten.");
 
-        var functions = OfficeFunctions.Split(m.PraesidiumFunction).Concat(function is null ? [] : [function]).ToList();
+        var functions = OfficeFunctions.Split(m.PraesidiumFunction).Concat(ending.Select(t => t.Function)).ToList();
         foreach (var s in Options.StandardItems.Where(s => string.IsNullOrWhiteSpace(s.Function) || functions.Any(f => OfficeFunctions.Same(f, s.Function))))
             Add(HandoverItemKind.Standard, null, s.Text.Trim(), null);
         return items;
@@ -289,8 +291,7 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
     public async Task<List<ItemDto>> PreviewAsync(Guid memberId, Guid? termId, CancellationToken ct = default)
     {
         var m = await RequireMemberAsync(memberId, ct);
-        var term = termId is { } t ? await db.OfficeTerms.AsNoTracking().FirstOrDefaultAsync(x => x.Id == t && x.MemberId == memberId, ct) ?? throw new DomainException("Funktionsperiode nicht gefunden.") : null;
-        return (await BuildAsync(m, term?.Id, term?.Function, ct)).Select(Preview).ToList();
+        return (await BuildAsync(m, termId is { } t ? await TogetherAsync(memberId, t, ct) : [], ct)).Select(Preview).ToList();
     }
 
     private async Task<Member> RequireMemberAsync(Guid id, CancellationToken ct)
@@ -308,19 +309,18 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
         var m = await RequireMemberAsync(input.MemberId, ct);
         if (await db.HandoverChecklists.AnyAsync(c => c.MemberId == m.Id && c.Status == HandoverStatus.Open, ct))
             throw new DomainException("Für diese Person gibt es schon eine offene Übergabe.");
-        OfficeTerm? term = null;
-        if (input.OfficeTermId is { } tid)
-            term = await db.OfficeTerms.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tid && t.MemberId == m.Id, ct) ?? throw new DomainException("Funktionsperiode nicht gefunden.");
+        var ending = input.OfficeTermId is { } tid ? await TogetherAsync(m.Id, tid, ct) : [];
+        var term = ending.FirstOrDefault();
         OfficeRules.RequirePlausible(today, input.EndsOn);
         var reason = m.Status == MemberStatus.Left || m.ExitDate is not null ? HandoverReason.MemberLeft
             : term is { EndedOn: not null } ? HandoverReason.FunctionEnded
             : term is { ResignationReceivedOn: not null } ? HandoverReason.ResignationDeclared : HandoverReason.Manual;
         var c = new HandoverChecklist
         {
-            MemberId = m.Id, Reason = reason, OfficeTermId = term?.Id, Function = term?.Function, StartedOn = today, StartedBy = actor.Name, Status = HandoverStatus.Open,
+            MemberId = m.Id, Reason = reason, OfficeTermId = term?.Id, Function = HandoverRules.FunctionsOf(ending), StartedOn = today, StartedBy = actor.Name, Status = HandoverStatus.Open,
             EndsOn = input.EndsOn ?? (reason == HandoverReason.MemberLeft ? m.ExitDate : term?.EndedOn),
         };
-        c.Items.AddRange(await BuildAsync(m, term?.Id, term?.Function, ct));
+        c.Items.AddRange(await BuildAsync(m, ending, ct));
         foreach (var i in c.Items) i.ChecklistId = c.Id;
         db.HandoverChecklists.Add(c);
         await db.SaveChangesAsync(ct);
@@ -492,7 +492,9 @@ public sealed class HandoverService(VereinsDb db, IHandoverTaskSource tasks, IOp
     {
         if (c.MemberId is not { } mid) throw new DomainException("Die Person ist anonymisiert.");
         var m = await db.Members.AsNoTracking().FirstAsync(x => x.Id == mid, ct);
-        var fresh = (await BuildAsync(m, c.OfficeTermId, c.Function, ct))
+        var terms = await db.OfficeTerms.AsNoTracking().Where(t => t.MemberId == mid).ToListAsync(ct);
+        var end = terms.FirstOrDefault(t => t.Id == c.OfficeTermId)?.EndedOn;
+        var fresh = (await BuildAsync(m, terms.Where(t => HandoverRules.Covers(c, t, end)).ToList(), ct))
             .Where(i => i.Kind is not (HandoverItemKind.Standard or HandoverItemKind.Manual) && !c.Items.Any(x => x.Kind == i.Kind && x.SourceId == i.SourceId && (i.SourceId != null))).ToList();
         // The login of a person who left is not tied to a source.
         return fresh.Where(i => i.SourceId is not null || !c.Items.Any(x => x.Kind == i.Kind && x.SourceId is null && x.Title == i.Title)).ToList();

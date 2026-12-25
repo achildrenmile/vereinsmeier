@@ -38,6 +38,54 @@ public class HandoverRuleTests
     [InlineData("Passwort-Liste im Tresor", false)]
     public void Secrets_are_recognised_as_a_safety_net(string text, bool secret) => Assert.Equal(secret, HandoverRules.LooksLikeSecret(text));
 
+    private static readonly Guid Person = Guid.NewGuid();
+
+    private static OfficeTerm Term(string function, DateOnly starts, DateOnly? ended = null, DateOnly? resigned = null) =>
+        new() { MemberId = Person, Function = function, StartsOn = starts, AppointedOn = starts, PlannedEnd = starts.AddYears(5), EndedOn = ended, ResignationReceivedOn = resigned };
+
+    private static HandoverChecklist ListFor(List<OfficeTerm> terms, DateOnly on) =>
+        new() { MemberId = Person, OfficeTermId = terms[0].Id, Function = HandoverRules.FunctionsOf(terms), StartedOn = on, Status = HandoverStatus.Closed };
+
+    [Fact]
+    public void Functions_that_end_together_share_one_checklist_and_are_not_suggested_again()
+    {
+        var since = Today.AddMonths(-6);
+        DateOnly start = new(2021, 12, 12), yearEnd = new(2026, 12, 31);
+        // Ended already, resigned, and two that end on the same day in the future.
+        foreach (var (a, b) in new[]
+        {
+            (Term("Kassier", start, Today.AddDays(-3)), Term("Schriftführer", start, Today)),
+            (Term("Kassier", start, Today), Term("Schriftführer", start, resigned: Today.AddDays(-1))),
+            (Term("Kassier", start, yearEnd), Term("Schriftführer", start, yearEnd)),
+        })
+        {
+            var ending = HandoverRules.EndingTerms([b, a], [], since);
+            var together = HandoverRules.Together(ending[0], ending, Today);
+            Assert.Equal([a, b], together);
+            var list = ListFor(together, Today);
+            Assert.Equal("Kassier, Schriftführer", list.Function);
+            Assert.Empty(HandoverRules.EndingTerms([a, b], [list], since));
+        }
+    }
+
+    [Fact]
+    public void A_function_that_ends_later_gets_its_own_checklist()
+    {
+        var since = Today.AddMonths(-6);
+        var (cashier, clerk) = (Term("Kassier", new(2021, 12, 12), Today), Term("Schriftführer", new(2021, 12, 12), new(2027, 3, 1)));
+        var ending = HandoverRules.EndingTerms([cashier, clerk], [], since);
+        Assert.Equal([cashier], HandoverRules.Together(ending[0], ending, Today));
+        Assert.Equal([clerk], HandoverRules.EndingTerms([cashier, clerk], [ListFor([cashier], Today)], since));
+
+        // Held again after a gap and ended again: the old checklist of both functions does not cover it.
+        clerk.EndedOn = Today;
+        var again = Term("Schriftführer", Today.AddDays(10), new(2027, 5, 1));
+        Assert.Equal([again], HandoverRules.EndingTerms([cashier, clerk, again], [ListFor([cashier, clerk], Today)], since));
+        // A running function is never pulled in.
+        var running = Term("Präsident", new(2024, 1, 1));
+        Assert.Equal([running], HandoverRules.Together(running, [cashier, clerk], Today));
+    }
+
     [Fact]
     public void Advisory_lock_numbers_of_the_code_are_unique()
     {
@@ -302,6 +350,37 @@ public class HandoverApiTests(PostgresFixture pg) : IClassFixture<PostgresFixtur
         Assert.Contains("Bei der Bank", Item(list, "Girokonto").GetProperty("hint").GetString());
         Assert.Contains("Passwortmanager des Vereins", Item(list, "Girokonto").GetProperty("hint").GetString());
         Assert.Contains("schon eine offene Übergabe", await ErrorAsync(app, Post, "/api/handover/checklists", new { memberId = c.Anna.Id }));
+        Assert.Empty((await app.JsonAsync(Get, "/api/handover/suggestions", P)).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Two_functions_that_end_together_are_on_one_checklist()
+    {
+        await using var app = new OnboardingApp(pg);
+        var c = await ClubAsync(app);
+        await app.InScopeAsync((_, db) =>
+        {
+            db.OfficeTerms.Add(new OfficeTerm
+            {
+                MemberId = c.Anna.Id, Function = "Vizepräsident", RecordedLater = true, AppointedOn = new(2021, 1, 10), StartsOn = new(2021, 1, 10), PlannedEnd = new(2026, 1, 10),
+                EndedOn = new(2026, 12, 12), EndReason = OfficeEndReason.EndOfTerm, RecordedAt = app.Clock.Now, RoleGrantedAt = app.Clock.Now.AddDays(-400),
+            });
+            return db.SaveChangesAsync();
+        });
+        var suggestion = (await app.JsonAsync(Get, "/api/handover/suggestions", P)).EnumerateArray().Single();
+        Assert.Equal("Kassier, Vizepräsident", suggestion.GetProperty("function").GetString());
+        Assert.Equal(2, suggestion.GetProperty("why").GetArrayLength());
+
+        var list = await StartAsync(app, c);
+        Assert.Equal("Kassier, Vizepräsident", list.GetProperty("function").GetString());
+        Assert.Equal(suggestion.GetProperty("items").GetArrayLength(), list.GetProperty("items").GetArrayLength());
+        Item(list, "Rolle „Kassier“");
+        Item(list, "Rolle „Vizepräsident“");
+
+        var id = list.GetProperty("id").GetGuid();
+        foreach (var i in list.GetProperty("items").EnumerateArray())
+            await app.JsonAsync(Put, $"/api/handover/checklists/{id}/items/{i.GetProperty("id").GetGuid()}", P, new { note = "entfällt" }, "paula");
+        await app.JsonAsync(Post, $"/api/handover/checklists/{id}/close", P, sub: "paula");
         Assert.Empty((await app.JsonAsync(Get, "/api/handover/suggestions", P)).EnumerateArray());
     }
 
