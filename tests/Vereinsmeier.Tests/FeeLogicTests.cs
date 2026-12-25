@@ -166,12 +166,11 @@ public class FeeLogicTests
         var bernd = new Member { LastName = "Beispiel", FirstName = "Bernd" };
         var cA = new FeeClaim { MemberId = anna.Id, Amount = 30m, Reference = "MV-2027-0001" };
         var cB = new FeeClaim { MemberId = bernd.Id, Amount = 40m, Reference = "MV-2027-0002" };
-        var members = new Dictionary<Guid, Member> { [anna.Id] = anna, [bernd.Id] = bernd };
         var t1 = new BankTransaction { ExternalId = "1", Amount = 30m, RemittanceInfo = "Beitrag mv 2027 0001", CounterpartyName = "Someone Else" };
         var t2 = new BankTransaction { ExternalId = "2", Amount = 40m, RemittanceInfo = "Mitgliedsbeitrag", CounterpartyName = "BEISPIEL BERND" };
         var t3 = new BankTransaction { ExternalId = "3", Amount = 25m, RemittanceInfo = "Spende", CounterpartyName = "Unbekannt" };
 
-        var r = PaymentMatcher.Match([t1, t2, t3], [cA, cB], members);
+        var r = PaymentMatcher.Match([t1, t2, t3], new([cA, cB], [anna, bernd]));
 
         Assert.Equal(2, r.Count);
         Assert.Contains(r, x => x.Transaction == t1 && x.Claim == cA && x.Kind == MatchKind.Reference);
@@ -189,7 +188,7 @@ public class FeeLogicTests
         var ca = new FeeClaim { MemberId = a.Id, Amount = 30m, Reference = "MV-2027-0001" };
         var cb = new FeeClaim { MemberId = b.Id, Amount = 30m, Reference = "MV-2027-0002" };
         var t = new BankTransaction { ExternalId = "x", Amount = 30m, CounterpartyName = "Huber" };
-        Assert.Empty(PaymentMatcher.Match([t], [ca, cb], new Dictionary<Guid, Member> { [a.Id] = a, [b.Id] = b }));
+        Assert.Empty(PaymentMatcher.Match([t], new([ca, cb], [a, b])));
     }
 
     [Theory]

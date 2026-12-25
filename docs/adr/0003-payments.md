@@ -23,3 +23,12 @@ Status: accepted (2026-12-07)
 - The category "Umbuchung" takes a line out of the statement. An expense above the approval threshold that gets or loses it becomes a draft again and needs the approval of a person other than the one who changed the category (`CashEntry.CategoryChangedBy`).
 - Amounts have at most two decimals and are at most 9,999,999.99; years are between 1900 and 2200.
 - CAMT.053 files: at most 20 MB and 10,000 entries, no document type declaration. CSV files: at most 5 MB, 10,000 rows and 500 columns. Transaction ids above 200 characters are replaced by their hash.
+
+## Addendum: corrections and safer matching (2026-12-25)
+
+- Matching looks at all claims, members and recorded transfers, not only at open claims: a paid claim or a second member of the same name is a reason to leave the credit in the queue. The reason is computed when the queue is shown and not stored.
+- **Corrections never delete.** Taking back an assignment, marking a credit as "no fee" and taking that back each add a `PaymentCorrection`; a voided cash line has the status `Voided` and a voided `FeePayment` keeps `VoidedAt`, `VoidedBy` and `VoidReason`. A voided state was chosen over a counter-entry: the statement would otherwise show income and expense that never existed. `CashEntry.PreviousCategory` holds the category to restore.
+- Approvals for a voiding are `ExpenseApproval` rows with a negative round, so they never mix with those of the expense.
+- **CAMT ids:** without a reference of the bank, the id is the end-to-end id of the payer together with day and amount, because a standing order may repeat it. Lines stored under the former id are still recognised if day and amount agree.
+- The same booking has different ids in CSV and CAMT. Lines that look like stored ones (day, amount, other party) are therefore reported, and nothing is stored until a person decides.
+- Lines imported before a main account existed are not booked afterwards.

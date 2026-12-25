@@ -63,7 +63,7 @@ builder.Services.AddScoped<ResolutionService>().AddScoped<DirectResolutionServic
 builder.Services.AddScoped<GovernanceService>();
 builder.Services.AddScoped<AssemblyInvitationService>();
 builder.Services.AddScoped<FeeService>().AddFeePeople();
-builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>().AddScoped<ExpenseApprovalService>();
+builder.Services.AddScoped<CashService>().AddScoped<ReceiptLinkService>().AddScoped<ExpenseApprovalService>().AddScoped<EntryVoidService>().AddScoped<PaymentCorrectionService>();
 builder.Services.AddScoped<YearEndService>().AddScoped<AuditService>();
 builder.Services.AddScoped<InventoryService>().AddInventoryEditing();
 builder.Services.AddScoped<FeeNotifier>();
@@ -247,24 +247,21 @@ fees.MapGet("/claims/{id:guid}/qr.png", async (Guid id, VereinsDb db, IOptions<C
     var payload = EpcQr.Payload(club.Value.Name, club.Value.Iban, club.Value.Bic, c.Outstanding, $"Mitgliedsbeitrag {c.Year} {c.Reference}");
     return Results.File(EpcQr.Png(payload), "image/png");
 });
-fees.MapPost("/bank-import/camt053", async (IFormFile file, FeeService s, YearEndService y, CancellationToken ct) =>
+fees.MapPost("/bank-import/camt053", async (IFormFile file, SimilarLines? similar, FeeService s, YearEndService y, CancellationToken ct) =>
 {
     using var stream = new MemoryStream();
     await file.CopyToAsync(stream, ct);
     stream.Position = 0;
-    var result = await s.ImportAsync(Camt053.Parse(stream), ct);
+    var result = await s.ImportAsync(Camt053.Parse(stream), similar, ct);
+    if (result.Similar.Count > 0) return result;
     stream.Position = 0;
     await y.RecordStatementBalancesAsync(Camt053.ParseClosingBalances(stream), ct);
     return result;
 }).DisableAntiforgery().WithMetadata(RequestLimits.File(Camt053.MaxBytes));
-fees.MapGet("/bank-transactions/unmatched", async (VereinsDb db, CancellationToken ct) =>
-    await db.BankTransactions.Where(BankCredits.Unassigned).OrderBy(t => t.BookingDate).ToListAsync(ct));
+fees.MapGet("/bank-transactions/unmatched", (FeeService s, CancellationToken ct) => s.WaitingAsync(ct));
 fees.MapPost("/bank-transactions/{id:guid}/assign", async (Guid id, AssignInput input, FeeService s, CancellationToken ct) =>
-{
-    await s.AssignAsync(id, input.ClaimId, ct);
-    return Results.NoContent();
-});
-api.MapPaymentEndpoints().MapFeePeople();
+    new { note = await s.AssignAsync(id, input.ClaimId, input.Overpaid, ct) });
+api.MapPaymentEndpoints().MapPaymentCorrections().MapFeePeople();
 
 // Receipts
 var receipts = api.MapGroup("/receipts").RequireAuthorization(Policies.Finance);
@@ -296,6 +293,7 @@ cashRead.MapGet("/accounts", async (HttpContext http, VereinsDb db, Cancellation
     return await db.CashAccounts.Where(a => max == null || a.OpeningDate.Year <= max).OrderBy(a => a.Name).ToListAsync(ct);
 }).FiscalYear(FiscalYearFrom.AnyTerm);
 cash.MapPost("/accounts", async (CashAccount input, CashService s, CancellationToken ct) => await s.AddAccountAsync(input, ct));
+cash.MapPost("/accounts/{id:guid}/main-bank", (Guid id, CashService s, CancellationToken ct) => s.SetMainBankAsync(id, ct));
 cashRead.MapGet("/entries", async (VereinsDb db, int year, CancellationToken ct) =>
     await db.CashEntries.Where(e => e.Date.Year == year).OrderBy(e => e.Date).ToListAsync(ct)).FiscalYear(FiscalYearFrom.Query);
 cash.MapPost("/entries", async (EntryInput input, ReceiptLinkService s, CancellationToken ct) => await s.AddEntryAsync(input, ct));
@@ -307,7 +305,7 @@ cashRead.MapGet("/years/{year:int}/export.csv", async (int year, CashService s, 
 cash.MapPost("/years/{year:int}/close", async (int year, CashService s, CancellationToken ct) => await s.CloseAsync(year, ct))
     .RequireAuthorization(Policies.Praesidium);
 api.MapCashAudit().MapAuditors().MapOffices().MapHandover();
-api.MapReceiptLinks().MapExpenseApprovals();
+api.MapReceiptLinks().MapExpenseApprovals().MapEntryVoids();
 
 // Inventory
 var inventory = api.MapGroup("/inventory").RequireAuthorization(Policies.Praesidium);
@@ -374,7 +372,7 @@ public sealed record ResolutionRef(Guid ResolutionId);
 /// <param name="Ground">Why the club ends the membership; mandatory for arrears and expulsion.</param>
 public sealed record ExitInput(ExitReason Reason, DateOnly Date, Guid? ResolutionId, string? Ground = null);
 public sealed record FeeRunInput(DateOnly DueDate);
-public sealed record AssignInput(Guid ClaimId);
+public sealed record AssignInput(Guid ClaimId, bool Overpaid = false);
 public sealed record MotionInput(Guid? MemberId, string Title, string Text);
 public sealed record CloseMeetingInput(string Minutes);
 public sealed record CategorizeInput(string Category, Guid? ReceiptId);

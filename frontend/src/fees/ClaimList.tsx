@@ -1,11 +1,12 @@
 import { Fragment, useState } from 'react'
 import { api, date, eur, openFile, today } from '../api'
 import PaymentForm from '../components/PaymentForm'
+import ClaimPayments from './ClaimPayments'
 import { ResolutionSelect } from '../privacy/shared'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 export type Claim = { id: string; memberId: string; year: number; category: string; amount: number; paidAmount: number; dueDate: string; reference: string; status: string; dunningLevel: number; notifiedOn: string | null; notifiedByLetter: boolean }
-type Form = 'pay' | 'pause' | 'writeOff'
+type Form = 'pay' | 'payments' | 'pause' | 'writeOff'
 type Pause = { id: string; startsOn: string; until: string | null; reason: string; startedBy: string }
 export type FeePerson = { memberId: string; number: number | null; name: string; withoutEmail: boolean; pause: Pause | null; left: boolean; leftOn: string | null }
 
@@ -30,6 +31,7 @@ export default function ClaimList({ year, claims, people, writeOffs, praesidium,
           // On a phone the actions get a line of their own below the claim.
           const actions = <>
             <button className="link" onClick={() => openFile(`/api/fees/claims/${c.id}/notice.pdf`)}>PDF</button>
+            <button className="link" onClick={() => toggle(c.id, 'payments')}>Zahlungen</button>
             {c.status === 'Open' && <>
               <button className="link" onClick={() => toggle(c.id, 'pay')}>Zahlung erfassen</button>
               {!person?.left && <button className="link" onClick={() => toggle(c.id, 'pause')}>{pause ? 'Mahnpause beenden' : 'Mahnpause'}</button>}
@@ -52,6 +54,7 @@ export default function ClaimList({ year, claims, people, writeOffs, praesidium,
               <tr className="only-sm"><td colSpan={3} className="wrap">{actions}</td></tr>
               {open?.id === c.id && <tr><td colSpan={4} className="wrap">
                 {open.form === 'pay' && <PaymentForm claim={c} writtenOff={c.status === 'Cancelled'} onCancel={() => setOpen(null)} onDone={done} />}
+                {open.form === 'payments' && <ClaimPayments claimId={c.id} onChanged={onChanged} onClose={() => setOpen(null)} />}
                 {open.form === 'pause' && <PauseForm memberId={c.memberId} name={person?.name ?? ''} pause={pause ?? null} onCancel={() => setOpen(null)} onDone={done} />}
                 {open.form === 'writeOff' && <WriteOffForm claim={c} name={person?.name ?? ''} onCancel={() => setOpen(null)} onDone={done} />}
               </td></tr>}

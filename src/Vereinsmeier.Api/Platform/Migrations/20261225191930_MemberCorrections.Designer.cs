@@ -13,7 +13,7 @@ using Vereinsmeier.Api.Platform;
 namespace Vereinsmeier.Api.Platform.Migrations
 {
     [DbContext(typeof(VereinsDb))]
-    [Migration("20261225164122_MemberCorrections")]
+    [Migration("20261225191930_MemberCorrections")]
     partial class MemberCorrections
     {
         /// <inheritdoc />
@@ -1105,6 +1105,10 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("fee_claim_id");
 
+                    b.Property<string>("PreviousCategory")
+                        .HasColumnType("text")
+                        .HasColumnName("previous_category");
+
                     b.Property<Guid?>("ReceiptId")
                         .HasColumnType("uuid")
                         .HasColumnName("receipt_id");
@@ -1122,6 +1126,34 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("text");
+
+                    b.Property<string>("VoidReason")
+                        .HasColumnType("text")
+                        .HasColumnName("void_reason");
+
+                    b.Property<int>("VoidRound")
+                        .HasColumnType("integer")
+                        .HasColumnName("void_round");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.Property<string>("VoidedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("voided_by");
+
+                    b.Property<string>("VoidedByAccount")
+                        .HasColumnType("text")
+                        .HasColumnName("voided_by_account");
+
+                    b.Property<string>("VoidedByFunction")
+                        .HasColumnType("text")
+                        .HasColumnName("voided_by_function");
+
+                    b.Property<Guid?>("VoidedByMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voided_by_member_id");
 
                     b.HasKey("Id")
                         .HasName("pk_cash_entries");
@@ -1832,6 +1864,18 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("recorded_by");
 
+                    b.Property<string>("VoidReason")
+                        .HasColumnType("text")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.Property<string>("VoidedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("voided_by");
+
                     b.HasKey("Id")
                         .HasName("pk_fee_payments");
 
@@ -1889,6 +1933,61 @@ namespace Vereinsmeier.Api.Platform.Migrations
                         .HasDatabaseName("ix_fee_reminders_claim_id");
 
                     b.ToTable("fee_reminders", (string)null);
+                });
+
+            modelBuilder.Entity("Vereinsmeier.Api.Fees.PaymentCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("BankTransactionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_transaction_id");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("by");
+
+                    b.Property<string>("Category")
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<Guid?>("ClaimId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payment_corrections");
+
+                    b.HasIndex("BankTransactionId")
+                        .HasDatabaseName("ix_payment_corrections_bank_transaction_id");
+
+                    b.HasIndex("ClaimId")
+                        .HasDatabaseName("ix_payment_corrections_claim_id");
+
+                    b.ToTable("payment_corrections", (string)null);
                 });
 
             modelBuilder.Entity("Vereinsmeier.Api.Governance.AssemblyInvitation", b =>

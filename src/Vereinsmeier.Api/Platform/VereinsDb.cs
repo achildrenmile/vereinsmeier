@@ -25,6 +25,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<FeeClaim> FeeClaims => Set<FeeClaim>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<FeePayment> FeePayments => Set<FeePayment>();
+    public DbSet<PaymentCorrection> PaymentCorrections => Set<PaymentCorrection>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<CashAccount> CashAccounts => Set<CashAccount>();
     public DbSet<CashEntry> CashEntries => Set<CashEntry>();
@@ -168,6 +169,13 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.HasIndex(p => p.BankTransactionId).IsUnique();
             e.Property(p => p.Kind).HasConversion<string>();
             e.Property(p => p.Amount).HasPrecision(10, 2);
+        });
+        b.Entity<PaymentCorrection>(e =>
+        {
+            e.HasIndex(c => c.BankTransactionId);
+            e.HasIndex(c => c.ClaimId);
+            e.Property(c => c.Kind).HasConversion<string>();
+            e.Property(c => c.Amount).HasPrecision(12, 2);
         });
         b.Entity<Receipt>(e =>
         {

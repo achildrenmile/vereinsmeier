@@ -4,11 +4,15 @@ using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Documents;
 using Vereinsmeier.Api.Governance;
 using Vereinsmeier.Api.Inventory;
+using Vereinsmeier.Api.Members;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
 
 public sealed record NotifyResult(int Sent, int Failed, int WithoutEmail);
+
+/// <summary>An open claim, or a loan, whose latest mail could not be made or handed over.</summary>
+public sealed record MailFailureDto(string Name, string? Reference, string Reason, DateTimeOffset At);
 
 /// <summary>Sends fee notices, reminders and loan reminders. Every mail is logged in SentMails.</summary>
 public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOptions> club, TimeProvider clock, ILogger<FeeNotifier> log)
@@ -19,7 +23,9 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
     /// <summary>Notices for all open claims of the year that have not been sent yet.</summary>
     public async Task<NotifyResult> SendNoticesAsync(int year, CancellationToken ct = default)
     {
-        var claims = await db.FeeClaims.Where(c => c.Year == year && c.Status == ClaimStatus.Open && c.NotifiedOn == null).ToListAsync(ct);
+        // As for letters and reminders: nothing goes to people who have left.
+        var claims = await db.FeeClaims.Where(c => c.Year == year && c.Status == ClaimStatus.Open && c.NotifiedOn == null
+            && !db.Members.Any(m => m.Id == c.MemberId && m.Status == MemberStatus.Left)).ToListAsync(ct);
         int sent = 0, failed = 0, noMail = 0;
         foreach (var c in claims)
         {
@@ -58,8 +64,8 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
                 ["gegenstand"] = item.Name, ["inventarnummer"] = item.Label,
                 ["ausgeliehen"] = loan.LentOn.ToString("dd.MM.yyyy", De), ["rueckgabe"] = loan.DueOn.ToString("dd.MM.yyyy", De),
             };
-            var ok = await LoggedAsync(member.Email, MailTemplate.Render(t.LoanReminderSubject, values), MailTemplate.Render(t.LoanReminderBody, values),
-                null, "loan-reminder", loan.Id, ct);
+            var ok = await LoggedAsync(member.Email, () => (MailTemplate.Render(t.LoanReminderSubject, values), MailTemplate.Render(t.LoanReminderBody, values), null),
+                $"Rückgabe: {item.Name}", "loan-reminder", loan.Id, ct);
             if (ok) { sent++; loan.LastReminderOn = today; } else failed++;
         }
         await db.SaveChangesAsync(ct);
@@ -70,6 +76,11 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
     {
         var member = await db.Members.FindAsync([c.MemberId], ct);
         if (member is null || string.IsNullOrWhiteSpace(member.Email)) return null;
+        return await LoggedAsync(member.Email, () => Compose(c, member, level), $"{level?.Label ?? "Mitgliedsbeitrag"} {c.Reference}", level is null ? "fee-notice" : $"dunning-{level.Level}", c.Id, ct);
+    }
+
+    private (string Subject, string Body, (string Name, byte[] Pdf)? Attachment) Compose(FeeClaim c, Member member, DunningLevelOption? level)
+    {
         var pdf = FeeNoticePdf.Render(club.Value, member, c, Today, level);
         var t = club.Value.MailTemplates;
         var values = new Dictionary<string, string>
@@ -79,17 +90,20 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
             ["faellig"] = c.DueDate.ToString("dd.MM.yyyy", De), ["iban"] = FeeNoticePdf.FormatIban(club.Value.Iban),
             ["verwendungszweck"] = c.Reference, ["stufe"] = level?.Label ?? "",
         };
-        var subject = MailTemplate.Render(level is null ? t.FeeNoticeSubject : t.DunningSubject, values);
-        var body = MailTemplate.Render(level is null ? t.FeeNoticeBody : string.IsNullOrWhiteSpace(level.Text) ? t.DunningBody : level.Text, values);
         var file = level is null ? $"Beitrag-{c.Year}-{c.Reference}.pdf" : $"Erinnerung-{c.Year}-{c.Reference}.pdf";
-        return await LoggedAsync(member.Email, subject, body, (file, pdf), level is null ? "fee-notice" : $"dunning-{level.Level}", c.Id, ct);
+        return (MailTemplate.Render(level is null ? t.FeeNoticeSubject : t.DunningSubject, values),
+            MailTemplate.Render(level is null ? t.FeeNoticeBody : string.IsNullOrWhiteSpace(level.Text) ? t.DunningBody : level.Text, values), (file, pdf));
     }
 
-    private async Task<bool> LoggedAsync(string to, string subject, string body, (string Name, byte[] Pdf)? attachment, string kind, Guid related, CancellationToken ct)
+    /// <summary>One mail that cannot be made or handed over is logged with its reason and never stops the others.</summary>
+    /// <param name="about">Subject in the log if the mail could not even be made.</param>
+    private async Task<bool> LoggedAsync(string to, Func<(string Subject, string Body, (string Name, byte[] Pdf)? Attachment)> compose, string about, string kind, Guid related, CancellationToken ct)
     {
-        var entry = new SentMail { At = clock.GetUtcNow(), To = to, Subject = subject, Kind = kind, RelatedId = related };
+        var entry = new SentMail { At = clock.GetUtcNow(), To = to, Subject = about, Kind = kind, RelatedId = related };
         try
         {
+            var (subject, body, attachment) = compose();
+            entry.Subject = subject;
             await mail.SendAsync(to, subject, body,
                 attachment is { } a ? [(a.Name, a.Pdf, "application/pdf")] : null, ct: ct);
         }
@@ -100,6 +114,23 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         }
         db.SentMails.Add(entry);
         return entry.Error is null;
+    }
+
+    /// <summary>What the Kassier has to know: open claims and loans whose latest mail failed.</summary>
+    public async Task<List<MailFailureDto>> FailuresAsync(CancellationToken ct = default)
+    {
+        var mails = await db.SentMails.AsNoTracking().Where(s => s.RelatedId != null && (s.Kind == "fee-notice" || s.Kind.StartsWith("dunning-") || s.Kind == "loan-reminder")
+            && (db.FeeClaims.Any(c => c.Id == s.RelatedId && c.Status == ClaimStatus.Open) || db.Loans.Any(l => l.Id == s.RelatedId && l.ReturnedOn == null)))
+            .Select(s => new { s.Id, Related = s.RelatedId!.Value, s.Error, s.At }).ToListAsync(ct);
+        var failed = mails.GroupBy(s => s.Related).Select(g => g.MaxBy(s => s.Id)!).Where(s => s.Error is not null).ToDictionary(s => s.Related);
+        if (failed.Count == 0) return [];
+        var ids = failed.Keys.ToList();
+        var claims = await (from c in db.FeeClaims.AsNoTracking() join m in db.Members.AsNoTracking() on c.MemberId equals m.Id where ids.Contains(c.Id) && m.Status != MemberStatus.Left
+            select new { c.Id, m.FirstName, m.LastName, About = c.Reference }).ToListAsync(ct);
+        var loans = await (from l in db.Loans.AsNoTracking() join m in db.Members.AsNoTracking() on l.MemberId equals m.Id join i in db.InventoryItems.AsNoTracking() on l.ItemId equals i.Id where ids.Contains(l.Id)
+            select new { l.Id, m.FirstName, m.LastName, About = i.Name }).ToListAsync(ct);
+        return claims.Concat(loans).OrderBy(x => x.LastName).ThenBy(x => x.FirstName)
+            .Select(x => new MailFailureDto($"{x.FirstName} {x.LastName}".Trim(), x.About, failed[x.Id].Error!, failed[x.Id].At)).ToList();
     }
 }
 

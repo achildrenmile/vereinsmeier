@@ -47,7 +47,7 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
     /// <summary>Per year what still has to be sent. No reminder goes out for these claims and no period runs (UC-F-03).</summary>
     public async Task<List<UnsentNoticesDto>> UnsentAsync(CancellationToken ct = default) =>
         (await (from c in db.FeeClaims.AsNoTracking() join m in db.Members.AsNoTracking() on c.MemberId equals m.Id
-            where c.Status == ClaimStatus.Open && c.NotifiedOn == null && c.Amount > c.PaidAmount select new { c, Letter = m.Email.Trim() == "" }).ToListAsync(ct))
+            where c.Status == ClaimStatus.Open && m.Status != MemberStatus.Left && c.NotifiedOn == null && c.Amount > c.PaidAmount select new { c, Letter = m.Email.Trim() == "" }).ToListAsync(ct))
         .GroupBy(x => x.c.Year).OrderBy(g => g.Key).Select(g => new UnsentNoticesDto(g.Key, g.Count(x => !x.Letter), g.Count(x => x.Letter), g.Sum(x => x.c.Outstanding))).ToList();
 
     /// <summary>The letters of everybody with an open claim and no e-mail address, as one PDF to print (UC-F-01).</summary>
@@ -97,6 +97,7 @@ public static class FeePeopleEndpoints
     {
         var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
         fees.MapGet("/people", (int year, FeePeopleService s, CancellationToken ct) => s.ForYearAsync(year, ct));
+        fees.MapGet("/mail-failures", (FeeNotifier n, CancellationToken ct) => n.FailuresAsync(ct));
         fees.MapGet("/unsent-notices", (FeePeopleService s, CancellationToken ct) => s.UnsentAsync(ct));
         fees.MapGet("/termination-suggestions", (FeePeopleService s, CancellationToken ct) => s.TerminationSuggestionsAsync(ct));
         fees.MapGet("/runs/{year:int}/letters.pdf", async (int year, FeePeopleService s, CancellationToken ct) =>

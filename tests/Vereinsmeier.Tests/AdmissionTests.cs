@@ -68,13 +68,12 @@ public class AdmissionRuleTests
         // Worst case: with the prefix "A" the normalised application reference contains the member reference.
         var claim = new FeeClaim { MemberId = m.Id, Amount = 30m, Reference = "A-2026-0042" };
         BankTransaction Tx(string text) => new() { Amount = 30m, CounterpartyName = "Musterfrau", RemittanceInfo = text };
-        var members = new Dictionary<Guid, Member> { [m.Id] = m };
 
-        Assert.Single(PaymentMatcher.Match([Tx("A-2026-0042")], [claim], members, ["A-A-2026-0042"]));
-        Assert.Empty(PaymentMatcher.Match([Tx("A-A-2026-0042")], [claim], members, ["A-A-2026-0042"]));
+        Assert.Single(PaymentMatcher.Match([Tx("A-2026-0042")], new([claim], [m], ["A-A-2026-0042"])));
+        Assert.Empty(PaymentMatcher.Match([Tx("A-A-2026-0042")], new([claim], [m], ["A-A-2026-0042"])));
         var used = Tx("A-2026-0042");
         used.MatchedApplicationId = Guid.NewGuid();
-        Assert.Empty(PaymentMatcher.Match([used], [claim], members));
+        Assert.Empty(PaymentMatcher.Match([used], new([claim], [m])));
     }
 
     [Theory]
@@ -202,7 +201,13 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             ExternalId = Guid.NewGuid().ToString("N"), BookingDate = on ?? DateOnly.FromDateTime(c.Clock.Now.Date), Amount = amount,
             CounterpartyName = name, CounterpartyIban = "AT611904300234573201", RemittanceInfo = text,
         };
-        await c.Fees.ImportAsync([t]);
+        // Equal credits are different payments here. Without a main account a line can only be one from an older import.
+        if (await c.Db.CashAccounts.AnyAsync(a => a.IsMainBank)) await c.Fees.ImportAsync([t], SimilarLines.Import);
+        else
+        {
+            c.Db.BankTransactions.Add(t);
+            await c.Db.SaveChangesAsync();
+        }
         c.Db.ChangeTracker.Clear();
         return t.Id;
     }

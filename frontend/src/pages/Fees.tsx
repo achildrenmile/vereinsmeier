@@ -5,13 +5,14 @@ import ClaimList, { useFeePeople, type Claim, type WriteOff } from '../fees/Clai
 import ReminderLetters from '../fees/ReminderLetters'
 import { Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import CsvImport from '../components/CsvImport'
+import BankQueue, { type ManualPayment, type NoFeeLine, type WaitingCredit } from '../fees/BankQueue'
+import ImportSummary, { type ImportResult } from '../fees/ImportSummary'
 
 type PreviewLine = { memberId: string; memberNumber: number; name: string; category: string; amount: number; reference: string; categoryLabel: string; withoutEmail: boolean }
 type Suggestion = { claimId: string; memberId: string; number: number | null; name: string; reference: string; outstanding: number; dueDate: string }
 export type UnsentNotices = { year: number; mails: number; letters: number; outstanding: number }
-type Notices = { exempt: string[]; warnings: string[] }
-type ManualPayment = { id: string; claimId: string; paymentDate: string; amount: number }
-type Tx = { id: string; bookingDate: string; amount: number; counterpartyName: string | null; remittanceInfo: string | null }
+type Notices = { exempt: string[]; warnings: string[]; problems: string[] }
+type MailFailure = { name: string; reference: string | null; reason: string; at: string }
 
 export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [params] = useSearchParams()
@@ -19,7 +20,11 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [due, setDue] = useState('')
   const [preview, setPreview] = useState<PreviewLine[] | null>(null)
   const [claims, error, reload] = useLoad(() => api.get<Claim[]>(`/api/fees/claims?year=${year}`), [year])
-  const [unmatched, , reloadTx] = useLoad(() => api.get<Tx[]>('/api/fees/bank-transactions/unmatched'))
+  const [unmatched, , reloadTx] = useLoad(() => api.get<WaitingCredit[]>('/api/fees/bank-transactions/unmatched'))
+  const [noFee, , reloadNoFee] = useLoad(() => api.get<NoFeeLine[]>('/api/fees/bank-transactions/no-fee'))
+  const [accounts] = useLoad(() => api.get<{ isMainBank: boolean }[]>('/api/cash/accounts'))
+  const [failures, , reloadFailures] = useLoad(() => api.get<MailFailure[]>('/api/fees/mail-failures'))
+  const [camt, setCamt] = useState<{ file: File; result: ImportResult } | null>(null)
   const [unlinked, , reloadUnlinked] = useLoad(() => api.get<ManualPayment[]>('/api/fees/payments/unlinked'))
   const [suggestions, , reloadSuggestions] = useLoad(() => api.get<Suggestion[]>('/api/fees/termination-suggestions'))
   const [writeOffs, writeOffError, reloadWriteOffs] = useLoad(() => api.get<WriteOff[]>('/api/fees/write-offs'))
@@ -31,11 +36,20 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
   const [toSending, setToSending] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [people, peopleError, reloadPeople] = useFeePeople(year)
-  const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices(); reloadUnsent(); reloadSuggestions() })
+  const [run, actionError, busy] = useAction(() => { reload(); reloadPeople(); reloadTx(); reloadNotices(); reloadUnsent(); reloadSuggestions(); reloadFailures() })
+  const paymentsChanged = () => { reload(); reloadTx(); reloadNoFee(); reloadUnlinked(); reloadWriteOffs(); reloadSuggestions(); reloadUnsent() }
+  const [runImport, importError, importing] = useAction(() => { reloadPeople() })
+  const importCamt = (file: File, similar?: 'Skip' | 'Import') => runImport(async () => {
+    const fd = new FormData(); fd.append('file', file)
+    setCamt(null)
+    setCamt({ file, result: await api.post<ImportResult>(`/api/fees/bank-import/camt053${similar ? `?similar=${similar}` : ''}`, fd) })
+    paymentsChanged()
+  })
   const open = (claims ?? []).filter(c => c.status === 'Open')
-  const toPrint = (people ?? []).filter(p => p.withoutEmail && open.some(c => c.memberId === p.memberId))
+  const toPrint = (people ?? []).filter(p => p.withoutEmail && !p.left && open.some(c => c.memberId === p.memberId))
   const unmarked = open.filter(c => !c.notifiedOn && toPrint.some(p => p.memberId === c.memberId))
-  const toMail = open.filter(c => !c.notifiedOn && !toPrint.some(p => p.memberId === c.memberId))
+  const toMail = open.filter(c => !c.notifiedOn && !people?.some(p => p.memberId === c.memberId && p.left) && !toPrint.some(p => p.memberId === c.memberId))
+  const noMainBank = accounts != null && !accounts.some(a => a.isMainBank)
   const otherYears = (unsent ?? []).filter(u => u.year !== year)
   useEffect(() => {
     if (!toSending || !sendBox.current) return
@@ -51,6 +65,7 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
           <Field label="Zahlungsziel"><input type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>
           <button className="secondary" disabled={!due || busy} onClick={() => run(async () => setPreview(await api.get<PreviewLine[]>(`/api/fees/runs/${year}/preview?dueDate=${due}`)))}>Vorschau</button>
         </div>
+        {notices?.problems.map(p => <p key={p} className="error">{p}</p>)}
         {notices?.warnings.map(w => <p key={w} className="warning">{w} Das Präsidium legt sie beim Mitglied unter „Haushalt“ fest.</p>)}
         {notices != null && notices.exempt.length > 0 && <p className="muted">Laut Mitgliedsart beitragsfrei: {notices.exempt.join(', ')}.</p>}
         {preview && <>
@@ -84,6 +99,11 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
             }
           })}>Briefe als PDF ({toPrint.length})</button>
         </>}
+        {failures != null && failures.length > 0 && <details className="warning">
+          <summary>{failures.length === 1 ? 'Eine E-Mail konnte' : `${failures.length} E-Mails konnten`} nicht verschickt werden</summary>
+          <ul>{failures.map(f => <li key={f.name + f.reference}>{f.name} ({f.reference}), {date(f.at)}: {f.reason}</li>)}</ul>
+          <p>Vorschreibungen schickst du nach der Korrektur noch einmal ab. Erinnerungen versucht die App jeden Tag von selbst wieder.</p>
+        </details>}
         {otherYears.map(u => <p key={u.year} className="warning">Auch für {u.year} {u.mails + u.letters === 1 ? 'ist eine Vorschreibung' : `sind ${u.mails + u.letters} Vorschreibungen`} nicht versendet. <button className="link" onClick={() => { setYear(u.year); setPreview(null) }}>{u.year} anzeigen</button></p>)}
         {msg && <p className="ok">{msg}</p>}
         <ErrorBox error={actionError ?? error} />
@@ -92,25 +112,22 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
       <ReminderLetters onChanged={() => { reload(); reloadSuggestions() }} />
 
       <Card title="Kontoauszug importieren (CAMT.053)">
-        <input type="file" accept=".xml" onChange={e => {
+        {noMainBank && <p className="warning">Es gibt noch kein Hauptkonto, deshalb lässt sich nichts einlesen. Lege es zuerst bei <Link to="/kassa">Kassa</Link> an oder fest.</p>}
+        <input type="file" disabled={importing || noMainBank} accept=".xml" onChange={e => {
           const file = e.target.files?.[0]
           if (!file) return
-          const fd = new FormData(); fd.append('file', file)
-          run(async () => {
-            const r = await api.post<{ read: number; new: number; duplicates: number; matched: number; unmatched: number }>('/api/fees/bank-import/camt053', fd)
-            setMsg(`${r.read} Buchungen gelesen, ${r.new} neu, ${r.duplicates} schon bekannt, ${r.matched} Beiträge zugeordnet, ${r.unmatched} Gutschriften noch ohne Zuordnung (siehe unten).`)
-          })
+          void importCamt(file)
           e.target.value = ''
         }} />
+        {camt && <ImportSummary result={camt.result} busy={importing} onDecide={similar => importCamt(camt.file, similar)} onChanged={paymentsChanged} />}
+        <ErrorBox error={importError} />
       </Card>
 
       <Card title="Kontoauszug importieren (CSV)">
-        <CsvImport onDone={() => { reload(); reloadTx() }} />
+        <CsvImport onDone={paymentsChanged} />
       </Card>
 
-      {(unmatched ?? []).length > 0 && <Card title="Gutschriften ohne Zuordnung">
-        <table><tbody>{unmatched!.map(t => <TxRow key={t.id} t={t} claims={open} writeOffs={writeOffs ?? []} payments={(unlinked ?? []).filter(p => p.amount === t.amount)} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={() => { reload(); reloadTx(); reloadUnlinked(); reloadWriteOffs() }} />)}</tbody></table>
-      </Card>}
+      <BankQueue credits={unmatched ?? []} noFee={noFee ?? []} claims={open} writeOffs={writeOffs ?? []} payments={unlinked ?? []} refOf={id => claims?.find(c => c.id === id)?.reference ?? ''} onDone={paymentsChanged} />
 
       {(suggestions ?? []).length > 0 && <Card title="Vorschlag: Beendigung wegen Beitragsrückstand">
         <p className="muted">Nur ein Vorschlag. Beendet wird erst mit einem Beschluss aus einer Präsidiumssitzung, unter „Mitglieder“.</p>
@@ -121,7 +138,7 @@ export default function Fees({ praesidium }: { praesidium: boolean }) {
       </Card>}
 
       <ErrorBox error={peopleError ?? writeOffError} />
-      <ClaimList year={year} claims={claims ?? []} people={people ?? []} writeOffs={writeOffs ?? []} praesidium={praesidium} onChanged={() => { reload(); reloadWriteOffs(); reloadPeople(); reloadUnlinked(); reloadSuggestions() }} />
+      <ClaimList year={year} claims={claims ?? []} people={people ?? []} writeOffs={writeOffs ?? []} praesidium={praesidium} onChanged={() => { paymentsChanged(); reloadPeople() }} />
     </>
   )
 }
@@ -137,39 +154,5 @@ function PreviewTable({ lines }: { lines: PreviewLine[] }) {
       <tbody>{[...groups].map(([label, g]) => <tr key={label}><td className="wrap">{label}</td><td>{g.length}</td><td>{eur(g.reduce((s, l) => s + l.amount, 0))}</td></tr>)}</tbody>
     </table>
     {letters.length > 0 && <p className="warning">Ohne E-Mail-Adresse, bekommen einen Brief: {letters.map(l => `${l.name} (Nr. ${l.memberNumber})`).join(', ')}. Das PDF zum Ausdrucken gibt es nach dem Anlegen der Beiträge.</p>}
-  </>
-}
-
-/** Same idea as the matching on the server: only letters and digits count. */
-const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
-
-function TxRow({ t, claims, writeOffs, payments, refOf, onDone }: { t: Tx; claims: Claim[]; writeOffs: WriteOff[]; payments: ManualPayment[]; refOf: (claimId: string) => string; onDone: () => void }) {
-  const [claimId, setClaimId] = useState('')
-  const late = writeOffs.find(w => plain(t.remittanceInfo ?? '').includes(plain(w.reference)))
-  const [run, error, busy] = useAction(onDone)
-  const actions = <>
-    <select value={claimId} onChange={e => setClaimId(e.target.value)}><option value="">Beitrag wählen …</option>
-      {claims.map(c => <option key={c.id} value={c.id}>{c.reference} ({eur(c.amount - c.paidAmount)})</option>)}
-      {payments.length > 0 && <optgroup label="Bereits erfasste Überweisung">
-        {payments.map(p => <option key={p.id} value={'p:' + p.id}>{refOf(p.claimId) || 'Beitrag'} vom {date(p.paymentDate)} ({eur(p.amount)})</option>)}
-      </optgroup>}
-      {writeOffs.length > 0 && <optgroup label="Abgeschriebener Beitrag">
-        {writeOffs.map(w => <option key={w.claimId} value={'w:' + w.claimId}>{w.reference} {w.name} (abgeschrieben {eur(w.amount)})</option>)}
-      </optgroup>}</select>
-    <button className="secondary" disabled={!claimId || busy} onClick={() => run(() => claimId.startsWith('p:')
-      ? api.post(`/api/fees/bank-transactions/${t.id}/link-payment`, { paymentId: claimId.slice(2) })
-      : claimId.startsWith('w:') ? api.post(`/api/fees/bank-transactions/${t.id}/assign-written-off`, { claimId: claimId.slice(2) })
-      : api.post(`/api/fees/bank-transactions/${t.id}/assign`, { claimId }))}>Zuordnen</button>
-    <ErrorBox error={error} />
-  </>
-  // On a phone the choice gets a line of its own below the credit.
-  return <>
-    <tr>
-      <td><span className="hide-sm">{date(t.bookingDate)}</span><span className="only-sm">{eur(t.amount)}<br /><span className="muted">{date(t.bookingDate)}</span></span></td>
-      <td className="hide-sm">{eur(t.amount)}</td><td className="wrap">{t.counterpartyName}<br /><span className="muted">{t.remittanceInfo}</span>
-        {late && <p className="warning">Der Beitrag {late.reference} ({late.name}) wurde am {date(late.at)} abgeschrieben. Bitte entscheiden, wohin die Zahlung gehört.</p>}</td>
-      <td className="hide-sm">{actions}</td>
-    </tr>
-    <tr className="only-sm"><td colSpan={2} className="wrap">{actions}</td></tr>
   </>
 }

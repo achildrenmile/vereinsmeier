@@ -205,6 +205,8 @@ public static partial class BankDetails
     [GeneratedRegex("^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$")]
     private static partial Regex BicFormat();
 
+    public const string InvalidIban = "Die eingestellte IBAN des Vereins ist ungültig. Vorschreibungen und Erinnerungen können nicht verschickt werden, bis das Präsidium sie unter „Einstellungen“ richtigstellt.";
+
     public static string NormalizeIban(string? iban) => (iban ?? "").Replace(" ", "").ToUpperInvariant();
 
     public static bool IsValidIban(string? iban) => !string.IsNullOrWhiteSpace(iban) && Fees.Iban.IsValid(iban);
@@ -272,6 +274,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         if (row is not null) row.ApplyTo(o = Copy(o));
         return new(o.Name, o.Iban, o.Bic, o.ApprovalThreshold, o.FeeCategories, o.DunningLevels, o.MailTemplates,
             o.Application, o.Course, o.MemberTypes, o.Auditors, o.Offices, o.CircularMail, o.Tasks, StatuteSettings.From(o), o.PraesidiumQuorum, row is not null, row?.UpdatedAt, row?.UpdatedBy, MailTemplate.Placeholders, ClubBranding.Inspect(o),
+            Warnings: BankDetails.IsValidIban(BankDetails.NormalizeIban(o.Iban)) ? null : [BankDetails.InvalidIban],
             DunningSuggestion: row is null ? null : Suggestion(o), OpeningChecks: await OpeningChecks.ListAsync(db, o.Application, ct));
     }
 
@@ -281,15 +284,7 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
         input = input with { FeeCategories = input.FeeCategories ?? [], DunningLevels = input.DunningLevels ?? [], MailTemplates = input.MailTemplates ?? new() };
         var errors = Validate(input);
         var keys = input.FeeCategories.Select(c => c.Key).ToHashSet();
-        var inUse = await db.Members.Where(m => m.Status == MemberStatus.Applied || m.Status == MemberStatus.Active)
-            .Select(m => m.FeeCategory).Distinct().ToListAsync(ct);
-        var missing = inUse.Where(k => !keys.Contains(k)).ToList();
-        if (missing.Count > 0) errors.Add($"Beitragskategorie wird noch von Mitgliedern verwendet: {string.Join(", ", missing)}.");
-        var openApplications = await db.MembershipApplications
-            .Where(a => a.Status == ApplicationStatus.Unconfirmed || a.Status == ApplicationStatus.Applied || a.Status == ApplicationStatus.Accepted)
-            .Select(a => a.FeeCategory).Distinct().ToListAsync(ct);
-        missing = openApplications.Where(k => !keys.Contains(k)).ToList();
-        if (missing.Count > 0) errors.Add($"Beitragskategorie wird noch von offenen Anträgen verwendet: {string.Join(", ", missing)}.");
+        errors.AddRange(await CategoriesInUseAsync(keys, ct));
 
         var row = await db.ClubSettings.SingleOrDefaultAsync(s => s.Id == ClubSettings.SingletonId, ct);
         var application = input.Application is null ? null : Clean(input.Application);
@@ -363,6 +358,22 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
             MailTemplate.Placeholders, ClubBranding.Inspect(o), warnings, Suggestion(o), checks);
     }
 
+    /// <summary>Categories that members or open applications have but that would no longer exist; the next fee run would fail.</summary>
+    private async Task<List<string>> CategoriesInUseAsync(HashSet<string> keys, CancellationToken ct)
+    {
+        var errors = new List<string>();
+        var inUse = await db.Members.Where(m => m.Status == MemberStatus.Applied || m.Status == MemberStatus.Active)
+            .Select(m => m.FeeCategory).Distinct().ToListAsync(ct);
+        var missing = inUse.Where(k => !keys.Contains(k)).ToList();
+        if (missing.Count > 0) errors.Add($"Beitragskategorie wird noch von Mitgliedern verwendet: {string.Join(", ", missing)}.");
+        var openApplications = await db.MembershipApplications
+            .Where(a => a.Status == ApplicationStatus.Unconfirmed || a.Status == ApplicationStatus.Applied || a.Status == ApplicationStatus.Accepted)
+            .Select(a => a.FeeCategory).Distinct().ToListAsync(ct);
+        missing = openApplications.Where(k => !keys.Contains(k)).ToList();
+        if (missing.Count > 0) errors.Add($"Beitragskategorie wird noch von offenen Anträgen verwendet: {string.Join(", ", missing)}.");
+        return errors;
+    }
+
     /// <summary>The default reminder periods, if the saved ones differ and nobody has answered the hint yet. Nothing is taken over without a click.</summary>
     private static List<DunningLevelOption>? Suggestion(ClubOptions o)
     {
@@ -430,6 +441,10 @@ public sealed partial class SettingsService(VereinsDb db, IOptionsSnapshot<ClubO
     {
         var row = await db.ClubSettings.SingleOrDefaultAsync(s => s.Id == ClubSettings.SingletonId, ct);
         if (row is null) return;
+        // As in Program.cs: configured categories replace the defaults.
+        var configured = config.GetSection("Club:FeeCategories") is var section && section.Exists() ? section.Get<List<FeeCategoryOption>>() : null;
+        var inUse = await CategoriesInUseAsync((configured ?? new ClubOptions().FeeCategories).Select(c => c.Key).ToHashSet(), ct);
+        if (inUse.Count > 0) throw new DomainException($"In der Grundeinstellung fehlt etwas, das noch gebraucht wird. {string.Join(" ", inUse)}");
         // Going back to the configuration must not open the form past the checks.
         var before = Copy(club.Value);
         row.ApplyTo(before);

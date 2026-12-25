@@ -21,6 +21,8 @@ public sealed record YearReport(int Year, IReadOnlyList<CategoryLine> Categories
 
 public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider clock, IOptions<ClubOptions> club)
 {
+    internal DateOnly Today => ClubTime.Today(clock);
+
     private async Task EnsureOpenAsync(int year, CancellationToken ct)
     {
         if (await db.FiscalYears.AnyAsync(f => f.Year == year, ct))
@@ -54,6 +56,28 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         if (input.IsMainBank && await db.CashAccounts.AnyAsync(x => x.IsMainBank, ct)) throw new DomainException("Es gibt bereits ein Hauptbankkonto.");
         var a = new CashAccount { Name = input.Name.Trim(), Kind = input.Kind, OpeningBalance = input.OpeningBalance, OpeningDate = input.OpeningDate, IsMainBank = input.IsMainBank };
         db.CashAccounts.Add(a);
+        await db.SaveChangesAsync(ct);
+        return a;
+    }, ct);
+
+    public async Task RequireMainBankAsync(CancellationToken ct = default)
+    {
+        if (!await db.CashAccounts.AnyAsync(a => a.IsMainBank, ct))
+            throw new DomainException("Es gibt noch kein Hauptkonto. Bitte zuerst bei „Kassa“ ein Bankkonto anlegen oder ein bestehendes als Hauptkonto festlegen. Es wurde nichts eingelesen.");
+    }
+
+    /// <summary>Statement imports are booked to this account from now on. Another main account is replaced only while nothing was imported to it.</summary>
+    public Task<CashAccount> SetMainBankAsync(Guid id, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
+    {
+        var a = await db.CashAccounts.FindAsync([id], ct) ?? throw new DomainException("Konto nicht gefunden.");
+        if (a.Kind != AccountKind.Bank) throw new DomainException("Nur ein Bankkonto kann das Hauptkonto sein.");
+        foreach (var other in await db.CashAccounts.Where(x => x.IsMainBank && x.Id != id).ToListAsync(ct))
+        {
+            if (await db.CashEntries.AnyAsync(e => e.AccountId == other.Id && e.BankTransactionId != null, ct) || await db.BankStatementBalances.AnyAsync(b => b.AccountId == other.Id, ct))
+                throw new DomainException($"Auf das Hauptkonto „{other.Name}“ wurden schon Kontoauszüge eingelesen. Es bleibt das Hauptkonto.");
+            other.IsMainBank = false;
+        }
+        a.IsMainBank = true;
         await db.SaveChangesAsync(ct);
         return a;
     }, ct);
@@ -94,8 +118,11 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         await RequireReceiptAsync(receiptId, ct);
         var e = await LockEntryAsync(id, ct);
         await EnsureOpenAsync(e.Date.Year, ct);
+        EntryVoids.RequireNotVoided(e);
         if (e.Category != category)
         {
+            if (e.FeeClaimId is not null || e.ApplicationId is not null)
+                throw new DomainException("Diese Buchung gehört zu einem Beitrag oder Antrag. Hebe zuerst bei „Beiträge“ die Zuordnung auf, dann lässt sich die Kategorie ändern.");
             var transfer = e.Category == CashCategories.Transfer || category == CashCategories.Transfer;
             var again = e.Status == EntryStatus.Draft && e.CategoryChangedBy is not null;
             if (transfer && NeedsApproval(e.Amount))
@@ -123,15 +150,20 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
     }
 
     /// <summary>Books imported bank transactions to the main bank account; matched fee payments get the fee category.</summary>
-    public async Task<int> BookBankTransactionsAsync(IEnumerable<BankTransaction> transactions, CancellationToken ct = default)
+    /// <returns>The year of every line that was left out because that year is closed.</returns>
+    public async Task<List<int>> BookBankTransactionsAsync(IEnumerable<BankTransaction> transactions, CancellationToken ct = default)
     {
-        var bank = await db.CashAccounts.FirstOrDefaultAsync(a => a.IsMainBank, ct);
-        if (bank is null) return 0;
+        await RequireMainBankAsync(ct);
+        var bank = await db.CashAccounts.FirstAsync(a => a.IsMainBank, ct);
         var closed = await db.FiscalYears.Select(f => f.Year).ToListAsync(ct);
-        var n = 0;
+        var skipped = new List<int>();
         foreach (var t in transactions)
         {
-            if (closed.Contains(t.BookingDate.Year)) continue;
+            if (closed.Contains(t.BookingDate.Year))
+            {
+                skipped.Add(t.BookingDate.Year);
+                continue;
+            }
             db.CashEntries.Add(new CashEntry
             {
                 AccountId = bank.Id, Date = t.BookingDate, Amount = t.Amount,
@@ -140,9 +172,8 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
                 FeeClaimId = t.MatchedClaimId, Status = EntryStatus.Approved, CreatedBy = "bankimport", ApprovedBy = "bankimport",
                 ReviewPending = ExpenseApprovalRules.AboveLimit(t.Amount, club.Value.ApprovalThreshold),
             });
-            n++;
         }
-        return n;
+        return skipped;
     }
 
     /// <summary>Income/expense statement with balances and open points for the auditors.</summary>
@@ -157,14 +188,14 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
 
     /// <summary>
     /// The figures come from <see cref="YearStatement"/>, so they match the PDF. The open points count every entry of the
-    /// year, also one before its account's opening date.
+    /// year, also one before its account's opening date, but not voided ones.
     /// </summary>
     public static YearReport ToReport(YearStatement s, IReadOnlyCollection<CashEntry> inYear) => new(s.Year,
         s.Categories.Select(c => new CategoryLine(c.Category, c.Income, c.Expense)).ToList(), s.Income, s.Expense, s.Result,
         s.Accounts.Select(a => new AccountLine(a.AccountId, a.Name, a.Opening, a.Closing)).ToList(),
         s.Drafts,
-        inYear.Count(e => e.Category == CashCategories.Uncategorized),
-        inYear.Count(e => e.Amount < 0 && e.ReceiptId is null),
+        inYear.Count(e => e.Status != EntryStatus.Voided && e.Category == CashCategories.Uncategorized),
+        inYear.Count(e => e.Status != EntryStatus.Voided && e.Amount < 0 && e.ReceiptId is null),
         s.Closed,
         inYear.Count(e => e.ReviewPending));
 
@@ -172,6 +203,9 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
     public Task<FiscalYear> CloseAsync(int year, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
     {
         await EnsureOpenAsync(year, ct);
+        if (year >= Today.Year) throw new DomainException($"Das Jahr {year} ist noch nicht vorbei. Abschließen kannst du es ab 1.1.{year + 1}.");
+        var pending = await db.CashEntries.CountAsync(e => e.Date.Year == year && e.VoidReason != null && e.Status != EntryStatus.Voided, ct);
+        if (pending > 0) throw new DomainException($"{pending} Storno(s) warten noch auf Freigabe.");
         var report = await ReportAsync(year, ct);
         if (report.Drafts > 0) throw new DomainException($"{report.Drafts} Buchung(en) warten noch auf Freigabe.");
         if (report.Uncategorized > 0) throw new DomainException($"{report.Uncategorized} Buchung(en) haben keine Kategorie.");
@@ -194,12 +228,13 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         var ids = rows.Select(e => e.Id).ToList();
         var approvals = (await db.ExpenseApprovals.Where(a => ids.Contains(a.EntryId)).OrderBy(a => a.At).ToListAsync(ct)).ToLookup(a => (a.EntryId, a.Round), a => a.By);
         var de = CultureInfo.GetCultureInfo("de-AT");
-        var sb = new StringBuilder("Datum;Konto;Betrag;Kategorie;Gegenpartei;Text;Beleg;Status;Erfasst;Freigegeben\n");
+        var sb = new StringBuilder("Datum;Konto;Betrag;Kategorie;Gegenpartei;Text;Beleg;Status;Erfasst;Freigegeben;Storno\n");
         foreach (var e in rows)
             sb.AppendJoin(';', e.Date.ToString("dd.MM.yyyy", de), Csv(accounts.GetValueOrDefault(e.AccountId)?.Name), e.Amount.ToString("0.00", de),
                 Csv(e.Category), Csv(e.Counterparty), Csv(e.Text), Csv(e.ReceiptId is { } r ? receipts.GetValueOrDefault(r) : null),
-                e.Status == EntryStatus.Draft ? "Entwurf"
-                    : e.Date < accounts[e.AccountId].OpeningDate ? "vor Kontoeröffnung, nicht gerechnet" : e.ReviewPending ? "nachträglich zu prüfen" : "freigegeben", Csv(e.CreatedBy), Csv(approvals[(e.Id, e.ApprovalRound)] is var given && given.Any() ? string.Join(", ", given) : e.ApprovedBy)).Append('\n');
+                e.Status == EntryStatus.Voided ? "storniert" : e.Status == EntryStatus.Draft ? "Entwurf"
+                    : e.Date < accounts[e.AccountId].OpeningDate ? "vor Kontoeröffnung, nicht gerechnet" : e.ReviewPending ? "nachträglich zu prüfen" : "freigegeben", Csv(e.CreatedBy), Csv(approvals[(e.Id, e.ApprovalRound)] is var given && given.Any() ? string.Join(", ", given) : e.ApprovedBy),
+                Csv(EntryVoids.Describe(e))).Append('\n');
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
     }
 
