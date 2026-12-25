@@ -149,7 +149,14 @@ public sealed class MemberDailyJobWorker(IServiceScopeFactory scopes, TimeProvid
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            await RunDueAsync(stoppingToken);
+            try
+            {
+                await RunDueAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogError(ex, "The daily jobs could not be started");
+            }
             await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken);
         }
     }
