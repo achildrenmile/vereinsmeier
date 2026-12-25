@@ -10,18 +10,52 @@ namespace Vereinsmeier.Api.Fees;
 public sealed record FeeRunPreviewLine(Guid MemberId, int MemberNumber, string Name, string Category, decimal Amount, string Reference, string CategoryLabel, bool WithoutEmail);
 
 /// <param name="Exempt">Members without a fee because of their type.</param>
-public sealed record FeeRunNotices(List<string> Exempt, List<string> Warnings);
+/// <param name="Problems">What keeps notices from going out at all.</param>
+public sealed record FeeRunNotices(List<string> Exempt, List<string> Warnings, List<string> Problems);
 
-public sealed record ImportResult(int Read, int New, int Duplicates, int Matched, int Unmatched);
+public enum SimilarLines { Skip, Import }
+
+public sealed record ImportLine(DateOnly BookingDate, decimal Amount, string? CounterpartyName, string? RemittanceInfo);
+
+/// <summary>A credit matched by amount and name only; a person should look at it.</summary>
+public sealed record NameMatch(Guid TransactionId, DateOnly BookingDate, decimal Amount, string? CounterpartyName, string? RemittanceInfo, string Reference, string Member);
+
+/// <param name="Reason">Why the app did not assign it.</param>
+/// <param name="Category">What the cash book says, if somebody has chosen a category there.</param>
+public sealed record WaitingCredit(Guid Id, DateOnly BookingDate, decimal Amount, string? CounterpartyName, string? CounterpartyIban, string? RemittanceInfo, string? Reason, string? Category);
+
+public record ImportResult(int Read, int New, int Duplicates, int Matched, int Unmatched)
+{
+    /// <summary>Of the matched ones: lines that confirmed a payment recorded by hand.</summary>
+    public int Linked { get; init; }
+    public IReadOnlyList<NameMatch> ByName { get; init; } = [];
+    /// <summary>Lines that did not get into the cash book, because their year is closed.</summary>
+    public int SkippedClosed { get; init; }
+    public IReadOnlyList<int> ClosedYears { get; init; } = [];
+    /// <summary>Not empty: nothing was stored, a person has to decide about these lines first.</summary>
+    public IReadOnlyList<ImportLine> Similar { get; init; } = [];
+}
 
 public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, CashService cash)
 {
     private ClubOptions Club => options.Value;
 
+    /// <summary>Never in the past, and near the year of the fee: a typing mistake would start or stop the reminders.</summary>
+    private void RequireDueDate(int year, DateOnly dueDate)
+    {
+        InputRules.RequireDate(dueDate, "Zahlungsziel");
+        var today = cash.Today;
+        if (dueDate < today) throw new DomainException("Das Zahlungsziel liegt in der Vergangenheit.");
+        var (first, last) = (new DateOnly(year - 1, 7, 1), new DateOnly(year, 12, 31));
+        if (last < today.AddMonths(6)) last = today.AddMonths(6);
+        if (dueDate < first || dueDate > last)
+            throw new DomainException($"Das Zahlungsziel passt nicht zum Beitragsjahr {year}. Es muss zwischen {ClubTime.Text(first > today ? first : today)} und {ClubTime.Text(last)} liegen.");
+    }
+
     public async Task<List<FeeRunPreviewLine>> PreviewAsync(int year, DateOnly dueDate, CancellationToken ct = default)
     {
         InputRules.RequireYear(year);
-        InputRules.RequireDate(dueDate, "Fälligkeitsdatum");
+        RequireDueDate(year, dueDate);
         var existing = await db.FeeClaims.Where(c => c.Year == year).Select(c => c.MemberId).ToListAsync(ct);
         // The first fee of an online application is for its fee year; earlier years are never charged (UC-M-02).
         existing.AddRange(await db.MembershipApplications.Where(a => a.MemberId != null && a.FeeYear > year).Select(a => a.MemberId!.Value).ToListAsync(ct));
@@ -45,7 +79,7 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
     {
         var members = await db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active).OrderBy(m => m.Number).ToListAsync(ct);
         return new(members.Where(m => !Club.PaysFee(m.Type)).Select(m => $"{m.FullName} ({MemberTypes.Label(m.Type)})").ToList(),
-            HouseholdFees.Unpaid(members, Club).Select(u => u.Text).ToList());
+            HouseholdFees.Unpaid(members, Club).Select(u => u.Text).ToList(), BankDetails.IsValidIban(BankDetails.NormalizeIban(Club.Iban)) ? [] : [BankDetails.InvalidIban]);
     }
 
     /// <summary>Creates claims for all billable members without a claim for the year. Zero amounts create no claim.</summary>
@@ -64,35 +98,95 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
 
     /// <summary>
     /// Stores new bank lines, matches credits to open claims and books everything. Runs while nobody else books, so two
-    /// imports of the same file and a payment recorded at the same time are told apart.
+    /// imports of the same file and a payment recorded at the same time are told apart. Without a main bank account nothing
+    /// is read: the lines would count as known afterwards and never get into the cash book.
     /// </summary>
-    public Task<ImportResult> ImportAsync(IReadOnlyCollection<BankTransaction> read, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
+    /// <param name="similar">What to do with lines that look like stored ones under another id, e.g. the same period as CSV and as CAMT. Null: nothing is stored and the result lists them.</param>
+    public Task<ImportResult> ImportAsync(IReadOnlyCollection<BankTransaction> read, SimilarLines? similar = null, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
     {
+        await cash.RequireMainBankAsync(ct);
         foreach (var t in read)
         {
             InputRules.RequireAmount(t.Amount, $"Betrag der Buchung vom {t.BookingDate:dd.MM.yyyy}");
             InputRules.RequireDate(t.BookingDate, "Buchungsdatum");
         }
-        var ids = read.Select(t => t.ExternalId).ToList();
-        var known = (await db.BankTransactions.Where(t => ids.Contains(t.ExternalId)).Select(t => t.ExternalId).ToListAsync(ct)).ToHashSet();
-        var fresh = read.Where(t => known.Add(t.ExternalId)).ToList();
+        var fresh = await NewLinesAsync(read, ct);
+        var alike = await SimilarAsync(read, fresh, ct);
+        if (alike.Count > 0 && similar is null)
+            return new ImportResult(read.Count, 0, read.Count - fresh.Count, 0, 0) { Similar = alike.Select(t => new ImportLine(t.BookingDate, t.Amount, t.CounterpartyName, t.RemittanceInfo)).ToList() };
+        if (similar == SimilarLines.Skip) fresh = fresh.Except(alike).ToList();
         db.BankTransactions.AddRange(fresh);
 
-        var open = await db.FeeClaims.Where(c => c.Status == ClaimStatus.Open).ToListAsync(ct);
-        var memberIds = open.Select(c => c.MemberId).Distinct().ToList();
-        var members = await db.Members.Where(m => memberIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
-        var matches = PaymentMatcher.Match(fresh, open, members,
-            await db.MembershipApplications.Where(a => a.Reference != null).Select(a => a.Reference!).ToListAsync(ct), await ClaimWriteOffService.ReferencesAsync(db, ct));
+        var context = await MatchContext.LoadAsync(db, ct);
+        var matches = PaymentMatcher.Match(fresh, context);
         matches.ForEach(PaymentMatcher.Apply);
-        await cash.BookBankTransactionsAsync(fresh, ct);
+        var closedYears = await cash.BookBankTransactionsAsync(fresh, ct);
         await db.SaveChangesAsync(ct);
 
-        var credits = fresh.Count(t => t.Amount > 0);
-        return new ImportResult(read.Count, fresh.Count, read.Count - fresh.Count, matches.Count, credits - matches.Count);
+        var byName = matches.Where(m => m.Kind == MatchKind.AmountAndName).ToList();
+        var memberIds = byName.Select(m => m.Claim.MemberId).ToList();
+        var names = await db.Members.AsNoTracking().Where(m => memberIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.FullName, ct);
+        return new ImportResult(read.Count, fresh.Count, read.Count - fresh.Count, matches.Count, fresh.Count(t => t.Amount > 0) - matches.Count)
+        {
+            Linked = matches.Count(m => m.Kind == MatchKind.RecordedPayment),
+            ByName = byName.Select(m => new NameMatch(m.Transaction.Id, m.Transaction.BookingDate, m.Transaction.Amount, m.Transaction.CounterpartyName, m.Transaction.RemittanceInfo,
+                m.Claim.Reference, names.GetValueOrDefault(m.Claim.MemberId, ""))).ToList(),
+            ClosedYears = closedYears.Distinct().Order().ToList(), SkippedClosed = closedYears.Count,
+        };
     }, ct);
 
+    private async Task<List<BankTransaction>> NewLinesAsync(IReadOnlyCollection<BankTransaction> read, CancellationToken ct)
+    {
+        var ids = read.SelectMany(t => new[] { t.ExternalId, t.FormerExternalId }).OfType<string>().ToList();
+        var stored = await db.BankTransactions.AsNoTracking().Where(t => ids.Contains(t.ExternalId)).ToDictionaryAsync(t => t.ExternalId, ct);
+        var known = stored.Keys.ToHashSet();
+        // Under the former id only the same day and amount is the same line; a standing order repeats that id.
+        bool Former(BankTransaction t) => t.FormerExternalId is { } former && stored.TryGetValue(former, out var s) && (s.BookingDate, s.Amount) == (t.BookingDate, t.Amount);
+        return read.Where(t => !Former(t) && known.Add(t.ExternalId)).ToList();
+    }
+
+    /// <summary>New lines with the day, amount and other party of a stored line that is not in this file. Each stored line stands for one.</summary>
+    private async Task<List<BankTransaction>> SimilarAsync(IReadOnlyCollection<BankTransaction> read, List<BankTransaction> fresh, CancellationToken ct)
+    {
+        if (fresh.Count == 0) return [];
+        var (from, to) = (fresh.Min(t => t.BookingDate), fresh.Max(t => t.BookingDate));
+        var ids = read.SelectMany(t => new[] { t.ExternalId, t.FormerExternalId }).OfType<string>().ToHashSet();
+        var stored = (await db.BankTransactions.AsNoTracking().Where(t => t.BookingDate >= from && t.BookingDate <= to).ToListAsync(ct)).Where(t => !ids.Contains(t.ExternalId)).ToList();
+        var result = new List<BankTransaction>();
+        foreach (var t in fresh)
+        {
+            if (stored.FirstOrDefault(s => (s.BookingDate, s.Amount) == (t.BookingDate, t.Amount) && SameParty(s, t)) is not { } twin) continue;
+            stored.Remove(twin);
+            result.Add(t);
+        }
+        return result;
+
+        static bool SameParty(BankTransaction a, BankTransaction b)
+        {
+            var (ibanA, ibanB) = (FeeRules.Normalize(a.CounterpartyIban), FeeRules.Normalize(b.CounterpartyIban));
+            if (ibanA != "" && ibanB != "") return ibanA == ibanB;
+            var (nameA, nameB) = (FeeRules.Normalize(a.CounterpartyName), FeeRules.Normalize(b.CounterpartyName));
+            return nameA == "" || nameB == "" || nameA == nameB;
+        }
+    }
+
+    /// <summary>Credits that wait for a person, each with the reason.</summary>
+    public async Task<List<WaitingCredit>> WaitingAsync(CancellationToken ct = default)
+    {
+        var lines = await db.BankTransactions.AsNoTracking().Where(BankCredits.Unassigned).OrderBy(t => t.BookingDate).ToListAsync(ct);
+        if (lines.Count == 0) return [];
+        var context = await MatchContext.LoadAsync(db, ct);
+        var ids = lines.Select(t => t.Id).ToList();
+        var categories = (await db.CashEntries.AsNoTracking().Where(e => e.BankTransactionId != null && ids.Contains(e.BankTransactionId.Value))
+            .Select(e => new { Line = e.BankTransactionId!.Value, e.Category }).ToListAsync(ct)).ToLookup(e => e.Line, e => e.Category);
+        return lines.Select(t => new WaitingCredit(t.Id, t.BookingDate, t.Amount, t.CounterpartyName, t.CounterpartyIban, t.RemittanceInfo, PaymentMatcher.Reason(t, context),
+            categories[t.Id].FirstOrDefault(c => c != CashCategories.Uncategorized))).ToList();
+    }
+
     /// <summary>Manual assignment from the unmatched queue.</summary>
-    public async Task AssignAsync(Guid transactionId, Guid claimId, CancellationToken ct = default)
+    /// <param name="overpaid">The person knows that the credit is higher than what is open.</param>
+    /// <returns>A note for the person, if the cash book stays as it is.</returns>
+    public async Task<string?> AssignAsync(Guid transactionId, Guid claimId, bool overpaid = false, CancellationToken ct = default)
     {
         await using var dbTx = await db.Database.BeginTransactionAsync(ct);
         await BookingLock.SharedAsync(db, ct);
@@ -101,16 +195,14 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (tx.Amount <= 0) throw new DomainException("Nur Gutschriften können zugeordnet werden.");
         if (claim.Status != ClaimStatus.Open) throw new DomainException("Der Beitrag ist nicht mehr offen.");
+        BankCredits.RequireFits(tx, claim, overpaid);
         PaymentMatcher.Apply(new MatchResult(tx, claim, MatchKind.Reference));
         // The books of a closed year stay as they are; the claim is paid nonetheless.
-        if (await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry
-            && !await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct))
-        {
-            entry.Category = CashCategories.Fees;
-            entry.FeeClaimId = claim.Id;
-        }
+        var closed = await db.FiscalYears.AnyAsync(f => f.Year == tx.BookingDate.Year, ct);
+        if (!closed && await db.CashEntries.FirstOrDefaultAsync(e => e.BankTransactionId == tx.Id, ct) is { } entry) entry.MarkFee(claim.Id);
         await db.SaveChangesAsync(ct);
         await dbTx.CommitAsync(ct);
+        return closed ? $"Der Beitrag ist bezahlt. Das Jahr {tx.BookingDate.Year} ist abgeschlossen, deshalb bleibt das Kassabuch, wie es ist." : null;
     }
 
     public async Task<List<DunningAction>> DueDunningAsync(DateOnly today, CancellationToken ct = default)

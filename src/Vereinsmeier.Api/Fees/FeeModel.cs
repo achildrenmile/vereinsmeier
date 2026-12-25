@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Fees;
@@ -56,5 +58,9 @@ public sealed class BankTransaction : IAudited
     public Guid? MatchedClaimId { get; set; }
     /// <summary>Payment for a membership application (first membership fee and/or course fee).</summary>
     public Guid? MatchedApplicationId { get; set; }
+    /// <summary>A person decided that this credit is no membership fee; it is not in the queue any more (<see cref="PaymentCorrection"/>).</summary>
     public bool Ignored { get; set; }
+    /// <summary>The id this line would have had before the id of a CAMT line without bank reference got date and amount. Only set while importing.</summary>
+    [NotMapped, JsonIgnore]
+    public string? FormerExternalId { get; set; }
 }

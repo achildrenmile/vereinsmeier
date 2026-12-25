@@ -28,6 +28,10 @@ public sealed class FeePayment : IAudited
     public Guid? ReceiptId { get; set; }
     /// <summary>Bank line linked later from the import queue (bank payments only).</summary>
     public Guid? BankTransactionId { get; set; }
+    /// <summary>Recorded by mistake: it stays visible but does not count.</summary>
+    public DateTimeOffset? VoidedAt { get; set; }
+    public string? VoidedBy { get; set; }
+    [AuditRedacted] public string? VoidReason { get; set; }
 }
 
 /// <param name="WrittenOff">The person knows that the claim was written off and decides that the payment still belongs to it.</param>
@@ -117,6 +121,7 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
         await db.Entry(payment).ReloadAsync(ct);
         if (tx.IsAssigned()) throw new DomainException("Buchung ist bereits zugeordnet.");
         if (payment.Kind != PaymentKind.Bank) throw new DomainException("Nur Bankzahlungen können mit einer Kontobuchung verknüpft werden.");
+        if (payment.VoidedAt is not null) throw new DomainException("Diese Zahlung wurde storniert.");
         if (payment.BankTransactionId is not null) throw new DomainException("Die Zahlung ist bereits mit einer Kontobuchung verknüpft.");
         if (tx.Amount != payment.Amount) throw new DomainException("Beträge von Buchung und Zahlung stimmen nicht überein.");
         tx.MatchedClaimId = payment.ClaimId;
@@ -125,8 +130,7 @@ public sealed class PaymentService(VereinsDb db, CashService cash, ICurrentActor
         {
             if (await db.FiscalYears.AnyAsync(f => f.Year == entry.Date.Year, ct))
                 throw new DomainException($"Das Jahr {entry.Date.Year} ist abgeschlossen und kann nicht mehr geändert werden.");
-            entry.Category = CashCategories.Fees;
-            entry.FeeClaimId = payment.ClaimId;
+            entry.MarkFee(payment.ClaimId);
         }
         await db.SaveChangesAsync(ct);
         await dbTx.CommitAsync(ct);
