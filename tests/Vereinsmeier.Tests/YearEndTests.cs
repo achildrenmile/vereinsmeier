@@ -32,6 +32,22 @@ public class YearStatementTests
     ];
 
     [Fact]
+    public void Totals_equal_the_account_lines_with_bookings_before_the_opening_date()
+    {
+        var account = new CashAccount { Name = "Neu", Kind = AccountKind.Bank, OpeningDate = new DateOnly(2026, 3, 1) };
+        CashEntry[] entries =
+        [
+            new() { AccountId = account.Id, Date = new DateOnly(2026, 2, 1), Amount = 100m, Category = "Spenden", Status = EntryStatus.Approved },
+            new() { AccountId = account.Id, Date = new DateOnly(2026, 2, 1), Amount = -30m, Category = "Material", Status = EntryStatus.Approved },
+        ];
+
+        var s = YearStatement.Compute(2026, [account], entries, closed: false);
+
+        Assert.Equal((s.Accounts.Sum(a => a.Income), s.Accounts.Sum(a => a.Expense)), (s.Income, s.Expense));
+        Assert.Equal((0m, 0m), (s.Income, s.Expense));
+    }
+
+    [Fact]
     public void Statement_sums_categories_and_accounts_without_transfers_and_drafts()
     {
         var s = YearStatement.Compute(2026, [Bank, Box, Later], Entries, closed: false);
