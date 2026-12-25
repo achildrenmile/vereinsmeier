@@ -23,6 +23,7 @@ public sealed record YearStatement(int Year, IReadOnlyList<StatementCategory> Ca
     /// <summary>
     /// Computes the statement from all entries up to the end of the year. Only approved entries count;
     /// transfers between accounts change balances but are neither income nor expense.
+    /// Entries booked before an account's opening date do not count.
     /// </summary>
     public static YearStatement Compute(int year, IEnumerable<CashAccount> accounts, IEnumerable<CashEntry> entries, bool closed)
     {
@@ -30,7 +31,11 @@ public sealed record YearStatement(int Year, IReadOnlyList<StatementCategory> Ca
         var to = new DateOnly(year, 12, 31);
         var all = entries.Where(e => e.Date <= to).ToList();
         var inYear = all.Where(e => e.Date >= from).ToList();
-        var approved = inYear.Where(e => e.Status == EntryStatus.Approved).ToList();
+        // Only accounts part of the statement count, and only entries from their opening date on,
+        // so the totals never exceed the sum of the account lines.
+        var openings = accounts.Where(a => a.OpeningDate <= to).ToDictionary(a => a.Id, a => a.OpeningDate);
+        var approved = inYear.Where(e => e.Status == EntryStatus.Approved
+            && openings.TryGetValue(e.AccountId, out var opened) && e.Date >= opened).ToList();
 
         static List<StatementCategory> Group(IEnumerable<CashEntry> list) => list
             .Where(e => e.Category != CashCategories.Transfer)

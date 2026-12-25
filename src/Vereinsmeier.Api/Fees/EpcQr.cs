@@ -6,10 +6,13 @@ namespace Vereinsmeier.Api.Fees;
 /// <summary>EPC QR code ("GiroCode", "Zahlschein-QR") per EPC069-12, version 002, SEPA credit transfer.</summary>
 public static class EpcQr
 {
+    /// <summary>Builds the EPC069-12 payload. The beneficiary name is shortened to the EPC069-12 maximum of 70 characters.</summary>
     public static string Payload(string beneficiary, string iban, string? bic, decimal amount, string remittance)
     {
-        if (string.IsNullOrWhiteSpace(beneficiary) || beneficiary.Length > 70)
-            throw new ArgumentException("Beneficiary name is required, at most 70 characters.", nameof(beneficiary));
+        if (string.IsNullOrWhiteSpace(beneficiary))
+            throw new ArgumentException("Beneficiary name is required.", nameof(beneficiary));
+        if (beneficiary.Length > 70)
+            beneficiary = beneficiary[..70];
         var cleanIban = iban.Replace(" ", "").ToUpperInvariant();
         if (!Iban.IsValid(cleanIban))
             throw new ArgumentException("Invalid IBAN.", nameof(iban));
