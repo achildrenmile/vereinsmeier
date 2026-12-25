@@ -12,6 +12,7 @@ Status: accepted (2026-12-12). Requirement: UC-G-03. Points under "To be confirm
 ## Start and suggestion
 - The app suggests a checklist when a term ended within the last `SuggestMonths` (default 6), when a resignation is declared and the term has no end yet, and when a member left (or has an exit date) and still has a login, entries or loans. A re-election (the same person holds the same function on the day the old term ended) suggests nothing. Terms recorded as club history never do.
 - A person of the Präsidium starts it, from the suggestion or by hand for anybody. There is one open checklist per person (partial unique index). The reason is derived on the server: member left, function ended, resignation, or manual.
+- Functions of one person that end together share one checklist: all that have ended or were resigned from when it starts, and those that end on the same day as the first one. The checklist names all of them, so none is suggested again after closing. A function that ends on another, later day gets its own.
 - The start never blocks and never changes the term or the member. A checklist can be refreshed while open: new entries, loans and tasks are added once, nothing already on the list changes.
 
 ## Working on it

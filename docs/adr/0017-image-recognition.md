@@ -34,6 +34,8 @@ The image is data. The system prompt says so, the model has no tools, and the an
 
 The result is stored on the job (redacted in the audit log). The staging area gets nothing until a person sends the values they confirm in a separate request; these may differ from the suggestion. The same request works without any suggestion: with the function off, after a failure or a refusal, a person types the values from the picture. Failure texts are our own German texts per code; the text of the provider is neither stored, shown nor logged.
 
+A picture shows a part of a list, so confirming it only adds rows to the source. Only a row with exactly the same content counts as already there; an equal name alone may be father and son and becomes a new row, which the duplicate suggestions (UC-T-02) can pick up. No stored row is changed or marked as missing. Of a person who is already finished no content is left to compare, so the same person in a later picture is a new row for a person to decide. Files keep the comparison of ADR 0010.
+
 ### Cost and limits
 
 Defaults: 50 images a day, 5 US dollars a month, 4096 output tokens at most. Before each request the worst case (image tokens from its size, 1500 tokens for prompt and schema, the full output) is reserved in `recognition_usage` under an advisory lock; afterwards the real tokens from the answer replace it. A request that could exceed the limit is not sent. The table has no personal data and outlives the takeover, so deleting the batch does not reset the limits. Prices are configuration (`Recognition:InputPricePerMillion`, `OutputPricePerMillion`; default for `claude-haiku-5-5`: 0.10 and 0.50 US dollars per million tokens, as in the SDK reference of 2026-11-03; check them).

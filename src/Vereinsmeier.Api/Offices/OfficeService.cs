@@ -452,11 +452,18 @@ public sealed class OfficeService(VereinsDb db, OfficeDirectory directory, Audit
             unrecorded.Select(m => new UnrecordedDto(m.Id, m.FullName, m.PraesidiumFunction!)).ToList(), terms);
     }
 
-    public string? AssemblyWarning(AssemblyDto a, DateOnly today)
+    public string? AssemblyWarning(AssemblyDto a, DateOnly today) => AssemblyWarning(a, Options, today);
+
+    /// <summary>Without a known assembly there is no due date and none is guessed: the text says what is missing and what the law asks for.</summary>
+    public static string? AssemblyWarning(AssemblyDto a, OfficeOptions options, DateOnly today)
     {
-        if (a.Due is not { } due || due.AddDays(-Options.ReminderDays) > today || a.Planned <= due) return null;
-        var rule = Options.AssemblyYears == 1 ? "jedes Jahr" : $"mindestens alle {Options.AssemblyYears} Jahre";
-        return $"Die letzte Generalversammlung war am {ClubTime.Text(a.Last!.Value)}. Sie ist {rule} einzuberufen (§ 5 Abs. 2 VerG, Statuten); "
+        var rule = options.AssemblyYears == 1 ? "jedes Jahr" : $"mindestens alle {options.AssemblyYears} Jahre";
+        if (a.Last is null)
+            return a.Planned is not null ? null
+                : $"In der App ist keine frühere Generalversammlung bekannt, daher auch nicht, bis wann die nächste fällig ist. Sie ist {rule} einzuberufen (§ 5 Abs. 2 VerG, Statuten). "
+                    + "Bitte seht im letzten Protokoll nach und plant sie rechtzeitig. Ist die letzte Wahl mit ihrem Datum als Funktionsperiode nachgetragen, rechnet die App den Termin aus.";
+        if (a.Due is not { } due || due.AddDays(-options.ReminderDays) > today || a.Planned <= due) return null;
+        return $"Die letzte Generalversammlung war am {ClubTime.Text(a.Last.Value)}. Sie ist {rule} einzuberufen (§ 5 Abs. 2 VerG, Statuten); "
             + (due < today ? $"die nächste war bis {ClubTime.Text(due)} fällig." : $"die nächste ist bis {ClubTime.Text(due)} fällig.")
             + (a.Planned is { } p ? $" Geplant ist sie erst für {ClubTime.Text(p)}." : "");
     }

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Vereinsmeier.Api.Members;
+using Vereinsmeier.Api.Offices;
 using Vereinsmeier.Api.Platform;
 
 namespace Vereinsmeier.Api.Handover;
@@ -38,6 +39,7 @@ public sealed class HandoverChecklist : IAudited
     public Guid? MemberId { get; set; }
     public HandoverReason Reason { get; set; }
     public Guid? OfficeTermId { get; set; }
+    /// <summary>All functions the list covers, separated by a comma; that of <see cref="OfficeTermId"/> comes first.</summary>
     public string? Function { get; set; }
     /// <summary>The real end of the function or membership if it is known when the list is started; otherwise it is read from the term.</summary>
     public DateOnly? EndsOn { get; set; }
@@ -159,6 +161,34 @@ public static partial class HandoverRules
 
     /// <summary>Fewer than two holders: the access is lost with one person.</summary>
     public static bool SingleHolder(EntrustedEntry e) => e.HolderIds.Distinct().Count() < 2;
+
+    /// <summary>The term ended or was resigned from by the day, or it ends on the same day as the other one.</summary>
+    public static bool EndsTogether(OfficeTerm t, DateOnly? otherEnd, DateOnly day) =>
+        t.EndedOn <= day || t.ResignationReceivedOn <= day || (t.EndedOn is not null && t.EndedOn == otherEnd);
+
+    /// <summary>
+    /// The checklist was started for this term, or for another one of the person that ended together with it. A later term
+    /// with the same function is not covered.
+    /// </summary>
+    /// <param name="end">End of the term the checklist is tied to.</param>
+    public static bool Covers(HandoverChecklist c, OfficeTerm t, DateOnly? end) => c.OfficeTermId is { } id
+        && (id == t.Id || (c.MemberId == t.MemberId && OfficeFunctions.Has(c.Function, t.Function) && EndsTogether(t, end, c.StartedOn)));
+
+    /// <summary>
+    /// Terms that ended since the day or were resigned from, and that no checklist covers yet; the earliest end first.
+    /// A re-election ends one term and starts the next one on the same day: nothing to hand over.
+    /// </summary>
+    public static List<OfficeTerm> EndingTerms(IReadOnlyCollection<OfficeTerm> terms, IReadOnlyCollection<HandoverChecklist> lists, DateOnly since) => terms
+        .Where(t => t.EndedOn is { } end ? end >= since && !terms.Any(o => o.Id != t.Id && o.MemberId == t.MemberId && OfficeFunctions.Same(o.Function, t.Function) && OfficeRules.HoldsOn(o, end))
+            : t.ResignationReceivedOn is not null)
+        .Where(t => !lists.Any(c => Covers(c, t, terms.FirstOrDefault(x => x.Id == c.OfficeTermId)?.EndedOn)))
+        .OrderBy(t => t.EndedOn ?? DateOnly.MaxValue).ThenBy(t => t.StartsOn).ThenBy(t => t.Function, StringComparer.Ordinal).ToList();
+
+    /// <summary>The term with the others that end together with it: they share one checklist.</summary>
+    public static List<OfficeTerm> Together(OfficeTerm first, IEnumerable<OfficeTerm> ending, DateOnly today) =>
+        first.EndedOn is null && first.ResignationReceivedOn is null ? [first] : [first, .. ending.Where(t => t.Id != first.Id && EndsTogether(t, first.EndedOn, today))];
+
+    public static string? FunctionsOf(IEnumerable<OfficeTerm> terms) => OfficeFunctions.Join(terms.Select(t => t.Function).Distinct(StringComparer.OrdinalIgnoreCase));
 
     /// <summary>The last day on which the checklist can be about "after the real end": the end itself counts as the first day.</summary>
     public static DateOnly? EffectiveEnd(HandoverChecklist c, DateOnly? termEnded) => c.EndsOn ?? termEnded

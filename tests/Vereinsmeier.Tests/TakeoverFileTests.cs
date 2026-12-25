@@ -325,6 +325,31 @@ public class TakeoverFileTests
         Assert.Equal(3, TakeoverImport.Plan([father, son, third], stored).Counts.New);
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("1950-01-01", null)]
+    [InlineData(null, "1980-01-01")]
+    [InlineData("1950-01-01", "1980-01-01")]
+    public void A_picture_only_adds_rows_and_never_takes_an_equal_name_for_the_same_person(string? fatherBorn, string? sonBorn)
+    {
+        var source = Guid.NewGuid();
+        static StagedRow Max(string city, string? born) => Staged("name:muster max",
+            [(TakeoverField.FirstName, "Max"), (TakeoverField.LastName, "Muster"), (TakeoverField.City, city), .. born is null ? Array.Empty<(TakeoverField, string)>() : [(TakeoverField.BirthDate, born)]]);
+        var (father, son) = (Max("Graz", fatherBorn), Max("Villach", sonBorn));
+        var other = Staged("name:probe anna", (TakeoverField.FirstName, "Anna"), (TakeoverField.LastName, "Probe"));
+        var stored = new List<TakeoverRow> { Stored(source, father), Stored(source, other) };
+        var plan = TakeoverImport.PlanAdditions([son], stored);
+        Assert.Null(Assert.Single(plan.Pairs).Known);
+        Assert.Equal(new ImportCounts(1, 1, 0, 0, 0, 0), plan.Counts);
+        // Exactly the same content is the same row.
+        plan = TakeoverImport.PlanAdditions([Max("Graz", fatherBorn), son], stored);
+        Assert.Same(stored[0], plan.Pairs[0].Known);
+        Assert.Equal(new ImportCounts(2, 1, 0, 1, 0, 0), plan.Counts);
+        // Nothing is left of a finished person to compare with, so the son is not swallowed.
+        (stored[0].Data, stored[0].ContentHash) = ("{}", "");
+        Assert.Equal(1, TakeoverImport.PlanAdditions([son], stored).Counts.New);
+    }
+
     [Fact]
     public void Another_birth_date_and_nothing_else_in_common_is_another_person()
     {

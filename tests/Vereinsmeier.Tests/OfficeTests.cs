@@ -108,6 +108,19 @@ public class OfficeRuleTests
             Assert.Contains(OfficeFunctions.Validate(new() { Functions = [new() { Name = name }] }), e => e.Contains("unsichtbare Zeichen"));
         Assert.NotEmpty(OfficeFunctions.Validate(new() { Functions = [new() { Name = "Präsident", Role = "admin" }] }));
     }
+
+    [Fact]
+    public void Without_a_known_general_assembly_the_reminder_names_no_date()
+    {
+        DateOnly today = new(2026, 12, 12);
+        var text = OfficeService.AssemblyWarning(new(null, null, null), new() { AssemblyYears = 4 }, today);
+        Assert.Contains("keine frühere Generalversammlung bekannt", text);
+        Assert.Contains("mindestens alle 4 Jahre", text);
+        Assert.DoesNotMatch(@"\d{2}\.\d{2}\.\d{4}", text);
+        // Planned: nothing to remind of. Known: only the calculated day counts.
+        Assert.Null(OfficeService.AssemblyWarning(new(null, null, new(2027, 3, 1)), new(), today));
+        Assert.Null(OfficeService.AssemblyWarning(new(new(2025, 1, 1), new(2030, 1, 1), null), new(), today));
+    }
 }
 
 /// <summary>UC-G-01 and UC-G-02 through the API. Today is 12 December 2026; all persons are invented.</summary>
@@ -410,6 +423,26 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             return db.SaveChangesAsync();
         });
         Assert.DoesNotContain(await WarningsAsync(app), w => w.Contains("Generalversammlung war am"));
+    }
+
+    [Fact]
+    public async Task An_unknown_last_general_assembly_is_reminded_of_once_a_year()
+    {
+        await using var app = new OnboardingApp(pg);
+        var anna = await MemberAsync(app, 1, "Anna", "Präsident");
+        Assert.Contains(await WarningsAsync(app), w => w.Contains("keine frühere Generalversammlung bekannt"));
+        Assert.Equal(1, await RunAsync<OfficeReminderJob>(app));
+        Assert.Contains("mindestens alle 5 Jahre", Assert.Single(await app.MailsAsync(OfficeReminderJob.UnknownAssemblyKind)).Body);
+        app.Clock.Now = app.Clock.Now.AddMonths(11);
+        Assert.Equal(0, await RunAsync<OfficeReminderJob>(app));
+        app.Clock.Now = app.Clock.Now.AddMonths(2);
+        Assert.Equal(1, await RunAsync<OfficeReminderJob>(app));
+
+        // The last election is recorded: from now on the real due date counts, and its reminder is not held back by the other one.
+        await StoreAsync(app, anna.Id, t => (t.AppointedOn, t.StartsOn, t.PlannedEnd) = (new(2023, 2, 20), new(2023, 2, 20), new(2030, 2, 20)));
+        Assert.Contains(await WarningsAsync(app), w => w.Contains("bis 20.02.2028 fällig"));
+        Assert.Equal(1, await RunAsync<OfficeReminderJob>(app));
+        Assert.Single(await app.MailsAsync(OfficeReminderJob.AssemblyKind));
     }
 
     [Fact]
