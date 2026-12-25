@@ -13,7 +13,7 @@ Hier sammelst du die Belege des Vereins: Rechnungen, Kassabons, Fotos. Die App l
 
 1. Öffne im Menü **Belege**.
 2. Schreibe bei **Notiz (Lieferant Betrag)** den Lieferanten und den Betrag, zum Beispiel `Baumarkt 12,90`.
-3. Wähle die Datei aus (Foto oder PDF). Am Handy kannst du direkt ein Foto machen.
+3. Wähle die Datei aus (Foto oder PDF). Am Handy kannst du direkt ein Foto machen oder ein vorhandenes aus der Galerie nehmen.
 
 Fotos im Format HEIC (Standard am iPhone) wandelt dein Browser vor dem Hochladen selbst in JPEG um, damit die App den Text lesen kann. Klappt das nicht, siehst du eine Meldung. Dann nimm das Foto als JPEG auf (iPhone: Einstellungen > Kamera > Formate > Maximale Kompatibilität) oder lade es mit Safari hoch.
 
