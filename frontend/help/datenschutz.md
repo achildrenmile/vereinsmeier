@@ -7,6 +7,8 @@ order: 150
 
 Hier hältst du Vorfälle fest, zum Beispiel eine E-Mail an die falsche Person, ein verlorenes Notebook oder einen fremden Zugriff. Besteht ein Risiko für die betroffenen Personen, musst du den Vorfall der Datenschutzbehörde melden, und zwar innerhalb von 72 Stunden ab dem Bekanntwerden.
 
+![Die Seite Datenschutz mit den Reitern oben und dem Verarbeitungsverzeichnis, dessen Einträge noch als unvollständig markiert sind.](img/datenschutz.webp)
+
 ## So geht's
 
 1. Öffne im Menü **Datenschutz**. Als Kassier landest du bei **Vorfälle**.

@@ -7,6 +7,8 @@ order: 140
 
 Auf dieser Seite prüfen die Rechnungsprüfer/innen die Kassa eines Jahres. Sie halten Befunde fest und schreiben den Prüfbericht. Kassier und Präsidium lesen die Befunde und antworten darauf.
 
+![Die Seite Rechnungsprüfung mit Jahr, Fristen, Knöpfen für die Unterlagen und dem Formular für einen Befund.](img/pruefung.webp)
+
 ## So geht's
 
 ### Als Rechnungsprüfer/in

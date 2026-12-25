@@ -69,6 +69,11 @@ jobs:
       - run: npm test
       - run: npm run check:help
       - run: npm run build
+      # Every page at 360, 768 and 1280 px in the Chrome of the runner, with recorded API answers (UC-D-04).
+      - name: Layout test
+        run: npm run test:layout
+        env: { CHROMIUM: /usr/bin/google-chrome }
+        timeout-minutes: 8
       - run: npm audit --audit-level=high
   images:
     # Both production images must build and have no fixable HIGH/CRITICAL findings.

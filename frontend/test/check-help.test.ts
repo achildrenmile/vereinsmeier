@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { check, routesOf } from '../scripts/check-help.ts'
+import { check, routesOf, strayPaths } from '../scripts/check-help.ts'
 
 const doc = (page: string, extra = '', body = 'Text') => `---\ntitle: T\nroles: [praesidium]\npage: ${page}\norder: 1\n${extra}---\n\n${body}\n`
 
@@ -36,4 +36,18 @@ test('broken articles, missing images, missing alt text, bad file names and dead
   assert.match(e, /bild\.md: image img\/fehlt\.webp does not exist/)
   assert.match(e, /link\.md: link \/hilfe\/gibt-es-nicht points to no article/)
   assert.doesNotMatch(e, /\/hilfe\/bild points/)
+})
+
+test('a public page needs an article for everybody, which leads nowhere behind the login', () => {
+  const open = (page: string, body = 'Text') => doc(page, '', body).replace('[praesidium]', '[oeffentlich]')
+  assert.match(check({ 'a.md': doc('/antrag') }, [], [], undefined, ['/antrag']).errors.join(), /public page \/antrag has no help article/)
+  assert.deepEqual(check({ 'a.md': open('/antrag') }, [], [], undefined, ['/antrag']).errors, [])
+  assert.equal(check({ 'a.md': open('/x') }, [], ['/x'], undefined, []).errors.length, 1, 'a public article does not cover a page behind the login')
+  assert.match(check({ 'a.md': open('/antrag', '[x](/mitglieder) [y](/antrag)') }, [], [], undefined, ['/antrag']).errors.join(), /link \/mitglieder leads behind the login/)
+  assert.match(check({ 'a.md': doc('/antrag').replace('[praesidium]', '[oeffentlich, praesidium]') }, [], []).errors.join(), /steht allein/)
+})
+
+test('App.tsx does not decide on a public page by itself', () => {
+  assert.deepEqual(strayPaths("if (path === '/callback') return a"), [])
+  assert.deepEqual(strayPaths("if (path === '/neu') return a"), ['/neu'])
 })

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { isFinance, isPraesidium } from '../auth'
-import { byOrder, parseArticle, type Article, type HelpRole } from './article'
+import { byOrder, parseArticle, PUBLIC_ROLE, type Article, type HelpRole } from './article'
 
 // Built-in articles: every help/*.md of the repository is part of the build, no code change needed.
 const files = import.meta.glob('../../help/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
@@ -61,10 +61,14 @@ export function loadClubHelp(): Promise<ClubHelp> {
 }
 
 /** The articles this login may read: built-in and mounted, filtered by role. */
-export function useArticles(roles: string[]): { articles: Article[]; problems: string[] } {
+export const useArticles = (roles: string[]) => useArticlesFor(helpRoles(roles))
+
+/** The articles of the pages without login: only those written for everybody. */
+export const usePublicArticles = () => useArticlesFor([PUBLIC_ROLE])
+
+function useArticlesFor(mine: HelpRole[]): { articles: Article[]; problems: string[] } {
   const [mounted, setMounted] = useState<ClubHelp>({ articles: [], problems: [] })
   useEffect(() => { let alive = true; loadClubHelp().then(c => { if (alive) setMounted(c) }); return () => { alive = false } }, [])
-  const mine = helpRoles(roles)
   const allowed = (a: Article) => a.roles.some(r => mine.includes(r))
   return { articles: [...builtin, ...mounted.articles].filter(allowed).sort(byOrder), problems: mounted.problems }
 }

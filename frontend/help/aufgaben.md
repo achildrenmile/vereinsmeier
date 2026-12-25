@@ -7,6 +7,8 @@ order: 248
 
 Hier stehen die Aufgaben, die aus Beschlüssen und Sitzungen folgen: wer etwas bis wann erledigt. Das Präsidium sieht alle Aufgaben, alle anderen sehen ihre eigenen.
 
+![Die Seite Aufgaben mit zwei offenen Aufgaben, jeweils mit verantwortlicher Person, Fälligkeit und den Knöpfen Erledigt, Entfällt und Ändern.](img/aufgaben.webp)
+
 ## So geht's
 
 ### Eigene Aufgabe als erledigt melden

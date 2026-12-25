@@ -7,6 +7,8 @@ order: 60
 
 Mit der **Übernahme** holt das Präsidium Mitglieder aus alten Listen in die App, etwa aus Excel-Listen oder Chat-Gruppen. Der Weg hat vier Schritte. Bis zur Übernahme ist niemand Mitglied: keine Beiträge, keine Einladungen, keine E-Mails.
 
+![Die Seite Übernahme mit den vier Schritten von den Quellen bis zum Übernehmen und dem Formular für eine neue Quelle.](img/uebernahme.webp)
+
 ## So geht's
 
 ### 1. Quellen

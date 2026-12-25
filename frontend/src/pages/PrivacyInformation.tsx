@@ -1,3 +1,4 @@
+import { useParams } from 'react-router-dom'
 import { date, publicRequest } from '../api'
 import type { Information } from '../privacy/model'
 import { ErrorBox, LegalLinks, BrandGroup, useLoad } from '../ui'
@@ -21,3 +22,6 @@ export default function PrivacyInformation({ club, number }: { club: string; num
     </>
   )
 }
+
+/** A given version, taken from the address. */
+export const PrivacyInformationVersion = ({ club }: { club: string }) => <PrivacyInformation club={club} number={useParams().number} />

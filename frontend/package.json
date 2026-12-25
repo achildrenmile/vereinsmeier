@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test \"test/*.test.ts\"",
+    "test:layout": "node test/layout/layout.mjs",
     "check:help": "node scripts/check-help.ts"
   },
   "dependencies": {

@@ -7,6 +7,8 @@ order: 215
 
 Hier steht, wem im Verein was anvertraut ist: Bankzugang, Domain, Schlüssel, Unterlagen. Hört jemand auf, führt dich eine Checkliste durch die Übergabe.
 
+![Der Reiter Anvertraut mit zwei Einträgen, ihren Haltern, der Vertretung und dem Ort der Verwahrung.](img/uebergabe.webp)
+
 ## So geht's
 
 ### Erfassen, was anvertraut ist

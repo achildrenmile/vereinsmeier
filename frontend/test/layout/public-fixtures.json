@@ -1,0 +1,39 @@
+{
+  "GET /api/privacy-information": { "body": { "number": 1, "publishedOn": "2026-03-01", "text": "Musterdaten für den Test.\n\nVerantwortlich: Musterverein, Beispielgasse 1, 1010 Musterstadt, kontakt@example.org\n\nhttps://example.org/eine/sehr/lange/adresse/ohne/jeden/trennpunkt/damit/der/umbruch/geprueft/wird" } },
+  "GET /api/privacy-information/1": { "body": { "number": 1, "publishedOn": "2026-03-01", "text": "Musterdaten für den Test." } },
+  "GET /api/privacy-information/link": { "body": { "url": "/datenschutzinformation" } },
+  "GET /api/applications/form": {
+    "body": {
+      "feeCategories": [
+        { "key": "single", "label": "Ordentliches Mitglied", "amount": 40, "maxAge": null, "requiresProof": false },
+        { "key": "student", "label": "Schülerinnen, Schüler und Studierende bis zum vollendeten Lebensjahr", "amount": 20, "maxAge": 27, "requiresProof": true },
+        { "key": "family", "label": "Familie", "amount": 60, "maxAge": null, "requiresProof": false }
+      ],
+      "declarations": [
+        { "kind": "Statutes", "text": "Ich erkenne die Statuten des Vereins an.", "required": true, "url": "https://example.org/statuten" },
+        { "kind": "Privacy", "text": "Ich habe die Datenschutzinformation gelesen.", "required": true, "url": null },
+        { "kind": "Photo", "text": "Fotos von Veranstaltungen, auf denen ich zu sehen bin, dürfen veröffentlicht werden.", "required": false, "url": null }
+      ],
+      "textVersion": "test", "course": { "name": "Einsteigerkurs Amateurfunk", "fee": 120, "startsOn": "2027-03-01" },
+      "confirmationDays": 7, "privacyInformation": 1, "open": true
+    }
+  },
+  "POST /api/applications/confirmation": {
+    "body": {
+      "role": "Applicant", "applicantName": "Anna Beispiel", "confirmed": false,
+      "declarations": [{ "kind": "Statutes", "text": "Ich erkenne die Statuten des Vereins an." }],
+      "details": [{ "label": "Name", "value": "Anna Beispiel" }, { "label": "E-Mail", "value": "anna.beispiel.mit.einer.sehr.langen.adresse@example.org" }, { "label": "Anschrift", "value": "Beispielgasse 1, 1010 Musterstadt" }]
+    }
+  },
+  "POST /api/takeover-completion/open": {
+    "body": {
+      "role": "Person", "name": "Anna Beispiel", "done": false, "waitingForGuardian": false, "textVersion": "test", "privacyInformation": 1, "details": [],
+      "data": { "firstName": "Anna", "lastName": "Beispiel", "email": "anna@example.org", "phone": null, "callSign": null, "birthDate": "2012-05-04", "street": "Beispielgasse 1", "postalCode": "1010", "city": "Musterstadt", "entryDate": null },
+      "declarations": [
+        { "kind": "Statutes", "text": "Ich erkenne die Statuten des Vereins an.", "required": true, "url": "https://example.org/statuten" },
+        { "kind": "Privacy", "text": "Ich habe die Datenschutzinformation gelesen.", "required": true, "url": "/datenschutzinformation" }
+      ]
+    }
+  },
+  "POST /api/mail-preferences/link": { "body": { "kind": "Information", "stopped": false } }
+}

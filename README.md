@@ -108,7 +108,7 @@ Every page has a **Hilfe** button in the header that opens the article of that p
 ```
 ---
 title: Mitglieder
-roles: [praesidium]      # mitglied, kassier, praesidium, rechnungspruefer (a Präsidium login also gets "kassier" articles)
+roles: [praesidium]      # mitglied, kassier, praesidium, rechnungspruefer (a Präsidium login also gets "kassier" articles), or oeffentlich alone
 page: /mitglieder        # the route; also covers its sub-routes (/mitglieder/…); empty for a general article like "Erste Schritte"
 order: 30                # position in the list
 video: /club/help/x.mp4  # optional, a video of the same origin below /club/
@@ -117,11 +117,24 @@ video: /club/help/x.mp4  # optional, a video of the same origin below /club/
 
 A template is in [`frontend/help/TEMPLATE.md.txt`](frontend/help/TEMPLATE.md.txt); screenshots are WebP files in `frontend/help/img/` (invented data, small, with alt text), made by `frontend/help/tools/screenshots.mjs`.
 
-**CI check.** `npm run check:help` (run by CI before the build) fails if a `<Route path="…">` of `frontend/src/App.tsx` is not covered by an article's `page`, if an article's front matter is wrong, or if an image is missing, has no alt text or the images together exceed 3 MB. The message names the page and prints the template. So a pull request that adds a page has to add its article. `npm test` runs the tests of the parser and the check.
+**Pages without login** (listed in `frontend/src/PublicRoutes.tsx`) have their own **Hilfe** button, which opens the text on the page itself. Their articles have `roles: [oeffentlich]`, are written for people outside the club and link to nothing behind the login; all other articles are only shown after the login.
+
+**CI check.** `npm run check:help` (run by CI before the build) fails if a `<Route path="…">` of `frontend/src/App.tsx` or `PublicRoutes.tsx` is not covered by an article's `page` (a public page only by a public article), if an article's front matter is wrong, or if an image is missing, has no alt text or the images together exceed 3 MB. The message names the page and prints the template. So a pull request that adds a page has to add its article. `npm test` runs the tests of the parser and the check.
 
 **Markdown.** A small own subset (`frontend/src/help/markdown.ts`): `##`/`###` headings, paragraphs, numbered and bulleted lists, `>` tips, code blocks, bold, italic, code, links and images. The renderer builds React elements and never inserts HTML, so raw HTML and `<script>` in an article show as text; links are only internal (`/…`) or `https://` (no `javascript:`, `data:`, `http:` or `//host`), images only plain relative PNG/JPEG/WebP/GIF files (no SVG, no URLs). A general library (marked, markdown-it) would need a sanitizer on top and more code to trust, for features the articles do not use; the CSP stays unchanged.
 
 **Articles of a club.** Files in the `help/` folder of the club directory (`/usr/share/nginx/html/club/help/*.md`, images below `club/help/` as well, referenced like `![Beschreibung](img/ablauf.png)`) are listed in the app next to the built-in ones, marked "Verein", with the same front matter. The web server lists that folder as JSON (`autoindex`, see `frontend/default.conf.template`); files are revalidated on every load like `config.json`, so a new file shows up on the next page load without a new image. A file whose front matter is wrong is skipped and named on the help page. Mounted articles are untrusted content (same Markdown rules), but **not secret: like the logo, they can be read by everybody who can reach the web address, also without login**, and the role filter only decides what is listed in the app. Do not put internal information in them.
+
+## Layout test
+
+`npm run test:layout` (in `frontend/`, after `npm run build`; CI runs it too) opens every page at 360, 768 and 1280 px in headless Chromium and fails on horizontal page scrolling, an action out of view, a menu entry that cannot be reached, a missing help button or an error in the browser console (UC-D-04). It needs no API, database or login: a small server answers with the invented data in `test/layout/fixtures.json` (pages without login: `public-fixtures.json`). The pages come from `App.tsx` and `PublicRoutes.tsx`, so a new page is covered without a change; a new route with a parameter needs an example address. `CHROMIUM` sets the browser binary (default `/usr/bin/chromium`), `--only /path` and `--shots <directory>` help with looking at a failure.
+
+A page that calls something without a recorded answer only shows its error message; the test names the call at the end. To record again, start the dev stack of `deploy/dev`, the API and `npm run dev`, then in `frontend/` fill it with invented data (this empties the database; it also renews the help screenshots) and record:
+
+```bash
+node help/tools/screenshots.mjs --web http://localhost:5173 --seed <postgres container>
+npm run test:layout -- --record http://localhost:5173
+```
 
 ## Help clips
 
