@@ -16,7 +16,8 @@ public sealed class CashAccount : IAudited
     public bool IsMainBank { get; set; }
 }
 
-public enum EntryStatus { Draft, Approved }
+/// <summary>Voided: booked by mistake. The line stays visible with its reason and counts nowhere.</summary>
+public enum EntryStatus { Draft, Approved, Voided }
 
 /// <summary>One line of the cash book (Einnahmen-Ausgaben-Rechnung). Positive = income, negative = expense.</summary>
 public sealed class CashEntry : IAudited
@@ -55,6 +56,26 @@ public sealed class CashEntry : IAudited
     public int ApprovalRound { get; set; }
     /// <summary>Bank debit above the limit, booked by the import and to be confirmed afterwards ("nachträglich zu prüfen").</summary>
     public bool ReviewPending { get; set; }
+    /// <summary>The category before the line became a fee or was marked as no fee, for undoing that.</summary>
+    [JsonIgnore]
+    public string? PreviousCategory { get; set; }
+    /// <summary>Set by the request to void the line; without <see cref="VoidedAt"/> it still waits for approval and the line counts.</summary>
+    [AuditRedacted] public string? VoidReason { get; set; }
+    public string? VoidedBy { get; set; }
+    [AuditRedacted, JsonIgnore]
+    public string? VoidedByAccount { get; set; }
+    [JsonIgnore]
+    public Guid? VoidedByMemberId { get; set; }
+    public string? VoidedByFunction { get; set; }
+    public DateTimeOffset? VoidedAt { get; set; }
+    /// <summary>Counts the requests; the approvals of one are stored under the negative number, apart from those of the expense.</summary>
+    [JsonIgnore]
+    public int VoidRound { get; set; }
+
+    public bool VoidPending => VoidReason is not null && Status != EntryStatus.Voided;
+    /// <summary>The round whose approvals count now, see <see cref="ExpenseApproval.Round"/>.</summary>
+    [JsonIgnore]
+    public int CurrentRound => VoidReason is not null && VoidRound > 0 ? -VoidRound : ApprovalRound;
 }
 
 public sealed class FiscalYear : IAudited

@@ -42,6 +42,7 @@ public static class Camt053
     private static List<BankTransaction> Entries(XDocument doc)
     {
         var result = new List<BankTransaction>();
+        var seen = new Dictionary<string, int>();
         foreach (var ntry in Desc(doc.Root!, "Ntry"))
         {
             var status = Text(Child(ntry, "Sts"), "Cd") ?? Child(ntry, "Sts")?.Value;
@@ -73,14 +74,19 @@ public static class Camt053
                 var e2e = Desc(tx, "EndToEndId").FirstOrDefault()?.Value;
                 var txRef = Desc(tx, "AcctSvcrRef").FirstOrDefault()?.Value;
 
-                var externalId = txRef ?? (entryRef is not null ? $"{entryRef}#{i}" : null)
-                    ?? (e2e is not null && e2e != "NOTPROVIDED" ? e2e : null)
-                    ?? Hash($"{booking:O}|{amount}|{name}|{iban}|{remittance}|{i}");
+                // The end-to-end id comes from the payer; a standing order can repeat it every month. So it counts with day and amount.
+                var fromBank = txRef ?? (entryRef is not null ? $"{entryRef}#{i}" : null);
+                var byPayer = fromBank is null && e2e is not null && e2e != "NOTPROVIDED";
+                var externalId = fromBank ?? (byPayer ? $"{e2e}|{booking:yyyy-MM-dd}|{(sign * amount)?.ToString("0.00", CultureInfo.InvariantCulture)}"
+                    : Hash($"{booking:O}|{amount}|{name}|{iban}|{remittance}|{i}"));
+                // The same twice in one file are two payments, unless the bank itself gave them one id.
+                if (fromBank is null && (seen[externalId] = seen.GetValueOrDefault(externalId) + 1) is > 1 and var n) externalId += $"|{n}";
 
                 if (result.Count == MaxEntries) throw new DomainException($"Der Kontoauszug hat mehr als {MaxEntries} Buchungen. Bitte einen kürzeren Zeitraum exportieren.");
                 result.Add(new BankTransaction
                 {
                     ExternalId = ShortId(externalId),
+                    FormerExternalId = byPayer ? ShortId(e2e!) : null,
                     BookingDate = booking,
                     Amount = sign * (amount ?? throw new FormatException("Entry without amount.")),
                     CounterpartyName = name?.Trim(),

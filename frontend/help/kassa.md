@@ -21,7 +21,17 @@ Das Kassabuch zeigt alle Einnahmen und Ausgaben eines Jahres, getrennt nach Kont
 2. Trage den **Betrag** ein. Eine Ausgabe schreibst du mit Minus.
 3. Fülle **Kategorie**, **Gegenpartei** und **Text** aus und klicke auf **Buchen**.
 
-Fehlt einer Buchung die Kategorie, steht in der Liste **Buchungen** „Nicht zugeordnet“. Trage die Kategorie dort ein und klicke auf **Speichern**.
+Fehlt einer Buchung die Kategorie, steht in der Liste **Buchungen** „Nicht zugeordnet“. Trage die Kategorie dort ein und klicke auf **Speichern**. Eine falsche Kategorie besserst du mit **Kategorie ändern** aus, solange das Jahr offen ist.
+
+### Buchung stornieren
+
+1. Klicke in der Liste **Buchungen** bei der falschen Buchung auf **Stornieren**.
+2. Schreibe eine **Begründung** und klicke auf **Buchung stornieren**.
+3. Erfasse danach, wenn nötig, die richtige Buchung.
+
+Die stornierte Buchung bleibt durchgestrichen sichtbar, zählt aber nicht mehr. Liegt eine gebuchte Einnahme oder Ausgabe über der Freigabegrenze, wartet der Storno bei **Offene Freigaben** auf das Präsidium. Bis dahin zählt die Buchung weiter. Mit **Storno-Antrag zurückziehen** bleibt alles, wie es war.
+
+Buchungen aus dem Kontoauszug lassen sich nicht stornieren, denn das Geld ist wirklich geflossen. Ändere dort die Kategorie. Gehört die Buchung zu einem Beitrag, hebe zuerst bei [Beiträge](/hilfe/beitraege) die Zuordnung auf.
 
 ### Ausgaben freigeben
 
@@ -35,13 +45,13 @@ Kannst du nicht freigeben, sagt dir die App den Grund. Meist fehlt die Verknüpf
 
 ### Konto anlegen
 
-Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**), **Anfangsstand** und **Stichtag** an und klickst auf **Anlegen**. Bei einem Bankkonto kannst du **Hauptkonto** ankreuzen: Dorthin bucht der Kontoauszug-Import. Es kann nur ein Hauptkonto geben.
+Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**), **Anfangsstand** und **Stichtag** an und klickst auf **Anlegen**. Bei einem Bankkonto kannst du **Hauptkonto** ankreuzen: Dorthin bucht der Kontoauszug-Import. Es kann nur ein Hauptkonto geben. Hast du es beim Anlegen vergessen, wählst du es im Kasten **Hauptkonto festlegen** aus. Ohne Hauptkonto lässt sich kein Kontoauszug einlesen.
 
 ### Jahr abschließen
 
 1. Prüfe bei **Jahresabschluss** für jedes Konto den **Buchstand** und den Stand **Laut Auszug**. Trage ihn mit **Erfassen** ein.
 2. Stimmt etwas nicht, schreibe bei **Begründung der Differenz** den Grund auf und klicke auf **Differenz bestätigen**.
-3. Das Präsidium klickt auf **Jahr abschließen**.
+3. Das Präsidium klickt auf **Jahr abschließen** und bestätigt die Rückfrage. Das geht erst, wenn das Jahr vorbei ist, und lässt sich nicht rückgängig machen.
 4. Die **Einnahmen-Ausgaben-Rechnung (PDF)** kannst du jederzeit öffnen.
 
 ## Was du wissen solltest
@@ -50,6 +60,7 @@ Unter **Konto anlegen** gibst du **Name**, **Art** (**Handkassa** oder **Bank**)
 - Eine Ausgabe über der Freigabegrenze braucht zwei Personen: Wer die Buchung erfasst hat, kann sie nicht selbst freigeben (Vier-Augen-Prinzip). Hat sie der Kassier allein erfasst, braucht es beide Freigaben. Einnahmen und Ausgaben bis zur Grenze sind sofort gebucht.
 - Wird aus einer großen Ausgabe eine **Umbuchung** oder umgekehrt, beginnt die Freigabe von vorne. Wer die Kategorie geändert hat, gibt nicht selbst frei.
 - Abschließen kann nur das Präsidium. Es geht erst, wenn nichts mehr auf Freigabe wartet, jede Buchung eine Kategorie hat und die Kontostände geklärt sind.
+- Ist der eingelesene Kontostand nicht vom 31.12., weist dich die App darauf hin. Trage dann den Stand vom 31.12. ein.
 - Ein abgeschlossenes Jahr ist gesperrt. Nichts wird rückwirkend geändert.
 - Über der Liste steht, wie viele Buchungen auf Freigabe warten, wie viele ohne Kategorie sind und wie viele Ausgaben noch ohne Beleg sind. Belege legst du bei [Belege](/hilfe/belege) ab.
 - Jede Änderung wird im Änderungsprotokoll festgehalten.

@@ -37,7 +37,7 @@ public sealed class PaymentSuggestions(VereinsDb db)
         var applications = await db.MembershipApplications.AsNoTracking().Where(a => a.Status == ApplicationStatus.Accepted
             || (a.Status == ApplicationStatus.Completed
                 && ((a.CourseFee > 0 && !db.CashEntries.Any(e => e.ApplicationId == a.Id))
-                    || db.FeePayments.Any(p => p.Kind == PaymentKind.Bank && p.BankTransactionId == null
+                    || db.FeePayments.Any(p => p.Kind == PaymentKind.Bank && p.BankTransactionId == null && p.VoidedAt == null
                         && db.FeeClaims.Any(c => c.Id == p.ClaimId && c.MemberId == a.MemberId && c.Year == a.FeeYear))))).ToListAsync(ct);
         var states = await StatesAsync(applications, ct);
         return applications.Select(a => (a.Id, Count: Match(a, states[a.Id], credits).Count)).Where(x => x.Count > 0).ToDictionary(x => x.Id, x => x.Count);
@@ -50,7 +50,7 @@ public sealed class PaymentSuggestions(VereinsDb db)
         var memberIds = completed.Select(a => a.MemberId!.Value).ToList();
         var claims = await db.FeeClaims.Where(c => memberIds.Contains(c.MemberId)).ToListAsync(ct);
         var claimIds = claims.Select(c => c.Id).ToList();
-        var payments = await db.FeePayments.Where(p => claimIds.Contains(p.ClaimId)).ToListAsync(ct);
+        var payments = await db.FeePayments.Where(p => p.VoidedAt == null && claimIds.Contains(p.ClaimId)).ToListAsync(ct);
         var credits = await db.BankTransactions.Where(t => t.MatchedApplicationId != null && ids.Contains(t.MatchedApplicationId.Value)).ToListAsync(ct);
         var courseLines = (await db.CashEntries.Where(e => e.ApplicationId != null && ids.Contains(e.ApplicationId.Value))
             .Select(e => e.ApplicationId!.Value).ToListAsync(ct)).ToHashSet();

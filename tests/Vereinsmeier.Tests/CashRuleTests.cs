@@ -94,6 +94,7 @@ public class CashRuleTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var t = await TestDatabase.CreateAsync(pg);
         var box = await BoxAsync(t);
         await using var db = t.Db();
+        await t.AddAsync(new CashAccount { Name = "Girokonto", Kind = AccountKind.Bank, OpeningDate = new DateOnly(2026, 1, 1), IsMainBank = true });
         var value = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
         await Assert.ThrowsAsync<DomainException>(() => t.Cash(db).AddAsync(new(box.Id, Day, value, "Material", null, "x", null)));
         await Assert.ThrowsAsync<DomainException>(() => new YearEndService(db, new SwitchableActor("kassier"), t.Clock).RecordAsync(2026, box.Id, new(value, false)));

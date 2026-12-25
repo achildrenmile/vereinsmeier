@@ -3,10 +3,11 @@ import { api, date, download, eur, today } from '../api'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { ApprovalInfo, OpenApprovals, type Approval, type Approvals } from '../cash/Approvals'
 import { EntryReceipt, ReceiptSelect } from '../cash/ReceiptLink'
+import ReasonForm from '../components/ReasonForm'
 import YearEnd from './YearEnd'
 
 type Account = { id: string; name: string; kind: string; isMainBank: boolean }
-type Entry = { id: string; accountId: string; date: string; amount: number; category: string; counterparty: string | null; text: string; status: string; reviewPending: boolean; createdBy: string; receiptId: string | null }
+type Entry = { id: string; accountId: string; date: string; amount: number; category: string; counterparty: string | null; text: string; status: string; reviewPending: boolean; createdBy: string; receiptId: string | null; feeClaimId: string | null; applicationId: string | null; bankTransactionId: string | null; voidReason: string | null; voidedBy: string | null; voidedAt: string | null; voidPending: boolean }
 type Report = { year: number; categories: { category: string; income: number; expense: number }[]; income: number; expense: number; result: number; accounts: { name: string; opening: number; closing: number }[]; drafts: number; toReview: number; uncategorized: number; withoutReceipt: number; closed: boolean }
 
 export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClose: boolean }) {
@@ -20,6 +21,8 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
   const [acc, setAcc] = useState({ name: '', kind: 'Cash', openingBalance: '0', openingDate: `${new Date().getFullYear()}-01-01`, isMainBank: false })
   const refresh = () => { reload(); reloadReport(); reloadAcc(); reloadApprovals(); reloadWaiting() }
   const [run, actionError, busy] = useAction(refresh)
+  const over = year < new Date().getFullYear()
+  const banks = (accounts ?? []).filter(a => a.kind === 'Bank')
   const accName = (id: string) => accounts?.find(a => a.id === id)?.name ?? ''
 
   return (
@@ -40,8 +43,9 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
           {canClose && !report.closed && report.toReview > 0 && <p className="warning">{report.toReview} {report.toReview === 1 ? 'Abbuchung ist' : 'Abbuchungen sind'} noch nachträglich zu prüfen. Das Jahr kann trotzdem abgeschlossen werden; die Prüfung bleibt danach möglich.</p>}
           <div className="row">
             <button className="secondary" onClick={() => run(() => download(`/api/cash/years/${year}/export.csv`, `kassabuch-${year}.csv`))}>CSV für Rechnungsprüfer</button>
-            {canClose && !report.closed && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/years/${year}/close`))}>Jahr abschließen</button>}
+            {canClose && !report.closed && over && <button className="secondary" disabled={busy} onClick={() => { if (confirm(`Das Jahr ${year} endgültig abschließen? Danach lässt sich in ${year} nichts mehr buchen, ändern oder stornieren. Das kann niemand rückgängig machen.`)) void run(() => api.post(`/api/cash/years/${year}/close`)) }}>Jahr abschließen</button>}
           </div>
+          {canClose && !report.closed && !over && <p className="muted">Abschließen kannst du das Jahr {year} ab 1.1.{year + 1}.</p>}
         </>}
         <ErrorBox error={actionError ?? error} />
       </Card>
@@ -71,6 +75,11 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
         <table><tbody>{(entries ?? []).map(e => <EntryRow key={e.id} e={e} account={accName(e.accountId)} canWrite={canWrite} closed={report?.closed ?? true} approval={approvals?.items.find(a => a.entryId === e.id)} onDone={refresh} />)}</tbody></table>
       </Card>
 
+      {canWrite && banks.length > 0 && !banks.some(a => a.isMainBank) && <Card title="Hauptkonto festlegen">
+        <p className="warning">Kein Bankkonto ist als Hauptkonto festgelegt. Ohne Hauptkonto lässt sich bei „Beiträge“ kein Kontoauszug einlesen.</p>
+        <div className="row">{banks.map(a => <button key={a.id} className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/accounts/${a.id}/main-bank`))}>{a.name} ist das Hauptkonto</button>)}</div>
+      </Card>}
+
       {canWrite && <Card title="Konto anlegen">
         <div className="grid2">
           <Field label="Name"><input value={acc.name} onChange={e => setAcc({ ...acc, name: e.target.value })} /></Field>
@@ -90,19 +99,27 @@ export default function Cash({ canWrite, canClose }: { canWrite: boolean; canClo
 }
 
 function EntryRow({ e, account, canWrite, closed, approval, onDone }: { e: Entry; account: string; canWrite: boolean; closed: boolean; approval?: Approval; onDone: () => void }) {
-  const [cat, setCat] = useState('')
-  const [run, error, busy] = useAction(onDone)
-  const status = approval ? <ApprovalInfo a={approval} onDone={onDone} />
-    : e.status === 'Draft' ? <Badge tone="warn">Entwurf</Badge> : e.reviewPending ? <Badge tone="warn">nachträglich zu prüfen</Badge> : null
+  const [cat, setCat] = useState<string | null>(null)
+  const voided = e.status === 'Voided'
+  const editable = canWrite && !closed && !voided && !e.voidPending
+  const linked = e.feeClaimId != null || e.applicationId != null
+  const uncategorized = e.category === 'Nicht zugeordnet'
+  const [run, error, busy] = useAction(() => { setCat(null); onDone() })
+  const status = voided ? <><Badge>storniert</Badge><div className="muted">{date(e.voidedAt)} von {e.voidedBy}: {e.voidReason}</div></> : approval ? <ApprovalInfo a={approval} onDone={onDone} />
+    : e.status === 'Draft' ? <Badge tone="warn">Entwurf</Badge> : e.voidPending ? <Badge tone="warn">Storno wartet auf Freigabe</Badge> : e.reviewPending ? <Badge tone="warn">nachträglich zu prüfen</Badge> : null
   return (
     <tr>
-      <td className={e.amount < 0 ? 'only-sm neg' : 'only-sm'}>{eur(e.amount)}<br /><span className="muted">{date(e.date)}</span></td>
-      <td className="hide-sm">{date(e.date)}</td><td className="hide-sm">{account}</td><td className={e.amount < 0 ? 'hide-sm neg' : 'hide-sm'}>{eur(e.amount)}</td>
-      <td className="wrap">{e.category === 'Nicht zugeordnet' && canWrite
-        ? <><input className="short" value={cat} onChange={x => setCat(x.target.value)} placeholder="Kategorie" />
-            <button className="secondary" disabled={!cat || busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/categorize`, { category: cat, receiptId: null }))}>Speichern</button></>
-        : e.category}<br /><span className="muted">{e.counterparty} {e.text}</span><div className="only-sm muted">{account}</div>
-        {canWrite ? <EntryReceipt entry={e} closed={closed} onDone={onDone} /> : e.receiptId && <div><Badge tone="ok">Beleg vorhanden</Badge></div>}
+      <td className={e.amount < 0 ? 'only-sm neg' : 'only-sm'}>{voided ? <s>{eur(e.amount)}</s> : eur(e.amount)}<br /><span className="muted">{date(e.date)}</span></td>
+      <td className="hide-sm">{date(e.date)}</td><td className="hide-sm">{account}</td><td className={e.amount < 0 ? 'hide-sm neg' : 'hide-sm'}>{voided ? <s>{eur(e.amount)}</s> : eur(e.amount)}</td>
+      <td className="wrap">{editable && !linked && (uncategorized || cat !== null)
+        ? <><input className="short" aria-label="Kategorie" value={cat ?? ''} onChange={x => setCat(x.target.value)} placeholder="Kategorie" />
+            <button className="secondary" disabled={!cat?.trim() || busy} onClick={() => run(() => api.post(`/api/cash/entries/${e.id}/categorize`, { category: cat, receiptId: null }))}>Speichern</button>
+            {!uncategorized && <button className="link" onClick={() => setCat(null)}>Abbrechen</button>}</>
+        : <>{voided ? <s>{e.category}</s> : e.category}{editable && !linked && <> <button className="link" onClick={() => setCat(e.category)}>Kategorie ändern</button></>}</>}<br /><span className="muted">{e.counterparty} {e.text}</span><div className="only-sm muted">{account}</div>
+        {editable && e.bankTransactionId == null && e.applicationId == null && <ReasonForm label="Stornieren" confirm="Buchung stornieren" onSubmit={reason => api.post(`/api/cash/entries/${e.id}/void`, { reason })} onDone={onDone}>
+          Die Buchung bleibt mit deiner Begründung sichtbar, zählt aber nicht mehr. Ein Beleg wird wieder frei.{e.feeClaimId && ' Auch die Zahlung beim Beitrag wird storniert, der Beitrag ist dann wieder offen.'}{e.category === 'Umbuchung' && ' Eine Umbuchung besteht aus zwei Buchungen: Storniere beide.'}{e.status !== 'Draft' && ' Beträge über der Freigabegrenze zählen, bis das Präsidium den Storno freigibt.'}
+        </ReasonForm>}
+        {voided ? null : canWrite ? <EntryReceipt entry={e} closed={closed} onDone={onDone} /> : e.receiptId && <div><Badge tone="ok">Beleg vorhanden</Badge></div>}
         <div className="only-sm">{status}<ErrorBox error={error} /></div></td>
       <td className="wrap hide-sm">{status}<ErrorBox error={error} /></td>
     </tr>

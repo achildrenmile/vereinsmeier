@@ -112,7 +112,9 @@ public static class PersonalData
             auditReports = await AuditReportsAsync(db, [member.FullName], ct),
             paperArchive = await Archive.ArchivePersonalData.ExportAsync(db, id, ct),
             recordedPayments = (await db.FeePayments.AsNoTracking().Where(p => claimIds.Contains(p.ClaimId)).OrderBy(p => p.PaymentDate).ToListAsync(ct))
-                .Select(p => new { p.ClaimId, Kind = p.Kind.ToString(), p.PaymentDate, p.Amount, p.Note }),
+                .Select(p => new { p.ClaimId, Kind = p.Kind.ToString(), p.PaymentDate, p.Amount, p.Note, p.VoidedAt, p.VoidReason }),
+            paymentCorrections = await db.PaymentCorrections.AsNoTracking().Where(c => c.ClaimId != null && claimIds.Contains(c.ClaimId.Value)).OrderBy(c => c.At).Select(c => new { c.Amount, c.Reason, c.At }).ToListAsync(ct),
+            voidedBookings = await db.CashEntries.AsNoTracking().Where(e => e.VoidedByMemberId == id).OrderBy(e => e.Date).Select(e => new { e.Date, e.Amount, e.VoidedBy, e.VoidedByFunction, e.VoidedAt }).ToListAsync(ct),
             circularVotes = (await db.CircularVotes.AsNoTracking().Where(v => v.MemberId == id).OrderBy(v => v.At).ToListAsync(ct))
                 .Select(v => new { v.CircularId, Choice = v.Choice.ToString(), v.At }),
             circularTestMails = await CircularMailPersonalData.TestMailsAsync(db, member.Id, ct),
@@ -145,6 +147,11 @@ public static class PersonalData
     public static async Task AnonymiseAsync(VereinsDb db, Guid memberId, string email, bool sharedAddress, CancellationToken ct)
     {
         foreach (var r in await db.DataSubjectRequests.Where(r => r.MemberId == memberId).ToListAsync(ct)) r.MemberId = null;
+        // Reasons are free text and may name the person; that something was corrected stays.
+        var claims = await db.FeeClaims.Where(c => c.MemberId == memberId).Select(c => c.Id).ToListAsync(ct);
+        foreach (var c in await db.PaymentCorrections.Where(c => c.ClaimId != null && claims.Contains(c.ClaimId.Value)).ToListAsync(ct)) c.Reason = "";
+        foreach (var p in await db.FeePayments.Where(p => claims.Contains(p.ClaimId) && p.VoidReason != null).ToListAsync(ct)) p.VoidReason = "";
+        foreach (var e in await db.CashEntries.Where(e => e.FeeClaimId != null && claims.Contains(e.FeeClaimId.Value) && e.VoidReason != null).ToListAsync(ct)) e.VoidReason = "";
         await CircularMailPersonalData.AnonymiseAsync(db, memberId, email, sharedAddress, ct);
         if (sharedAddress || email == "") return;
         var s = await db.PrivacySettings.SingleOrDefaultAsync(x => x.Id == PrivacySettings.SingletonId, ct);

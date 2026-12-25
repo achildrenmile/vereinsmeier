@@ -139,6 +139,9 @@ public class MemberFlowTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         Assert.Equal(30m, claim.Amount);
         Assert.Empty(await fees.CreateRunAsync(2027, new DateOnly(2026, 12, 11)));
 
+        db.CashAccounts.Add(new Vereinsmeier.Api.Cash.CashAccount { Name = "Girokonto", Kind = Vereinsmeier.Api.Cash.AccountKind.Bank, OpeningDate = new DateOnly(2026, 1, 1), IsMainBank = true });
+        await db.SaveChangesAsync();
+
         // Bank import matches by reference and ignores the duplicate on second import.
         BankTransaction Tx() => new() { ExternalId = "REF-1", BookingDate = new DateOnly(2026, 12, 9), Amount = 30m, RemittanceInfo = "MV-2027-0001" };
         var r1 = await fees.ImportAsync([Tx()]);

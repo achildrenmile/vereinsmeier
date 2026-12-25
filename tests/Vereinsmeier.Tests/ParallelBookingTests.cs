@@ -103,6 +103,7 @@ public class ParallelBookingTests(PostgresFixture pg) : IClassFixture<PostgresFi
     {
         var t = await TestDatabase.CreateAsync(pg);
         var box = await t.AddAsync(new CashAccount { Name = "Handkassa", Kind = AccountKind.Cash, OpeningDate = new DateOnly(2026, 1, 1) });
+        t.Clock.Now = new(2027, 1, 7, 10, 0, 0, TimeSpan.Zero);
 
         var errors = await t.AtOnceAsync(
             db => t.Cash(db).AddAsync(new(box.Id, Day, 5m, CashCategories.Uncategorized, null, "Spende", null)),

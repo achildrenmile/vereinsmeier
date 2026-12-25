@@ -83,7 +83,7 @@ public sealed class AuditorIndependence(VereinsDb db, IOptions<ClubOptions> club
         if (praesidium) result.Add($"{member.FullName} hat in diesem Zeitraum an Sitzungen oder Umlaufbeschlüssen des Präsidiums teilgenommen.");
 
         var users = await db.AccountLinks.Where(l => l.MemberId == id && l.Status == LinkStatus.Confirmed).Select(l => l.Username).ToListAsync(ct);
-        if (users.Count > 0 && await db.CashEntries.AnyAsync(e => e.Date >= from && e.Date <= to && (users.Contains(e.CreatedBy) || users.Contains(e.ApprovedBy!) || users.Contains(e.CategoryChangedBy!)
+        if (users.Count > 0 && await db.CashEntries.AnyAsync(e => e.Date >= from && e.Date <= to && (users.Contains(e.CreatedBy) || users.Contains(e.ApprovedBy!) || users.Contains(e.CategoryChangedBy!) || users.Contains(e.VoidedBy!)
             || db.ExpenseApprovals.Any(a => a.EntryId == e.Id && users.Contains(a.By))), ct))
             result.Add($"{member.FullName} hat in diesem Zeitraum Buchungen im Kassabuch erfasst oder freigegeben.");
         return result;

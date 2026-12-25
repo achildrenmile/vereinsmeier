@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Vereinsmeier.Api.Members;
@@ -12,7 +13,10 @@ public sealed record CsvPreviewTransaction(DateOnly BookingDate, decimal Amount,
 public sealed record CsvPreview(IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows,
     IReadOnlyList<CsvPreviewTransaction> Transactions, int Total, int Credits, int Known, IReadOnlyList<CsvRowError> Errors);
 
-public sealed record CsvImportResult(int Read, int New, int Duplicates, int Matched, int Unmatched, int Skipped, IReadOnlyList<CsvRowError> Errors);
+public sealed record CsvImportResult(ImportResult Import, int Skipped, IReadOnlyList<CsvRowError> Errors) : ImportResult(Import)
+{
+    [JsonIgnore] public ImportResult Import { get; init; } = Import;
+}
 
 public sealed record LinkPaymentInput(Guid PaymentId);
 
@@ -41,15 +45,15 @@ public static class PaymentEndpoints
                 parsed.Transactions.Count, parsed.Transactions.Count(t => t.Amount > 0), known.Count, parsed.Errors.Take(20).ToList());
         }).DisableAntiforgery().WithMetadata(RequestLimits.File(MaxCsvBytes));
 
-        fees.MapPost("/bank-import/csv", async (HttpRequest req, FeeService s, CancellationToken ct) =>
+        fees.MapPost("/bank-import/csv", async (HttpRequest req, SimilarLines? similar, FeeService s, CancellationToken ct) =>
         {
             var (data, format, skipInvalid) = await ReadUploadAsync(req, ct);
             var parsed = BankCsv.Parse(data, format);
             if (parsed.Errors.Count > 0 && !skipInvalid)
                 throw new DomainException($"{parsed.Errors.Count} Zeile(n) nicht lesbar, z. B. Zeile {parsed.Errors[0].Line}: {parsed.Errors[0].Message} "
                     + "Zuordnung prüfen oder fehlerhafte Zeilen bewusst überspringen.");
-            var r = await s.ImportAsync(parsed.Transactions, ct);
-            return new CsvImportResult(r.Read, r.New, r.Duplicates, r.Matched, r.Unmatched, parsed.Errors.Count, parsed.Errors.Take(20).ToList());
+            var r = await s.ImportAsync(parsed.Transactions, similar, ct);
+            return new CsvImportResult(r, parsed.Errors.Count, parsed.Errors.Take(20).ToList());
         }).DisableAntiforgery().WithMetadata(RequestLimits.File(MaxCsvBytes));
 
         fees.MapGet("/claims/{id:guid}/payments", async (Guid id, VereinsDb db, CancellationToken ct) =>
@@ -60,7 +64,7 @@ public static class PaymentEndpoints
 
         // Manual bank payments not yet linked to an imported bank line (for the unmatched queue).
         fees.MapGet("/payments/unlinked", async (VereinsDb db, CancellationToken ct) =>
-            await db.FeePayments.Where(p => p.Kind == PaymentKind.Bank && p.BankTransactionId == null).OrderBy(p => p.PaymentDate).ToListAsync(ct));
+            await db.FeePayments.Where(p => p.Kind == PaymentKind.Bank && p.BankTransactionId == null && p.VoidedAt == null).OrderBy(p => p.PaymentDate).ToListAsync(ct));
 
         fees.MapPost("/bank-transactions/{id:guid}/link-payment", async (Guid id, LinkPaymentInput input, HttpContext ctx, CancellationToken ct) =>
         {
