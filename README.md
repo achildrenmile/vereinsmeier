@@ -125,6 +125,17 @@ A template is in [`frontend/help/TEMPLATE.md.txt`](frontend/help/TEMPLATE.md.txt
 
 **Articles of a club.** Files in the `help/` folder of the club directory (`/usr/share/nginx/html/club/help/*.md`, images below `club/help/` as well, referenced like `![Beschreibung](img/ablauf.png)`) are listed in the app next to the built-in ones, marked "Verein", with the same front matter. The web server lists that folder as JSON (`autoindex`, see `frontend/default.conf.template`); files are revalidated on every load like `config.json`, so a new file shows up on the next page load without a new image. A file whose front matter is wrong is skipped and named on the help page. Mounted articles are untrusted content (same Markdown rules), but **not secret: like the logo, they can be read by everybody who can reach the web address, also without login**, and the role filter only decides what is listed in the app. Do not put internal information in them.
 
+## Layout test
+
+`npm run test:layout` (in `frontend/`, after `npm run build`; CI runs it too) opens every page at 360, 768 and 1280 px in headless Chromium and fails on horizontal page scrolling, an action out of view, a menu entry that cannot be reached, a missing help button or an error in the browser console (UC-D-04). It needs no API, database or login: a small server answers with the invented data in `test/layout/fixtures.json` (pages without login: `public-fixtures.json`). The pages come from `App.tsx` and `PublicRoutes.tsx`, so a new page is covered without a change; a new route with a parameter needs an example address. `CHROMIUM` sets the browser binary (default `/usr/bin/chromium`), `--only /path` and `--shots <directory>` help with looking at a failure.
+
+A page that calls something without a recorded answer only shows its error message; the test names the call at the end. To record again, start the dev stack of `deploy/dev`, the API and `npm run dev`, then in `frontend/` fill it with invented data (this empties the database; it also renews the help screenshots) and record:
+
+```bash
+node help/tools/screenshots.mjs --web http://localhost:5173 --seed <postgres container>
+npm run test:layout -- --record http://localhost:5173
+```
+
 ## Help clips
 
 Short videos with German subtitles (UC-H-02, [ADR 0018](docs/adr/0018-help-clips.md)): one clip per task, about one to two minutes, produced from a script in the repository. A clip is shown in the help article it belongs to, and the page **Videos** lists them as a playlist ("Einführung" first). **The rendered clips are committed in `help-clips/` and shipped in the API image** (`/opt/vereinsmeier/help-clips`, ADR 0018), so a normal installation shows them without further setup. Without a directory of clips (a development run without the setting) the app shows no menu entry, no player and no empty frame.
