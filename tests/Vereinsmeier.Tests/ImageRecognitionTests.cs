@@ -197,6 +197,38 @@ public class ImageRecognitionTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal(0, fake.Count);
     }
 
+    // A picture shows a part of a list
+
+    [Fact]
+    public async Task Confirming_pictures_only_adds_rows_to_the_source()
+    {
+        var (app, fake) = await StartAsync();
+        await using var appScope = app; await using var fakeScope = fake;
+        var source = await app.SourceAsync();
+        static Dictionary<string, string> Row(string first, string last, string? city = null) =>
+            city is null ? new() { ["FirstName"] = first, ["LastName"] = last } : new() { ["FirstName"] = first, ["LastName"] = last, ["City"] = city };
+        async Task<JsonElement> ConfirmAsync(int seed, params Dictionary<string, string>[] rows) =>
+            await app.JsonAsync(Post, $"/api/takeover/images/{await app.UploadedAsync(source, Pictures.Jpeg(800, 600, seed))}/confirm", new { rows });
+        Task<List<TakeoverRow>> RowsAsync() => app.InScopeAsync((_, db) => db.TakeoverRows.AsNoTracking().ToListAsync());
+
+        // Page 1 with the father, then page 2 with the son of the same name and a row that is on both pages.
+        await ConfirmAsync(1, Row("Max", "Muster", "Graz"), Row("Anna", "Probe"), Row("Berta", "Beispiel"));
+        var before = await RowsAsync();
+        var counts = await ConfirmAsync(2, Row("Max", "Muster", "Villach"), Row("Anna", "Probe"));
+        Assert.Equal((1, 0, 1, 0), (counts.GetProperty("new").GetInt32(), counts.GetProperty("updated").GetInt32(), counts.GetProperty("unchanged").GetInt32(), counts.GetProperty("missing").GetInt32()));
+
+        var after = await RowsAsync();
+        Assert.Equal(4, after.Count);
+        Assert.All(after, r => Assert.Null(r.MissingSince));
+        foreach (var old in before)
+        {
+            var now = after.Single(r => r.Id == old.Id);
+            Assert.Equal((old.Data, old.ContentHash, old.KeyHash, old.PersonId, old.ImportedAt), (now.Data, now.ContentHash, now.KeyHash, now.PersonId, now.ImportedAt));
+        }
+        Assert.Equal(["Graz", "Villach"], after.Select(r => TakeoverValues.Read(r.Data)).Where(d => d[TakeoverField.LastName] == "Muster").Select(d => d[TakeoverField.City]).Order());
+        Assert.Equal(4, after.Select(r => r.PersonId).Distinct().Count());
+    }
+
     // The result is a suggestion
 
     [Fact]

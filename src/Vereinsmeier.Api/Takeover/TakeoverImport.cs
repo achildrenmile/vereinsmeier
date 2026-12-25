@@ -237,8 +237,9 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
     }
 
     /// <summary>
-    /// Stores rows that a person typed or confirmed from a picture (UC-T-05), cleaned like the cells of a file. The caller
-    /// holds the lock of the takeover and saves. The Präsidium-checked values are the only ones that get here.
+    /// Stores rows that a person typed or confirmed from a picture (UC-T-05), cleaned like the cells of a file. A picture shows
+    /// a part of a list, so it only adds rows (<see cref="PlanAdditions"/>). The caller holds the lock of the takeover and
+    /// saves. The Präsidium-checked values are the only ones that get here.
     /// </summary>
     internal async Task<ImportCounts> StageRowsAsync(Guid sourceId, IEnumerable<Dictionary<TakeoverField, string>> values, CancellationToken ct)
     {
@@ -257,7 +258,7 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
         }
         rows = rows.DistinctBy(r => (r.Key, r.ContentHash)).ToList();
         if (rows.Count == 0) throw new DomainException("Keine Zeile enthält verwertbare Daten.");
-        return await StoreAsync(source, rows, ct);
+        return await StoreAsync(source, rows, ct, addOnly: true);
     }
 
     private static string KeyHash(Guid sourceId, string key) => TakeoverValues.Hash(sourceId.ToString("N"), key);
@@ -322,6 +323,17 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
         return new(rows.Select(r => new ImportPair(r, result.GetValueOrDefault(r))).ToList(), free);
     }
 
+    /// <summary>
+    /// The plan for a picture: a row with exactly the content of a stored one is that row, every other row is new. An equal
+    /// name alone may be father and son, so it only leads to a duplicate suggestion. Nothing is updated and nothing is missing.
+    /// </summary>
+    public static ImportPlan PlanAdditions(List<StagedRow> rows, List<TakeoverRow> stored)
+    {
+        // Nothing is known about finished persons any more, so no row can be recognised as one of them.
+        var known = stored.Where(r => r.Data != "{}").ToLookup(r => r.ContentHash);
+        return new(rows.Select(r => new ImportPair(r, known[r.ContentHash].FirstOrDefault())).ToList(), []);
+    }
+
     /// <summary>Only the name is equal, and the birth dates differ: e.g. the son joined and the father is not in the list any more.</summary>
     private static bool OtherPerson(bool byName, StagedRow row, TakeoverRow known)
     {
@@ -339,16 +351,19 @@ public sealed class TakeoverImport(VereinsDb db, IOptions<ClubOptions> club, ICu
     /// Rows missing in the new file stay, marked with <see cref="TakeoverRow.MissingSince"/>: whether somebody left or the
     /// list is incomplete is for a person to decide.
     /// </summary>
-    private async Task<ImportCounts> StoreAsync(TakeoverSource source, List<StagedRow> rows, CancellationToken ct)
+    /// <param name="addOnly">The rows are a part of the source, not all of it: stored rows stay exactly as they are.</param>
+    private async Task<ImportCounts> StoreAsync(TakeoverSource source, List<StagedRow> rows, CancellationToken ct, bool addOnly = false)
     {
         var now = clock.GetUtcNow();
-        var plan = Plan(rows, await RowsAsync(source.Id, ct));
+        var stored = await RowsAsync(source.Id, ct);
+        var plan = addOnly ? PlanAdditions(rows, stored) : Plan(rows, stored);
         // Counted now: the rows are changed below, and would then look unchanged.
         var counts = plan.Counts;
         if (await db.TakeoverRows.CountAsync(ct) + counts.New > MaxStagedRows)
             throw new DomainException($"Im Arbeitsbereich sind höchstens {MaxStagedRows} Zeilen möglich. Bitte prüfe, ob die Quelle die richtige ist.");
         foreach (var (row, known) in plan.Pairs)
         {
+            if (addOnly && known is not null) continue;
             var target = known;
             if (target is null)
             {

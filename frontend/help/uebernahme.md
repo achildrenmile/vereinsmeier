@@ -27,6 +27,8 @@ Bei Quellen der Art **Mitgliederliste** und **Beitrittsformulare** gibt es den A
 4. Markiere die Bilder, die gelesen werden sollen, lies, wohin sie gehen, hake **Ich habe gelesen, wohin die Bilder gehen** an und klicke auf **freigeben und lesen lassen**. Nur diese Bilder werden gesendet.
 5. Nach kurzer Zeit steht bei dem Bild **Vorschlag da**. Klicke auf **Vorschlag prüfen**, vergleiche jede Zeile mit dem Bild, korrigiere und bestätige. Erst dann kommen die Personen in den Arbeitsbereich.
 
+Ein Bild ergänzt die Quelle nur. Steht eine Person mit genau denselben Angaben schon dort, kommt sie kein zweites Mal dazu. Bei gleichem Namen und anderen Angaben entsteht ein neuer Eintrag, denn es können auch Vater und Sohn sein. Ist es dieselbe Person, führst du die Einträge bei den Dubletten zusammen.
+
 Bis du freigibst, kannst du die **Freigabe zurückziehen**. Klappt das Lesen nicht oder lehnt der Dienst ab, steht der Grund beim Bild, und du trägst die Daten von Hand ein.
 
 ### 2. Dubletten
