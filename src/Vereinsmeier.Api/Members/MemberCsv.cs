@@ -19,9 +19,9 @@ public static class MemberCsv
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
     }
 
-    /// <summary>The search of the member list (Members.tsx). In memory, because Postgres does not fold umlauts in every collation.</summary>
+    /// <summary>The search of the member list (Members.tsx). In memory, because Postgres does not fold umlauts in every collation. A null number contributes nothing.</summary>
     public static bool Matches(Member m, string? q) => string.IsNullOrEmpty(q)
-        || $"{m.FirstName} {m.LastName} {m.Email} {m.CallSign}".Contains(q, StringComparison.OrdinalIgnoreCase);
+        || $"{m.FirstName} {m.LastName} {m.Email} {m.CallSign} {m.Number?.ToString(CultureInfo.InvariantCulture)}".Contains(q, StringComparison.OrdinalIgnoreCase);
 
     private static string StatusLabel(MemberStatus s) => s switch
     {
