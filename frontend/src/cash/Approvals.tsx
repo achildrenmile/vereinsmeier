@@ -3,8 +3,8 @@ import { api, date, eur } from '../api'
 import { Badge, Card, ErrorBox, useAction, useLoad } from '../ui'
 
 export type Approval = {
-  entryId: string; date: string; amount: number; counterparty: string | null; text: string; state: 'Approval' | 'Review' | 'Done'
-  enteredBy: string; enteredAs: string | null; approvals: { function: string; by: string; at: string }[]; missing: string | null; canApprove: boolean; canState: boolean; categoryChanged: boolean
+  entryId: string; date: string; amount: number; counterparty: string | null; text: string; state: 'Approval' | 'Review' | 'Void' | 'Done'
+  enteredBy: string; enteredAs: string | null; approvals: { function: string; by: string; at: string }[]; missing: string | null; canApprove: boolean; canState: boolean; categoryChanged: boolean; voidReason: string | null
 }
 
 /** With a notice the signed-in person cannot approve anything: it says what is missing. */
@@ -16,14 +16,17 @@ const when = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'me
 export function ApprovalInfo({ a, onDone }: { a: Approval; onDone: () => void }) {
   const [run, error, busy] = useAction(onDone)
   const review = a.state === 'Review'
+  const voiding = a.state === 'Void'
   return (
     <div>
-      {a.state !== 'Done' && <Badge tone="warn">{review ? 'nachträglich zu prüfen' : 'wartet auf Freigabe'}</Badge>}
+      {a.state !== 'Done' && <Badge tone="warn">{voiding ? 'Storno wartet auf Freigabe' : review ? 'nachträglich zu prüfen' : 'wartet auf Freigabe'}</Badge>}
+      {voiding && <div className="muted">Grund für den Storno: {a.voidReason}</div>}
       {a.categoryChanged ? <div className="muted">Kategorie geändert: {a.enteredAs} {a.enteredBy}</div>
-        : a.enteredAs && <div className="muted">erfasst: {a.enteredAs} {a.enteredBy}</div>}
+        : a.enteredAs && <div className="muted">{voiding ? 'Storno beantragt' : 'erfasst'}: {a.enteredAs} {a.enteredBy}</div>}
       {a.approvals.map(p => <div key={p.by} className="muted">{a.state === 'Review' ? 'bestätigt' : 'freigegeben'}: {p.function} {p.by}, {when(p.at)}</div>)}
       {a.missing && <div>Es fehlt noch: {a.missing}.</div>}
-      {a.canApprove && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${a.entryId}/approve`))}>{review ? 'Geprüft' : 'Freigeben'}</button>}
+      {a.canApprove && <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${a.entryId}/approve`))}>{voiding ? 'Storno freigeben' : review ? 'Geprüft' : 'Freigeben'}</button>}
+      {voiding && <button className="link" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${a.entryId}/void/withdraw`))}>Storno-Antrag zurückziehen</button>}
       {a.canState && <>
         <div className="muted">{a.categoryChanged ? 'Du hast die Kategorie geändert' : 'Du hast diese Ausgabe erfasst'}, und deine Funktion ist dazu nicht gespeichert.</div>
         <button className="secondary" disabled={busy} onClick={() => run(() => api.post(`/api/cash/entries/${a.entryId}/state-function`))}>Meine Funktion nachtragen</button>

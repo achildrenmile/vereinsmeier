@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, date, eur } from '../api'
+import ImportSummary, { type ImportResult } from '../fees/ImportSummary'
 import { Badge, ErrorBox, Field, useAction, useLoad } from '../ui'
 
 export type CsvFormat = {
@@ -10,7 +11,6 @@ export type CsvFormat = {
 type PreviewTx = { bookingDate: string; amount: number; counterpartyName: string | null; counterpartyIban: string | null; remittanceInfo: string | null; known: boolean }
 type RowError = { line: number; message: string }
 type Preview = { headers: string[]; rows: string[][]; transactions: PreviewTx[]; total: number; credits: number; known: number; errors: RowError[] }
-type Result = { read: number; new: number; duplicates: number; matched: number; unmatched: number; skipped: number }
 
 /** Bank CSV import (fallback to CAMT.053): choose a column mapping, check the preview, then import. */
 export default function CsvImport({ onDone }: { onDone: () => void }) {
@@ -21,7 +21,7 @@ export default function CsvImport({ onDone }: { onDone: () => void }) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [skipInvalid, setSkipInvalid] = useState(false)
   const [inputKey, setInputKey] = useState(0)
-  const [msg, setMsg] = useState<string | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
   const [run, error, busy] = useAction()
 
   const form = (f: CsvFormat) => {
@@ -32,6 +32,15 @@ export default function CsvImport({ onDone }: { onDone: () => void }) {
     return fd
   }
 
+  const send = (similar?: 'Skip' | 'Import') => run(async () => {
+    const r = await api.post<ImportResult>(`/api/fees/bank-import/csv${similar ? `?similar=${similar}` : ''}`, form(format!))
+    setResult(r)
+    // Nothing is stored yet: the file is needed for the second try.
+    if (r.similar.length > 0) return
+    setPreview(null); setFile(null); setInputKey(k => k + 1)
+    onDone()
+  })
+
   // Preview again whenever the file or the mapping changes.
   useEffect(() => {
     if (!file || !format) return
@@ -40,7 +49,7 @@ export default function CsvImport({ onDone }: { onDone: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, format])
 
-  const set = (patch: Partial<CsvFormat>) => { setMsg(null); setFormat({ ...format!, ...patch }) }
+  const set = (patch: Partial<CsvFormat>) => { setResult(null); setFormat({ ...format!, ...patch }) }
   const headers = preview?.headers ?? []
   const column = (label: string, value: string | null, onChange: (v: string | null) => void, required = false) => (
     <Field label={label}>
@@ -59,13 +68,13 @@ export default function CsvImport({ onDone }: { onDone: () => void }) {
     <>
       <div className="grid2">
         <Field label="Format">
-          <select value={formats.findIndex(f => f.name === format.name)} onChange={e => { setMsg(null); setFormat(formats[+e.target.value] ?? format) }}>
+          <select value={formats.findIndex(f => f.name === format.name)} onChange={e => { setResult(null); setFormat(formats[+e.target.value] ?? format) }}>
             {formats.findIndex(f => f.name === format.name) < 0 && <option value={-1}>{format.name || 'angepasst'}</option>}
             {formats.map((f, i) => <option key={i} value={i}>{f.name}</option>)}
           </select>
         </Field>
         <Field label="CSV-Datei">
-          <input key={inputKey} type="file" accept=".csv,.txt,text/csv" onChange={e => { setMsg(null); setFile(e.target.files?.[0] ?? null) }} />
+          <input key={inputKey} type="file" accept=".csv,.txt,text/csv" onChange={e => { setResult(null); setFile(e.target.files?.[0] ?? null) }} />
         </Field>
       </div>
 
@@ -119,15 +128,9 @@ export default function CsvImport({ onDone }: { onDone: () => void }) {
           <ul>{preview.errors.map(e => <li key={e.line}>Zeile {e.line}: {e.message}</li>)}</ul>
           <label className="check"><input type="checkbox" checked={skipInvalid} onChange={e => setSkipInvalid(e.target.checked)} />Diese Zeilen beim Import überspringen</label>
         </div>}
-        <button disabled={busy || preview.total === 0 || (preview.errors.length > 0 && !skipInvalid)} onClick={() => run(async () => {
-          const r = await api.post<Result>('/api/fees/bank-import/csv', form(format))
-          setMsg(`${r.read} Buchungen gelesen, ${r.new} neu, ${r.duplicates} schon bekannt, ${r.matched} Beiträge zugeordnet, ${r.unmatched} Gutschriften offen`
-            + (r.skipped ? `, ${r.skipped} Zeilen übersprungen.` : '.'))
-          setPreview(null); setFile(null); setInputKey(k => k + 1)
-          onDone()
-        })}>Importieren</button>
+        <button disabled={busy || preview.total === 0 || (preview.errors.length > 0 && !skipInvalid)} onClick={() => send()}>Importieren</button>
       </>}
-      {msg && <p className="ok">{msg}</p>}
+      {result && <ImportSummary result={result} busy={busy} onDecide={send} onChanged={onDone} />}
       <ErrorBox error={error} />
     </>
   )
