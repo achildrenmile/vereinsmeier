@@ -27,6 +27,14 @@ Hier führt das Präsidium die Mitgliederliste. Du suchst Mitglieder, siehst ihr
 3. Ein fehlendes oder falsches Eintrittsdatum aus alten Listen trägst du mit **Eintrittsdatum eintragen** oder **Eintrittsdatum korrigieren** nach.
 4. Mit **Schließen** schließt du die Karte.
 
+### Persönliche Daten korrigieren
+
+1. Öffne die Karte des Mitglieds. Unter **Persönliche Daten** klickst du auf **Daten korrigieren …**.
+2. Ändere Name, Geburtsdatum, Rufzeichen, Adresse, Telefon oder E-Mail.
+3. Beantworte **Warum wird korrigiert?** und klicke auf **Korrektur speichern**.
+
+Hat in der Zwischenzeit jemand anderer die Daten geändert, speichert die App nicht. Klicke dann auf **Verwerfen und neu laden**. Unter **Bisherige Korrekturen** siehst du, wer wann welche Felder geändert hat.
+
 ### Beitragskategorie ändern
 
 1. Öffne in der Karte des Mitglieds **Kategorie oder Nachweis ändern**.
@@ -41,6 +49,10 @@ Läuft ein Nachweis bald ab, steht das Mitglied im Kasten **Nachweise prüfen**.
 2. Wähle den **Grund** und das **Datum**. Klicke bei einem Austritt auf **Austritt erfassen …**, sonst auf **Mitgliedschaft beenden …**.
 3. Die Seite nennt, was geschieht, und weist darauf hin, dass sich das nicht rückgängig machen lässt. Erst mit **Endgültig eintragen** wird die Mitgliedschaft beendet. Mit **Abbrechen** ändert sich nichts.
 
+Liegt das Datum eines Austritts in der Zukunft, trägst du ihn mit **Austritt eintragen** ein. Das Mitglied bleibt bis dahin aktiv, mit allen Rechten und Pflichten. In der Liste steht das Austrittsdatum beim Status. An diesem Tag setzt die App den Status von selbst auf **ausgetreten**.
+
+Überlegt es sich das Mitglied anders, öffne seine Karte und klicke unter **Geplanter Austritt** auf **Austritt zurückziehen …** und dann auf **Ja, zurückziehen**. Das geht bis zum Tag vor dem Austritt. So änderst du auch das Datum: zurückziehen und neu eintragen.
+
 Bei Beitragsrückstand und Ausschluss braucht es mehr:
 
 1. Das Präsidium beschließt in einer [Sitzung](/hilfe/sitzungen), mit der passenden **Art des Beschlusses** und dem Namen des Mitglieds. Ein Umlaufbeschluss genügt nicht.
@@ -48,7 +60,7 @@ Bei Beitragsrückstand und Ausschluss braucht es mehr:
 3. Klicke auf **Mitgliedschaft beenden …** und dann auf **Endgültig eintragen**.
 4. Informiere das Mitglied: mit **E-Mail vorbereiten** oder mit **Schreiben (PDF)** auf Papier. Den Brief vermerkst du unter **Information von Hand vermerken**.
 
-Nach dem Ende zeigt die Karte unter **Nach dem Austritt zu erledigen**, was noch offen ist: Ausleihen, Aufgaben, anvertraute Zugänge, Funktionen und der Zugang.
+Die Karte zeigt unter **Nach dem Austritt zu erledigen** (bei einem geplanten Austritt **Bis zum Austritt zu erledigen**), was noch offen ist: Ausleihen, Aufgaben, anvertraute Zugänge, Funktionen und der Zugang.
 
 ## Was du wissen solltest
 
@@ -56,6 +68,9 @@ Nach dem Ende zeigt die Karte unter **Nach dem Austritt zu erledigen**, was noch
 - Neue Mitglieder erscheinen hier, sobald sie Mitglied sind: bei kostenloser Mitgliedschaft mit der Annahme des Antrags, sonst erst wenn der erste Beitrag bezahlt ist.
 - Ein Wechsel der Mitgliedsart und ein Ausschluss brauchen einen angenommenen Beschluss, den du vorher unter **Beschlüsse** erfasst.
 - Für einen Ausschluss müssen alle abstimmungsberechtigten Anwesenden im Präsidium mit Ja gestimmt haben. Eine Enthaltung genügt nicht. Die betroffene Person stimmt nicht mit.
+- Eine Korrektur ändert nur den Mitgliedseintrag. Abgeschlossene Protokolle und abgelegte Dokumente bleiben, wie sie sind.
+- Bei einer neuen E-Mail-Adresse bleibt der Login verknüpft. Die Adresse zum Anmelden ändert das Mitglied selbst in seinem Konto.
+- Wer vor dem 1. Jänner oder an diesem Tag austritt, bekommt für das neue Jahr keinen Beitrag vorgeschrieben.
 - Die Mitgliedsart gilt ab dem Tag der Änderung, nichts wird rückdatiert. Offene Beiträge bleiben bestehen.
 - Das Eintrittsdatum trägst du nur ein, wenn du es sicher weißt. Die Änderung wird protokolliert.
 - Alte Anträge aus der Zeit vor dem Online-Antrag findest du über den Status **Anträge (vor dem Online-Antrag)**. Sie werden dort mit einem Beschluss mit **Aufnehmen** oder **Ablehnen** entschieden.

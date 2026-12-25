@@ -50,6 +50,8 @@ Abbestellen kannst du auch ohne Anmeldung mit dem Link am Ende jedes Rundschreib
 
 - Ob die Verknüpfung stimmt, entscheidet das Präsidium. Die App sucht nur den passenden Eintrag.
 - Eine neue E-Mail-Adresse gilt erst nach der Bestätigung durch das Präsidium. Deine Anmelde-Adresse änderst du zusätzlich in deinem Konto.
+- Ist dein Austritt für einen späteren Tag eingetragen, steht das Datum oben. Bis dahin bleibst du Mitglied mit allen Rechten und Pflichten.
+- Name, Geburtsdatum oder Rufzeichen stimmen nicht? Sag es dem Präsidium, es korrigiert die Daten.
 - Der Widerruf der Fotos-Einwilligung gilt für neue Fotos. Der Verein veröffentlicht dann keine neuen Fotos mehr, auf denen du zu sehen bist.
 - Einladungen zur Generalversammlung, Beitragsvorschreibungen und andere notwendige Mitteilungen bekommst du immer.
 - Deine Erklärungen bleiben mit Datum und Textversion gespeichert, auch wenn du sie widerrufst.

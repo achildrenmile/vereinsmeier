@@ -33,11 +33,12 @@ Das ist die Ausnahme. Schriftlich beschließt das Präsidium sonst mit einem Uml
 ## Was du wissen solltest
 
 - Beschlüsse aus einer Sitzung erfasst du bei der Sitzung (siehe [Sitzungen](/hilfe/sitzungen)), damit die Anwesenheit mit dabei ist. Ohne Sitzung erfasst wird nur für das Präsidium. Der Beschluss ist im Register als **ohne Sitzung erfasst** gekennzeichnet.
-- Das Datum ist immer der heutige Tag. Nichts wird rückwirkend eingetragen.
+- Ein Beschluss aus einer Sitzung trägt das Datum der Sitzung, auch wenn du ihn später einträgst. Ohne Sitzung gilt der heutige Tag. Das Datum kannst du nicht wählen. Wurde später eingetragen, steht der Tag der Eintragung dabei.
+- Ohne Sitzung kannst du nicht mehr Stimmen eintragen, als das Präsidium Mitglieder hat. Befangene zählen nicht.
 - Die App entscheidet nicht. Du trägst ein, was die Personen beschlossen haben; sie prüft nur die Regeln, zum Beispiel die Mehrheit.
-- Bei Gleichstand gibt der Präsident die entscheidende Stimme (Dirimierung). Im Register steht dafür `(D)`. Befangene Mitglieder hakst du an; sie stimmen nicht mit.
+- Bei Gleichstand gibt der Präsident die entscheidende Stimme (Dirimierung). Im Register steht dafür `(D)`. Das geht nur, wenn genau eine Person diese Funktion hat und sie nicht befangen ist. Sonst sagt dir die App den Grund, und der Antrag ist abgelehnt. Befangene Mitglieder hakst du an; sie stimmen nicht mit.
 - Bei Geschäften mit einem Präsidiumsmitglied braucht es laut Statuten (§ 15.3) die Zustimmung aller nicht befangenen Mitglieder. Dafür gibt es ein eigenes Kästchen.
 - Statutenänderungen und die Auflösung des Vereins beschließt nur die Generalversammlung, mit zwei Dritteln der gültigen Stimmen (oder der Mehrheit, die euer Verein festgelegt hat). Enthaltungen zählen dabei nicht, und es gibt keine entscheidende Stimme.
 - Nach einem angenommenen Beschluss fragt die App, ob eine [Aufgabe](/hilfe/aufgaben) folgt. **Keine Aufgabe** genügt als Antwort.
 - Mit **Verknüpfungen bearbeiten** verbindest du einen Beschluss mit Mitgliedern und Buchungen.
-- Die Nummern (zum Beispiel P-2026-001) vergibt die App.
+- Die Nummern (zum Beispiel P-2026-001) vergibt die App. Das Jahr in der Nummer ist das Jahr des Beschlusses.

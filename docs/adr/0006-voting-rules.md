@@ -1,6 +1,6 @@
 # ADR 0006: Voting rules
 
-Status: accepted (2026-12-11), extended 2026-12-12 (expulsion, statutes, dissolution) and 2026-12-13 (quorum as a share, ending a membership only in a meeting)
+Status: accepted (2026-12-11), extended 2026-12-12 (expulsion, statutes, dissolution) and 2026-12-13 (quorum as a share, ending a membership only in a meeting) and 2026-12-25 (who has the casting vote, date of a resolution)
 
 Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and are unit-tested in `VotingRuleTests`.
 
@@ -18,6 +18,14 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 - Simple majority of yes over no; abstentions do not count.
 - Tie: the vote of the chair (`Club:ChairFunction`, default "Präsident") decides.
 - If the chair is conflicted there is **no casting vote**, and no deputy steps in: a tie means the motion is rejected. The same applies when the chair abstained or did not vote.
+- Changed 2026-12-25: a casting vote is accepted only if exactly one person holds the function on that day, has no conflict and, in a meeting, is marked as present and may vote. Otherwise the app refuses it with the reason instead of ignoring it; the page then shows the reason in place of the field. Two holders are a data error that a person has to clear up, so the app does not pick one.
+- A resolution without a meeting has no attendance list. There the entered vote of the chair stands for having taken part; the other conditions are the same.
+- Without a meeting the votes cannot exceed the members of the Präsidium without a conflict. While nobody has a function yet, e.g. right after the installation, this is not checked.
+
+## Date, number and time of entry (added 2026-12-25)
+- A resolution of a meeting has the day of the meeting (club time) as its date, because that is when it was decided: terms, the deadline of the report to the authority and the count of assemblies start there. A resolution without a meeting has the day of entry, a circular one the day of the evaluation. Nobody can choose the date.
+- The number is the next one of that year, so the numbers of one year are not always in the order of the dates. `EnteredAt` keeps the time of entry; register, page and PDFs show the day when it differs.
+- Stored resolutions keep date and number: they are quoted elsewhere. They have no time of entry. When assemblies are counted, the day of the linked meeting is used, so a late entry from before is no second assembly.
 
 ## Ending a membership: arrears and expulsion
 - Both need an adopted Präsidium resolution **taken in a meeting** that names the member. Circular resolutions and resolutions entered without a meeting are refused. The meeting had a quorum when it decided.
@@ -48,6 +56,6 @@ Implements UC-B-02. The rules live in `Governance/Resolution.cs` (`Voting`) and 
 ## Meetings and their minutes (added 2026-12-12)
 - Attendance, resolutions and closing are possible from the start time of the meeting on. Before, planning, invitation, motions and the draft of the minutes are possible. The server decides; the page disables the buttons and names the time. Circular resolutions and resolutions recorded without a meeting are not affected.
 - Closing stores the name and the Präsidium function of everybody the minutes name, as of that moment: the people present and the members with a conflict of interest (`MeetingPerson`, one row per person). The page and the PDF of closed minutes read these rows, so a later marriage or change of function does not alter them. The member type and the right to vote were already fixed (ADR 0009).
-- An open meeting reads the member record. **Meetings closed before this was introduced have no rows and keep reading the member record.** The app does not know the names of that day, so the migration does not fill in anything.
+- An open meeting reads the member record. **Meetings closed before this was introduced have no rows and keep reading the member record.** The app does not know the names of that day, so the migration does not fill in anything. When the Präsidium corrects the name of a member (UC-M-06), the name shown until then is stored for these meetings first.
 - The resolution register, its PDFs and the links between a resolution and members are not part of the minutes and show the current member record.
 - An anonymisation replaces the name and removes the function in these rows as well. The minutes then show "Anonymisiert", as they do without the rows (ADR 0005). Both values are `[AuditRedacted]`, so no copy stays in the audit log. Closing takes the same lock as every anonymisation; otherwise a meeting closed during an erasure could bring the name back.

@@ -54,7 +54,7 @@ Für Mitglieder ohne E-Mail-Adresse erscheint der Kasten **Erinnerungen als Brie
 - Das Zahlungsdatum darf nicht in der Zukunft liegen.
 - Ohne Vorschreibung laufen keine Fristen. Solange sie nicht versendet oder bei einem Brief die Zustellung nicht vermerkt ist, gibt es keine Erinnerung und keinen Vorschlag zur Beendigung. In der Liste steht dann **Vorschreibung nicht versendet**. Auch die Übersicht zeigt es, und nach dem Zahlungsziel bekommt das Präsidium eine E-Mail.
 - Wurde die Vorschreibung erst nach dem Zahlungsziel versendet, zählen die Fristen ab diesem Tag.
-- Erinnerungen und Mahnungen verschickt die App von selbst, wenn die eingestellten Fristen nach dem Zahlungsziel erreicht sind. In der Liste siehst du den Stand als **Mahnstufe**. Während einer Mahnpause und nach einem Austritt verschickt die App keine.
+- Erinnerungen und Mahnungen verschickt die App von selbst, wenn die eingestellten Fristen nach dem Zahlungsziel erreicht sind. In der Liste siehst du den Stand als **Mahnstufe**. Während einer Mahnpause und ab dem Tag des Austritts verschickt die App keine.
 - Beim Abschreiben wird nichts gelöscht. Bezahltes bleibt, nur der offene Rest entfällt.
 - Ist ein Beitrag auch nach der letzten Mahnung offen, bekommt das Präsidium eine E-Mail.
 - Beendet wird eine Mitgliedschaft nie von der App. Unter **Vorschlag: Beendigung wegen Beitragsrückstand** steht nur ein Vorschlag. Darüber entscheidet das Präsidium in einer Sitzung mit einem Beschluss.
