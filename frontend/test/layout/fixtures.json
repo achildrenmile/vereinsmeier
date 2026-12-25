@@ -1,1 +1,2463 @@
-{}
+{
+ "GET /api/account-links/former": {
+  "body": []
+ },
+ "GET /api/account-links/pending": {
+  "body": [
+   {
+    "id": "b00274f9-0ed4-4076-932e-86ca27222dc1",
+    "username": "kassier",
+    "email": "kassier@example.org",
+    "status": "Pending",
+    "requestedAt": "2026-12-25T19:27:44.273508+00:00",
+    "memberId": "27fe7221-4cef-42d4-b633-1dbce0ea6b4d",
+    "requestedEmail": null,
+    "emailChangeRequestedAt": null,
+    "candidates": [
+     {
+      "id": "27fe7221-4cef-42d4-b633-1dbce0ea6b4d",
+      "number": 2,
+      "name": "Karl Kassier",
+      "status": "Active",
+      "entryDate": "2020-01-01"
+     }
+    ]
+   }
+  ]
+ },
+ "GET /api/applications/form": {
+  "body": {
+   "feeCategories": [
+    {
+     "key": "single",
+     "label": "Einzel",
+     "amount": 30,
+     "maxAge": null,
+     "requiresProof": false
+    },
+    {
+     "key": "family",
+     "label": "Familie",
+     "amount": 40,
+     "maxAge": null,
+     "requiresProof": false
+    },
+    {
+     "key": "youth",
+     "label": "Unter 18",
+     "amount": 0,
+     "maxAge": 17,
+     "requiresProof": false
+    },
+    {
+     "key": "student",
+     "label": "Schüler/Studierende",
+     "amount": 0,
+     "maxAge": null,
+     "requiresProof": true
+    }
+   ],
+   "declarations": [
+    {
+     "kind": "Statutes",
+     "text": "Ich beantrage die Mitgliedschaft und erkenne die Statuten des Vereins an.",
+     "required": true,
+     "url": null
+    },
+    {
+     "kind": "Privacy",
+     "text": "Ich habe die Datenschutzinformation zur Mitgliederverwaltung gelesen.",
+     "required": true,
+     "url": null
+    },
+    {
+     "kind": "Photo",
+     "text": "Ich bin einverstanden, dass Fotos von Vereinsveranstaltungen, auf denen ich zu sehen bin, vom Verein veröffentlicht werden. Diese Einwilligung ist freiwillig und jederzeit widerrufbar.",
+     "required": false,
+     "url": null
+    }
+   ],
+   "textVersion": "1",
+   "course": null,
+   "confirmationDays": 7,
+   "privacyInformation": null,
+   "open": true
+  }
+ },
+ "GET /api/archive": {
+  "body": {
+   "batches": [
+    {
+     "id": "cd07f5ed-3c6b-46d1-91a3-bfc7d07ef9d7",
+     "name": "Ordner Protokolle 2019 bis 2022",
+     "createdAt": "2026-12-23T19:27:03.349795+00:00",
+     "createdBy": "praesident",
+     "scans": 0,
+     "waiting": 0,
+     "failed": 0,
+     "questions": 0,
+     "toConfirm": 0,
+     "filed": 0,
+     "waitingTooLong": 0
+    }
+   ],
+   "questions": 0,
+   "due": 0,
+   "limits": {
+    "maxFileBytes": 26214400,
+    "maxPagesPerScan": 60,
+    "maxScansPerBatch": 50,
+    "maxPagesPerBatch": 400,
+    "textRecognition": false
+   },
+   "removalsOpen": 0,
+   "openReminderDays": 30,
+   "renderProblem": null
+  }
+ },
+ "GET /api/auditors": {
+  "body": {
+   "minimum": 2,
+   "valid": 1,
+   "termYears": 5,
+   "warnings": [
+    "Es gibt nur eine/n gültige/n Rechnungsprüfer/innen; das Vereinsgesetz verlangt mindestens zwei (§ 5 Abs. 5 VerG). Die Generalversammlung wählt sie; bis dahin kann das Präsidium jemanden per Beschluss auswählen."
+   ],
+   "lastYear": {
+    "year": 2025,
+    "auditors": [
+     "Rita Prüfer"
+    ],
+    "statementDue": "2026-05-31",
+    "statementOn": null,
+    "statementOverdue": false,
+    "auditDue": "2026-09-30",
+    "auditedOn": null,
+    "auditOverdue": false,
+    "reportNote": null,
+    "writeRefusal": null
+   },
+   "terms": [
+    {
+     "id": "8aaf5cd2-0f60-4807-9df9-91fa23aab8e6",
+     "memberId": null,
+     "name": "Rita Prüfer",
+     "email": "pruefer@example.org",
+     "appointment": "Elected",
+     "appointedOn": "2026-06-08",
+     "resolutionId": null,
+     "resolutionLabel": null,
+     "recordedLater": true,
+     "startsOn": "2026-06-08",
+     "plannedEnd": "2028-06-07",
+     "lastDay": "2028-06-07",
+     "firstFiscalYear": 2025,
+     "lastFiscalYear": 2026,
+     "endedOn": null,
+     "endNote": null,
+     "state": "Current",
+     "reminderSentAt": null,
+     "roleGrantedAt": "2026-12-25T19:27:03.278402+00:00",
+     "roleGrantedBy": "praesident",
+     "roleWithdrawnAt": null,
+     "roleWithdrawnBy": null,
+     "roleSuggestion": null,
+     "hints": [],
+     "canDelete": true
+    }
+   ]
+  }
+ },
+ "GET /api/authority-reports": {
+  "body": {
+   "reports": [],
+   "serviceAddress": null,
+   "registerNumberMissing": true,
+   "statutesCandidates": [],
+   "detailMonths": 6
+  }
+ },
+ "GET /api/cash/accounts": {
+  "body": [
+   {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "name": "Handkassa",
+    "kind": "Cash",
+    "openingBalance": 100,
+    "openingDate": "2026-01-01",
+    "isMainBank": false
+   },
+   {
+    "id": "00000000-0000-4000-8000-0000000000a2",
+    "name": "Vereinskonto",
+    "kind": "Bank",
+    "openingBalance": 2500,
+    "openingDate": "2026-01-01",
+    "isMainBank": true
+   }
+  ]
+ },
+ "GET /api/cash/approvals": {
+  "body": {
+   "notice": null,
+   "items": []
+  }
+ },
+ "GET /api/cash/entries": {
+  "body": [
+   {
+    "id": "00000000-0000-4000-8000-0000000000e0",
+    "accountId": "00000000-0000-4000-8000-0000000000a1",
+    "date": "2026-11-25",
+    "amount": -8.4,
+    "category": "Material",
+    "counterparty": "Musterbaumarkt",
+    "text": "Klebeband",
+    "receiptId": "00000000-0000-4000-8000-0000000000b0",
+    "bankTransactionId": null,
+    "feeClaimId": null,
+    "applicationId": null,
+    "status": "Approved",
+    "createdBy": "kassier",
+    "createdByFunction": null,
+    "approvedBy": null,
+    "categoryChangedBy": null,
+    "categoryChangedByFunction": null,
+    "approvalRound": 0,
+    "reviewPending": false
+   },
+   {
+    "id": "00000000-0000-4000-8000-0000000000e2",
+    "accountId": "00000000-0000-4000-8000-0000000000a2",
+    "date": "2026-12-13",
+    "amount": 60,
+    "category": "Mitgliedsbeiträge",
+    "counterparty": "Paula Präsidentin",
+    "text": "Beiträge",
+    "receiptId": null,
+    "bankTransactionId": null,
+    "feeClaimId": null,
+    "applicationId": null,
+    "status": "Approved",
+    "createdBy": "kassier",
+    "createdByFunction": null,
+    "approvedBy": null,
+    "categoryChangedBy": null,
+    "categoryChangedByFunction": null,
+    "approvalRound": 0,
+    "reviewPending": false
+   },
+   {
+    "id": "00000000-0000-4000-8000-0000000000e1",
+    "accountId": "00000000-0000-4000-8000-0000000000a1",
+    "date": "2026-12-22",
+    "amount": -12.9,
+    "category": "Material",
+    "counterparty": "Musterbaumarkt",
+    "text": "Schrauben für das Vereinsheim",
+    "receiptId": null,
+    "bankTransactionId": null,
+    "feeClaimId": null,
+    "applicationId": null,
+    "status": "Approved",
+    "createdBy": "kassier",
+    "createdByFunction": null,
+    "approvedBy": null,
+    "categoryChangedBy": null,
+    "categoryChangedByFunction": null,
+    "approvalRound": 0,
+    "reviewPending": false
+   }
+  ]
+ },
+ "GET /api/cash/years/2026/balance-check": {
+  "body": [
+   {
+    "accountId": "00000000-0000-4000-8000-0000000000a1",
+    "name": "Handkassa",
+    "kind": "Cash",
+    "bookBalance": 78.7,
+    "statementBalance": null,
+    "statementDate": null,
+    "source": null,
+    "recordedBy": null,
+    "acknowledgedNote": null,
+    "acknowledgedBy": null,
+    "imported": null,
+    "difference": null,
+    "acknowledged": false,
+    "ok": false
+   },
+   {
+    "accountId": "00000000-0000-4000-8000-0000000000a2",
+    "name": "Vereinskonto",
+    "kind": "Bank",
+    "bookBalance": 2560,
+    "statementBalance": null,
+    "statementDate": null,
+    "source": null,
+    "recordedBy": null,
+    "acknowledgedNote": null,
+    "acknowledgedBy": null,
+    "imported": null,
+    "difference": null,
+    "acknowledged": false,
+    "ok": false
+   }
+  ]
+ },
+ "GET /api/cash/years/2026/report": {
+  "body": {
+   "year": 2026,
+   "categories": [
+    {
+     "category": "Material",
+     "income": 0,
+     "expense": 21.3
+    },
+    {
+     "category": "Mitgliedsbeiträge",
+     "income": 60,
+     "expense": 0
+    }
+   ],
+   "income": 60,
+   "expense": 21.3,
+   "result": 38.7,
+   "accounts": [
+    {
+     "accountId": "00000000-0000-4000-8000-0000000000a1",
+     "name": "Handkassa",
+     "opening": 100,
+     "closing": 78.7
+    },
+    {
+     "accountId": "00000000-0000-4000-8000-0000000000a2",
+     "name": "Vereinskonto",
+     "opening": 2500,
+     "closing": 2560
+    }
+   ],
+   "drafts": 0,
+   "uncategorized": 0,
+   "withoutReceipt": 1,
+   "closed": false,
+   "toReview": 0
+  }
+ },
+ "GET /api/circular-mails": {
+  "body": [
+   {
+    "id": "b0a6af8d-3071-4c8b-bb07-968c91c45da7",
+    "status": "Draft",
+    "kind": "Information",
+    "subject": "Einladung zum Vereinsabend",
+    "updatedAt": "2026-12-25T19:27:44.530365+00:00",
+    "updatedBy": "praesident",
+    "sentAt": null,
+    "sentBy": null,
+    "recipientCount": 0,
+    "delivery": null
+   }
+  ]
+ },
+ "GET /api/circular-mails/options": {
+  "body": {
+   "memberTypes": [
+    {
+     "type": "Supporting",
+     "label": "Fördermitglied",
+     "pluralLabel": "Fördermitglieder",
+     "decidedBy": "Praesidium",
+     "canVote": false,
+     "paysFee": true
+    },
+    {
+     "type": "Ordinary",
+     "label": "ordentliches Mitglied",
+     "pluralLabel": "ordentliche Mitglieder",
+     "decidedBy": "Praesidium",
+     "canVote": true,
+     "paysFee": true
+    },
+    {
+     "type": "Honorary",
+     "label": "Ehrenmitglied",
+     "pluralLabel": "Ehrenmitglieder",
+     "decidedBy": "Praesidium",
+     "canVote": false,
+     "paysFee": false
+    }
+   ],
+   "courses": [],
+   "functions": [
+    "Kassier",
+    "Präsident"
+   ],
+   "bodyPlaceholders": [
+    "vorname",
+    "verein"
+   ],
+   "subjectPlaceholders": [
+    "verein"
+   ],
+   "maxAttachmentBytes": 5242880,
+   "perHour": 100,
+   "replyTo": "verein@example.org",
+   "ownAddress": "praesident@example.org"
+  }
+ },
+ "GET /api/fees/bank-transactions/unmatched": {
+  "body": []
+ },
+ "GET /api/fees/claims": {
+  "body": [
+   {
+    "id": "1759152e-f397-406d-b791-36da37e9a06a",
+    "memberId": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+    "year": 2027,
+    "category": "single",
+    "amount": 30,
+    "paidAmount": 30,
+    "dueDate": "2027-01-14",
+    "reference": "MV-2027-0001",
+    "status": "Paid",
+    "notifiedOn": "2026-12-15",
+    "notifiedByLetter": false,
+    "dunningLevel": 0,
+    "lastDunningOn": null,
+    "arrearsReportedAt": null,
+    "unreachedReportedAt": null,
+    "outstanding": 0
+   },
+   {
+    "id": "574ac00c-68e6-40c0-ab50-10fe4bead9f3",
+    "memberId": "27fe7221-4cef-42d4-b633-1dbce0ea6b4d",
+    "year": 2027,
+    "category": "single",
+    "amount": 30,
+    "paidAmount": 30,
+    "dueDate": "2027-01-14",
+    "reference": "MV-2027-0002",
+    "status": "Paid",
+    "notifiedOn": "2026-12-15",
+    "notifiedByLetter": false,
+    "dunningLevel": 0,
+    "lastDunningOn": null,
+    "arrearsReportedAt": null,
+    "unreachedReportedAt": null,
+    "outstanding": 0
+   },
+   {
+    "id": "aaba7fe2-66bc-47e0-8a3b-7353641ec33b",
+    "memberId": "2ba3ff84-d4fb-4868-a44e-7611ed361945",
+    "year": 2027,
+    "category": "single",
+    "amount": 30,
+    "paidAmount": 0,
+    "dueDate": "2027-01-14",
+    "reference": "MV-2027-0003",
+    "status": "Open",
+    "notifiedOn": "2026-12-15",
+    "notifiedByLetter": false,
+    "dunningLevel": 0,
+    "lastDunningOn": null,
+    "arrearsReportedAt": null,
+    "unreachedReportedAt": null,
+    "outstanding": 30
+   },
+   {
+    "id": "4488041c-a369-487f-b22c-035403136b6f",
+    "memberId": "5df3590e-7032-4572-8349-d3a297e2d71d",
+    "year": 2027,
+    "category": "single",
+    "amount": 30,
+    "paidAmount": 0,
+    "dueDate": "2027-01-14",
+    "reference": "MV-2027-0004",
+    "status": "Open",
+    "notifiedOn": "2026-12-15",
+    "notifiedByLetter": false,
+    "dunningLevel": 0,
+    "lastDunningOn": null,
+    "arrearsReportedAt": null,
+    "unreachedReportedAt": null,
+    "outstanding": 30
+   },
+   {
+    "id": "ee1f5850-342f-4667-ac34-bf16c86d8230",
+    "memberId": "1105db0c-d82e-42f3-9905-0e3d749db50b",
+    "year": 2027,
+    "category": "single",
+    "amount": 30,
+    "paidAmount": 0,
+    "dueDate": "2027-01-14",
+    "reference": "MV-2027-0005",
+    "status": "Open",
+    "notifiedOn": "2026-12-15",
+    "notifiedByLetter": false,
+    "dunningLevel": 0,
+    "lastDunningOn": null,
+    "arrearsReportedAt": null,
+    "unreachedReportedAt": null,
+    "outstanding": 30
+   }
+  ]
+ },
+ "GET /api/fees/unsent-notices": {
+  "body": []
+ },
+ "GET /api/handover/checklists": {
+  "body": []
+ },
+ "GET /api/handover/entries": {
+  "body": [
+   {
+    "id": "58c7dbcd-344c-4677-8fed-20bc6e2a06af",
+    "kind": "Domain",
+    "kindLabel": "Domain",
+    "name": "Domain des Vereins",
+    "holders": [
+     {
+      "id": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+      "name": "Paula Präsidentin",
+      "active": true
+     }
+    ],
+    "deputy": {
+     "id": "27fe7221-4cef-42d4-b633-1dbce0ea6b4d",
+     "name": "Karl Kassier",
+     "active": true
+    },
+    "keptAt": "Passwortverwaltung des Präsidiums",
+    "important": true,
+    "singleHolder": true,
+    "holderGone": false,
+    "warning": "Nur eine Person hat diesen Zugang.",
+    "updatedAt": "2026-12-25T19:27:03.334357+00:00",
+    "updatedBy": "praesident"
+   },
+   {
+    "id": "84334e76-f5bd-48dd-a73d-b6d72e842c77",
+    "kind": "Key",
+    "kindLabel": "Schlüssel",
+    "name": "Schlüssel zum Vereinsheim",
+    "holders": [
+     {
+      "id": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+      "name": "Paula Präsidentin",
+      "active": true
+     }
+    ],
+    "deputy": {
+     "id": "27fe7221-4cef-42d4-b633-1dbce0ea6b4d",
+     "name": "Karl Kassier",
+     "active": true
+    },
+    "keptAt": "Schlüsselkasten",
+    "important": false,
+    "singleHolder": true,
+    "holderGone": false,
+    "warning": "Nur eine Person hat diesen Zugang.",
+    "updatedAt": "2026-12-25T19:27:03.334357+00:00",
+    "updatedBy": "praesident"
+   }
+  ]
+ },
+ "GET /api/handover/settings": {
+  "body": {
+   "retentionMonths": 36,
+   "reminderDays": 7,
+   "suggestMonths": 6,
+   "standardItems": [
+    {
+     "text": "Unterlagen und Dokumente des Vereins übergeben",
+     "function": null
+    },
+    {
+     "text": "Schlüssel, Zugangskarten und Geräte des Vereins zurückgeben",
+     "function": null
+    },
+    {
+     "text": "Zugang zu E-Mail-Postfächern, Chatgruppen und Konten des Vereins an die Nachfolge übergeben oder beenden",
+     "function": null
+    }
+   ]
+  }
+ },
+ "GET /api/handover/suggestions": {
+  "body": []
+ },
+ "GET /api/handover/warnings": {
+  "body": {
+   "warnings": [
+    "„Domain des Vereins“: Nur eine Person hat diesen Zugang."
+   ]
+  }
+ },
+ "GET /api/help/videos": {
+  "body": [
+   {
+    "id": "app-ueberblick",
+    "title": "Die Übersicht lesen",
+    "article": "uebersicht",
+    "playlist": "einfuehrung",
+    "order": 10,
+    "duration": 54.6,
+    "bytes": 841877,
+    "hash": "538bb35dd2e39139a9c48787582ff247"
+   },
+   {
+    "id": "hilfe-nutzen",
+    "title": "Die Hilfe und die Suche nutzen",
+    "article": "hilfe",
+    "playlist": "einfuehrung",
+    "order": 20,
+    "duration": 55.7,
+    "bytes": 845863,
+    "hash": "c28be271aaa24f99b2d7b01a5b8c55a1"
+   },
+   {
+    "id": "mitglieder-finden",
+    "title": "Mitglieder finden und ansehen",
+    "article": "mitglieder",
+    "playlist": "einfuehrung",
+    "order": 30,
+    "duration": 59.8,
+    "bytes": 1087763,
+    "hash": "4114ec1575f4e9a4dfe28bcc301f5152"
+   },
+   {
+    "id": "mitglied-aufnehmen",
+    "title": "Einen Antrag auf Mitgliedschaft annehmen",
+    "article": "antraege",
+    "playlist": "einfuehrung",
+    "order": 40,
+    "duration": 77.6,
+    "bytes": 1075718,
+    "hash": "85b9472599aa51022ed25ede21bf6a08"
+   },
+   {
+    "id": "beleg-ablegen",
+    "title": "Einen Beleg fotografieren und ablegen",
+    "article": "belege",
+    "playlist": "einfuehrung",
+    "order": 50,
+    "duration": 93.9,
+    "bytes": 878888,
+    "hash": "cd162fe3af0d69a4a50d03b969729f08"
+   },
+   {
+    "id": "sitzung-beschluss",
+    "title": "Eine Sitzung mit Beschluss und Protokoll abschließen",
+    "article": "sitzungen",
+    "playlist": "einfuehrung",
+    "order": 60,
+    "duration": 73.5,
+    "bytes": 899042,
+    "hash": "256cb5b9f62094ef4e24f926b57e86e8"
+   },
+   {
+    "id": "beitragslauf-starten",
+    "title": "Den Beitragslauf starten",
+    "article": "beitraege",
+    "playlist": null,
+    "order": 0,
+    "duration": 63.2,
+    "bytes": 817837,
+    "hash": "41aeab369e72d7b34b4e5465dc8e5667"
+   },
+   {
+    "id": "onboarding-abhaken",
+    "title": "Die Checkliste nach der Aufnahme abhaken",
+    "article": "onboarding",
+    "playlist": null,
+    "order": 0,
+    "duration": 52.2,
+    "bytes": 552563,
+    "hash": "874abed93cfdd5f578020794d2b0d275"
+   },
+   {
+    "id": "mein-bereich-angaben",
+    "title": "Eigene Angaben ändern",
+    "article": "mein-bereich",
+    "playlist": null,
+    "order": 0,
+    "duration": 43.6,
+    "bytes": 549693,
+    "hash": "ea4f64178e6e808e509360c1a2010a26"
+   },
+   {
+    "id": "rundschreiben-senden",
+    "title": "Ein Rundschreiben senden",
+    "article": "rundschreiben",
+    "playlist": null,
+    "order": 0,
+    "duration": 59.6,
+    "bytes": 757500,
+    "hash": "61cbba7231ae695dffc38e4e2facce76"
+   },
+   {
+    "id": "aufgabe-anlegen",
+    "title": "Eine Aufgabe anlegen",
+    "article": "aufgaben",
+    "playlist": null,
+    "order": 0,
+    "duration": 50,
+    "bytes": 520521,
+    "hash": "1f82997320d640e8305857b2bf894749"
+   },
+   {
+    "id": "buchung-erfassen",
+    "title": "Eine Buchung im Kassabuch erfassen",
+    "article": "kassa",
+    "playlist": null,
+    "order": 0,
+    "duration": 52.3,
+    "bytes": 490568,
+    "hash": "4114e513ee74c67dec03354330156acd"
+   },
+   {
+    "id": "datenpanne-erfassen",
+    "title": "Eine Datenpanne erfassen",
+    "article": "datenschutz",
+    "playlist": null,
+    "order": 0,
+    "duration": 55.7,
+    "bytes": 972748,
+    "hash": "e64ed57a57dac120ca3773623d278175"
+   },
+   {
+    "id": "funktion-erfassen",
+    "title": "Eine Funktion im Präsidium nachtragen",
+    "article": "funktionen",
+    "playlist": null,
+    "order": 0,
+    "duration": 56.9,
+    "bytes": 1193347,
+    "hash": "a4bcd480a1f698940f174f8a0b1fcb1d"
+   },
+   {
+    "id": "sitzung-einladen",
+    "title": "Eine Sitzung anlegen und einladen",
+    "article": "sitzungen",
+    "playlist": null,
+    "order": 0,
+    "duration": 59.9,
+    "bytes": 590884,
+    "hash": "9cd9f4ead2b98e376b4e75fecfe9f7ce"
+   },
+   {
+    "id": "uebergabe-durchfuehren",
+    "title": "Eine Übergabe durchführen",
+    "article": "uebergabe",
+    "playlist": null,
+    "order": 0,
+    "duration": 60,
+    "bytes": 812523,
+    "hash": "d5f8bf29e057b53b424c4cf6ca789892"
+   },
+   {
+    "id": "antrag-ablehnen",
+    "title": "Einen Antrag ablehnen",
+    "article": "antraege",
+    "playlist": null,
+    "order": 0,
+    "duration": 52.2,
+    "bytes": 818354,
+    "hash": "f06fc3057c53afbeae204eb4a9a44cb6"
+   },
+   {
+    "id": "beleg-verknuepfen",
+    "title": "Einen Beleg mit einer Buchung verknüpfen",
+    "article": "belege",
+    "playlist": null,
+    "order": 0,
+    "duration": 50.9,
+    "bytes": 512018,
+    "hash": "8a7d9e2e01183fe3d2c15c21b42aacd1"
+   },
+   {
+    "id": "inventar-verleihen",
+    "title": "Einen Gegenstand verleihen",
+    "article": "inventar",
+    "playlist": null,
+    "order": 0,
+    "duration": 47.3,
+    "bytes": 402007,
+    "hash": "d14f901d96e4000463627404e3c287d3"
+   },
+   {
+    "id": "papierantrag-erfassen",
+    "title": "Einen Papierantrag erfassen",
+    "article": "antraege",
+    "playlist": null,
+    "order": 0,
+    "duration": 74.4,
+    "bytes": 840484,
+    "hash": "a8efb7b608e93b630e0ba00a3b0444d4"
+   },
+   {
+    "id": "pruefung-befund",
+    "title": "Einen Prüfbefund erfassen",
+    "article": "pruefung",
+    "playlist": null,
+    "order": 0,
+    "duration": 55.4,
+    "bytes": 557639,
+    "hash": "f468dbaf0e01d645d447dfa1b6a72af6"
+   },
+   {
+    "id": "beschluss-umlauf",
+    "title": "Einen Umlaufbeschluss starten",
+    "article": "beschluesse",
+    "playlist": null,
+    "order": 0,
+    "duration": 50,
+    "bytes": 754961,
+    "hash": "5d736e50526fdc164e2f774c0a521058"
+   },
+   {
+    "id": "zugang-bestaetigen",
+    "title": "Einen Zugang bestätigen",
+    "article": "zugaenge",
+    "playlist": null,
+    "order": 0,
+    "duration": 45.7,
+    "bytes": 569743,
+    "hash": "9d5e12c48145548414d8300db6577e3d"
+   },
+   {
+    "id": "einstellungen-aendern",
+    "title": "Einstellungen ändern",
+    "article": "einstellungen",
+    "playlist": null,
+    "order": 0,
+    "duration": 48.2,
+    "bytes": 606596,
+    "hash": "719ffcf48ec5f3eb28436092c9780efd"
+   },
+   {
+    "id": "papierarchiv-ablegen",
+    "title": "Scans im Papierarchiv ablegen",
+    "article": "papierarchiv",
+    "playlist": null,
+    "order": 0,
+    "duration": 55.1,
+    "bytes": 881598,
+    "hash": "05edc0180d2da6f2d4eb19029c9fdcba"
+   },
+   {
+    "id": "zahlungen-einlesen",
+    "title": "Zahlungen vom Kontoauszug einlesen",
+    "article": "beitraege",
+    "playlist": null,
+    "order": 0,
+    "duration": 53.3,
+    "bytes": 662605,
+    "hash": "01fe068512f55db39c3b66eed86da8b6"
+   }
+  ]
+ },
+ "GET /api/inventory": {
+  "body": [
+   {
+    "id": "00000000-0000-4000-8000-000000000301",
+    "number": 1,
+    "name": "Beispiel-Beamer",
+    "category": "Technik",
+    "serialNumber": null,
+    "location": "Vereinsheim",
+    "value": 380,
+    "purchaseDate": "2026-02-28",
+    "condition": "Good",
+    "responsibleMemberId": null,
+    "notes": null,
+    "nextCheckDue": "2027-02-03",
+    "checkReminderFor": null,
+    "photoKey": null,
+    "photoContentType": null,
+    "thumbnailKey": null,
+    "photoUpdatedAt": null,
+    "label": "INV-0001"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000302",
+    "number": 2,
+    "name": "Messgerät",
+    "category": "Werkstatt",
+    "serialNumber": null,
+    "location": "Vereinsheim, Schrank 2",
+    "value": 120,
+    "purchaseDate": "2024-07-08",
+    "condition": "Worn",
+    "responsibleMemberId": null,
+    "notes": null,
+    "nextCheckDue": null,
+    "checkReminderFor": null,
+    "photoKey": null,
+    "photoContentType": null,
+    "thumbnailKey": null,
+    "photoUpdatedAt": null,
+    "label": "INV-0002"
+   }
+  ]
+ },
+ "GET /api/inventory/00000000-0000-4000-8000-000000000301": {
+  "body": {
+   "item": {
+    "id": "00000000-0000-4000-8000-000000000301",
+    "number": 1,
+    "name": "Beispiel-Beamer",
+    "category": "Technik",
+    "serialNumber": null,
+    "location": "Vereinsheim",
+    "value": 380,
+    "purchaseDate": "2026-02-28",
+    "condition": "Good",
+    "responsibleMemberId": null,
+    "notes": null,
+    "nextCheckDue": "2027-02-03",
+    "checkReminderFor": null,
+    "photoKey": null,
+    "photoContentType": null,
+    "thumbnailKey": null,
+    "photoUpdatedAt": null,
+    "label": "INV-0001"
+   },
+   "loans": [
+    {
+     "id": "c0ca51ea-4691-4f76-9c29-ff4a9ca8072a",
+     "itemId": "00000000-0000-4000-8000-000000000301",
+     "memberId": "2ba3ff84-d4fb-4868-a44e-7611ed361945",
+     "lentOn": "2026-12-20",
+     "dueOn": "2027-01-03",
+     "returnedOn": null,
+     "returnCondition": null,
+     "lastReminderOn": null
+    }
+   ],
+   "maintenance": []
+  }
+ },
+ "GET /api/inventory/attention": {
+  "body": {
+   "overdueLoans": [],
+   "checks": []
+  }
+ },
+ "GET /api/me": {
+  "body": {
+   "link": "Confirmed",
+   "email": "praesident@example.org",
+   "member": {
+    "id": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+    "number": 1,
+    "firstName": "Paula",
+    "lastName": "Präsidentin",
+    "email": "praesident@example.org",
+    "phone": "+43 660 0000000",
+    "callSign": "OE0XXX",
+    "birthDate": "1980-02-01",
+    "street": "Beispielgasse 1",
+    "postalCode": "1010",
+    "city": "Musterstadt",
+    "type": "Ordinary",
+    "status": "Active",
+    "feeCategory": "single",
+    "appliedOn": "2020-01-01",
+    "entryDate": "2020-01-01",
+    "exitDate": null,
+    "privacyConsentAt": null,
+    "requestedEmail": null
+   }
+  }
+ },
+ "GET /api/meetings": {
+  "body": [
+   {
+    "id": "00000000-0000-4000-8000-000000000201",
+    "body": "Praesidium",
+    "startsAt": "2027-01-08T18:00:00+00:00",
+    "location": "Vereinsheim",
+    "onlineLink": null,
+    "agenda": [
+     "Begrüßung",
+     "Anschaffung eines Messgeräts",
+     "Allfälliges"
+    ],
+    "invitationSentAt": "2026-12-24T19:27:03.236947+00:00",
+    "invitedCount": 2,
+    "invitedMemberIds": [
+     "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+     "27fe7221-4cef-42d4-b633-1dbce0ea6b4d"
+    ],
+    "invitedOtherwiseIds": null,
+    "notInvitedCount": null,
+    "presentMemberIds": [],
+    "minutes": null,
+    "votingTypes": null,
+    "closedAt": null
+   }
+  ]
+ },
+ "GET /api/meetings/arrears-suggestions": {
+  "body": []
+ },
+ "GET /api/meetings/assembly-letters": {
+  "body": []
+ },
+ "GET /api/meetings/rules": {
+  "body": {
+   "generalAssemblyNoticeDays": 14
+  }
+ },
+ "GET /api/members": {
+  "body": [
+   {
+    "id": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+    "number": 1,
+    "firstName": "Paula",
+    "lastName": "Präsidentin",
+    "email": "praesident@example.org",
+    "callSign": "OE0XXX",
+    "type": "Ordinary",
+    "status": "Active",
+    "feeCategory": "single",
+    "appliedOn": "2020-01-01",
+    "entryDate": "2020-01-01",
+    "exitDate": null,
+    "takenOverAt": null,
+    "takenOverBy": null
+   },
+   {
+    "id": "27fe7221-4cef-42d4-b633-1dbce0ea6b4d",
+    "number": 2,
+    "firstName": "Karl",
+    "lastName": "Kassier",
+    "email": "kassier@example.org",
+    "callSign": null,
+    "type": "Ordinary",
+    "status": "Active",
+    "feeCategory": "single",
+    "appliedOn": "2020-01-01",
+    "entryDate": "2020-01-01",
+    "exitDate": null,
+    "takenOverAt": null,
+    "takenOverBy": null
+   },
+   {
+    "id": "2ba3ff84-d4fb-4868-a44e-7611ed361945",
+    "number": 3,
+    "firstName": "Anna",
+    "lastName": "Beispiel",
+    "email": "anna@example.org",
+    "callSign": null,
+    "type": "Ordinary",
+    "status": "Active",
+    "feeCategory": "single",
+    "appliedOn": "2021-03-15",
+    "entryDate": "2021-03-15",
+    "exitDate": null,
+    "takenOverAt": null,
+    "takenOverBy": null
+   },
+   {
+    "id": "5df3590e-7032-4572-8349-d3a297e2d71d",
+    "number": 4,
+    "firstName": "Bernd",
+    "lastName": "Muster",
+    "email": "bernd@example.org",
+    "callSign": null,
+    "type": "Ordinary",
+    "status": "Active",
+    "feeCategory": "single",
+    "appliedOn": "2022-05-02",
+    "entryDate": "2022-05-02",
+    "exitDate": null,
+    "takenOverAt": null,
+    "takenOverBy": null
+   },
+   {
+    "id": "1105db0c-d82e-42f3-9905-0e3d749db50b",
+    "number": 5,
+    "firstName": "Clara",
+    "lastName": "Probst",
+    "email": "clara@example.org",
+    "callSign": null,
+    "type": "Ordinary",
+    "status": "Active",
+    "feeCategory": "single",
+    "appliedOn": "2023-09-20",
+    "entryDate": "2023-09-20",
+    "exitDate": null,
+    "takenOverAt": null,
+    "takenOverBy": null
+   }
+  ]
+ },
+ "GET /api/members/endings/attention": {
+  "body": {
+   "arrears": [],
+   "notices": []
+  }
+ },
+ "GET /api/members/expiring-proofs": {
+  "body": []
+ },
+ "GET /api/membership-applications": {
+  "body": [
+   {
+    "id": "00000000-0000-4000-8000-000000000102",
+    "status": "Unconfirmed",
+    "name": "Emil Test",
+    "callSign": null,
+    "feeCategory": "single",
+    "courseName": null,
+    "submittedAt": "2026-12-24T19:27:03.154055+00:00",
+    "decidedAt": null,
+    "total": 30,
+    "suggestedPayments": 0
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000101",
+    "status": "Applied",
+    "name": "Dora Probe",
+    "callSign": null,
+    "feeCategory": "single",
+    "courseName": null,
+    "submittedAt": "2026-12-22T19:27:03.154055+00:00",
+    "decidedAt": null,
+    "total": 30,
+    "suggestedPayments": 0
+   }
+  ]
+ },
+ "GET /api/membership-applications/00000000-0000-4000-8000-000000000102": {
+  "body": {
+   "id": "00000000-0000-4000-8000-000000000102",
+   "status": "Unconfirmed",
+   "firstName": "Emil",
+   "lastName": "Test",
+   "email": "emil@example.org",
+   "phone": "+43 660 0000000",
+   "callSign": null,
+   "birthDate": "1975-11-30",
+   "age": 51,
+   "street": "Beispielgasse 3",
+   "postalCode": "1010",
+   "city": "Musterstadt",
+   "feeCategory": "single",
+   "hasProof": false,
+   "requiresProof": false,
+   "paper": false,
+   "submittedAt": "2026-12-24T19:27:03.154055+00:00",
+   "confirmedAt": null,
+   "guardianName": null,
+   "guardianEmail": null,
+   "guardianConfirmedAt": null,
+   "decidedAt": null,
+   "decidedBy": null,
+   "decidedByEmail": null,
+   "frameworkResolution": null,
+   "internalNote": null,
+   "memberType": "Supporting",
+   "exemptionProofUntil": null,
+   "reference": null,
+   "feeYear": null,
+   "membershipFee": 30,
+   "paymentMailSentAt": null,
+   "paymentReminderSentAt": null,
+   "membershipFeePaidOn": null,
+   "courseName": null,
+   "courseFee": 0,
+   "courseFeeReason": null,
+   "courseFeePaidOn": null,
+   "coursePaid": false,
+   "total": 30,
+   "memberId": null,
+   "onboardingReminderSentAt": null,
+   "household": [],
+   "declarations": []
+  }
+ },
+ "GET /api/offices": {
+  "body": {
+   "minimum": 2,
+   "persons": 2,
+   "termYears": 5,
+   "resignationNeedsSuccessor": true,
+   "functions": [
+    {
+     "name": "Präsident",
+     "seats": 1,
+     "role": "praesident"
+    },
+    {
+     "name": "Vizepräsident",
+     "seats": 1,
+     "role": "vizepraesident"
+    },
+    {
+     "name": "Schriftführer",
+     "seats": 1,
+     "role": null
+    },
+    {
+     "name": "Kassier",
+     "seats": 1,
+     "role": "kassier"
+    }
+   ],
+   "warnings": [
+    "Die Funktion „Vizepräsident“ ist nicht besetzt.",
+    "Die Funktion „Schriftführer“ ist nicht besetzt.",
+    "Rollen im Zugang von Präsidiumsmitgliedern sind zu prüfen."
+   ],
+   "assembly": {
+    "last": "2026-06-08",
+    "due": "2031-06-08",
+    "planned": null
+   },
+   "unrecorded": [],
+   "terms": [
+    {
+     "id": "227e3fa5-ae64-41bf-9cf2-2a59294ad34d",
+     "memberId": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+     "name": "Paula Präsidentin",
+     "function": "Präsident",
+     "appointment": "Elected",
+     "appointedOn": "2025-01-24",
+     "resolutionId": null,
+     "resolutionLabel": null,
+     "recordedLater": true,
+     "startsOn": "2025-01-24",
+     "plannedEnd": "2029-12-29",
+     "confirmationOpen": false,
+     "confirmedOn": null,
+     "confirmationLabel": null,
+     "resignationReceivedOn": null,
+     "endedOn": null,
+     "endReason": null,
+     "endLabel": null,
+     "endNote": null,
+     "state": "Current",
+     "endWarning": "Danach gehört nur noch eine Person dem Präsidium an. Das Vereinsgesetz verlangt mindestens zwei (§ 5 Abs. 3 VerG).",
+     "role": "praesident",
+     "roleSuggestion": "grant",
+     "roleGrantedAt": null,
+     "roleGrantedBy": null,
+     "roleWithdrawnAt": null,
+     "roleWithdrawnBy": null,
+     "hints": [],
+     "canReport": "Representative",
+     "canDelete": true,
+     "recordedAt": "2026-12-25T19:27:03.260616+00:00",
+     "recordedBy": "praesident",
+     "lastChange": null,
+     "changedAt": null,
+     "changedBy": null,
+     "appointmentBackdated": true,
+     "startBackdated": true,
+     "endBackdated": false,
+     "history": false
+    },
+    {
+     "id": "8baeb803-63b6-4412-acdb-2e0e713f5b62",
+     "memberId": "27fe7221-4cef-42d4-b633-1dbce0ea6b4d",
+     "name": "Karl Kassier",
+     "function": "Kassier",
+     "appointment": "Elected",
+     "appointedOn": "2025-01-24",
+     "resolutionId": null,
+     "resolutionLabel": null,
+     "recordedLater": true,
+     "startsOn": "2025-01-24",
+     "plannedEnd": "2029-12-29",
+     "confirmationOpen": false,
+     "confirmedOn": null,
+     "confirmationLabel": null,
+     "resignationReceivedOn": null,
+     "endedOn": null,
+     "endReason": null,
+     "endLabel": null,
+     "endNote": null,
+     "state": "Current",
+     "endWarning": "Danach gehört nur noch eine Person dem Präsidium an. Das Vereinsgesetz verlangt mindestens zwei (§ 5 Abs. 3 VerG).",
+     "role": "kassier",
+     "roleSuggestion": "grant",
+     "roleGrantedAt": null,
+     "roleGrantedBy": null,
+     "roleWithdrawnAt": null,
+     "roleWithdrawnBy": null,
+     "hints": [],
+     "canReport": "Representative",
+     "canDelete": true,
+     "recordedAt": "2026-12-25T19:27:03.260616+00:00",
+     "recordedBy": "praesident",
+     "lastChange": null,
+     "changedAt": null,
+     "changedBy": null,
+     "appointmentBackdated": true,
+     "startBackdated": true,
+     "endBackdated": false,
+     "history": false
+    }
+   ]
+  }
+ },
+ "GET /api/offices/warnings": {
+  "body": {
+   "offices": [
+    "Die Funktion „Vizepräsident“ ist nicht besetzt.",
+    "Die Funktion „Schriftführer“ ist nicht besetzt.",
+    "Rollen im Zugang von Präsidiumsmitgliedern sind zu prüfen."
+   ],
+   "reports": []
+  }
+ },
+ "GET /api/onboarding": {
+  "body": [
+   {
+    "memberId": "1105db0c-d82e-42f3-9905-0e3d749db50b",
+    "memberName": "Clara Probst",
+    "callSign": null,
+    "courseName": null,
+    "items": [
+     {
+      "id": "8135a783-82c4-401c-b37b-25baac517ee6",
+      "kind": "TelegramGroup",
+      "blocked": false,
+      "createdAt": "2026-12-23T19:27:03.170629+00:00",
+      "doneAt": null,
+      "doneBy": null
+     },
+     {
+      "id": "94daa8df-79b4-4bef-8128-7f3426f8b613",
+      "kind": "CourseTelegram",
+      "blocked": true,
+      "createdAt": "2026-12-23T19:27:03.170629+00:00",
+      "doneAt": null,
+      "doneBy": null
+     }
+    ],
+    "login": "None",
+    "hasEmail": true
+   }
+  ]
+ },
+ "GET /api/privacy-information": {
+  "status": 404,
+  "body": {
+   "error": "Es ist noch keine Datenschutzinformation veröffentlicht."
+  }
+ },
+ "GET /api/privacy-information/1": {
+  "status": 404,
+  "body": {
+   "error": "Diese Version gibt es nicht."
+  }
+ },
+ "GET /api/privacy-information/link": {
+  "body": {
+   "url": null
+  }
+ },
+ "GET /api/privacy/breaches": {
+  "body": []
+ },
+ "GET /api/privacy/consent-texts": {
+  "body": []
+ },
+ "GET /api/privacy/information": {
+  "body": []
+ },
+ "GET /api/privacy/photo-consents": {
+  "body": []
+ },
+ "GET /api/privacy/processors": {
+  "body": []
+ },
+ "GET /api/privacy/record": {
+  "body": {
+   "entries": [
+    {
+     "id": "2a27090b-982d-49bb-b6ce-c24b3b3be2e6",
+     "templateKey": "applications",
+     "title": "Mitgliedsanträge und Aufnahme",
+     "purpose": "Annahme, Prüfung und Entscheidung von Mitgliedsanträgen, Bestätigung der E-Mail-Adresse, Zustimmung der erziehungsberechtigten Person bei Minderjährigen, erste Zahlung, Kursanmeldung und Onboarding",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (vorvertragliche Maßnahmen und Mitgliedschaft); Art. 6 Abs. 1 lit. a DSGVO für die freiwillige Foto-Einwilligung",
+     "personCategories": "Antragstellende, weitere Personen im Haushalt, erziehungsberechtigte Personen",
+     "dataCategories": "Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen, Beitragskategorie, Nachweis für eine Ermäßigung, Erklärungen mit Textversion und Zeitpunkt, Kurs und Kursgebühr, Entscheidung, interne Notiz, Zahlungsstatus",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Unbestätigte Anträge: Löschung 7 Tage nach dem Absenden; bei Minderjährigen frühestens 3 Tage nach der Anfrage an die erziehungsberechtigte Person.\nAbgelehnte, verfallene und geschlossene Anträge: Löschung 6 Monate nach dem Abschluss, samt Nachweis und zugehörigen E-Mails.\nAngenommene Anträge: Löschung gemeinsam mit den Personendaten des Mitglieds.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699418+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "cfd4ba61-7e94-4411-ab2e-d2a109a94791",
+     "templateKey": "members",
+     "title": "Mitgliederverwaltung",
+     "purpose": "Führung der Mitgliederliste, Mitgliedsart und Status, Kontakt, Familienmitgliedschaft, Austritt und Beendigung, Selbstauskunft im Mitgliederbereich, Nachweis der Foto-Einwilligung",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. a DSGVO für die freiwillige Foto-Einwilligung",
+     "personCategories": "Aktive und ehemalige Mitglieder",
+     "dataCategories": "Mitgliedsnummer, Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen, Mitgliedsart und deren Änderungen, Funktion im Präsidium, Haushalt, Eintritt und Austritt mit Grund, Beitragskategorie und Gültigkeit des Nachweises samt Änderungen mit Begründung, Erklärungen und Einwilligungen, Onboarding-Punkte; bei einer Beendigung durch den Verein (Beitragsrückstand oder Ausschluss) Beschluss, Begründung samt früheren Fassungen sowie Tag und Weg der Information",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Personendaten: Anonymisierung 12 Monate nach dem Austritt, sofern kein Beitrag, keine Ausleihe und keine Betroffenenanfrage offen ist und keine Funktionsperiode im Präsidium oder als Rechnungsprüfer läuft.\nDie Begründung einer Beendigung wegen Beitragsrückstand oder eines Ausschlusses wird mit allen Fassungen zum selben Zeitpunkt gelöscht.\nDanach bleiben nur Mitgliedsnummer, Daten der Mitgliedschaft, Art und Tag einer Beendigung und Beträge ohne Namen.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699678+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "26e31845-49ee-4d93-a75b-53c6e4da284a",
+     "templateKey": "takeover",
+     "title": "Übernahme bestehender Mitgliederdaten",
+     "purpose": "Einmalige Zusammenführung der bisherigen Listen, Klärung von Dubletten und Widersprüchen, Feststellung der Mitglieder, Ergänzung der eigenen Daten über einen persönlichen Link, Anlage der Mitglieder in der App",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. f DSGVO (richtige und vollständige Mitgliederliste); Art. 6 Abs. 1 lit. a DSGVO für die freiwillige Foto-Einwilligung",
+     "personCategories": "Mitglieder und mögliche Mitglieder aus den bisherigen Listen, erziehungsberechtigte Personen",
+     "dataCategories": "Aus Mitgliederliste, Website-Konten, E-Mail-Kontakten, Chatgruppe, Kontoauszügen und Antragsformularen: Name, E-Mail, Telefon, Rufzeichen, Geburtsdatum, Adresse, Eintritt, Beitragskategorie, Benutzername, Rolle und Tag der Registrierung, letzte Zahlung mit Betrag; Haushalt, interne Notiz, Entscheidung; Angaben und Erklärungen über den persönlichen Link",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Übernommene Personen und Personen, die kein Mitglied sind: Löschung der Angaben mit der Übernahme. Bis zum Ende der Frist bleiben nur Prüfwerte (Hash), damit ein erneuter Import die Person nicht wieder anlegt.\nAlles Übrige samt E-Mails zum persönlichen Link: Löschung 90 Tage nach dem letzten Import oder sobald niemand mehr offen ist.\nHochgeladene Dateien speichert die App nicht. Die Listen außerhalb der App löscht der Verein von Hand.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699698+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "fa2aba14-a071-4642-b193-8d67b4d0a48c",
+     "templateKey": "fees",
+     "title": "Mitgliedsbeiträge, Zahlungen und Mahnungen",
+     "purpose": "Vorschreibung der Beiträge mit Zahlungscode, Einlesen von Kontoauszügen, Zuordnung von Zahlungen, Erinnerungen und Mahnungen",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. c DSGVO (Aufbewahrung nach § 132 BAO)",
+     "personCategories": "Mitglieder, Antragstellende, weitere Personen mit Zahlungen auf das Vereinskonto",
+     "dataCategories": "Beitragsjahr, Kategorie, Betrag, Fälligkeit, Verwendungszweck, Mahnstufe, Erinnerungen mit Tag und Versandweg, Meldung an das Präsidium, Mahnpause und Abschreibung mit Begründung, Zahlername, IBAN, Buchungstag und Buchungstext",
+     "recipients": "Intern: Präsidium, Kassier. Extern: kontoführende Bank; [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Zahlername, IBAN und Verwendungszweck zugeordneter Zahlungen: Entfernung nach 7 Jahren ab Ende des Kalenderjahres (§ 132 BAO), sofern das Mitglied anonymisiert ist.\nBeitragsvorschreibungen bleiben ohne Namen erhalten. Mahnpausen und die Begründung einer Abschreibung: Löschung mit der Anonymisierung des Mitglieds.\nBankzeilen ohne Zuordnung zu einem Mitglied löscht die App nicht automatisch.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699709+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "d3975963-a83e-46ac-8f36-34078716fbea",
+     "templateKey": "cash",
+     "title": "Kassabuch, Belege und Rechnungsprüfung",
+     "purpose": "Aufzeichnung der Einnahmen und Ausgaben, Ablage und Texterkennung von Belegen auf dem eigenen Server, Freigabe von Ausgaben, Jahresabschluss, Rechnungsprüfung",
+     "legalBasis": "Art. 6 Abs. 1 lit. c DSGVO (§ 21 VerG, § 132 BAO)",
+     "personCategories": "Mitglieder, Lieferanten, Einreichende von Belegen, Kassier, Präsidium, Rechnungsprüfer",
+     "dataCategories": "Datum, Betrag, Kategorie, Gegenpartei, Buchungstext, Belegbild samt Inhalt, Absenderadresse des Belegs, Name, Benutzerkonto, Funktion und Zeitpunkt der erfassenden, freigebenden und prüfenden Personen, Prüfbefunde und Prüfbericht",
+     "recipients": "Intern: Präsidium, Kassier, Rechnungsprüfer. Extern: auf Verlangen die Abgabenbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Buchungen und Belege: Aufbewahrung mindestens 7 Jahre ab Ende des Kalenderjahres (§ 132 BAO).\nWer eine Buchung erfasst oder freigegeben hat (Name, Benutzerkonto, Funktion, Zeitpunkt), bleibt als Teil der Buchung erhalten.\nBelege und Buchungen ohne Bezug zu einem Mitglied löscht die App danach nicht automatisch; die Löschung erfolgt von Hand.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699723+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "3fcb182f-9b59-47bf-b536-facfa35160c1",
+     "templateKey": "auditors",
+     "title": "Funktionsperioden der Rechnungsprüfung",
+     "purpose": "Nachweis von Wahl oder Auswahl der Rechnungsprüfer, Prüfung der Unabhängigkeit, Zugang zu den Finanzdaten der zu prüfenden Jahre, Erinnerung vor dem Ende der Funktionsperiode",
+     "legalBasis": "Art. 6 Abs. 1 lit. c DSGVO (§ 5 Abs. 5 und § 21 VerG); Art. 6 Abs. 1 lit. f DSGVO (Verwaltung des Zugangs)",
+     "personCategories": "Rechnungsprüfer, die Mitglied sind oder von außen kommen",
+     "dataCategories": "Name und E-Mail externer Personen oder Bezug zum Mitglied, Tag der Wahl oder Auswahl, Beschluss, Beginn und Ende, Rechnungsjahre, Notiz zum vorzeitigen Ende, Vermerke zur Rolle im Anmeldedienst",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Externe Personen: Entfernung von Name, E-Mail und Notiz 12 Monate nach dem letzten Tag der letzten Funktionsperiode.\nMitglieder: gemeinsam mit den Personendaten des Mitglieds, frühestens nach dem Ende der Funktionsperiode.\nZeitraum, Rechnungsjahre und Beschluss bleiben ohne Namen. In gespeicherten Prüfberichten bleiben die Namen als Teil des Berichts.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699736+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "adc8a11d-4eb9-4ad4-a767-60676b13f88a",
+     "templateKey": "offices",
+     "title": "Funktionen im Präsidium und Meldungen an die Vereinsbehörde",
+     "purpose": "Nachweis von Wahl, Kooptierung und Ende der Funktionen im Präsidium, Erinnerung vor dem Ende der Funktionsperiode, Vorbereitung und Nachweis der Meldungen an die Vereinsbehörde",
+     "legalBasis": "Art. 6 Abs. 1 lit. c DSGVO (§ 5 und § 14 VerG); Art. 6 Abs. 1 lit. f DSGVO (Vereinsgeschichte und Verwaltung des Zugangs)",
+     "personCategories": "Aktive und ehemalige Mitglieder des Präsidiums",
+     "dataCategories": "Bezug zum Mitglied, Funktion, Tag der Wahl oder Kooptierung, Beschluss, Beginn und Ende mit Grund, Notiz, Vermerke zur Rolle im Anmeldedienst; für eine offene Meldung zusätzlich Geburtsdatum, Geburtsort und Zustellanschrift; Datum, Weg und Bestätigung der Meldung; Zustellanschrift des Vereins",
+     "recipients": "Intern: Präsidium; aktuelle Funktionen mit Namen auch alle Mitglieder. Extern: Vereinsbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Geburtsort sowie abweichendes Geburtsdatum und abweichende Anschrift für eine Meldung: Löschung, sobald die Meldung als erledigt oder nicht nötig eingetragen ist, spätestens 6 Monate nach der Eingabe, auch wenn sie noch offen ist.\nName, Notizen und Bestätigung der Meldung: gemeinsam mit den Personendaten des Mitglieds, frühestens nach dem Ende der Funktion und der offenen Meldungen.\nFunktion, Zeitraum und Beschluss bleiben ohne Namen als Vereinsgeschichte. In Protokollen und Beschlüssen bleiben die Namen.\nZustellanschrift des Vereins: bis zur nächsten Änderung.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699747+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "bb4dda6b-73b0-48f4-ab98-8e329f25b4c9",
+     "templateKey": "handover",
+     "title": "Übergabe von Funktionen und Zugängen",
+     "purpose": "Liste dessen, was Personen anvertraut ist (Zeichnungsberechtigung, Konten, Domains, Schlüssel, Geräte, Unterlagen, Social Media, Chatgruppen), Übergabe-Checkliste beim Ende einer Funktion oder Mitgliedschaft, Erinnerung und Protokoll, Warnung bei nur einem Halter",
+     "legalBasis": "Art. 6 Abs. 1 lit. f DSGVO (Schutz des Vereinsvermögens und Handlungsfähigkeit des Vereins); Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Funktion)",
+     "personCategories": "Mitglieder mit Zugängen, Schlüsseln, Geräten oder Unterlagen des Vereins, ausscheidende Personen, Nachfolger/innen",
+     "dataCategories": "Bezug zum Mitglied als Halter, Vertretung oder Nachfolge, Bezeichnung des Zugangs, Ort der Verwahrung, Anlass, Datum und Person von Beginn, Erledigung und Abschluss, Vermerke zu Punkten, die nicht übergeben werden können. Keine Passwörter, PINs oder Wiederherstellungscodes",
+     "recipients": "Intern: Präsidium; die ausscheidende Person sieht die eigene Checkliste. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Abgeschlossene Übergaben samt Protokoll: Löschung 36 Monate nach dem Abschluss.\nVermerke zu Punkten und der Bezug zum Mitglied: Entfernung mit der Anonymisierung des Mitglieds; eine offene Übergabe verhindert sie.\nListe der anvertrauten Zugänge: bis zur Änderung durch das Präsidium; Halter und Vertretung werden mit der Anonymisierung des Mitglieds entfernt.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699759+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "f8b5fc13-d556-4403-9581-5ae8b11c2c49",
+     "templateKey": "governance",
+     "title": "Beschlüsse, Sitzungen und Generalversammlung",
+     "purpose": "Einladung, Anwesenheit, Anträge, Abstimmungen, Umlaufbeschlüsse, Protokolle und Beschlussregister",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Statuten); Art. 6 Abs. 1 lit. c DSGVO (VerG)",
+     "personCategories": "Mitglieder, Präsidium, von Beschlüssen betroffene Personen",
+     "dataCategories": "Name, Einladung zur Generalversammlung per E-Mail oder Brief mit Tag der Zustellung, Anwesenheit, Name und Funktion zum Zeitpunkt des Abschlusses im Protokoll, Anträge, Stimmabgabe bei Umlaufbeschlüssen, Befangenheit, Beschluss- und Protokolltext",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Beschlüsse und Protokolle: dauerhafte Aufbewahrung als Nachweis der Vereinsgebarung; keine automatische Löschung.\nName und Funktion in Anwesenheitsliste und Befangenheit: Entfernung mit der Anonymisierung des Mitglieds. Namen, die im Text von Beschlüssen und Protokollen stehen, bleiben.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699774+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "78a4ccd3-3c2c-49b7-b5bb-417637e87a4c",
+     "templateKey": "tasks",
+     "title": "Aufgaben aus Beschlüssen und Sitzungen",
+     "purpose": "Umsetzung von Beschlüssen und Vereinsarbeit: wer erledigt was bis wann, Erinnerung an die Fälligkeit, Nachweis der Erledigung",
+     "legalBasis": "Art. 6 Abs. 1 lit. f DSGVO (geordnete Vereinsführung); bei Mitgliedern des Präsidiums Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Funktion)",
+     "personCategories": "Verantwortliche Mitglieder, Personen, die eine Aufgabe abschließen, in den Texten genannte Personen",
+     "dataCategories": "Aufgabe, Notiz, Fälligkeit, Bezug zum verantwortlichen Mitglied, Status, Tag und Person des Abschlusses, Ergebnis oder Grund, Bezug zum Beschluss oder zur Sitzung, E-Mails dazu",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Erledigte und entfallene Aufgaben ohne Beschluss: Löschung 24 Monate nach dem Abschluss, samt E-Mails dazu.\nAufgaben zu einem Beschluss: dauerhafte Aufbewahrung gemeinsam mit dem Beschluss als Nachweis der Umsetzung.\nBezug zur verantwortlichen und zur abschließenden Person: Entfernung mit der Anonymisierung des Mitglieds, auch der volle Name in den Texten.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699785+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "bad0352c-9077-4001-b3f7-71bd047ad9fc",
+     "templateKey": "inventory",
+     "title": "Inventar und Ausleihe",
+     "purpose": "Verwaltung der Gegenstände des Vereins, Ausleihe mit Rückgabedatum, Erinnerung, Wartung",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (Leihe im Rahmen der Mitgliedschaft); Art. 6 Abs. 1 lit. f DSGVO (Schutz des Vereinsvermögens)",
+     "personCategories": "Ausleihende Mitglieder, verantwortliche Personen",
+     "dataCategories": "Gegenstand, Ausleihdatum, Rückgabedatum, Zustand, Erinnerungen, verantwortliche Person, Fotos der Gegenstände",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Ausleihen und Verantwortung für Gegenstände: Der Bezug zur Person entfällt mit der Anonymisierung des Mitglieds (12 Monate nach dem Austritt).",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699797+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "d7e7e4f8-f169-4a89-8c58-c1f972699076",
+     "templateKey": "mail",
+     "title": "E-Mail-Versand",
+     "purpose": "Versand von Bestätigungen, Vorschreibungen, Mahnungen, Einladungen und Erinnerungen; Nachweis des Versands; Empfang von Belegen per E-Mail",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft); Art. 6 Abs. 1 lit. f DSGVO (Nachweis des Versands)",
+     "personCategories": "Mitglieder, Antragstellende, erziehungsberechtigte Personen, Präsidium, Einsendende von Belegen",
+     "dataCategories": "E-Mail-Adresse, Betreff, Text, Anhänge, Zeitpunkt und Ergebnis des Versands",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "E-Mails an Mitglieder und über Mitglieder: Löschung mit der Anonymisierung; im Versandprotokoll bleiben Zeitpunkt und Betreff ohne Adresse und Namen.\nE-Mails zu Anträgen: Löschung gemeinsam mit dem Antrag.\nÜbrige E-Mails löscht die App nicht automatisch.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699843+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "eb20ca62-a814-4c13-a467-04bff7dfc699",
+     "templateKey": "circular-mails",
+     "title": "Rundschreiben an Mitglieder",
+     "purpose": "Versand von Vereinsinformationen an Mitglieder; Versand von Werbung nur an Mitglieder mit Einwilligung; Beachtung von Abbestellung und Widerruf; Nachweis des Versands. Öffnen und Anklicken werden nicht gemessen.",
+     "legalBasis": "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft) und lit. f DSGVO (Information über das Vereinsleben, Nachweis des Versands); Art. 6 Abs. 1 lit. a DSGVO und § 174 Abs. 3 TKG 2021 für Werbung",
+     "personCategories": "Aktive Mitglieder, absendende Personen im Präsidium",
+     "dataCategories": "Name, E-Mail-Adresse, Mitgliedsart, gebuchter Kurs und Funktion für die Auswahl, Abbestellung, Einwilligung mit Textversion und Zeitpunkt, Text und Anhänge, Zeitpunkt und Ergebnis des Versands; bei Test-E-Mails Kontokennung und Zeitpunkt",
+     "recipients": "Intern: Präsidium. Extern: [bitte ergänzen: Anbieter für E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Empfängerliste, einzelne E-Mails und ihr Eintrag im Versandprotokoll: Löschung 12 Monate nach dem Versand, Einträge zu einer Person früher mit deren Anonymisierung.\nEntwürfe: Löschung 12 Monate nach der letzten Änderung.\nZähler der Test-E-Mails je Zugang: Löschung nach einem Tag.\nText, Anhänge, Zeitpunkt, absendende Person und Anzahl der E-Mails: dauerhaft im Archiv, ohne Empfänger.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699921+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "f387951a-da18-4630-b4e3-021ffb0bae06",
+     "templateKey": "login",
+     "title": "Anmeldung und Änderungsprotokoll",
+     "purpose": "Anmeldung mit persönlichem Konto, Rollen und zweitem Faktor, Einladung neuer Mitglieder, Schutz vor Missbrauch, Nachvollziehbarkeit von Änderungen",
+     "legalBasis": "Art. 6 Abs. 1 lit. f DSGVO (sicherer Betrieb); Art. 6 Abs. 1 lit. c DSGVO (Sicherheit und Nachweis nach Art. 5 Abs. 2 und Art. 32 DSGVO)",
+     "personCategories": "Alle Personen mit Zugang, Besucher des Antragsformulars",
+     "dataCategories": "Kontokennung, Benutzername, Name, E-Mail, Rollen und Anmeldedaten im Anmeldedienst; Änderungen mit Person, Zeitpunkt, altem und neuem Wert; IP-Adresse nur kurz im Arbeitsspeicher zur Begrenzung der Anfragen",
+     "recipients": "Intern: Präsidium, technische Administration. Extern: [bitte ergänzen: Anbieter für Hosting]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Verknüpfung zwischen Login und Mitglied: Löschung mit der Anonymisierung des Mitglieds. Das Konto im Anmeldedienst löscht die App nicht, das erfolgt von Hand.\nOffener Punkt „Login löschen“ mit Benutzername und Kontokennung: bis eine Person die Löschung des Kontos bestätigt, dann werden beide entfernt. Der Vermerk, wer wann bestätigt hat: Löschung 36 Monate danach.\nÄnderungsprotokoll: dauerhaft, damit es unverändert nachweisbar bleibt. Bei Anträgen und Betroffenenanfragen enthält es keine Personendaten, bei Mitgliedern auch frühere Werte.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699944+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "2e465a39-6e07-49d1-8a81-b879154f8cac",
+     "templateKey": "privacy",
+     "title": "Datenschutz: Anfragen, Einwilligungen und Datenpannen",
+     "purpose": "Beantwortung von Betroffenenanfragen, Nachweis von Einwilligungen und Widerrufen, Dokumentation von Datenpannen",
+     "legalBasis": "Art. 6 Abs. 1 lit. c DSGVO (Art. 7, 12 bis 22, 30, 33 und 34 DSGVO)",
+     "personCategories": "Anfragende Personen, Mitglieder, Kontaktperson für Datenschutz",
+     "dataCategories": "Name, E-Mail, Art und Inhalt der Anfrage, Art der Identitätsprüfung, Antwort, Fristen; Erklärungen mit Textversion, Zeitpunkt und Widerruf",
+     "recipients": "Intern: Präsidium, Kontaktperson für Datenschutz. Extern: im Anlassfall die Datenschutzbehörde; [bitte ergänzen: Anbieter für Hosting und E-Mail]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Betroffenenanfragen: Löschung 36 Monate nach der Beantwortung.\nDatenpannen-Register, Verarbeitungsverzeichnis, Datenschutzinformation, Jahresprüfungen und Vermerke über Sicherheitstests: dauerhaft als Nachweis (Art. 5 Abs. 2 DSGVO).\nEinwilligungen und Erklärungen: Löschung mit der Anonymisierung des Mitglieds.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699957+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "5c0d0763-1b79-4c88-96ad-227be4a20040",
+     "templateKey": "archive",
+     "title": "Papierarchiv: gescannte Unterlagen des Vereins",
+     "purpose": "Ablage der gescannten Unterlagen aus dem Ordner des Vereins (Beschlüsse, Protokolle, Belege, Anträge, Verträge, Schreiben); Texterkennung auf dem eigenen Server, Vorschlag von Art, Datum, Titel und Personen, Klärung und Ablage durch eine Person",
+     "legalBasis": "Art. 6 Abs. 1 lit. c DSGVO (VerG, § 132 BAO); Art. 6 Abs. 1 lit. f DSGVO (Nachweis der Vereinsgeschichte und der Mitgliedschaft)",
+     "personCategories": "Mitglieder, ehemalige Mitglieder, Antragstellende, Vertragspartner, Absender und Empfänger von Schreiben, in Beschlüssen und Protokollen genannte Personen",
+     "dataCategories": "Der Scan mit allem, was auf dem Papier steht; der erkannte Text bis zur Entscheidung; Art, Datum, Titel und verknüpfte Personen; Ablage mit Person und Zeitpunkt",
+     "recipients": "Intern: nur Präsidium. Extern: [bitte ergänzen: Anbieter für Hosting]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Erkannter Text der Seiten: Löschung, sobald jede Unterlage der Datei abgelegt oder verworfen ist.\nAnträge, Schreiben und Sonstiges: 3 Jahre bzw. 3 Jahre bzw. 3 Jahre ab dem späteren von Datum der Unterlage und Ablage; danach löscht die App sie, außer jemand, mit dem sie verknüpft sind, ist noch Mitglied oder Antragsteller. Bei der Anonymisierung eines Mitglieds gehen seine Anträge mit dem Scan.\nVerträge: 7 Jahre ab dem späteren von Datum der Unterlage und Ablage; danach nur der Hinweis \"fällig\", die Löschung erfolgt von Hand.\nBeschlüsse und Protokolle: dauerhaft. Belege: wie in der Kassaführung. Das Original der Datei bleibt, solange eine Unterlage daraus aufbewahrt wird.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699978+00:00",
+     "updatedBy": "praesident"
+    },
+    {
+     "id": "195b5ebd-89b6-456d-b0d5-a7ec4f17aaaf",
+     "templateKey": "ai-recognition",
+     "title": "Optionale KI-Erkennung von Bildern und Scans (nur wenn der Verein sie einschaltet)",
+     "purpose": "Vorschlag der Daten aus fotografierten Listen und Formularen der Mitgliederübernahme, damit sie nicht von Hand abgetippt werden müssen. Nur einzeln oder als markierter Stapel freigegebene Bilder werden an den Dienst gesendet; Listen und Tabellen werden in der App gelesen und nie gesendet. Eine Person prüft jeden Vorschlag und bestätigt ihn. [bitte prüfen: Der Verein entscheidet, ob er die Funktion überhaupt einsetzt.]",
+     "legalBasis": "Art. 6 Abs. 1 lit. f DSGVO (richtige und vollständige Mitgliederliste mit vertretbarem Aufwand); [bitte prüfen: Interessenabwägung, Notwendigkeit gegenüber dem Abtippen von Hand, und ob die Information der betroffenen Personen reicht]",
+     "personCategories": "Personen auf den Listen und Formularen, die der Verein übernimmt, auch Personen, die kein Mitglied werden",
+     "dataCategories": "Das freigegebene Bild (verkleinert, ohne Metadaten wie Aufnahmeort oder Kamera) mit allem, was darauf steht, meist Name, Adresse, E-Mail, Telefon, Geburtsdatum und Rufzeichen; zurück kommt der gelesene Text als Vorschlag. Die App sendet keine Namen, Dateinamen oder Kennungen dazu. Sie protokolliert, welches Bild (Prüfwert), wer, wann und mit welchem Modell freigegeben hat, nicht den Inhalt.",
+     "recipients": "Intern: Präsidium. Extern: Auftragsverarbeiter nach Eintrag unter „Dienstleister“ (Anthropic, USA, Drittland); [bitte ergänzen: Anbieter für Hosting]",
+     "thirdCountries": "[bitte ergänzen: keine Übermittlung in Drittländer, oder Land, Empfänger und Garantien]",
+     "periods": "Bilder und gelesene Vorschläge in der App: Löschung zusammen mit dem Arbeitsbereich der Übernahme, spätestens 90 Tage nach dem letzten Import.\nBeim Dienst: nach den Angaben des Anbieters werden Eingaben und Antworten im Normalfall innerhalb von 30 Tagen gelöscht (Quelle: https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data). [bitte prüfen: Frist, Ausnahmen (etwa bei Verstößen gegen die Nutzungsbedingungen oder rechtlichen Pflichten) und ob eine Vereinbarung ohne Speicherung (Zero Data Retention) gewünscht ist]\nDas Protokoll der App enthält Prüfwert, Person, Zeitpunkt und Modell, keine Inhalte; es bleibt dauerhaft.",
+     "erasureNote": "",
+     "securityMeasures": "Zugriff nur mit persönlicher Anmeldung und nach Rollen; Mitglieder sehen nur ihre eigenen Daten.\nZweiter Faktor für Präsidium, Kassier und Rechnungsprüfung im Anmeldedienst.\nÄnderungsprotokoll mit Prüfsummenkette: wer hat wann was geändert.\nAutomatische Löschung und Anonymisierung nach den angeführten Fristen.\n[bitte ergänzen: Verschlüsselung, Datensicherung, Updates und Zugang zum Server]",
+     "needsReview": false,
+     "missing": [
+      "Empfänger",
+      "Drittländer",
+      "Sicherheitsmaßnahmen"
+     ],
+     "processors": [],
+     "updatedAt": "2026-12-25T19:27:44.699991+00:00",
+     "updatedBy": "praesident"
+    }
+   ],
+   "missingTemplates": [],
+   "blockers": [
+    "Anschrift und Kontakt des Vereins fehlen.",
+    "Die Kontaktperson für Datenschutz fehlt.",
+    "Mitgliedsanträge und Aufnahme: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Mitgliederverwaltung: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Übernahme bestehender Mitgliederdaten: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Mitgliedsbeiträge, Zahlungen und Mahnungen: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Kassabuch, Belege und Rechnungsprüfung: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Funktionsperioden der Rechnungsprüfung: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Funktionen im Präsidium und Meldungen an die Vereinsbehörde: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Übergabe von Funktionen und Zugängen: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Beschlüsse, Sitzungen und Generalversammlung: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Aufgaben aus Beschlüssen und Sitzungen: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Inventar und Ausleihe: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "E-Mail-Versand: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Rundschreiben an Mitglieder: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Anmeldung und Änderungsprotokoll: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Datenschutz: Anfragen, Einwilligungen und Datenpannen: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Papierarchiv: gescannte Unterlagen des Vereins: Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen.",
+    "Optionale KI-Erkennung von Bildern und Scans (nur wenn der Verein sie einschaltet): Empfänger, Drittländer, Sicherheitsmaßnahmen ergänzen."
+   ],
+   "contentHash": "d59e67fd5b9efce512b439d2e99424ac57f37eed2a3ce26adc91e0201dd7a542",
+   "changedSinceApproval": false,
+   "versions": []
+  }
+ },
+ "GET /api/privacy/requests": {
+  "body": []
+ },
+ "GET /api/privacy/reviews": {
+  "body": []
+ },
+ "GET /api/privacy/reviews/status": {
+  "body": {
+   "state": "Never",
+   "lastCompletedOn": null,
+   "validUntil": null,
+   "draftId": null,
+   "message": "Die Jahresprüfung des Datenschutzes wurde noch nie gemacht.",
+   "security": [
+    {
+     "kind": "SecurityTest",
+     "label": "Sicherheitstest",
+     "doneOn": null,
+     "validUntil": null,
+     "overdue": true,
+     "note": null,
+     "recordedAt": null,
+     "recordedBy": null,
+     "message": "Sicherheitstest: noch nie vermerkt."
+    },
+    {
+     "kind": "Hardening",
+     "label": "Härtungscheck",
+     "doneOn": null,
+     "validUntil": null,
+     "overdue": true,
+     "note": null,
+     "recordedAt": null,
+     "recordedBy": null,
+     "message": "Härtungscheck: noch nie vermerkt."
+    }
+   ]
+  }
+ },
+ "GET /api/privacy/services": {
+  "body": [
+   {
+    "key": "ai-recognition",
+    "name": "KI-Erkennung von Bildern und Scans",
+    "allowed": false,
+    "missing": [
+     "Es gibt keinen Eintrag unter „Dienstleister“."
+    ],
+    "template": {
+     "name": "Anthropic, PBC (Claude API)",
+     "purpose": "Lesen von fotografierten Listen und Formularen der Mitgliederübernahme als Vorschlag, den eine Person prüft und bestätigt. Nur freigegebene Bilder werden gesendet.",
+     "dataCategories": "Das freigegebene Bild mit allem, was darauf steht (meist Name, Adresse, E-Mail, Telefon, Geburtsdatum, Rufzeichen). Keine Metadaten, keine Namen oder Kennungen aus der App.",
+     "place": "USA. [bitte prüfen: Verarbeitungsort laut Vertrag und Liste der Unterauftragsverarbeiter]",
+     "thirdCountry": true,
+     "safeguards": "[bitte prüfen: Der Auftragsverarbeitungsvertrag des Anbieters (Data Processing Addendum) ist Teil seiner Geschäftsbedingungen und nennt die EU-Standardvertragsklauseln (Module 2 und 3). Ob der Anbieter außerdem am EU-US Data Privacy Framework teilnimmt, hat der Verein selbst zu prüfen.]",
+     "recipient": "Auftragsverarbeiter (Empfänger: Anthropic, PBC, und die Unterauftragsverarbeiter laut Liste des Anbieters)",
+     "retention": "Eingaben und Antworten werden nach Angabe des Anbieters im Normalfall innerhalb von 30 Tagen gelöscht, mit Ausnahmen (zum Beispiel Verstöße gegen Nutzungsbedingungen, rechtliche Pflichten). Eine Vereinbarung ohne Speicherung gibt es auf Anfrage. [bitte prüfen]",
+     "sources": "https://www.anthropic.com/legal/data-processing-addendum; https://www.anthropic.com/subprocessors; https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data (Stand 2026-12-13, vom Verein zu prüfen)"
+    }
+   }
+  ]
+ },
+ "GET /api/privacy/settings": {
+  "body": {
+   "id": "00000000-0000-0000-0000-000000000002",
+   "controllerDetails": "",
+   "contactName": null,
+   "contactEmail": null,
+   "contactPhone": null,
+   "requestRetentionMonths": 36,
+   "reviewReminderMonths": 1,
+   "updatedAt": "0001-01-01T00:00:00+00:00",
+   "updatedBy": ""
+  }
+ },
+ "GET /api/receipts": {
+  "body": [
+   {
+    "id": "00000000-0000-4000-8000-0000000000b1",
+    "sha256": "abababababababababababababababababababababababababababababababab",
+    "originalFileName": "rechnung-schrauben.pdf",
+    "contentType": "application/pdf",
+    "size": 1000,
+    "storageKey": "none",
+    "source": "Upload",
+    "sender": null,
+    "note": null,
+    "receivedAt": "2026-12-22T19:27:03.208122+00:00",
+    "status": "Pending",
+    "suggestedDate": "2026-12-22",
+    "suggestedAmount": 12.9,
+    "suggestedSupplier": "Musterbaumarkt",
+    "suggestedBankTransactionId": null,
+    "suggestedDateByOcr": false,
+    "suggestedAmountByOcr": false,
+    "suggestedSupplierByOcr": false,
+    "date": null,
+    "amount": null,
+    "supplier": null,
+    "category": null,
+    "bankTransactionId": null,
+    "filedName": null,
+    "confirmedBy": null
+   }
+  ]
+ },
+ "GET /api/receipts/free": {
+  "body": []
+ },
+ "GET /api/receipts/mailbox": {
+  "body": {
+   "address": null
+  }
+ },
+ "GET /api/recognition": {
+  "body": {
+   "enabled": false,
+   "keyConfigured": false,
+   "provider": "Anthropic, PBC",
+   "host": "api.anthropic.com",
+   "model": "claude-haiku-5-5",
+   "country": "USA (Drittland)",
+   "entryComplete": false,
+   "missing": [
+    "Die Funktion ist nicht eingeschaltet",
+    "Der Schlüssel des Dienstes ist auf dem Server nicht eingerichtet",
+    "Es gibt keinen Eintrag unter „Dienstleister“."
+   ],
+   "missingToSwitchOn": [
+    "Der Schlüssel des Dienstes ist auf dem Server nicht eingerichtet",
+    "Es gibt keinen Eintrag unter „Dienstleister“."
+   ],
+   "active": false,
+   "usage": {
+    "imagesToday": 0,
+    "dailyImageLimit": 50,
+    "costThisMonth": 0,
+    "monthlyCostLimit": 5
+   },
+   "destination": "api.anthropic.com|claude-haiku-5-5"
+  }
+ },
+ "GET /api/resolutions": {
+  "body": [
+   {
+    "id": "0b748338-a56c-4916-98e0-76811c27467e",
+    "label": "P-2026-001",
+    "body": "Praesidium",
+    "date": "2026-12-05",
+    "title": "Anschaffung eines Beamers",
+    "yes": 3,
+    "no": 0,
+    "abstain": 0,
+    "outcome": "Adopted",
+    "castingVoteUsed": false,
+    "meetingId": null,
+    "kind": "Ordinary",
+    "memberIds": []
+   }
+  ]
+ },
+ "GET /api/retention/preview": {
+  "body": []
+ },
+ "GET /api/settings": {
+  "body": {
+   "name": "Musterverein",
+   "iban": "AT611904300234573201",
+   "bic": null,
+   "approvalThreshold": 100,
+   "feeCategories": [
+    {
+     "key": "single",
+     "label": "Einzel",
+     "amount": 30,
+     "maxAge": null,
+     "requiresProof": false,
+     "fallbackKey": "single"
+    },
+    {
+     "key": "family",
+     "label": "Familie",
+     "amount": 40,
+     "maxAge": null,
+     "requiresProof": false,
+     "fallbackKey": "single"
+    },
+    {
+     "key": "youth",
+     "label": "Unter 18",
+     "amount": 0,
+     "maxAge": 17,
+     "requiresProof": false,
+     "fallbackKey": "single"
+    },
+    {
+     "key": "student",
+     "label": "Schüler/Studierende",
+     "amount": 0,
+     "maxAge": null,
+     "requiresProof": true,
+     "fallbackKey": "single"
+    }
+   ],
+   "dunningLevels": [
+    {
+     "level": 1,
+     "monthsAfterDue": 1,
+     "daysAfterDue": 0,
+     "label": "Zahlungserinnerung",
+     "text": null
+    },
+    {
+     "level": 2,
+     "monthsAfterDue": 1,
+     "daysAfterDue": 14,
+     "label": "Mahnung",
+     "text": null
+    }
+   ],
+   "mailTemplates": {
+    "feeNoticeSubject": "Mitgliedsbeitrag {jahr} – {verein}",
+    "feeNoticeBody": "Liebe/r {vorname},\n\nanbei die Vorschreibung für den Mitgliedsbeitrag {jahr}: {betrag} €, fällig bis {faellig}.\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\nIm PDF ist ein QR-Code, den du mit deiner Banking-App scannen kannst.\n\nDanke!\nDas Präsidium von {verein}",
+    "dunningSubject": "{stufe}: Mitgliedsbeitrag {jahr} – {verein}",
+    "dunningBody": "Liebe/r {vorname},\n\nfür den Mitgliedsbeitrag {jahr} ({betrag} €, fällig am {faellig}) haben wir noch keinen Zahlungseingang gefunden.\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\nIm PDF ist ein QR-Code, den du mit deiner Banking-App scannen kannst.\nFalls du schon bezahlt hast, ist diese Nachricht gegenstandslos.\n\nDanke!\nDas Präsidium von {verein}",
+    "loanReminderSubject": "Rückgabe: {gegenstand} ({inventarnummer})",
+    "loanReminderBody": "Liebe/r {vorname},\n\ndu hast \"{gegenstand}\" ({inventarnummer}) am {ausgeliehen} ausgeliehen. Vereinbart war die Rückgabe bis {rueckgabe}. Bitte bring den Gegenstand zurück oder melde dich, wenn du ihn länger brauchst.\n\nDanke!\nDas Präsidium von {verein}",
+    "acceptanceSubject": "Willkommen bei {verein} – dein Mitgliedsantrag",
+    "acceptanceBody": "Liebe/r {vorname},\n\ndanke für deinen Antrag! Wir freuen uns, dich bei {verein} aufzunehmen. Deine Mitgliedschaft beginnt, sobald der erste Mitgliedsbeitrag bei uns eingegangen ist.\n\n{positionen}\nGesamt: {betrag} €\n\nIBAN: {iban}\nVerwendungszweck: {verwendungszweck}\n\nBitte überweise den Betrag bis {faellig}. Den QR-Code im Anhang kannst du mit deiner Banking-App scannen.\n\nDanke!\nDas Präsidium von {verein}",
+    "rejectionSubject": "Dein Mitgliedsantrag bei {verein}",
+    "rejectionBody": "Liebe/r {vorname},\n\ndanke für dein Interesse an {verein}. Wir können deinen Antrag auf Mitgliedschaft leider nicht annehmen.\n\nWir wünschen dir alles Gute!\nDas Präsidium von {verein}"
+   },
+   "application": {
+    "onlineOpen": true,
+    "frameworkResolution": null,
+    "statutesUrl": null,
+    "privacyUrl": null,
+    "textVersion": "1",
+    "statutesText": "Ich beantrage die Mitgliedschaft und erkenne die Statuten des Vereins an.",
+    "privacyText": "Ich habe die Datenschutzinformation zur Mitgliederverwaltung gelesen.",
+    "photoText": "Ich bin einverstanden, dass Fotos von Vereinsveranstaltungen, auf denen ich zu sehen bin, vom Verein veröffentlicht werden. Diese Einwilligung ist freiwillig und jederzeit widerrufbar.",
+    "confirmationDays": 7,
+    "paymentReminderDays": 14,
+    "paymentLapseDays": 30,
+    "closedRetentionMonths": 6,
+    "onboardingReminderDays": 3
+   },
+   "course": null,
+   "memberTypes": {
+    "supporting": {
+     "decidedBy": "Praesidium",
+     "canVote": false,
+     "paysFee": true
+    },
+    "ordinary": {
+     "decidedBy": "Praesidium",
+     "canVote": true,
+     "paysFee": true
+    },
+    "honorary": {
+     "decidedBy": "Praesidium",
+     "canVote": false,
+     "paysFee": false
+    }
+   },
+   "auditors": {
+    "termYears": 5,
+    "reminderDays": 120,
+    "changeHintAfterTerms": 2
+   },
+   "offices": {
+    "functions": [
+     {
+      "name": "Präsident",
+      "seats": 1,
+      "role": "praesident"
+     },
+     {
+      "name": "Vizepräsident",
+      "seats": 1,
+      "role": "vizepraesident"
+     },
+     {
+      "name": "Schriftführer",
+      "seats": 1,
+      "role": null
+     },
+     {
+      "name": "Kassier",
+      "seats": 1,
+      "role": "kassier"
+     }
+    ],
+    "termYears": 5,
+    "reminderDays": 120,
+    "assemblyYears": 5,
+    "resignationNeedsSuccessor": true,
+    "reportDetailMonths": 6,
+    "registerNumber": null
+   },
+   "circularMail": {
+    "replyTo": null,
+    "recipientRetentionMonths": 12,
+    "consentText": "Ich bin einverstanden, dass mir der Verein Werbung per E-Mail schickt, auch für Sponsoren und Partner des Vereins. Meine E-Mail-Adresse gibt der Verein dafür nicht weiter. Diese Einwilligung ist freiwillig und jederzeit widerrufbar.",
+    "consentTextVersion": "1"
+   },
+   "tasks": {
+    "retentionMonths": 24
+   },
+   "statutes": {
+    "quorumParts": 2,
+    "quorumOfParts": 3,
+    "arrearsMonths": 2,
+    "arrearsReportDays": 14,
+    "dunningHintDone": false,
+    "arrearsClause": "§ 9.4",
+    "expulsionClause": "",
+    "expulsionGround": "Ein Ausschluss ist nur möglich, wenn das Mitglied durch sein Verhalten das Ansehen oder die Interessen des Vereins geschädigt oder gefährdet hat.",
+    "arbitrationText": "Wenn du mit dem Beschluss nicht einverstanden bist, kannst du dich an die Schlichtungseinrichtung des Vereins wenden."
+   },
+   "fixedQuorum": null,
+   "overridden": false,
+   "updatedAt": null,
+   "updatedBy": null,
+   "placeholders": {
+    "FeeNotice": [
+     "verein",
+     "vorname",
+     "nachname",
+     "jahr",
+     "betrag",
+     "faellig",
+     "iban",
+     "verwendungszweck"
+    ],
+    "Dunning": [
+     "verein",
+     "vorname",
+     "nachname",
+     "jahr",
+     "betrag",
+     "faellig",
+     "iban",
+     "verwendungszweck",
+     "stufe"
+    ],
+    "LoanReminder": [
+     "verein",
+     "vorname",
+     "nachname",
+     "gegenstand",
+     "inventarnummer",
+     "ausgeliehen",
+     "rueckgabe"
+    ],
+    "Acceptance": [
+     "verein",
+     "vorname",
+     "nachname",
+     "positionen",
+     "betrag",
+     "iban",
+     "verwendungszweck",
+     "faellig"
+    ],
+    "Rejection": [
+     "verein",
+     "vorname",
+     "nachname"
+    ]
+   },
+   "branding": {
+    "directory": null,
+    "configFound": false,
+    "clubName": null,
+    "logoFile": null,
+    "logoSource": "none",
+    "logo": "None",
+    "logoWidth": null,
+    "logoHeight": null,
+    "emblem": {
+     "file": null,
+     "source": "none",
+     "state": "None",
+     "width": null,
+     "height": null,
+     "mailTooLarge": false
+    },
+    "logoMailTooLarge": false,
+    "primaryColor": null,
+    "colorSource": "none",
+    "imprintUrl": null,
+    "privacyUrl": null,
+    "problems": [
+     "Impressum fehlt: \"imprintUrl\" in config.json is empty or not a web address"
+    ]
+   },
+   "warnings": null,
+   "dunningSuggestion": null,
+   "openingChecks": [
+    {
+     "key": "information",
+     "text": "Die Datenschutzinformation ist veröffentlicht.",
+     "done": false,
+     "blocks": true,
+     "link": "/datenschutz/information"
+    },
+    {
+     "key": "record",
+     "text": "Das Verarbeitungsverzeichnis ist freigegeben und enthält die Aufnahme von Mitgliedern.",
+     "done": false,
+     "blocks": true,
+     "link": "/datenschutz/verzeichnis"
+    },
+    {
+     "key": "framework",
+     "text": "Der Rahmenbeschluss, der die Aufnahme delegiert, ist eingetragen.",
+     "done": false,
+     "blocks": false,
+     "link": null
+    },
+    {
+     "key": "test-mail",
+     "text": "Eine Test-E-Mail wurde erfolgreich verschickt.",
+     "done": false,
+     "blocks": false,
+     "link": null
+    }
+   ]
+  }
+ },
+ "GET /api/takeover": {
+  "body": {
+   "sources": [
+    {
+     "id": "ae92b5ab-ff73-4516-a990-8bb33be45dda",
+     "kind": "MemberList",
+     "name": "Alte Mitgliederliste",
+     "rows": 2,
+     "missing": 0,
+     "createdAt": "2026-12-25T19:27:44.963725+00:00",
+     "lastImportAt": "2026-12-25T19:27:45.124087+00:00",
+     "lastImportBy": "praesident"
+    }
+   ],
+   "open": 2,
+   "members": 0,
+   "notMembers": 0,
+   "done": 0,
+   "strongSuggestions": 0,
+   "weakSuggestions": 0,
+   "deletesAt": "2027-03-25T19:27:45.124087+00:00",
+   "deletionSoon": false,
+   "retentionDays": 90,
+   "fields": [
+    {
+     "key": "FirstName",
+     "label": "Vorname"
+    },
+    {
+     "key": "LastName",
+     "label": "Nachname"
+    },
+    {
+     "key": "Email",
+     "label": "E-Mail"
+    },
+    {
+     "key": "Phone",
+     "label": "Telefon"
+    },
+    {
+     "key": "CallSign",
+     "label": "Rufzeichen"
+    },
+    {
+     "key": "BirthDate",
+     "label": "Geburtsdatum"
+    },
+    {
+     "key": "Street",
+     "label": "Straße"
+    },
+    {
+     "key": "PostalCode",
+     "label": "PLZ"
+    },
+    {
+     "key": "City",
+     "label": "Ort"
+    },
+    {
+     "key": "EntryDate",
+     "label": "Eintrittsdatum"
+    },
+    {
+     "key": "FeeCategory",
+     "label": "Beitragskategorie"
+    },
+    {
+     "key": "DisplayName",
+     "label": "Anzeigename"
+    },
+    {
+     "key": "Username",
+     "label": "Login"
+    },
+    {
+     "key": "Role",
+     "label": "Rolle"
+    },
+    {
+     "key": "RegisteredOn",
+     "label": "Registriert am"
+    },
+    {
+     "key": "LastPaymentOn",
+     "label": "Letzte Zahlung"
+    },
+    {
+     "key": "LastPaymentAmount",
+     "label": "Betrag der letzten Zahlung"
+    },
+    {
+     "key": "Address",
+     "label": "Adresse"
+    },
+    {
+     "key": "FullNameFirstLast",
+     "label": "Name (Vorname Nachname)"
+    },
+    {
+     "key": "FullNameLastFirst",
+     "label": "Name (Nachname Vorname)"
+    }
+   ],
+   "memberTypes": [
+    {
+     "type": "Supporting",
+     "label": "Fördermitglied",
+     "pluralLabel": "Fördermitglieder",
+     "decidedBy": "Praesidium",
+     "canVote": false,
+     "paysFee": true
+    },
+    {
+     "type": "Ordinary",
+     "label": "ordentliches Mitglied",
+     "pluralLabel": "ordentliche Mitglieder",
+     "decidedBy": "Praesidium",
+     "canVote": true,
+     "paysFee": true
+    },
+    {
+     "type": "Honorary",
+     "label": "Ehrenmitglied",
+     "pluralLabel": "Ehrenmitglieder",
+     "decidedBy": "Praesidium",
+     "canVote": false,
+     "paysFee": false
+    }
+   ],
+   "feeCategories": [
+    {
+     "key": "single",
+     "label": "Einzel, 30,00 €"
+    },
+    {
+     "key": "family",
+     "label": "Familie, 40,00 €"
+    },
+    {
+     "key": "youth",
+     "label": "Unter 18, 0,00 €"
+    },
+    {
+     "key": "student",
+     "label": "Schüler/Studierende, 0,00 €"
+    }
+   ],
+   "feeAmounts": [
+    30,
+    40
+   ]
+  }
+ },
+ "GET /api/takeover/sources/ae92b5ab-ff73-4516-a990-8bb33be45dda/images": {
+  "body": []
+ },
+ "GET /api/tasks": {
+  "body": [
+   {
+    "id": "f4964314-99e8-4d97-ae4c-ac9b998c34b6",
+    "title": "Saal für die Generalversammlung reservieren",
+    "note": null,
+    "dueOn": "2027-01-04",
+    "status": "Open",
+    "overdue": false,
+    "reassign": null,
+    "mine": true,
+    "responsibleId": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+    "responsible": "Paula Präsidentin",
+    "assignedOn": "2026-12-20",
+    "resolutionId": null,
+    "resolution": null,
+    "resolutionTitle": null,
+    "meetingId": null,
+    "meetingStartsAt": null,
+    "agendaItem": null,
+    "createdOn": "2026-12-20",
+    "closedOn": null,
+    "closedBy": null,
+    "closingText": null,
+    "deletedFrom": null,
+    "revision": 0
+   },
+   {
+    "id": "ae54520c-a26a-47b6-8bc6-1eef2729f5f5",
+    "title": "Kassabuch für die Prüfung vorbereiten",
+    "note": null,
+    "dueOn": "2027-01-19",
+    "status": "Open",
+    "overdue": false,
+    "reassign": null,
+    "mine": true,
+    "responsibleId": "b0ec8e30-fd4f-44a5-8cea-7e7b80df64af",
+    "responsible": "Paula Präsidentin",
+    "assignedOn": "2026-12-20",
+    "resolutionId": null,
+    "resolution": null,
+    "resolutionTitle": null,
+    "meetingId": null,
+    "meetingStartsAt": null,
+    "agendaItem": null,
+    "createdOn": "2026-12-20",
+    "closedOn": null,
+    "closedBy": null,
+    "closingText": null,
+    "deletedFrom": null,
+    "revision": 0
+   }
+  ]
+ },
+ "GET /api/tasks/agenda-suggestions": {
+  "body": [
+   {
+    "taskId": "f4964314-99e8-4d97-ae4c-ac9b998c34b6",
+    "text": "Aufgabe: Saal für die Generalversammlung reservieren (fällig am 04.01.2027)",
+    "overdue": false
+   },
+   {
+    "taskId": "ae54520c-a26a-47b6-8bc6-1eef2729f5f5",
+    "text": "Aufgabe: Kassabuch für die Prüfung vorbereiten (fällig am 19.01.2027)",
+    "overdue": false
+   }
+  ]
+ },
+ "GET /api/tasks/questions": {
+  "body": []
+ }
+}

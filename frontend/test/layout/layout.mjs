@@ -29,7 +29,7 @@ const publicRoutes = routesIn('PublicRoutes.tsx')
 const firstId = list => { const b = list?.body, a = Array.isArray(b) ? b : Object.values(b ?? {}).find(Array.isArray); return a?.[0]?.id }
 /** Example addresses for routes with a parameter. A new parameter route needs a line here, the test says so. */
 const examples = answers => ({
-  '/antraege/:id': [`/antraege/${firstId(answers['GET /api/applications'])}`],
+  '/antraege/:id': [`/antraege/${firstId(answers['GET /api/membership-applications'])}`],
   '/inventar/:id': [`/inventar/${firstId(answers['GET /api/inventory'])}`],
   '/hilfe/:id': ['/hilfe/mitglieder', '/hilfe/uebersicht'],
   '/datenschutzinformation/:number': ['/datenschutzinformation/1'],
@@ -72,13 +72,17 @@ const browser = await Browser.launch(work)
 const failures = [], started = Date.now()
 let visited = 0
 
-/** Waits until the page has loaded its data: its heading is there, nothing says "loading" and no request is under way. */
+/** Waits until the page has loaded its data: a heading is there, nothing says "loading" and no request is under way. */
 async function settled(p) {
-  await p.wait(`!!document.querySelector('h1')`, 15000, 'a heading')
-  const until = Date.now() + 10000
+  await p.wait(`!!document.querySelector('main h1, main h2, .narrow h1')`, 30000, 'a heading')
+  // The recording waits longer for silence: a page may start a second round of calls only after the first one is answered.
+  const quiet = record ? 2000 : 400, until = Date.now() + (record ? 60000 : 15000)
+  let calls = -1, since = Date.now()
   for (;;) {
     await sleep(100)
-    const busy = server ? server.state.active > 0 || Date.now() - server.state.last < 200 : p.requests.some(r => r.url.includes('/api/') && !r.status)
+    const seen = p.requests.filter(r => r.url.includes('/api/'))
+    if (seen.length !== calls) { calls = seen.length; since = Date.now() }
+    const busy = seen.some(r => !r.status) || Date.now() - since < quiet || (server ? server.state.active > 0 : false)
     const loading = await p.eval(`/(wird|werden) geladen|Laden …/.test(document.body.innerText)`)
     if (!busy && !loading) return
     if (Date.now() > until) return
@@ -91,7 +95,9 @@ async function keep(p) {
     const url = new URL(r.url)
     if (r.method !== 'GET' || !url.pathname.startsWith('/api/') || !r.status) continue
     try {
-      const { body } = await p.send('Network.getResponseBody', { requestId: r.id })
+      let body
+      for (let i = 0; body === undefined; i++)
+        try { ({ body } = await p.send('Network.getResponseBody', { requestId: r.id })) } catch (e) { if (i >= 20) throw e; await sleep(250) }
       const answer = { ...(r.status !== 200 && { status: r.status }), body: JSON.parse(body) }
       recorded[`GET ${url.pathname}`] ??= answer
     } catch { /* not JSON (a file) or no body */ }

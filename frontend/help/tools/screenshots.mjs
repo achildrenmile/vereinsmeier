@@ -26,7 +26,7 @@ const SHOTS = [
   { file: 'antraege', path: '/antraege', see: 'Dora' },
   { file: 'aufgaben', path: '/aufgaben', see: 'Generalversammlung' },
   { file: 'beitraege', path: '/beitraege', see: 'Anna Beispiel' },
-  { file: 'belege', path: '/belege', see: 'Musterbaumarkt' },
+  { file: 'belege', path: '/belege', see: 'Beleg erfassen' },
   { file: 'beschluesse', path: '/beschluesse', see: 'Beamer' },
   { file: 'datenschutz', path: '/datenschutz/verzeichnis', see: 'Verzeichnis' },
   { file: 'einstellungen', path: '/einstellungen', see: 'Einstellungen' },
@@ -40,7 +40,7 @@ const SHOTS = [
   { file: 'pruefung', path: '/pruefung', see: 'Schrauben', user: 'pruefer' },
   { file: 'rechnungspruefer', path: '/rechnungspruefer', see: 'Rita' },
   { file: 'rundschreiben', path: '/rundschreiben', see: 'Vereinsabend' },
-  { file: 'sitzungen', path: '/sitzungen', see: 'Vereinsheim' },
+  { file: 'sitzungen', path: '/sitzungen', see: 'Neue Sitzung' },
   { file: 'uebergabe', path: '/uebergabe/zugaenge', see: 'Domain des Vereins' },
   { file: 'uebernahme', path: '/uebernahme', see: 'Alte Mitgliederliste' },
   { file: 'videos', path: '/videos', see: 'Videos' },
@@ -69,7 +69,7 @@ const call = (p, method, url, body) => p.eval(`(async () => {
 
 async function fill() {
   const sql = [join(here, '..', 'videos', 'reset.sql'), join(here, 'seed.sql'), join(here, 'demo.sql')].map(f => readFileSync(f, 'utf8')).join('\n')
-  execFileSync('docker', ['exec', '-i', seed, 'psql', '-U', 'vereinsmeier', '-d', 'vereinsmeier', '-q', '-v', 'ON_ERROR_STOP=1'], { input: sql, stdio: ['pipe', 'ignore', 'pipe'] })
+  execFileSync('docker', ['exec', '-i', seed, 'psql', '-U', 'vereinsmeier', '-d', 'vereinsmeier', '-q', '-v', 'ON_ERROR_STOP=1'], { input: sql, stdio: ['pipe', 'ignore', 'inherit'] })
   const praesident = await signedIn('praesident'), kassier = await signedIn('kassier')
   // Two logins ask for their member record; one is confirmed, the other one stays open for the page Zugänge.
   await call(praesident, 'POST', '/api/me/link-request', {})
@@ -85,14 +85,18 @@ async function fill() {
 
 try {
   if (seed) await fill()
+  const failed = []
   for (const s of SHOTS.filter(s => !only?.length || only.includes(s.file))) {
-    const p = await signedIn(s.user ?? 'praesident'), file = join(out, s.file + '.webp')
-    await p.size(1000, s.height ?? 640); await p.goto(web + s.path); await p.see(s.see)
-    if (s.search) await p.fill('Suchen', s.search)
-    // Lists and pictures that load after the heading.
-    await sleep(1200)
-    await p.eval(`window.scrollTo(0, 0)`); await sleep(200)
-    for (const quality of [72, 55, 40]) { await p.webp(file, quality); if (statSync(file).size <= 100_000) break }
-    console.log('saved', s.file, Math.round(statSync(file).size / 1000), 'kB')
+    try {
+      const p = await signedIn(s.user ?? 'praesident'), file = join(out, s.file + '.webp')
+      await p.size(1000, s.height ?? 640); await p.goto(web + s.path); await p.see(s.see, 15000)
+      if (s.search) await p.fill('Suchen', s.search)
+      // Lists and pictures that load after the heading.
+      await sleep(1200)
+      await p.eval(`window.scrollTo(0, 0)`); await sleep(200)
+      for (const quality of [72, 55, 40]) { await p.webp(file, quality); if (statSync(file).size <= 100_000) break }
+      console.log('saved', s.file, Math.round(statSync(file).size / 1000), 'kB')
+    } catch (e) { failed.push(s.file); console.error(`${s.file}: ${e.message}`) }
   }
+  if (failed.length) { process.exitCode = 1; console.error('not saved: ' + failed.join(',')) }
 } finally { await browser.close(); rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) }

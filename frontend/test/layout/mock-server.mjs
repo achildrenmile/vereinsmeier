@@ -11,10 +11,10 @@ export const CLUB = 'Musterverein für Amateurfunk und Elektronik'
 export async function mockServer(dist, fixtures) {
   const root = resolve(dist), missing = new Set()
   if (!existsSync(join(root, 'index.html'))) throw new Error(`${root}/index.html is missing; run "npm run build" first.`)
-  const state = { active: 0, last: Date.now() }
+  const state = { active: 0 }
   const server = createServer((req, res) => {
     state.active++
-    res.on('close', () => { state.active--; state.last = Date.now() })
+    res.on('close', () => { state.active-- })
     const { pathname } = new URL(req.url, 'http://localhost')
     const send = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) }
     const json = (status, body) => send(status, 'application/json', JSON.stringify(body))
