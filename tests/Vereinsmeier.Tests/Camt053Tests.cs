@@ -67,4 +67,19 @@ public class Camt053Tests
         Assert.Equal("Elektro Beispiel GmbH", debit.CounterpartyName);
         Assert.Equal(new DateOnly(2026, 12, 6), debit.BookingDate);
     }
+
+    [Fact]
+    public void The_id_of_the_payer_counts_with_day_and_amount()
+    {
+        static string Entry(string day, string id) => $"""
+            <Ntry><Amt Ccy="EUR">30.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>{day}</Dt></BookgDt>
+            <NtryDtls><TxDtls><Refs><EndToEndId>{id}</EndToEndId></Refs></TxDtls></NtryDtls></Ntry>
+            """;
+        var xml = $"""<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt>{Entry("2026-11-01", "DA")}{Entry("2026-12-01", "DA")}{Entry("2026-12-01", "DA")}{Entry("2026-12-01", "NOTPROVIDED")}{Entry("2026-12-01", "NOTPROVIDED")}</Stmt></BkToCstmrStmt></Document>""";
+        List<BankTransaction> Read() => Camt053.Parse(new MemoryStream(Encoding.UTF8.GetBytes(xml)));
+        var ids = Read().Select(t => t.ExternalId).ToList();
+        Assert.Equal(5, ids.Distinct().Count());
+        Assert.Equal(ids, Read().Select(t => t.ExternalId));
+        Assert.Equal(["DA", "DA", "DA", null, null], Read().Select(t => t.FormerExternalId));
+    }
 }

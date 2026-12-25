@@ -163,7 +163,7 @@ public class BankCsvTests
         var claim = new FeeClaim { MemberId = member.Id, Amount = 12.5m, Reference = "MV-2027-0009" };
         var debitOnly = r.Transactions.Where(t => t.Amount < 0).ToList();
         debitOnly[0].RemittanceInfo += " MV-2027-0009";
-        Assert.Empty(PaymentMatcher.Match(debitOnly, [claim], new Dictionary<Guid, Member> { [member.Id] = member }));
+        Assert.Empty(PaymentMatcher.Match(debitOnly, new([claim], [member])));
     }
 
     private static BankCsvFormat Copy(BankCsvFormat f, Action<BankCsvFormat> change)

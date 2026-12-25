@@ -68,13 +68,12 @@ public class AdmissionRuleTests
         // Worst case: with the prefix "A" the normalised application reference contains the member reference.
         var claim = new FeeClaim { MemberId = m.Id, Amount = 30m, Reference = "A-2026-0042" };
         BankTransaction Tx(string text) => new() { Amount = 30m, CounterpartyName = "Musterfrau", RemittanceInfo = text };
-        var members = new Dictionary<Guid, Member> { [m.Id] = m };
 
-        Assert.Single(PaymentMatcher.Match([Tx("A-2026-0042")], [claim], members, ["A-A-2026-0042"]));
-        Assert.Empty(PaymentMatcher.Match([Tx("A-A-2026-0042")], [claim], members, ["A-A-2026-0042"]));
+        Assert.Single(PaymentMatcher.Match([Tx("A-2026-0042")], new([claim], [m], ["A-A-2026-0042"])));
+        Assert.Empty(PaymentMatcher.Match([Tx("A-A-2026-0042")], new([claim], [m], ["A-A-2026-0042"])));
         var used = Tx("A-2026-0042");
         used.MatchedApplicationId = Guid.NewGuid();
-        Assert.Empty(PaymentMatcher.Match([used], [claim], members));
+        Assert.Empty(PaymentMatcher.Match([used], new([claim], [m])));
     }
 
     [Theory]

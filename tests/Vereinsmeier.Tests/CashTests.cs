@@ -21,7 +21,8 @@ public class CashTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 
     private async Task<(VereinsDb Db, CashService Cash, SwitchableActor Actor, CashAccount Bank, CashAccount Box)> SetupAsync()
     {
-        var clock = new FixedClock(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        // After the end of the year, so that it can be closed.
+        var clock = new FixedClock(new DateTimeOffset(2027, 1, 7, 10, 0, 0, TimeSpan.Zero));
         var actor = new SwitchableActor("kassier");
         var connection = pg.NewDatabase("c");
         var db = new VereinsDb(new DbContextOptionsBuilder<VereinsDb>().UseNpgsql(connection).UseSnakeCaseNamingConvention()
