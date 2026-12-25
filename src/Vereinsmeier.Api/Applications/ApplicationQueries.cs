@@ -44,7 +44,7 @@ public sealed record ApplicationDetailDto(
     DateTimeOffset? PaymentMailSentAt, DateTimeOffset? PaymentReminderSentAt, DateOnly? MembershipFeePaidOn,
     string? CourseName, decimal CourseFee, string? CourseFeeReason, DateOnly? CourseFeePaidOn, bool CoursePaid, decimal Total,
     Guid? MemberId, DateTimeOffset? OnboardingReminderSentAt,
-    List<ApplicationPersonDto> Household, List<ApplicationDeclarationDto> Declarations);
+    List<ApplicationPersonDto> Household, List<ApplicationDeclarationDto> Declarations, List<string> HouseholdHints);
 
 /// <summary>Read side for the Präsidium: list, detail, PDF and proof.</summary>
 public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club, IFileStore files, TimeProvider clock, PaymentSuggestions suggestions)
@@ -73,7 +73,29 @@ public sealed class ApplicationQueries(VereinsDb db, IOptions<ClubOptions> club,
             a.PaymentMailSentAt, a.PaymentReminderSentAt, a.MembershipFeePaidOn,
             a.CourseName, a.CourseFee, a.CourseFeeReason, a.CourseFeePaidOn, a.CoursePaid, a.Total, a.MemberId, a.OnboardingReminderSentAt,
             a.Household.Select(p => new ApplicationPersonDto(p.Id, p.FirstName, p.LastName, p.BirthDate, p.Email, p.Phone, p.CallSign, p.MemberId)).ToList(),
-            declarations.Select(d => new ApplicationDeclarationDto(d.Kind, d.Text, d.TextVersion, d.GivenAt, d.RevokedAt)).ToList());
+            declarations.Select(d => new ApplicationDeclarationDto(d.Kind, d.Text, d.TextVersion, d.GivenAt, d.RevokedAt)).ToList(),
+            await HouseholdHintsAsync(a, ct));
+    }
+
+    /// <summary>
+    /// People of the household whose own address already belongs to a member or to another application (UC-M-01). Only a hint before the
+    /// decision: a member may join a family membership, and the applicant is not told who is a member.
+    /// </summary>
+    private async Task<List<string>> HouseholdHintsAsync(MembershipApplication a, CancellationToken ct)
+    {
+        var result = new List<string>();
+        if (a.Status is not (ApplicationStatus.Unconfirmed or ApplicationStatus.Applied)) return result;
+        foreach (var p in a.Household.Where(p => !string.IsNullOrWhiteSpace(p.Email) && !string.Equals(p.Email, a.Email, StringComparison.OrdinalIgnoreCase)))
+        {
+            var email = p.Email!.ToLowerInvariant();
+            if (await db.Members.AsNoTracking().Where(m => m.Email.ToLower() == email && m.AnonymisedAt == null && m.Status != MemberStatus.Left && m.Status != MemberStatus.Rejected)
+                .OrderBy(m => m.Number).FirstOrDefaultAsync(ct) is { } member)
+                result.Add($"Die E-Mail-Adresse von {p.FirstName} {p.LastName} gehört schon zu {member.FullName}{(member.Number is { } n ? $" (Mitglied Nr. {n})" : "")}. Bitte vor der Annahme prüfen, ob es dieselbe Person ist.");
+            else if (await db.MembershipApplications.AsNoTracking().AnyAsync(o => o.Id != a.Id && (o.Status == ApplicationStatus.Applied || o.Status == ApplicationStatus.Accepted)
+                && (o.Email == email || o.Household.Any(h => h.Email == email)), ct))
+                result.Add($"Mit der E-Mail-Adresse von {p.FirstName} {p.LastName} gibt es schon einen anderen offenen Antrag. Bitte vor der Annahme prüfen, ob es dieselbe Person ist.");
+        }
+        return result;
     }
 
     public async Task<byte[]?> PdfAsync(Guid id, CancellationToken ct = default) =>

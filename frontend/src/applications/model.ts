@@ -89,6 +89,8 @@ export type Detail = {
   memberType: MemberType; exemptionProofUntil: string | null
   reference: string | null; feeYear: number | null; membershipFee: number; membershipFeePaidOn: string | null; paymentMailSentAt: string | null
   courseName: string | null; courseFee: number; courseFeeReason: string | null; courseFeePaidOn: string | null
+  /** People of the household whose address already belongs to somebody else. */
+  householdHints: string[]
   household: (Omit<Person, 'email' | 'phone' | 'callSign'> & { id?: string; email: string | null; phone: string | null; callSign: string | null })[]
   declarations: { kind: DeclarationKind; text: string; textVersion: string; givenAt: string }[]
   hasProof: boolean; requiresProof: boolean
