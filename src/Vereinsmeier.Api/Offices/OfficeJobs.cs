@@ -70,13 +70,15 @@ public sealed class ReportDetailDeletionJob(VereinsDb db, OfficeDirectory direct
 
 /// <summary>
 /// Reminds the Präsidium in time for the agenda: terms about to end, co-options that need a confirmation and the general
-/// assembly itself. Once per term and per due date.
+/// assembly itself. Once per term and per due date; once a year while no general assembly is known.
 /// </summary>
 public sealed class OfficeReminderJob(VereinsDb db, PraesidiumMail mail, OfficeDirectory directory, OfficeService offices, IOptions<ClubOptions> club, TimeProvider clock,
     ILogger<OfficeReminderJob> log) : IDailyMemberJob
 {
     public const string TermKind = "office-term-reminder";
     public const string AssemblyKind = "general-assembly-reminder";
+    /// <summary>A kind of its own, so it never stands in for the reminder of a due date that becomes known later.</summary>
+    public const string UnknownAssemblyKind = "general-assembly-unknown-reminder";
 
     public string Name => "office-reminder";
 
@@ -96,8 +98,10 @@ public sealed class OfficeReminderJob(VereinsDb db, PraesidiumMail mail, OfficeD
         var assemblyNear = assembly.Planned is not null || assembly.Due <= until;
         var unconfirmed = running.Where(t => t is { Appointment: OfficeAppointment.Coopted, ConfirmedOn: null, ConfirmationReminderSentAt: null } && assemblyNear).ToList();
         var assemblyText = offices.AssemblyWarning(assembly, today);
-        var since = assembly.Due is { } due ? ClubTime.StartOfDay(due.AddDays(-club.Value.Offices.ReminderDays)) : DateTimeOffset.MaxValue;
-        if (assemblyText is not null && await db.SentMails.AnyAsync(m => m.Kind == AssemblyKind && m.At >= since, ct)) assemblyText = null;
+        var (assemblyKind, assemblySubject, since) = assembly.Due is { } due
+            ? (AssemblyKind, "Erinnerung: Generalversammlung einberufen", ClubTime.StartOfDay(due.AddDays(-club.Value.Offices.ReminderDays)))
+            : (UnknownAssemblyKind, "Erinnerung: Letzte Generalversammlung nicht bekannt", ClubTime.StartOfDay(today.AddYears(-1).AddDays(1)));
+        if (assemblyText is not null && await db.SentMails.AnyAsync(m => m.Kind == assemblyKind && m.At >= since, ct)) assemblyText = null;
         if (ending.Count + unconfirmed.Count == 0 && assemblyText is null) return 0;
 
         var recipients = await mail.AllAsync(ct);
@@ -125,7 +129,7 @@ public sealed class OfficeReminderJob(VereinsDb db, PraesidiumMail mail, OfficeD
             t.ConfirmationReminderSentAt = clock.GetUtcNow();
         }
         if (assemblyText is not null)
-            await SendAsync("Erinnerung: Generalversammlung einberufen", $"Hallo,\n\n{assemblyText}\n\nSitzungen:\n{mail.Link("/sitzungen")}\n\n" + link, AssemblyKind, ClubSettings.SingletonId);
+            await SendAsync(assemblySubject, $"Hallo,\n\n{assemblyText}\n\nSitzungen:\n{mail.Link("/sitzungen")}\n\n" + link, assemblyKind, ClubSettings.SingletonId);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return ending.Count + unconfirmed.Count + (assemblyText is null ? 0 : 1);

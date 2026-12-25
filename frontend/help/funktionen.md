@@ -40,6 +40,7 @@ Bei einer Wiederwahl oder Nachfolge erfasst du stattdessen eine neue Funktionspe
 
 - Die App meldet nichts selbst. Sie bereitet vor und erinnert, melden muss eine Person. Neue Vertreter und eine neue Zustellanschrift sind innerhalb von vier Wochen zu melden.
 - Das Präsidium braucht mindestens zwei Personen. Die App warnt, wenn es weniger sind.
+- Die App erinnert rechtzeitig an die nächste Generalversammlung. Kennt sie keine frühere, weist sie darauf hin und erinnert einmal im Jahr per E-Mail, bis eine geplant oder die letzte Wahl mit ihrem Datum eingetragen ist.
 - Nichts wird rückwirkend geändert. Nachträge sind als „nachgetragen“ oder „rückwirkend eingetragen“ gekennzeichnet.
 - Die App vergibt keine Rollen im Zugang. Sie zeigt im Kasten **Rollen im Zugang** nur, was zu tun ist. Hake es mit **Ist vergeben** oder **Ist entzogen** ab, wenn es erledigt ist.
 - Geburtsort und Anschrift für eine Meldung werden nach der Meldung gelöscht, spätestens nach der eingestellten Frist.
