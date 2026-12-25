@@ -201,7 +201,13 @@ public class AdmissionTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
             ExternalId = Guid.NewGuid().ToString("N"), BookingDate = on ?? DateOnly.FromDateTime(c.Clock.Now.Date), Amount = amount,
             CounterpartyName = name, CounterpartyIban = "AT611904300234573201", RemittanceInfo = text,
         };
-        await c.Fees.ImportAsync([t]);
+        // Equal credits are different payments here. Without a main account a line can only be one from an older import.
+        if (await c.Db.CashAccounts.AnyAsync(a => a.IsMainBank)) await c.Fees.ImportAsync([t], SimilarLines.Import);
+        else
+        {
+            c.Db.BankTransactions.Add(t);
+            await c.Db.SaveChangesAsync();
+        }
         c.Db.ChangeTracker.Clear();
         return t.Id;
     }

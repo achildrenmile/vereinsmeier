@@ -13,6 +13,9 @@ public class SettingsFallbackTests(PostgresFixture pg) : IClassFixture<PostgresF
     public async Task Going_back_to_the_configuration_keeps_categories_that_are_in_use()
     {
         await using var app = new OnboardingApp(pg);
+        var settings = System.Text.Json.Nodes.JsonNode.Parse((await app.JsonAsync(HttpMethod.Get, "/api/settings", P)).GetRawText())!.AsObject();
+        settings["feeCategories"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject { ["key"] = "patron", ["label"] = "Förderer", ["amount"] = 100 });
+        await app.JsonAsync(HttpMethod.Put, "/api/settings", P, settings);
         await app.InScopeAsync((_, db) => { var m = OnboardingApp.Member(1, "Anna", "Muster", "anna@example.org"); m.FeeCategory = "patron"; db.Members.Add(m); return db.SaveChangesAsync(); });
         Assert.Contains("patron", await OnboardingApp.ErrorAsync(await app.SendAsync(HttpMethod.Delete, "/api/settings", P)));
         await app.InScopeAsync((_, db) => db.Members.ExecuteUpdateAsync(s => s.SetProperty(m => m.FeeCategory, "single")));
