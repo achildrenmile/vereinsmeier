@@ -172,4 +172,19 @@ public class BankCsvTests
         change(c);
         return c;
     }
+
+    [Theory]
+    [InlineData("01.02.2026;1,005", "Betrag „1,005“ hat mehr als zwei Nachkommastellen.", "Datum")]
+    [InlineData("01.02.0026;1,00", "Datum „01.02.0026“ liegt außerhalb des gültigen Bereichs.", "Betrag")]
+    public void Out_of_range_date_and_invalid_amount_have_their_own_error(string line, string message, string notMentioned)
+    {
+        var f = new BankCsvFormat { HasHeader = false, DateColumn = "1", AmountColumn = "2" };
+
+        var r = BankCsv.Parse(Encoding.Latin1.GetBytes(line), f);
+
+        Assert.Empty(r.Transactions);
+        var error = Assert.Single(r.Errors);
+        Assert.Equal(message, error.Message);
+        Assert.DoesNotContain(notMentioned, error.Message);
+    }
 }

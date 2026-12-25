@@ -181,31 +181,23 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
     {
         var from = new DateOnly(year, 1, 1);
         var to = new DateOnly(year, 12, 31);
-        var entries = await db.CashEntries.Where(e => e.Date >= from && e.Date <= to && e.Status != EntryStatus.Voided).ToListAsync(ct);
-        var approved = entries.Where(e => e.Status == EntryStatus.Approved && e.Category != CashCategories.Transfer).ToList();
-        var categories = approved.GroupBy(e => e.Category)
-            .Select(g => new CategoryLine(g.Key, g.Where(e => e.Amount > 0).Sum(e => e.Amount), -g.Where(e => e.Amount < 0).Sum(e => e.Amount)))
-            .OrderBy(c => c.Category, StringComparer.Create(CultureInfo.GetCultureInfo("de-AT"), true)).ToList();
-
-        var accounts = new List<AccountLine>();
-        foreach (var a in await db.CashAccounts.OrderBy(a => a.Name).ToListAsync(ct))
-        {
-            var before = await db.CashEntries.Where(e => e.AccountId == a.Id && e.Status == EntryStatus.Approved && e.Date < from && e.Date >= a.OpeningDate)
-                .SumAsync(e => e.Amount, ct);
-            var opening = a.OpeningDate > to ? 0 : a.OpeningBalance + before;
-            var during = entries.Where(e => e.AccountId == a.Id && e.Status == EntryStatus.Approved && e.Date >= a.OpeningDate).Sum(e => e.Amount);
-            accounts.Add(new AccountLine(a.Id, a.Name, opening, opening + during));
-        }
-
-        var income = categories.Sum(c => c.Income);
-        var expense = categories.Sum(c => c.Expense);
-        return new YearReport(year, categories, income, expense, income - expense, accounts,
-            entries.Count(e => e.Status == EntryStatus.Draft),
-            entries.Count(e => e.Category == CashCategories.Uncategorized),
-            entries.Count(e => e.Amount < 0 && e.ReceiptId is null),
-            await db.FiscalYears.AnyAsync(f => f.Year == year, ct),
-            entries.Count(e => e.ReviewPending));
+        var statement = await new YearEndService(db, actor, clock).StatementAsync(year, ct);
+        var entries = await db.CashEntries.AsNoTracking().Where(e => e.Date >= from && e.Date <= to).ToListAsync(ct);
+        return ToReport(statement, entries);
     }
+
+    /// <summary>
+    /// The figures come from <see cref="YearStatement"/>, so they match the PDF. The open points count every entry of the
+    /// year, also one before its account's opening date, but not voided ones.
+    /// </summary>
+    public static YearReport ToReport(YearStatement s, IReadOnlyCollection<CashEntry> inYear) => new(s.Year,
+        s.Categories.Select(c => new CategoryLine(c.Category, c.Income, c.Expense)).ToList(), s.Income, s.Expense, s.Result,
+        s.Accounts.Select(a => new AccountLine(a.AccountId, a.Name, a.Opening, a.Closing)).ToList(),
+        s.Drafts,
+        inYear.Count(e => e.Status != EntryStatus.Voided && e.Category == CashCategories.Uncategorized),
+        inYear.Count(e => e.Status != EntryStatus.Voided && e.Amount < 0 && e.ReceiptId is null),
+        s.Closed,
+        inYear.Count(e => e.ReviewPending));
 
     /// <summary>Closing locks the year. Not possible with drafts, uncategorized entries or an open balance check.</summary>
     public Task<FiscalYear> CloseAsync(int year, CancellationToken ct = default) => BookingLock.ExclusiveAsync(db, async () =>
@@ -230,7 +222,7 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
     {
         var from = new DateOnly(year, 1, 1);
         var to = new DateOnly(year, 12, 31);
-        var accounts = await db.CashAccounts.ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var accounts = await db.CashAccounts.ToDictionaryAsync(a => a.Id, ct);
         var receipts = await db.Receipts.Where(r => r.FiledName != null).ToDictionaryAsync(r => r.Id, r => r.FiledName!, ct);
         var rows = await db.CashEntries.Where(e => e.Date >= from && e.Date <= to).OrderBy(e => e.Date).ToListAsync(ct);
         var ids = rows.Select(e => e.Id).ToList();
@@ -238,9 +230,10 @@ public sealed class CashService(VereinsDb db, ICurrentActor actor, TimeProvider 
         var de = CultureInfo.GetCultureInfo("de-AT");
         var sb = new StringBuilder("Datum;Konto;Betrag;Kategorie;Gegenpartei;Text;Beleg;Status;Erfasst;Freigegeben;Storno\n");
         foreach (var e in rows)
-            sb.AppendJoin(';', e.Date.ToString("dd.MM.yyyy", de), Csv(accounts.GetValueOrDefault(e.AccountId)), e.Amount.ToString("0.00", de),
+            sb.AppendJoin(';', e.Date.ToString("dd.MM.yyyy", de), Csv(accounts.GetValueOrDefault(e.AccountId)?.Name), e.Amount.ToString("0.00", de),
                 Csv(e.Category), Csv(e.Counterparty), Csv(e.Text), Csv(e.ReceiptId is { } r ? receipts.GetValueOrDefault(r) : null),
-                e.Status == EntryStatus.Voided ? "storniert" : e.Status == EntryStatus.Draft ? "Entwurf" : e.ReviewPending ? "nachträglich zu prüfen" : "freigegeben", Csv(e.CreatedBy), Csv(approvals[(e.Id, e.ApprovalRound)] is var given && given.Any() ? string.Join(", ", given) : e.ApprovedBy),
+                e.Status == EntryStatus.Voided ? "storniert" : e.Status == EntryStatus.Draft ? "Entwurf"
+                    : e.Date < accounts[e.AccountId].OpeningDate ? "vor Kontoeröffnung, nicht gerechnet" : e.ReviewPending ? "nachträglich zu prüfen" : "freigegeben", Csv(e.CreatedBy), Csv(approvals[(e.Id, e.ApprovalRound)] is var given && given.Any() ? string.Join(", ", given) : e.ApprovedBy),
                 Csv(EntryVoids.Describe(e))).Append('\n');
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(sb.ToString())];
     }

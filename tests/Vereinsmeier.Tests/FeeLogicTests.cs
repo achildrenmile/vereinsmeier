@@ -35,6 +35,32 @@ public class FeeLogicTests
     public void Epc_rejects_invalid_iban() =>
         Assert.Throws<ArgumentException>(() => EpcQr.Payload("X", "AT611904300234573202", null, 1m, "x"));
 
+    [Theory]
+    [InlineData(70, 70)]
+    [InlineData(71, 70)]
+    [InlineData(90, 70)]
+    public void Epc_payload_shortens_a_long_beneficiary_name(int length, int expected)
+    {
+        var name = new string('Ä', length); // two bytes each, the worst case of an Austrian name for the size limit
+
+        var p = EpcQr.Payload(name, TestIban, null, 30m, "Mitgliedsbeitrag 2027 MV-2027-0042");
+
+        Assert.Equal(name[..expected], p.Split('\n')[5]);
+    }
+
+    [Fact]
+    public void Fee_notice_of_a_club_with_a_long_name_can_be_produced()
+    {
+        var club = new ClubOptions { Name = "Musterverein " + new string('x', 77), Iban = TestIban };
+        var member = new Member { FirstName = "Anna", LastName = "Muster" };
+        var claim = new Api.Fees.FeeClaim { Year = 2027, Amount = 30m, Reference = "MV-2027-0042", DueDate = new DateOnly(2027, 1, 31) };
+
+        var pdf = Api.Documents.FeeNoticePdf.Render(club, member, claim, new DateOnly(2026, 12, 7), null);
+
+        Assert.Equal(90, club.Name.Length);
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
     [Fact]
     public void Youth_category_falls_back_after_18th_birthday()
     {

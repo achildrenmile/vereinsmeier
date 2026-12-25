@@ -290,6 +290,38 @@ public class PaymentCorrectionTests(PostgresFixture pg) : IClassFixture<Postgres
     }
 
     [Fact]
+    public async Task Voided_lines_count_the_same_on_the_cash_page_in_the_csv_and_in_the_pdf()
+    {
+        var (t, _, _, box) = await SetupAsync();
+        Task<CashEntry> Book(decimal amount, string category, string text) => DoAsync(t, db => t.Cash(db).AddAsync(new(box.Id, Day, amount, category, null, text, null)));
+        await Book(40m, "Spenden", "bleibt");
+        await Book(-15m, "Material", "bleibt auch");
+        await DoAsync(t, async db => await t.Voids(db).VoidAsync((await Book(7m, "Flohmarkt", "falsch")).Id, "Fehler"));
+        await DoAsync(t, async db => await t.Voids(db).VoidAsync((await Book(-9m, CashCategories.Uncategorized, "auch falsch")).Id, "Fehler"));
+        // Above the limit: only asked for, so it still counts everywhere.
+        Assert.True((await DoAsync(t, async db => await t.Voids(db).VoidAsync((await Book(300m, "Spenden", "beantragt")).Id, "Doppelt"))).VoidPending);
+
+        await using var db = t.Db();
+        var report = await t.Cash(db).ReportAsync(2026);
+        Assert.Equal((340m, 15m, 325m), (report.Income, report.Expense, report.Result));
+        Assert.Equal((0, 1), (report.Uncategorized, report.WithoutReceipt)); // a voided line is no open point
+
+        var yearEnd = new YearEndService(db, new SwitchableActor("kassier"), t.Clock);
+        var statement = await yearEnd.StatementAsync(2026);
+        Assert.Equal((report.Income, report.Expense, report.Result), (statement.Income, statement.Expense, statement.Result));
+        Assert.Equal(report.Accounts.Select(a => (a.AccountId, a.Closing)), statement.Accounts.Select(a => (a.AccountId, a.Closing)));
+        var pdf = Vereinsmeier.Api.Documents.YearStatementPdf.PlainText(t.Club, statement, await yearEnd.BalanceCheckAsync(2026), t.Clock.Now);
+        Assert.Contains("340,00", pdf);
+        Assert.Contains("325,00", pdf);
+        Assert.DoesNotContain("Flohmarkt", pdf);
+
+        var rows = System.Text.Encoding.UTF8.GetString(await t.Cash(db).ExportCsvAsync(2026)).Trim().Split('\n').Skip(1).Select(l => l.Split(';')).ToList();
+        Assert.Equal(5, rows.Count);
+        Assert.Equal(2, rows.Count(r => r[7] == "storniert"));
+        Assert.Equal(report.Result, rows.Where(r => r[7] == "freigegeben").Sum(r => decimal.Parse(r[2], System.Globalization.CultureInfo.GetCultureInfo("de-AT"))));
+    }
+
+    [Fact]
     public async Task A_year_is_closed_only_after_its_end_and_without_open_requests()
     {
         var (t, _, bank, box) = await SetupAsync();
