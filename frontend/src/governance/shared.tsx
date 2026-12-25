@@ -3,7 +3,7 @@ import './governance.css'
 import { api } from '../api'
 import { Field, useLoad } from '../ui'
 import type { Member } from '../pages/Members'
-import type { CashEntry, PraesidiumMember } from './model'
+import { castingVoteProblem, type CashEntry, type NamedRef, type PraesidiumMember } from './model'
 
 /** Präsidium members with a conflict of interest; they are excluded from the vote. */
 export function ConflictPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
@@ -16,6 +16,20 @@ export function ConflictPicker({ value, onChange }: { value: string[]; onChange:
         <label key={p.id} className="check"><input type="checkbox" checked={value.includes(p.id)} onChange={() => toggle(p.id)} />
           {p.name} <span className="muted">{p.function}</span></label>))}</div>
     </fieldset>
+  )
+}
+
+/** The vote of the chair on a tie. Without a chair who can decide, it says why; the motion is then rejected. */
+export function CastingVote({ chairs, conflicted, present, chairFunction, value, onChange }: {
+  chairs: NamedRef[] | null; conflicted: string[]; present: string[] | null; chairFunction?: string; value: string; onChange: (v: string) => void
+}) {
+  if (!chairs) return null
+  const problem = castingVoteProblem(chairs, conflicted, present, chairFunction)
+  if (problem) return <p className="notice-line">Gleichstand ohne Dirimierung: {problem} Der Antrag ist damit abgelehnt.</p>
+  return (
+    <Field label={`Stimme von ${chairs[0].label} bei Gleichstand (Dirimierung: diese Stimme entscheidet)`}>
+      <select value={value} onChange={e => onChange(e.target.value)}>
+        <option value="">nicht abgestimmt oder enthalten</option><option value="yes">Ja</option><option value="no">Nein</option></select></Field>
   )
 }
 

@@ -64,6 +64,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
     public DbSet<TakeoverInvitation> TakeoverInvitations => Set<TakeoverInvitation>();
 
     public DbSet<MemberFeeChange> MemberFeeChanges => Set<MemberFeeChange>();
+    public DbSet<MemberCorrection> MemberCorrections => Set<MemberCorrection>();
     public DbSet<ClaimWriteOff> ClaimWriteOffs => Set<ClaimWriteOff>();
     public DbSet<ExpenseApproval> ExpenseApprovals => Set<ExpenseApproval>();
     public DbSet<DunningPause> DunningPauses => Set<DunningPause>();
@@ -138,6 +139,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
         b.Entity<Resolution>(e =>
         {
             e.HasIndex(r => new { r.Body, r.Historic, r.Date, r.Number }).IsUnique();
+            e.Ignore(r => r.EnteredLaterOn);
             // The own series of taken-over resolutions (UC-T-06) counts up without repeating a number.
             e.HasIndex(r => new { r.Body, r.Number }).IsUnique().HasFilter("historic");
             e.Property(r => r.Body).HasConversion<string>();
@@ -337,6 +339,7 @@ public sealed class VereinsDb(DbContextOptions<VereinsDb> options) : DbContext(o
             e.Property(c => c.To).HasConversion<string>();
         });
         b.Entity<MemberFeeChange>(e => e.HasIndex(c => c.MemberId));
+        b.Entity<MemberCorrection>(e => e.HasIndex(c => c.MemberId));
         b.Entity<ClaimWriteOff>(e =>
         {
             e.HasIndex(w => w.ClaimId).IsUnique();
