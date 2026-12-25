@@ -147,6 +147,14 @@ public class MemberExitTests(PostgresFixture pg) : IClassFixture<PostgresFixture
             JsonSerializer.SerializeToElement(await sp.GetRequiredService<FeeService>().PreviewAsync(year, new(2027, 1, 31)), JsonSerializerOptions.Web).EnumerateArray().Select(p => p.GetProperty("memberId").GetGuid() == late.Id ? "Lena" : "Anna").ToList());
         Assert.Equal(["Anna", "Lena"], await PayersAsync(2026));
         Assert.Equal(["Lena"], await PayersAsync(2027));
+        // The due date is checked as well, in the preview and in the run.
+        await app.InScopeAsync(async (sp, db) =>
+        {
+            var fees = sp.GetRequiredService<FeeService>();
+            Assert.Contains("Vergangenheit", (await Assert.ThrowsAsync<DomainException>(() => fees.PreviewAsync(2027, new(2026, 12, 11)))).Message);
+            Assert.Contains("passt nicht zum Beitragsjahr 2027", (await Assert.ThrowsAsync<DomainException>(() => fees.CreateRunAsync(2027, new(2028, 1, 31)))).Message);
+            Assert.Equal(late.Id, Assert.Single(await fees.CreateRunAsync(2027, new(2027, 1, 31))).MemberId);
+        });
         var warnings = (await app.JsonAsync(Get, "/api/fees/runs/notices?year=2027", "kassier")).GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).ToList();
         Assert.Contains(warnings, w => w.Contains("Bert Musterfrau") && w.Contains("tritt vorher aus"));
         var life = await app.JsonAsync(Get, $"/api/members/{anna.Id}/lifecycle", P);
@@ -160,6 +168,45 @@ public class MemberExitTests(PostgresFixture pg) : IClassFixture<PostgresFixture
         var anna = await AnnaAsync(app, m => (m.ExitDate, m.ExitReason) = (YearEnd, ExitReason.Voluntary));
         Assert.DoesNotContain(anna.Id, await app.InScopeAsync((_, db) => Dunning.SkipAsync(db, YearEnd.AddDays(-1))));
         Assert.Contains(anna.Id, await app.InScopeAsync((_, db) => Dunning.SkipAsync(db, YearEnd)));
+    }
+
+    /// <summary>The claims exist before the exit; the job that sets the status has not run.</summary>
+    [Fact]
+    public async Task Fee_notices_leave_out_who_is_gone_from_the_exit_date_on()
+    {
+        await using var app = new OnboardingApp(pg);
+        var today = new DateOnly(2026, 12, 12);
+        Member Person(int number, string name, bool mail, DateOnly exit)
+        {
+            var m = OnboardingApp.Member(number, name, "Muster", mail ? $"{name}@example.org" : "");
+            (m.ExitDate, m.ExitReason) = (exit, ExitReason.Voluntary);
+            return m;
+        }
+        Member[] gone = [Person(5, "gone-mail", true, today), Person(6, "gone-letter", false, today)];
+        Member[] stay = [Person(7, "stays-mail", true, today.AddDays(1)), Person(8, "stays-letter", false, today.AddDays(1))];
+        await app.InScopeAsync((_, db) =>
+        {
+            foreach (var m in gone.Concat(stay))
+            {
+                db.Members.Add(m);
+                db.FeeClaims.Add(new FeeClaim { MemberId = m.Id, Year = 2026, Amount = 30m, DueDate = new(2026, 12, 31), Reference = $"MV-2026-{m.Number:0000}", Category = "single" });
+            }
+            return db.SaveChangesAsync();
+        });
+        await app.InScopeAsync(async (sp, db) =>
+        {
+            var unsent = Assert.Single(await sp.GetRequiredService<FeePeopleService>().UnsentAsync());
+            Assert.Equal((1, 1, 60m), (unsent.Mails, unsent.Letters, unsent.Outstanding));
+            Assert.Equal(new NotifyResult(1, 0, 1), await sp.GetRequiredService<FeeNotifier>().SendNoticesAsync(2026));
+            Assert.Equal("stays-mail@example.org", Assert.Single(await db.SentMails.Where(s => s.Kind == "fee-notice").ToListAsync()).To);
+            Assert.NotEmpty(await sp.GetRequiredService<FeePeopleService>().LettersAsync(2026));
+        });
+        app.Clock.Now = app.Clock.Now.AddDays(1);
+        await app.InScopeAsync(async (sp, _) =>
+        {
+            Assert.Empty(await sp.GetRequiredService<FeePeopleService>().UnsentAsync());
+            await Assert.ThrowsAsync<DomainException>(() => sp.GetRequiredService<FeePeopleService>().LettersAsync(2026));
+        });
     }
 
     /// <summary>L8: both requests have read the member as active before one of them writes.</summary>

@@ -75,7 +75,7 @@ Für Mitglieder ohne E-Mail-Adresse erscheint der Kasten **Erinnerungen als Brie
 - Ist ein Beitrag auch nach der letzten Mahnung offen, bekommt das Präsidium eine E-Mail.
 - Beendet wird eine Mitgliedschaft nie von der App. Unter **Vorschlag: Beendigung wegen Beitragsrückstand** steht nur ein Vorschlag. Darüber entscheidet das Präsidium in einer Sitzung mit einem Beschluss.
 - Kann eine E-Mail nicht verschickt werden, bekommen die anderen ihre trotzdem. Wen es betrifft und warum, steht oben auf der Seite.
-- Wer ausgetreten ist, bekommt keine Vorschreibung mehr.
+- Wer ausgetreten ist, bekommt ab dem Tag des Austritts keine Vorschreibung mehr.
 - Eine Korrektur löscht nichts. Was storniert oder aufgehoben wurde, bleibt mit Begründung sichtbar.
 - In einem abgeschlossenen Jahr bleibt das Kassabuch, wie es ist. Steht eine Zahlung dort als Mitgliedsbeitrag, lässt sie sich nicht mehr korrigieren.
 - Die erste Zahlung zu einem Aufnahmeantrag lässt sich hier nicht zurücknehmen. Sprich in diesem Fall mit dem Präsidium.
