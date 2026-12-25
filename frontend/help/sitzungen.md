@@ -38,7 +38,7 @@ Langt vor der Generalversammlung ein schriftlicher Antrag ein, öffne die Sitzun
 
 ### Während und nach der Sitzung
 
-1. Öffne die Sitzung in der Liste. Ab dem Beginn der Sitzung hakst du die Anwesenden an und klickst auf **Anwesenheit speichern**.
+1. Öffne die Sitzung in der Liste. Ab dem Beginn der Sitzung hakst du die Anwesenden an und klickst auf **Anwesenheit speichern**. Bei einer Präsidiumssitzung stehen nur die Mitglieder des Präsidiums zur Auswahl, bei einer Generalversammlung alle, die an diesem Tag Mitglied sind.
 2. Erfasse jeden Beschluss im Bereich **Beschluss**: **Titel**, **Wortlaut** und die Stimmen **Ja**, **Nein**, **Enthaltung**. Klicke auf **Beschluss speichern**.
 3. Schreibe das Protokoll. Mit **Entwurf speichern** sicherst du es, mit **Protokoll als PDF** siehst du es als Datei.
 4. Folgt aus einem Beschluss oder einem Punkt der Tagesordnung etwas zu tun, lege es unter **Aufgaben aus dieser Sitzung** an (siehe [Aufgaben](/hilfe/aufgaben)).
@@ -50,9 +50,9 @@ Langt vor der Generalversammlung ein schriftlicher Antrag ein, öffne die Sitzun
 - Für eine Beendigung wegen Beitragsrückstand oder einen Ausschluss wählst du die passende **Art des Beschlusses** und das betroffene Mitglied. Die betroffene Person stimmt nicht mit.
 - Offene Beiträge nach der letzten Mahnung schlägt die App für die Tagesordnung einer Präsidiumssitzung vor.
 
-- Anwesenheit, Beschlüsse und Abschluss gehen erst ab dem Beginn der Sitzung. Nichts wird rückwirkend erfasst.
+- Anwesenheit, Beschlüsse und Abschluss gehen erst ab dem Beginn der Sitzung. Ein Beschluss trägt immer das Datum der Sitzung. Trägst du ihn erst später ein, steht der Tag der Eintragung dabei.
 - Die Einladung zur Generalversammlung muss mindestens die Frist vorher rausgehen, die beim Anlegen unter **Neue Sitzung** steht (meist 14 Tage), und geht an alle aktiven Mitglieder. Zur Präsidiumssitzung lädt die App das Präsidium ein.
-- Die App rechnet nicht mit: Du gibst die Stimmen ein, sie prüft Beschlussfähigkeit und Stimmenzahl. Bei Gleichstand gibt der Präsident die entscheidende Stimme ab. Befangene Mitglieder hakst du an; sie zählen nicht mit.
+- Die App rechnet nicht mit: Du gibst die Stimmen ein, sie prüft Beschlussfähigkeit und Stimmenzahl. Bei Gleichstand gibt der Präsident die entscheidende Stimme ab. Dafür muss er als anwesend gespeichert und darf nicht befangen sein. Sonst zeigt die App den Grund, und der Antrag ist abgelehnt. Befangene Mitglieder hakst du an; sie zählen nicht mit.
 - Bei der Generalversammlung zählen nur Anwesende, deren Mitgliedsart ein Stimmrecht hat.
 - Ändert ein Beschluss die Statuten, hakst du das an. Dann entsteht eine Meldung an die Vereinsbehörde (siehe [Funktionen & Meldungen](/hilfe/funktionen)).
 - Nach dem Abschluss lässt sich das Protokoll nicht mehr ändern. Alle Beschlüsse siehst du im Register unter [Beschlüsse](/hilfe/beschluesse).

@@ -27,7 +27,7 @@ export default function Receipts() {
       <Card title="Beleg erfassen">
         <p className="muted">Am Handy: Foto machen und per E-Mail an das Belege-Postfach schicken{mailbox?.address ? <> (<strong>{mailbox.address}</strong>)</> : null}. Schreibe Lieferant und Betrag in den Betreff, z. B. „Baumarkt 12,90“.{mailbox && !mailbox.address && ' Das Belege-Postfach ist nicht eingerichtet.'} Oder lade den Beleg hier hoch:</p>
         <Field label="Notiz (Lieferant Betrag)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Baumarkt 12,90" /></Field>
-        <input type="file" accept="image/*,application/pdf" capture="environment" disabled={busy} onChange={e => {
+        <input type="file" accept="image/*,application/pdf" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (!file) return

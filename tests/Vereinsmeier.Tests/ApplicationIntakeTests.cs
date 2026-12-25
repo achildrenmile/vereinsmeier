@@ -368,6 +368,26 @@ public partial class ApplicationIntakeTests(PostgresFixture pg) : IClassFixture<
     }
 
     [Fact]
+    public async Task Addresses_of_other_people_in_the_household_are_recognised()
+    {
+        await using var app = new App(pg);
+        await app.AddPraesidiumAsync();
+        var form = ApplicationForms.Family();
+        var people = form.Household!.Select(p => p!).ToList();
+        await app.SubmitAsync(form with { Household = [people[0] with { Email = "Partner@example.org" }, people[1] with { Email = "kassier@example.org" }] });
+        await app.ConfirmAsync(await app.TokenAsync("familie@example.org"));
+        // The partner is part of the open application and does not get a second one.
+        await app.SubmitAsync(ApplicationForms.Adult("partner@example.org"));
+        var id = (await app.SingleAsync()).Id;
+        Assert.Contains("bereits einen Antrag oder eine Mitgliedschaft", Assert.Single(await app.MailsAsync("partner@example.org")).Body);
+
+        // Not refused, because a member may join a family; the Präsidium sees it before the decision.
+        var hint = Assert.Single((await JsonAsync(await app.AsAsync("praesident", HttpMethod.Get, $"/api/membership-applications/{id}"))).GetProperty("householdHints").EnumerateArray()).GetString();
+        Assert.Contains("gehört schon zu", hint);
+        Assert.Contains("Nr. 3", hint);
+    }
+
+    [Fact]
     public async Task Parallel_submissions_create_one_application()
     {
         await using var app = new App(pg);

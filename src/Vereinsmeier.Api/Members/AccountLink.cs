@@ -158,6 +158,13 @@ public sealed class AccountLinkService(VereinsDb db, TimeProvider clock, ICurren
         return link;
     }
 
+    /// <summary>A changed address must not belong to somebody else: accounts are matched to members by it.</summary>
+    public static async Task RequireFreeAddressAsync(VereinsDb db, Guid memberId, string email, CancellationToken ct)
+    {
+        if (await db.Members.AnyAsync(m => m.Id != memberId && m.Email.ToLower() == email && m.Status != MemberStatus.Left && m.Status != MemberStatus.Rejected, ct))
+            throw new DomainException("Für diese E-Mail-Adresse gibt es bereits einen Antrag oder eine Mitgliedschaft.");
+    }
+
     public async Task<Member> ConfirmEmailChangeAsync(Guid id, CancellationToken ct = default)
     {
         var link = await db.AccountLinks.FindAsync([id], ct) ?? throw new DomainException("Anfrage nicht gefunden.");
@@ -165,8 +172,7 @@ public sealed class AccountLinkService(VereinsDb db, TimeProvider clock, ICurren
             throw new DomainException("Es gibt keine offene Änderung der E-Mail-Adresse.");
         var member = await db.Members.FindAsync([link.MemberId.Value], ct) ?? throw new DomainException("Mitglied nicht gefunden.");
         var email = link.RequestedEmail;
-        if (await db.Members.AnyAsync(m => m.Id != member.Id && m.Email == email && m.Status != MemberStatus.Left && m.Status != MemberStatus.Rejected, ct))
-            throw new DomainException("Für diese E-Mail-Adresse gibt es bereits einen Antrag oder eine Mitgliedschaft.");
+        await RequireFreeAddressAsync(db, member.Id, email, ct);
         member.Email = email;
         link.RequestedEmail = null;
         link.EmailChangeRequestedAt = null;

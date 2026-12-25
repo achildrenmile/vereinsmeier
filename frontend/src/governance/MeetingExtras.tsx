@@ -1,20 +1,24 @@
 import { useEffect, useState } from 'react'
-import { api, openFile } from '../api'
+import { api, date, openFile } from '../api'
 import { typePlural, typeShort, type MemberTypeInfo } from '../memberTypes'
 import { Badge, ErrorBox, Field, useAction, useLoad } from '../ui'
 import { StatutesWarning } from '../offices/Panels'
-import { ConflictPicker } from './shared'
-import { isEnding, outcomeText, type Majorities, type NamedRef, type ResolutionDetail } from './model'
+import { CastingVote, ConflictPicker } from './shared'
+import { castingVoteProblem, isEnding, outcomeText, type Majorities, type NamedRef, type ResolutionDetail } from './model'
 
 export type ArrearsSuggestion = { claimId: string; text: string; reason: string }
 type MemberChoice = { id: string; number: number | null; firstName: string; lastName: string }
 
-type MeetingDetail = {
-  meeting: { id: string; body: string; minutes: string | null; closedAt: string | null }
+export type MeetingDetail = {
+  meeting: { id: string; body: string; minutes: string | null; closedAt: string | null; presentMemberIds: string[] }
   present: { id: string; name: string; type: string; canVote: boolean; function: string | null }[]
   resolutions: ResolutionDetail[]
   agenda: string[]
   notInvited: (NamedRef & { mailFailed: boolean })[]
+  /** Who can be marked as present: members on the day of the meeting, or the Präsidium of that day. */
+  invitees: { id: string; name: string; type: string; function: string | null }[]
+  chairFunction: string
+  chairs: NamedRef[]
 }
 
 const time = (s: string) => new Date(s).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
@@ -54,13 +58,14 @@ export function ArrearsSuggestions({ agenda, onAdd }: { agenda: string; onAdd: (
 }
 
 /** Resolution in a meeting with conflicts of interest and the Präsident's casting vote on a tie. */
-export function MeetingResolutionForm({ meetingId, startsAt, body, votingTypes, onSaved }: { meetingId: string; startsAt: string; body: string; votingTypes: string[] | null; onSaved: () => void }) {
+export function MeetingResolutionForm({ meetingId, startsAt, body, votingTypes, detail, onSaved }: { detail: MeetingDetail | null; meetingId: string; startsAt: string; body: string; votingTypes: string[] | null; onSaved: () => void }) {
   const empty = { kind: 'Ordinary', title: '', text: '', yes: 0, no: 0, abstain: 0, all: false, chair: '', conflicted: [] as string[], memberId: '' }
   const [r, setR] = useState(empty)
   const [run, error, busy] = useAction(() => { setR(empty); onSaved() })
   const started = useStarted(startsAt)
   const tie = r.yes === r.no && r.yes > 0 && (r.kind === 'Ordinary' || r.kind === 'ArrearsEnding')
   const praesidium = body === 'Praesidium'
+  const castingVote = tie && !r.all && !!detail && castingVoteProblem(detail.chairs, r.conflicted, detail.meeting.presentMemberIds) === null
   const [types] = useLoad(() => api.get<MemberTypeInfo[]>('/api/member-types'))
   const [majorities] = useLoad(() => api.get<Majorities>('/api/majorities'))
   const ending = isEnding(r.kind)
@@ -107,9 +112,8 @@ export function MeetingResolutionForm({ meetingId, startsAt, body, votingTypes, 
         <Field label="Nein"><input type="number" min={0} value={r.no} onChange={e => setR({ ...r, no: +e.target.value })} /></Field>
         <Field label="Enthaltung"><input type="number" min={0} value={r.abstain} onChange={e => setR({ ...r, abstain: +e.target.value })} /></Field>
       </div>
-      {tie && <Field label="Stimme des Präsidenten bei Gleichstand (Dirimierung: seine Stimme entscheidet; entfällt, wenn er befangen ist)">
-        <select value={r.chair} onChange={e => setR({ ...r, chair: e.target.value })}>
-          <option value="">–</option><option value="yes">Ja</option><option value="no">Nein</option></select></Field>}
+      {tie && !r.all && <CastingVote chairs={detail?.chairs ?? null} chairFunction={detail?.chairFunction} present={detail?.meeting.presentMemberIds ?? null}
+        conflicted={r.conflicted} value={r.chair} onChange={chair => setR({ ...r, chair })} />}
       {praesidium && <>
         {!ending && <label className="check"><input type="checkbox" checked={r.all} onChange={e => setR({ ...r, all: e.target.checked })} />
           Geschäft mit einem Präsidiumsmitglied (Statuten § 15.3: Zustimmung aller nicht befangenen Mitglieder nötig)</label>}
@@ -120,11 +124,14 @@ export function MeetingResolutionForm({ meetingId, startsAt, body, votingTypes, 
       {!started && <NotStarted startsAt={startsAt} what="Beschlüsse sind" />}
       <button disabled={busy || !started || !r.title || (ending && !r.memberId)} onClick={() => run(() => api.post(`/api/meetings/${meetingId}/resolutions`, {
         kind: r.kind, title: r.title, text: r.text, yes: r.yes, no: r.no, abstain: r.abstain,
-        chairVotedYes: tie && r.chair ? r.chair === 'yes' : null, requiresAllPraesidium: r.all, conflictedMemberIds: r.conflicted, memberIds: ending ? [r.memberId] : [],
+        chairVotedYes: castingVote && r.chair ? r.chair === 'yes' : null, requiresAllPraesidium: r.all, conflictedMemberIds: r.conflicted, memberIds: ending ? [r.memberId] : [],
       }))}>Beschluss speichern</button>
     </>
   )
 }
+
+/** The resolution carries the day of the meeting, also when it is written down later. */
+export const EnteredLater = ({ on }: { on: string | null }) => (on ? <span className="muted"> (eingetragen am {date(on)})</span> : null)
 
 /** Attendance list, motions, resolutions of the meeting, minutes draft and PDF (UC-B-01, UC-B-04). */
 export function MeetingRecord({ meetingId, startsAt, version, onClosed }: { meetingId: string; startsAt: string; version: number; onClosed: () => void }) {
@@ -155,7 +162,7 @@ export function MeetingRecord({ meetingId, startsAt, version, onClosed }: { meet
         }).join(', ')}</p>}
       <h3>Beschlüsse dieser Sitzung</h3>
       {d.resolutions.length === 0 ? <p className="muted">Noch keine.</p> :
-        <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge>
+        <ul>{d.resolutions.map(r => <li key={r.id}>{r.label} {r.title} <Badge tone={r.outcome === 'Adopted' ? 'ok' : 'bad'}>{outcomeText(r.outcome)}</Badge><EnteredLater on={r.enteredLaterOn} />
           <span className="muted"> {r.yes}/{r.no}/{r.abstain}{r.castingVoteUsed && ' (D: Präsident entschied bei Gleichstand)'}{r.conflicted.length > 0 && `, befangen: ${r.conflicted.map(x => x.label).join(', ')}`}{r.requirement && ` – ${r.requirement}`}</span>
           {r.quorumNote && <p className="warning">Hinweis zur Beschlussfähigkeit: {r.quorumNote}</p>}</li>)}</ul>}
       <h3>Protokoll</h3>

@@ -25,7 +25,7 @@ public static class HouseholdFees
         }
         var active = members.Where(m => m.Status == MemberStatus.Active).ToList();
         foreach (var rest in active.Where(m => m.HouseholdHeadId is { } id && club.PaysFee(m.Type) && active.All(h => h.Id != id)).GroupBy(m => m.HouseholdHeadId!.Value))
-            result.Add(new(rest.Key, $"Die Person, die für den Haushalt gezahlt hat, ist nicht mehr Mitglied. Für {string.Join(", ", rest.Select(o => o.FullName))} "
+            result.Add(new(rest.Key, $"Die Person, die für den Haushalt gezahlt hat, ist nicht mehr Mitglied oder tritt vorher aus. Für {string.Join(", ", rest.Select(o => o.FullName))} "
                 + "wird daher kein Beitrag vorgeschrieben, bis eine andere Person als Zahler/in festgelegt ist."));
         return result;
     }

@@ -58,7 +58,7 @@ export const kindText: Record<RequestKind, string> = {
 }
 export const kindHint: Record<RequestKind, string> = {
   Access: 'Lade den Export herunter und schick ihn der Person auf einem sicheren Weg.',
-  Rectification: 'Stell die Daten richtig, zum Beispiel beim Mitglied, und sag der Person, was du geändert hast.',
+  Rectification: 'Stell die Daten richtig und sag der Person, was du geändert hast. Name, Geburtsdatum, Rufzeichen, Adresse, Telefon und E-Mail änderst du beim Mitglied unter „Daten korrigieren“.',
   Erasure: 'Die Vorschau zeigt, was gelöscht werden kann und was bleiben muss.',
   Restriction: 'Die App sperrt die Daten nicht automatisch. Halte in der Antwort fest, welche Daten der Verein bis wann nicht verwendet.',
   Portability: 'Der Export ist maschinenlesbar (JSON).',

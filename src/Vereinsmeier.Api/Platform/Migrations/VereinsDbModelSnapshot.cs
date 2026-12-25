@@ -3165,6 +3165,45 @@ namespace Vereinsmeier.Api.Platform.Migrations
                     b.ToTable("members", (string)null);
                 });
 
+            modelBuilder.Entity("Vereinsmeier.Api.Members.MemberCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<string>>("Fields")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("fields");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recorded_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_member_corrections");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_member_corrections_member_id");
+
+                    b.ToTable("member_corrections", (string)null);
+                });
+
             modelBuilder.Entity("Vereinsmeier.Api.Members.MemberFeeChange", b =>
                 {
                     b.Property<Guid>("Id")

@@ -63,6 +63,7 @@ function View({ id }: { id: string }) {
           <ul>{a.household.map((p, i) => (
             <li key={p.id ?? i}>{p.firstName} {p.lastName}, geboren am {date(p.birthDate)}{[p.callSign, p.email, p.phone].filter(Boolean).map(x => `, ${x}`)}</li>
           ))}</ul>
+          {a.householdHints.map(h => <p key={h} className="warning">{h}</p>)}
         </>}
         <h3>Erklärungen</h3>
         <ul>{a.declarations.map(d => (

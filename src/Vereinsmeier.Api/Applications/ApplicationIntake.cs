@@ -221,10 +221,13 @@ public sealed class ApplicationIntake(VereinsDb db, PraesidiumMail mail, IOption
         throw new ApplicationLimitException(StatusCodes.Status503ServiceUnavailable, Busy);
     }
 
-    /// <summary>Id of the application in progress or membership with this address; unconfirmed applications do not count, they are replaced.</summary>
+    /// <summary>
+    /// Id of the application in progress or membership with this address, also as another person of the household; unconfirmed
+    /// applications do not count, they are replaced.
+    /// </summary>
     private async Task<Guid?> FindDuplicateAsync(string email, CancellationToken ct) =>
         await db.MembershipApplications
-                .Where(a => a.Email == email && (a.Status == ApplicationStatus.Applied || a.Status == ApplicationStatus.Accepted))
+                .Where(a => (a.Email == email || a.Household.Any(p => p.Email == email)) && (a.Status == ApplicationStatus.Applied || a.Status == ApplicationStatus.Accepted))
                 .Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct)
             ?? await db.Members
                 .Where(m => m.Email.ToLower() == email && m.Status != MemberStatus.Left && m.Status != MemberStatus.Rejected)

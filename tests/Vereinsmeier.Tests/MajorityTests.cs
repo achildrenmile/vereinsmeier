@@ -47,6 +47,7 @@ public class MajorityTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         var (ga, board) = (New(ResolutionBody.GeneralAssembly), New(ResolutionBody.Praesidium));
         members.ForEach(m => m.Type = MemberType.Ordinary);
         members.Take(3).ToList().ForEach(m => m.PraesidiumFunction = "Vizepräsident");
+        members[0].PraesidiumFunction = "Präsident";
         await app.InScopeAsync((_, db) =>
         {
             db.Members.AddRange(members);

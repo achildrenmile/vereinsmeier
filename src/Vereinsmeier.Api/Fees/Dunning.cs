@@ -49,7 +49,7 @@ public static class Dunning
     /// </summary>
     public static async Task<HashSet<Guid>> SkipAsync(VereinsDb db, DateOnly today, CancellationToken ct = default) =>
         (await DunningPauseService.InForce(db, today).Select(p => p.MemberId)
-            .Union(db.Members.Where(m => m.Status != MemberStatus.Active).Select(m => m.Id)).ToListAsync(ct)).ToHashSet();
+            .Union(db.Members.Where(m => m.Status != MemberStatus.Active || m.ExitDate <= today).Select(m => m.Id)).ToListAsync(ct)).ToHashSet();
 
     public static void MarkSent(DunningAction a, DateOnly today)
     {

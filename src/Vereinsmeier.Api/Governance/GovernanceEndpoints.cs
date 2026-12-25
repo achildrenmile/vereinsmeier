@@ -14,7 +14,7 @@ public sealed record NamedRef(Guid Id, string Label);
 public sealed record ResolutionDetailDto(Guid Id, string Label, string Body, DateOnly Date, string Title, string Text, int Yes, int No, int Abstain,
     string Outcome, bool CastingVoteUsed, bool RequiresAllPraesidium, Guid? MeetingId, Guid? CircularId,
     List<NamedRef> Conflicted, List<NamedRef> Members, List<NamedRef> CashEntries, string? WithoutMeetingReason, string? Requirement, string Kind, List<EndingReasonRef> EndingReasons,
-    string? QuorumNote, bool Historic = false, string? OriginalNumber = null, DateTimeOffset? EnteredAt = null, string? EnteredBy = null, Guid? ScanId = null);
+    string? QuorumNote, bool Historic = false, string? OriginalNumber = null, DateTimeOffset? EnteredAt = null, string? EnteredBy = null, Guid? ScanId = null, DateOnly? EnteredLaterOn = null);
 
 /// <summary>Why the membership of the member ended by this resolution. Only for the Präsidium.</summary>
 public sealed record EndingReasonRef(Guid MemberId, string Member, string Text);
@@ -41,7 +41,7 @@ public static class GovernanceEndpoints
         var g = api.MapGroup("").RequireAuthorization(Policies.Praesidium);
 
         g.MapGet("/praesidium", async (ResolutionService s, CancellationToken ct) =>
-            (await s.PraesidiumAsync(ct)).Select(m => new { m.Id, name = m.FullName, function = m.PraesidiumFunction }));
+            (await s.PraesidiumAsync(ct)).Select(m => new { m.Id, name = m.FullName, function = m.PraesidiumFunction, chair = s.Chairs([m]).Count > 0 }));
 
         g.MapGet("/majorities", (IOptions<ClubOptions> club) => new MajoritiesDto(club.Value.Majorities.UnanimousExpulsion, club.Value.Majorities.Qualified,
             club.Value.ExpulsionGround, club.Value.TerminationSuggestionMonths));
@@ -103,7 +103,7 @@ public static class GovernanceEndpoints
 
         // Meetings: details, minutes (UC-B-01, UC-B-04)
         g.MapGet("/meetings/rules", (IOptions<ClubOptions> club) => new { generalAssemblyNoticeDays = club.Value.GeneralAssemblyNoticeDays });
-        g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, IOptions<ClubOptions> club, CancellationToken ct) =>
+        g.MapGet("/meetings/{id:guid}/detail", async (Guid id, VereinsDb db, GovernanceService gov, ResolutionService s, IOptions<ClubOptions> club, CancellationToken ct) =>
         {
             if (await db.Meetings.FindAsync([id], ct) is not { } m) return Results.NotFound();
             await gov.WithInvitedCountAsync(m, ct);
@@ -117,6 +117,10 @@ public static class GovernanceEndpoints
                 meeting = m,
                 agenda = await MeetingAgenda.LinesAsync(db, m, ct),
                 notInvited = (await gov.NotInvitedAsync(m, ct)).Select(p => new { p.Member.Id, label = p.Member.FullName, mailFailed = p.Failed is not null }),
+                // Who can be marked as present, and whose vote decides a tie. Closed minutes need neither.
+                invitees = m.ClosedAt is null ? (await gov.InviteesAsync(m, ct)).Select(p => new { p.Id, name = p.FullName, type = p.Type.ToString(), function = p.PraesidiumFunction }).ToList() : [],
+                chairFunction = club.Value.ChairFunction,
+                chairs = m.ClosedAt is null ? (await gov.ChairsAsync(m, s, ct)).Select(p => new NamedRef(p.Id, p.FullName)).ToList() : [],
                 motionDeadline = m.Body == ResolutionBody.GeneralAssembly ? gov.MotionDeadline(m) : (DateTimeOffset?)null,
                 present = present.Select(p => new { p.Id, name = p.Name, type = p.Type.ToString(), canVote = voting.Contains(p.Type), function = p.Function }),
                 resolutions = await DetailsAsync(db, resolutions, ct, kept),
@@ -182,7 +186,7 @@ public static class GovernanceEndpoints
             r.Outcome.ToString(), r.CastingVoteUsed, r.RequiresAllPraesidium, r.MeetingId, r.CircularId,
             Refs(r.ConflictedMemberIds, members), Refs(r.MemberIds, members), Refs(r.CashEntryIds, entries), r.WithoutMeetingReason, Majorities.Text(r), r.Kind.ToString(),
             reasons[r.Id].Select(x => new EndingReasonRef(x.MemberId, members.GetValueOrDefault(x.MemberId, "(unbekannt)"), x.Text)).ToList(), r.QuorumNote,
-            r.Historic, r.OriginalNumber, r.EnteredAt, r.EnteredBy, r.ArchiveDocumentId is { } d ? scans.GetValueOrDefault(d) : null)).ToList();
+            r.Historic, r.OriginalNumber, r.EnteredAt, r.EnteredBy, r.ArchiveDocumentId is { } d ? scans.GetValueOrDefault(d) : null, r.EnteredLaterOn)).ToList();
     }
 
     private static async Task<List<CircularDto>> CircularsAsync(VereinsDb db, IReadOnlyCollection<CircularResolution> cs, CancellationToken ct)

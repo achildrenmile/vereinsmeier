@@ -55,14 +55,14 @@ public sealed class OfficeDirectory(VereinsDb db, AuditorDirectory auditors, IOp
     }
 
     /// <summary>
-    /// Active members with a function on the given day, with <see cref="Member.PraesidiumFunction"/> as of that day. Calculated from the
+    /// Members on the given day (<see cref="Membership.On"/>) with a function on it, with <see cref="Member.PraesidiumFunction"/> as of that day. Calculated from the
     /// terms, so it is right from midnight on and does not wait for the sync. The members are copies: changing them saves nothing.
     /// </summary>
     public static async Task<List<Member>> PraesidiumAsync(VereinsDb db, OfficeOptions options, DateOnly day, CancellationToken ct = default)
     {
         var terms = (await db.OfficeTerms.AsNoTracking().Where(t => !t.EndedWhenRecorded).ToListAsync(ct)).ToLookup(t => t.MemberId);
         var ids = terms.Select(g => g.Key).ToList();
-        var members = await db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active && (m.PraesidiumFunction != null || ids.Contains(m.Id)))
+        var members = await db.Members.AsNoTracking().Where(Membership.On(day)).Where(m => m.PraesidiumFunction != null || ids.Contains(m.Id))
             .OrderBy(m => m.Number).ToListAsync(ct);
         foreach (var m in members.Where(m => terms.Contains(m.Id)))
             m.PraesidiumFunction = OfficeFunctions.Join(terms[m.Id].Where(t => OfficeRules.HoldsOn(t, day)).Select(t => t.Function).Distinct().OrderBy(f => Order(f, options)));

@@ -226,8 +226,8 @@ meetings.MapPost("/{id:guid}/close", async (Guid id, CloseMeetingInput input, Go
 var fees = api.MapGroup("/fees").RequireAuthorization(Policies.Finance);
 fees.MapGet("/runs/{year:int}/preview", (int year, DateOnly dueDate, FeeService s, CancellationToken ct) => s.PreviewAsync(year, dueDate, ct));
 fees.MapPost("/runs/{year:int}", async (int year, FeeRunInput input, FeeService s, CancellationToken ct) =>
-    new { created = (await s.CreateRunAsync(year, input.DueDate, ct)).Count, warnings = (await s.NoticesAsync(ct)).Warnings });
-fees.MapGet("/runs/notices", (FeeService s, CancellationToken ct) => s.NoticesAsync(ct));
+    new { created = (await s.CreateRunAsync(year, input.DueDate, ct)).Count, warnings = (await s.NoticesAsync(ct, year)).Warnings });
+fees.MapGet("/runs/notices", (FeeService s, int? year, CancellationToken ct) => s.NoticesAsync(ct, year));
 fees.MapPost("/runs/{year:int}/notify", async (int year, FeeNotifier n, CancellationToken ct) => await n.SendNoticesAsync(year, ct));
 fees.MapGet("/claims/{id:guid}/notice.pdf", async (Guid id, VereinsDb db, IOptions<ClubOptions> club, TimeProvider clock, CancellationToken ct) =>
 {

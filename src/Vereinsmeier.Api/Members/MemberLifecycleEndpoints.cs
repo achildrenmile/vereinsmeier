@@ -15,8 +15,8 @@ public static class MemberLifecycleEndpoints
     public static IServiceCollection AddMemberLifecycle(this IServiceCollection services, bool runWorker)
     {
         services.AddScoped<MemberNotifier>();
-        services.AddScoped<MemberLifecycleService>().AddScoped<FeeCategoryService>().AddScoped<MembershipEndingService>();
-        if (runWorker) services.AddHostedService<MemberDailyJobWorker>();
+        services.AddScoped<MemberLifecycleService>().AddScoped<FeeCategoryService>().AddScoped<MembershipEndingService>().AddScoped<MemberCorrectionService>();
+        if (runWorker) services.AddHostedService<ExitWorker>().AddHostedService<MemberDailyJobWorker>();
         return services;
     }
 
@@ -38,6 +38,8 @@ public static class MemberLifecycleEndpoints
             await s.ChangePayerAsync(id, ct);
             return Results.Ok(await s.GetAsync(id, ct));
         });
+        // A voluntary exit that has not taken effect yet (UC-M-05).
+        members.MapPost("/{id:guid}/exit/withdraw", async (Guid id, MemberService s, CancellationToken ct) => MemberDto.From(await s.WithdrawExitAsync(id, ct)));
         members.MapGet("/export.csv", async (VereinsDb db, MemberStatus? status, MemberType? type, string? q, CancellationToken ct) =>
             Results.File(MemberCsv.Render((await db.Members.AsNoTracking()
                 .Where(m => m.AnonymisedAt == null && (status == null || m.Status == status) && (type == null || m.Type == type))
@@ -47,6 +49,6 @@ public static class MemberLifecycleEndpoints
             await s.TerminationLetterAsync(id, ct) is { } letter
                 ? Results.File(letter.Pdf, "application/pdf", letter.FileName)
                 : Results.NotFound());
-        return api.MapFeeCategories().MapMembershipEndings();
+        return api.MapMemberCorrections().MapFeeCategories().MapMembershipEndings();
     }
 }

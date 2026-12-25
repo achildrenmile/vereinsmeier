@@ -63,6 +63,7 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
         existing.AddRange(await db.Members.Where(m => m.HouseholdHeadId != null && existing.Contains(m.Id)).Select(m => m.HouseholdHeadId!.Value).ToListAsync(ct));
         var members = await db.Members.Where(m => m.Status == MemberStatus.Active).OrderBy(m => m.Number).ToListAsync(ct);
         return members
+            .Where(m => Membership.InYear(m, year))
             .Where(m => FeeRules.IsBillable(m) && Club.PaysFee(m.Type))
             .Where(m => !existing.Contains(m.Id))
             .Select(m =>
@@ -75,9 +76,11 @@ public sealed class FeeService(VereinsDb db, IOptions<ClubOptions> options, Cash
     }
 
     /// <summary>What a person should know before and after the run: who is free because of the member type, and households nobody pays for.</summary>
-    public async Task<FeeRunNotices> NoticesAsync(CancellationToken ct = default)
+    /// <param name="year">Without the people whose exit is entered for a day before that year; null: all members of today.</param>
+    public async Task<FeeRunNotices> NoticesAsync(CancellationToken ct = default, int? year = null)
     {
-        var members = await db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active).OrderBy(m => m.Number).ToListAsync(ct);
+        var members = (await db.Members.AsNoTracking().Where(m => m.Status == MemberStatus.Active).OrderBy(m => m.Number).ToListAsync(ct))
+            .Where(m => year is not { } y || Membership.InYear(m, y)).ToList();
         return new(members.Where(m => !Club.PaysFee(m.Type)).Select(m => $"{m.FullName} ({MemberTypes.Label(m.Type)})").ToList(),
             HouseholdFees.Unpaid(members, Club).Select(u => u.Text).ToList(), BankDetails.IsValidIban(BankDetails.NormalizeIban(Club.Iban)) ? [] : [BankDetails.InvalidIban]);
     }

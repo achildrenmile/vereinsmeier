@@ -130,6 +130,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
         var handover = await Handover.HandoverPersonalData.ExportAsync(db, member, ct);
         var typeChanges = await db.MemberTypeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.Date).ToListAsync(ct);
         var feeChanges = await db.MemberFeeChanges.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.RecordedAt).ToListAsync(ct);
+        var corrections = await db.MemberCorrections.AsNoTracking().Where(c => c.MemberId == member.Id).OrderBy(c => c.RecordedAt).ToListAsync(ct);
         var writeOffs = await db.ClaimWriteOffs.AsNoTracking().Where(w => claimIds.Contains(w.ClaimId)).OrderBy(w => w.At).ToListAsync(ct);
         var pauses = await db.DunningPauses.AsNoTracking().Where(p => p.MemberId == member.Id).OrderBy(p => p.StartedAt).ToListAsync(ct);
         var reminders = await db.FeeReminders.AsNoTracking().Where(r => claimIds.Contains(r.ClaimId)).OrderBy(r => r.SentOn).ToListAsync(ct);
@@ -155,7 +156,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             .OrderBy(m => m.At).ToListAsync(ct);
         // The reminders about a term went to the Präsidium, so the terms only add to the history, not to the mails.
         var historyIds = entityIds.Concat(auditorTerms.Select(t => t.Id)).Concat(typeChanges.Select(c => c.Id))
-            .Concat(feeChanges.Select(c => c.Id)).Concat(pauses.Select(p => p.Id)).Concat(writeOffs.Select(w => w.Id)).Concat(reminders.Select(r => r.Id))
+            .Concat(feeChanges.Select(c => c.Id)).Concat(corrections.Select(c => c.Id)).Concat(pauses.Select(p => p.Id)).Concat(writeOffs.Select(w => w.Id)).Concat(reminders.Select(r => r.Id))
             .Concat(await MembershipEndings.IdsAsync(db, member.Id, ct))
             .Concat(await Offices.OfficePersonalData.IdsAsync(db, member.Id, ct)).Concat(await Handover.HandoverPersonalData.IdsAsync(db, member.Id, ct)).ToList();
         var history = await db.AuditEntries.AsNoTracking()
@@ -183,6 +184,7 @@ public sealed class SelfService(VereinsDb db, TimeProvider clock, IOptions<ClubO
             },
             typeChanges = typeChanges.Select(c => new { From = MemberTypes.Label(c.From), To = MemberTypes.Label(c.To), c.Date, c.ResolutionId }),
             feeCategoryChanges = feeChanges.Select(c => new { c.FromCategory, c.ToCategory, c.FromProofUntil, c.ToProofUntil, c.Reason, c.RecordedAt }),
+            corrections = corrections.Select(c => new { c.Fields, c.Reason, c.RecordedAt }),
             auditorTerms = auditorTerms.Select(AuditorService.Describe),
             officeTerms = offices.Terms,
             authorityReports = offices.Reports,

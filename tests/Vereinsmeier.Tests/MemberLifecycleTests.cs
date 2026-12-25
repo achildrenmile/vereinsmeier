@@ -113,7 +113,7 @@ public class MemberLifecycleTests(PostgresFixture pg) : IClassFixture<PostgresFi
     private static async Task<Member> AdmitAsync(Ctx c, string last, string category = "single", MemberType type = MemberType.Supporting)
     {
         var m = await LegacyApplications.AddAsync(c.Db, c.Clock, last, category);
-        var r = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, $"Aufnahme {last}", "", 3, 0, 0, null));
+        var r = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, $"Aufnahme {last}", "", 2, 0, 0, null));
         return await c.Members.AdmitAsync(m.Id, r.Id, type);
     }
 
@@ -172,19 +172,19 @@ public class MemberLifecycleTests(PostgresFixture pg) : IClassFixture<PostgresFi
         var m = await AdmitAsync(c, "Neumann");
         Assert.Equal(MemberType.Supporting, m.Type);
 
-        var rejected = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Neumann ordentlich", "", 1, 3, 0, null));
+        var rejected = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Neumann ordentlich", "", 0, 2, 0, null));
         await Assert.ThrowsAsync<DomainException>(() => c.Lifecycle.ChangeTypeAsync(m.Id, MemberType.Ordinary, rejected.Id));
         await Assert.ThrowsAsync<DomainException>(() => c.Lifecycle.ChangeTypeAsync(m.Id, MemberType.Ordinary, m.AdmissionResolutionId!.Value));
         await Assert.ThrowsAsync<DomainException>(() => c.Lifecycle.ChangeTypeAsync(m.Id, MemberType.Supporting, rejected.Id));
         Assert.Equal(MemberType.Supporting, (await c.Db.Members.FindAsync(m.Id))!.Type);
 
-        var adopted = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Neumann ordentlich", "", 3, 0, 0, null));
+        var adopted = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Neumann ordentlich", "", 2, 0, 0, null));
         c.Clock.Now = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
         var change = await c.Lifecycle.ChangeTypeAsync(m.Id, MemberType.Ordinary, adopted.Id);
         Assert.Equal((MemberType.Supporting, MemberType.Ordinary, new DateOnly(2026, 12, 9)), (change.From, change.To, change.Date));
         await Assert.ThrowsAsync<DomainException>(() => c.Lifecycle.ChangeTypeAsync(m.Id, MemberType.Supporting, adopted.Id));
 
-        var back = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Neumann Förder", "", 3, 0, 0, null));
+        var back = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Neumann Förder", "", 2, 0, 0, null));
         await c.Lifecycle.ChangeTypeAsync(m.Id, MemberType.Supporting, back.Id);
 
         var dto = (await c.Lifecycle.GetAsync(m.Id))!;
@@ -212,10 +212,10 @@ public class MemberLifecycleTests(PostgresFixture pg) : IClassFixture<PostgresFi
         Assert.Equal(MemberStatus.Active, (await c.Db.Members.FindAsync(m.Id))!.Status);
         Assert.Null(await c.Lifecycle.TerminationLetterAsync(m.Id));
 
-        var rejected = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Beendigung Neumann", "", 1, 3, 0, null));
+        var rejected = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Beendigung Neumann", "", 0, 2, 0, null));
         await Assert.ThrowsAsync<DomainException>(() => c.Members.ExitAsync(m.Id, ExitReason.Arrears, new DateOnly(2027, 2, 12), rejected.Id, ground: "Beitrag offen"));
 
-        var adopted = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Beendigung Neumann", "", 3, 0, 0, null));
+        var adopted = await c.Resolutions.RecordAsync(new(ResolutionBody.Praesidium, "Beendigung Neumann", "", 2, 0, 0, null));
         var meeting = new Meeting { Body = ResolutionBody.Praesidium, StartsAt = c.Clock.Now };
         c.Db.Meetings.Add(meeting);
         (adopted.MeetingId, adopted.MemberIds) = (meeting.Id, [m.Id]);

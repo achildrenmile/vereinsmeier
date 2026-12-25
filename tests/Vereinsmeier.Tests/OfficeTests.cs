@@ -807,7 +807,11 @@ public class OfficeApiTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
         object Tie(bool? chair) => new { body = "Praesidium", title = "Patt", text = "x", yes = 1, no = 1, abstain = 0, chairVotedYes = chair, reason = "keine Sitzung nötig" };
         await RefusedAsync(app, Post, "/api/resolutions", Tie(true), "wessen Stimme entscheidet");
         await OkAsync(app, Post, $"/api/offices/unrecorded/{cora.Id}/clear");
+        // Two votes need two people in the Präsidium.
+        Task BertAsync(string? function) => app.InScopeAsync((_, db) => db.Members.Where(m => m.Id == bert.Id).ExecuteUpdateAsync(u => u.SetProperty(m => m.PraesidiumFunction, function)));
+        await BertAsync("Beirat");
         Assert.True((await app.JsonAsync(Post, "/api/resolutions", P, Tie(true))).GetProperty("castingVoteUsed").GetBoolean());
+        await BertAsync(null);
         // The own entry does not stand in the way of recording the real term.
         await CreateAsync(app, Input(anna.Id, election));
 

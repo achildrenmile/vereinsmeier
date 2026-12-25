@@ -107,6 +107,7 @@ export function RequestDetail() {
         {!checked && <p className="muted">Möglich nach der Prüfung der Identität.</p>}
         {checked && (r.kind === 'Access' || r.kind === 'Portability') &&
           <Export url={url} />}
+        {checked && r.kind === 'Rectification' && r.memberId && <p><Link className="tap" to={`/mitglieder?mitglied=${r.memberId}&korrektur=1`}>Daten beim Mitglied korrigieren</Link></p>}
         {checked && r.kind === 'ConsentWithdrawal' && r.memberId && <Confirm label="Foto-Einwilligung widerrufen" yes="Ja, widerrufen" disabled={busy}
           question="Die Foto-Einwilligung dieses Mitglieds jetzt widerrufen?" onYes={() => run(async () => { await api.post(`${url}/withdraw-photo-consent`); setInfo('Die Einwilligung ist widerrufen.') })} />}
         {checked && r.kind === 'ConsentWithdrawal' && r.memberId && <Confirm label="Einwilligung zu Werbung widerrufen" yes="Ja, widerrufen" disabled={busy}

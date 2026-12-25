@@ -5,6 +5,7 @@ import { memberTypes, typeLabel, typePlural, typeShort, type MemberTypeInfo } fr
 import { useFormOpen } from '../applications/model'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import ExitForm, { type Resolution } from '../members/ExitForm'
+import MemberData from '../members/MemberData'
 import FeeCategory, { ExpiringProofs } from '../members/FeeCategory'
 import type { PhotoConsent } from '../privacy/model'
 import MemberLifecycle from './MemberLifecycle'
@@ -64,6 +65,7 @@ export default function Members() {
               <tr key={m.id} onClick={() => setSelected(m)} className="clickable">
                 <td>{m.number ?? '–'}</td>
                 <td>{m.firstName} {m.lastName}{m.callSign && <span className="muted"> {m.callSign}</span>}
+                  {m.status === 'Active' && m.exitDate && <div className="muted">Austritt {date(m.exitDate)}</div>}
                   {photos && <div className="only-sm muted">Fotos: <PhotoBadge consent={photo.get(m.id)} /></div>}</td>
                 <td className="hide-sm">{m.email}</td>
                 <td><Badge>{typeShort(m.type)}</Badge></td>
@@ -77,7 +79,7 @@ export default function Members() {
         <p className="muted">Neue Mitglieder kommen über den <a href="/antrag" target="_blank">Online-Antrag</a>{formOpen === false && ' (derzeit geschlossen)'} und werden unter <Link to="/antraege">Anträge</Link> angenommen oder abgelehnt. Hier erscheinen sie, sobald sie Mitglied sind: bei kostenloser Mitgliedschaft mit der Annahme, sonst sobald der erste Beitrag bezahlt ist.</p>
       </Card>
       <ExpiringProofs version={version} onOpen={id => setParams({ mitglied: id })} />
-      {current && <MemberDetail key={current.id} m={members?.find(x => x.id === current.id) ?? current} scroll={!!linked} arrears={!!linked && params.get('austritt') === 'Arrears'} onChanged={changed} resolutions={resolutions ?? []} onDone={() => { setSelected(null); changed() }} />}
+      {current && <MemberDetail key={current.id} m={members?.find(x => x.id === current.id) ?? current} scroll={!!linked} arrears={!!linked && params.get('austritt') === 'Arrears'} correct={!!linked && params.get('korrektur') === '1'} onChanged={changed} resolutions={resolutions ?? []} onDone={() => { setSelected(null); changed() }} />}
     </>
   )
 }
@@ -107,7 +109,7 @@ function EntryDate({ m, onChanged }: { m: Member; onChanged: () => void }) {
   )
 }
 
-function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { m: Member; scroll: boolean; arrears: boolean; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
+function MemberDetail({ m, scroll, arrears, correct, resolutions, onDone, onChanged }: { m: Member; scroll: boolean; arrears: boolean; correct: boolean; resolutions: Resolution[]; onDone: () => void; onChanged: () => void }) {
   const adopted = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium')
   const [resolutionId, setResolutionId] = useState(adopted[0]?.id ?? '')
   const [type, setType] = useState('Supporting')
@@ -125,7 +127,7 @@ function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { 
         {m.appliedOn && <><dt>Antrag</dt><dd>{date(m.appliedOn)}</dd></>}
         {m.takenOverAt && <><dt>Übernommen</dt><dd>am {date(m.takenOverAt)}{m.takenOverBy && ` von ${m.takenOverBy}`}</dd></>}
         {(m.status === 'Active' || m.status === 'Left') && <><dt>Eintritt</dt><dd><EntryDate m={m} onChanged={onChanged} /></dd></>}
-        {m.exitDate && <><dt>Ende der Mitgliedschaft</dt><dd>{date(m.exitDate)}</dd></>}
+        {m.exitDate && <><dt>{m.status === 'Active' ? 'Geplanter Austritt' : 'Ende der Mitgliedschaft'}</dt><dd>{date(m.exitDate)}</dd></>}
       </dl>
       {m.status === 'Applied' && <>
         <h3>Aufnahme</h3>
@@ -142,10 +144,11 @@ function MemberDetail({ m, scroll, arrears, resolutions, onDone, onChanged }: { 
           </div>
         </>}
       </>}
-      {m.status === 'Active' && <ExitForm memberId={m.id} name={`${m.firstName} ${m.lastName}`} resolutions={resolutions} suggested={arrears} onDone={onDone} />}
+      {m.status !== 'Rejected' && <MemberData key={`data-${m.id}`} memberId={m.id} start={correct} onChanged={onChanged} />}
+      {m.status === 'Active' && <ExitForm memberId={m.id} name={`${m.firstName} ${m.lastName}`} resolutions={resolutions} suggested={arrears} planned={m.exitDate} onDone={onDone} />}
       {(m.status === 'Active' || m.status === 'Left') && <>
         <FeeCategory key={`${m.id}-${m.feeCategory}`} memberId={m.id} onChanged={onChanged} />
-        <MemberLifecycle key={m.id} memberId={m.id} resolutions={resolutions} onChanged={onChanged} />
+        <MemberLifecycle key={`${m.id}-${m.status}-${m.exitDate}`} memberId={m.id} name={`${m.firstName} ${m.lastName}`} exitDate={m.exitDate} resolutions={resolutions} onChanged={onChanged} />
       </>}
       <ErrorBox error={error} />
     </Card>

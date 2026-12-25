@@ -31,9 +31,11 @@ public sealed class AuditorDirectory(VereinsDb db, TimeProvider clock)
     {
         var now = clock.GetUtcNow();
         var meetings = await db.Meetings.AsNoTracking().Where(m => m.Body == ResolutionBody.GeneralAssembly && m.StartsAt <= now).ToListAsync(ct);
-        var resolved = await db.Resolutions.AsNoTracking().Where(r => r.Body == ResolutionBody.GeneralAssembly).Select(r => r.Date).Distinct().ToListAsync(ct);
+        var resolved = await db.Resolutions.AsNoTracking().Where(r => r.Body == ResolutionBody.GeneralAssembly).Select(r => new { r.Date, r.MeetingId }).ToListAsync(ct);
+        // Resolutions from before they got the day of the meeting carry the day of entry; the assembly was still held only once.
+        var days = meetings.ToDictionary(m => m.Id, m => ClubTime.Date(m.StartsAt));
         return meetings.Where(m => m.ClosedAt is not null || m.PresentMemberIds.Count > 0)
-            .Select(m => ClubTime.Date(m.StartsAt)).Concat(resolved).Distinct().Order().ToList();
+            .Select(m => ClubTime.Date(m.StartsAt)).Concat(resolved.Select(r => r.MeetingId is { } id && days.TryGetValue(id, out var day) ? day : r.Date)).Distinct().Order().ToList();
     }
 
     /// <summary>Names of the auditors whose term covers the fiscal year.</summary>

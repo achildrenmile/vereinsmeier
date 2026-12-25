@@ -7,7 +7,7 @@ public enum ResolutionBody { Praesidium, GeneralAssembly }
 
 public enum ResolutionOutcome { Adopted, Rejected }
 
-/// <summary>An entry in the resolution register. The date is always the real date of the decision; nothing is backdated.</summary>
+/// <summary>An entry in the resolution register. The date is the real day of the decision: of the meeting, otherwise of the entry. Nobody can choose it.</summary>
 public sealed class Resolution : IAudited
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -51,12 +51,17 @@ public sealed class Resolution : IAudited
 
     /// <summary>
     /// Taken over from the paper archive (UC-T-06). <see cref="Date"/> is the original date of the decision, <see cref="EnteredAt"/> the day
-    /// it was entered; <see cref="Number"/> comes from a series of its own, so the numbers of the current register stay without gaps.
+    /// it was entered (kept for every entry); <see cref="Number"/> comes from a series of its own, so the numbers of the current register stay without gaps.
     /// </summary>
     public bool Historic { get; set; }
     /// <summary>The number on the paper, as written there; only for <see cref="Historic"/> entries.</summary>
     public string? OriginalNumber { get; set; }
     public DateTimeOffset? EnteredAt { get; set; }
+    /// <summary>
+    /// The day of entry if it is not <see cref="Date"/>, e.g. for a resolution written down two days after the meeting. Null for entries
+    /// from before the time was stored; they keep the date and number they were given.
+    /// </summary>
+    public DateOnly? EnteredLaterOn => !Historic && EnteredAt is { } at && ClubTime.Date(at) is var day && day != Date ? day : null;
     public string? EnteredBy { get; set; }
     /// <summary>The scan the entry was taken from.</summary>
     public Guid? ArchiveDocumentId { get; set; }

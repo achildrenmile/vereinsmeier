@@ -75,6 +75,7 @@ function ResolutionDetails({ r, onChanged }: { r: ResolutionDetail; onChanged: (
     <div className="detail">
       <dl className="facts">
         <dt>Organ</dt><dd>{bodyLabel(r.body)}, {date(r.date)}{r.historic && ' (Originaldatum)'}</dd>
+        {r.enteredLaterOn && <><dt>Eingetragen</dt><dd>am {date(r.enteredLaterOn)}, nach der Sitzung</dd></>}
         {r.historic && <><dt>Übernommen</dt><dd>eingetragen am {date(r.enteredAt)} von {r.enteredBy}{r.originalNumber && `, Nummer auf dem Papier: ${r.originalNumber}`}</dd></>}
         {!r.historic && <><dt>Stimmen</dt><dd>Ja {r.yes}, Nein {r.no}, Enthaltung {r.abstain}{r.castingVoteUsed && ' – bei Gleichstand hat der Präsident entschieden (Dirimierung)'}</dd></>}
         {r.requirement && <><dt>Art</dt><dd>{r.requirement}</dd></>}

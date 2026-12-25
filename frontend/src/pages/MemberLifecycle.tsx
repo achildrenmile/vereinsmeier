@@ -4,6 +4,7 @@ import { api, date, eur } from '../api'
 import { decidedByText, typeLabel } from '../memberTypes'
 import type { WriteOff } from '../fees/ClaimList'
 import Ending from '../members/Ending'
+import PlannedExit from '../members/PlannedExit'
 import { ErrorBox, Field, useAction, useLoad } from '../ui'
 
 type Resolution = { id: string; label: string; title: string; outcome: string; body: string }
@@ -14,10 +15,11 @@ type Lifecycle = {
   targets: { type: string; label: string; decidedBy: string; warnings: string[] }[]
   openClaims: { id: string; year: number; reference: string; outstanding: number; dueDate: string }[]
   household: { id: string; name: string; type: string; payer: boolean; canPay: boolean }[]; householdWarning: string | null; afterExit: string[]
+  plannedExit: string | null; canWithdrawExit: boolean
 }
 
 /** Member type history and change by resolution (UC-M-04, UC-M-11), payer of the household, termination letter (UC-M-05). */
-export default function MemberLifecycle({ memberId, resolutions, onChanged }: { memberId: string; resolutions: Resolution[]; onChanged: () => void }) {
+export default function MemberLifecycle({ memberId, name, exitDate, resolutions, onChanged }: { memberId: string; name: string; exitDate: string | null; resolutions: Resolution[]; onChanged: () => void }) {
   const [data, loadError, reload] = useLoad(() => api.get<Lifecycle>(`/api/members/${memberId}/lifecycle`), [memberId])
   const [writeOffs] = useLoad(() => api.get<WriteOff[]>(`/api/members/${memberId}/write-offs`), [memberId])
   const [targetType, setTarget] = useState('')
@@ -33,6 +35,8 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
 
   return (
     <>
+      {data.canWithdrawExit && exitDate && <PlannedExit memberId={memberId} name={name} on={exitDate} active={data.status === 'Active'} onDone={() => { reload(); onChanged() }} />}
+
       {data.household.length > 0 && <>
         <h3>Haushalt</h3>
         {data.householdWarning && <p className="warning">{data.householdWarning}</p>}
@@ -71,7 +75,7 @@ export default function MemberLifecycle({ memberId, resolutions, onChanged }: { 
       </>}
 
       {data.afterExit.length > 0 && <>
-        <h3>Nach dem Austritt zu erledigen</h3>
+        <h3>{data.plannedExit ? 'Bis zum Austritt zu erledigen' : 'Nach dem Austritt zu erledigen'}</h3>
         <ul>{data.afterExit.map(t => <li key={t}>{t}</li>)}</ul>
       </>}
 

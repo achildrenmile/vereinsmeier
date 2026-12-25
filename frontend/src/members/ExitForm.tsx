@@ -16,8 +16,8 @@ export const ReasonHint = () => <p className="muted">Nur Tatsachen eintragen, ke
  * Exit and termination (UC-M-05). A suggestion only fills in the kind; the resolution is always chosen by a person.
  * For arrears and expulsion only resolutions from a Präsidium meeting that name this member can be chosen.
  */
-export default function ExitForm({ memberId, name, resolutions, suggested, onDone }: { memberId: string; name: string; resolutions: Resolution[]; suggested: boolean; onDone: () => void }) {
-  const [reason, setReason] = useState(suggested ? 'Arrears' : 'Voluntary')
+export default function ExitForm({ memberId, name, resolutions, suggested, planned, onDone }: { memberId: string; name: string; resolutions: Resolution[]; suggested: boolean; planned: string | null; onDone: () => void }) {
+  const [reason, setReason] = useState(suggested ? 'Arrears' : planned ? '' : 'Voluntary')
   const [on, setOn] = useState(today())
   const [resolutionId, setResolutionId] = useState('')
   const [texts, setTexts] = useState<Record<string, string>>({})
@@ -29,19 +29,23 @@ export default function ExitForm({ memberId, name, resolutions, suggested, onDon
   const usable = resolutions.filter(r => r.outcome === 'Adopted' && r.body === 'Praesidium' && r.meetingId && r.memberIds.includes(memberId) && (r.kind === kind || r.kind === 'Ordinary'))
   const ground = texts[reason] ?? (reason === 'Arrears' ? facts?.facts ?? '' : '')
   const tooEarly = reason === 'Arrears' && facts != null && !facts.possible
-  const incomplete = !on || tooEarly || (!!kind && (!resolutionId || !ground.trim()))
+  const later = reason === 'Voluntary' && on > today()
+  // Only an exit of the member can wait for its date; the others take effect when they are entered.
+  const future = !!reason && reason !== 'Voluntary' && on > today()
+  const incomplete = !reason || !on || future || tooEarly || (!!kind && (!resolutionId || !ground.trim()))
 
   return (
     <>
-      <h3>Austritt oder Beendigung</h3>
-      <p className="muted">Austritt: das Mitglied tritt von sich aus aus. Beendigung: der Verein beendet die Mitgliedschaft.</p>
+      <h3>{planned ? 'Mitgliedschaft vorher beenden' : 'Austritt oder Beendigung'}</h3>
+      <p className="muted">Austritt: das Mitglied tritt von sich aus aus. Beendigung: der Verein beendet die Mitgliedschaft.{planned && ' Ein anderes Austrittsdatum? Zieh den geplanten Austritt unten zurück und trag ihn neu ein.'}</p>
       {suggested && <p className="warning">Vorschlag wegen Beitragsrückstand. Beendet wird nur mit einem Beschluss aus einer Präsidiumssitzung, den du hier auswählst.</p>}
       <div className="grid2">
         <Field label="Grund"><select value={reason} onChange={e => { setReason(e.target.value); setResolutionId(''); setConfirming(false) }}>
-          <option value="Voluntary">Austritt (das Mitglied tritt aus)</option><option value="Arrears">Beendigung wegen Beitragsrückstand (Beschluss)</option>
+          {planned ? <option value="">bitte wählen</option> : <option value="Voluntary">Austritt (das Mitglied tritt aus)</option>}<option value="Arrears">Beendigung wegen Beitragsrückstand (Beschluss)</option>
           <option value="Expelled">Beendigung durch Ausschluss (Beschluss)</option><option value="Deceased">verstorben</option></select></Field>
-        <Field label="Datum"><input type="date" value={on} onChange={e => { setOn(e.target.value); setConfirming(false) }} /></Field>
+        <Field label="Datum"><input type="date" max={reason && reason !== 'Voluntary' ? today() : undefined} value={on} onChange={e => { setOn(e.target.value); setConfirming(false) }} /></Field>
       </div>
+      {future && <p className="warning">{reason === 'Deceased' ? 'Das Datum darf nicht in der Zukunft liegen.' : 'Das Datum darf nicht in der Zukunft liegen: Eine Beendigung durch den Verein gilt, sobald sie eingetragen ist. Bitte trag sie an dem Tag ein, an dem sie gelten soll.'}</p>}
       {tooEarly && <p className="warning">{facts.endingFrom
         ? `Laut Statuten ist die Beendigung wegen Beitragsrückstand erst ab ${date(facts.endingFrom)} möglich.`
         : facts.facts ? 'Der Beitragsrückstand zählt noch nicht: Für die Beitragsvorschreibung ist keine Zustellung vermerkt.' : 'Dieses Mitglied hat keinen offenen Beitrag.'}</p>}
@@ -58,11 +62,12 @@ export default function ExitForm({ memberId, name, resolutions, suggested, onDon
       </>}
       {!confirming && <button className="secondary" disabled={incomplete} onClick={() => setConfirming(true)}>{reason === 'Voluntary' ? 'Austritt erfassen …' : 'Mitgliedschaft beenden …'}</button>}
       {confirming && <>
-        <p className="warning">{name} ist ab {date(on)} kein aktives Mitglied mehr. Das lässt sich nicht rückgängig machen.</p>
+        {later ? <p className="notice-line">{name} bleibt bis dahin aktives Mitglied mit allen Rechten und Pflichten und ist ab {date(on)} ausgetreten. Bis zum Tag davor lässt sich der Austritt zurückziehen.</p>
+          : <p className="warning">{name} ist ab {date(on)} kein aktives Mitglied mehr. Das lässt sich nicht rückgängig machen.</p>}
         <div className="row">
           <button disabled={busy || incomplete} onClick={() => run(() => api.post(`/api/members/${memberId}/exit`, {
             reason, date: on, resolutionId: kind ? resolutionId : null, ground: kind ? ground : null,
-          }))}>Endgültig eintragen</button>
+          }))}>{later ? 'Austritt eintragen' : 'Endgültig eintragen'}</button>
           <button className="secondary" disabled={busy} onClick={() => setConfirming(false)}>Abbrechen</button>
         </div>
       </>}

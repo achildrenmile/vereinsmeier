@@ -23,9 +23,10 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
     /// <summary>Notices for all open claims of the year that have not been sent yet.</summary>
     public async Task<NotifyResult> SendNoticesAsync(int year, CancellationToken ct = default)
     {
-        // As for letters and reminders: nothing goes to people who have left.
+        // As for letters and reminders: nothing goes to people who have left, also before the job has set their status.
+        var today = Today;
         var claims = await db.FeeClaims.Where(c => c.Year == year && c.Status == ClaimStatus.Open && c.NotifiedOn == null
-            && !db.Members.Any(m => m.Id == c.MemberId && m.Status == MemberStatus.Left)).ToListAsync(ct);
+            && !db.Members.Any(m => m.Id == c.MemberId && (m.Status == MemberStatus.Left || m.ExitDate <= today))).ToListAsync(ct);
         int sent = 0, failed = 0, noMail = 0;
         foreach (var c in claims)
         {
@@ -125,7 +126,8 @@ public sealed class FeeNotifier(VereinsDb db, IMailSender mail, IOptions<ClubOpt
         var failed = mails.GroupBy(s => s.Related).Select(g => g.MaxBy(s => s.Id)!).Where(s => s.Error is not null).ToDictionary(s => s.Related);
         if (failed.Count == 0) return [];
         var ids = failed.Keys.ToList();
-        var claims = await (from c in db.FeeClaims.AsNoTracking() join m in db.Members.AsNoTracking() on c.MemberId equals m.Id where ids.Contains(c.Id) && m.Status != MemberStatus.Left
+        var today = Today;
+        var claims = await (from c in db.FeeClaims.AsNoTracking() join m in db.Members.AsNoTracking() on c.MemberId equals m.Id where ids.Contains(c.Id) && m.Status != MemberStatus.Left && (m.ExitDate == null || m.ExitDate > today)
             select new { c.Id, m.FirstName, m.LastName, About = c.Reference }).ToListAsync(ct);
         var loans = await (from l in db.Loans.AsNoTracking() join m in db.Members.AsNoTracking() on l.MemberId equals m.Id join i in db.InventoryItems.AsNoTracking() on l.ItemId equals i.Id where ids.Contains(l.Id)
             select new { l.Id, m.FirstName, m.LastName, About = i.Name }).ToListAsync(ct);

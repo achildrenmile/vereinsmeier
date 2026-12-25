@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { api } from '../api'
-import type { Member } from './Members'
 import { typeShort } from '../memberTypes'
 import { Badge, Card, ErrorBox, Field, useAction, useLoad } from '../ui'
 import Motions from '../governance/Motions'
 import { AgendaSuggestions } from '../offices/Panels'
 import { AssemblyLetters } from '../governance/AssemblyLetters'
-import { ArrearsSuggestions, MeetingRecord, MeetingResolutionForm, NotStarted, useStarted } from '../governance/MeetingExtras'
+import { ArrearsSuggestions, type MeetingDetail as Detail, MeetingRecord, MeetingResolutionForm, NotStarted, useStarted } from '../governance/MeetingExtras'
 import { MeetingTasks, TaskAgendaSuggestions } from '../tasks/Panels'
 
 type Meeting = { id: string; body: string; startsAt: string; location: string | null; onlineLink: string | null; agenda: string[]; invitationSentAt: string | null; invitedCount: number; notInvitedCount: number | null; presentMemberIds: string[]; votingTypes: string[] | null; closedAt: string | null }
@@ -40,12 +39,17 @@ export default function Meetings() {
         {f.body === 'Praesidium' && <TaskAgendaSuggestions agenda={f.agenda} onAdd={lines => add(lines.join('\n'))} />}
         {f.body === 'GeneralAssembly' && <p className="muted">Die Einladung geht an alle aktiven Mitglieder (auch Förder- und Ehrenmitglieder) und muss mindestens {rules?.generalAssemblyNoticeDays ?? '…'} Tage vorher raus.</p>}
         <ErrorBox error={actionError} />
-        <button disabled={busy} onClick={() => run(() => api.post('/api/meetings', {
-          body: f.body, startsAt: new Date(f.startsAt).toISOString(), location: f.location || null, onlineLink: f.onlineLink || null,
-          agenda,
-          // An item that was rewritten or removed is not connected with the claim any more.
-          agendaClaims: f.body === 'Praesidium' ? claims.map(c => ({ claimId: c.claimId, item: agenda.indexOf(c.text) })).filter(c => c.item >= 0) : [],
-        }))}>Anlegen</button>
+        <button disabled={busy} onClick={() => run(async () => {
+          const start = new Date(f.startsAt)
+          // Also empty while the browser has only a part of the date or an impossible one.
+          if (Number.isNaN(start.getTime())) throw new Error('Bitte bei „Beginn“ Datum und Uhrzeit eintragen.')
+          await api.post('/api/meetings', {
+            body: f.body, startsAt: start.toISOString(), location: f.location || null, onlineLink: f.onlineLink || null,
+            agenda,
+            // An item that was rewritten or removed is not connected with the claim any more.
+            agendaClaims: f.body === 'Praesidium' ? claims.map(c => ({ claimId: c.claimId, item: agenda.indexOf(c.text) })).filter(c => c.item >= 0) : [],
+          })
+        })}>Anlegen</button>
       </Card>
       <Card title="Sitzungen">
         <ErrorBox error={error} />
@@ -62,9 +66,9 @@ export default function Meetings() {
 
 function MeetingDetail({ m, onDone, onChange }: { m: Meeting; onDone: () => void; onChange: () => void }) {
   const [preview] = useLoad(() => api.get<{ text: string; invitees: number }>(`/api/meetings/${m.id}/invitation-preview`))
-  const [members] = useLoad(() => api.get<Member[]>('/api/members?status=Active'))
   const [present, setPresent] = useState<string[]>(m.presentMemberIds)
   const [version, setVersion] = useState(0)
+  const [detail, detailError] = useLoad(() => api.get<Detail>(`/api/meetings/${m.id}/detail`), [m.id, version])
   const [run, error, busy] = useAction(() => setVersion(v => v + 1))
   const started = useStarted(m.startsAt)
   const toggle = (id: string) => setPresent(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
@@ -80,17 +84,17 @@ function MeetingDetail({ m, onDone, onChange }: { m: Meeting; onDone: () => void
       {m.closedAt && m.notInvitedCount != null && <p className="muted">{m.invitedCount} eingeladen, {m.notInvitedCount} ohne vermerkte Einladung (Stand beim Abschluss)</p>}
       {m.invitationSentAt && !m.closedAt && <>
         <h3>Anwesenheit</h3>
-        <div className="checks">{(members ?? []).map(x => (
+        <div className="checks">{(detail?.invitees ?? []).map(x => (
           <label key={x.id} className="check"><input type="checkbox" disabled={!started} checked={present.includes(x.id)} onChange={() => toggle(x.id)} />
-            <span>{x.firstName} {x.lastName} <span className="muted">{typeShort(x.type)}</span></span></label>))}</div>
+            <span>{x.name} <span className="muted">{m.body === 'Praesidium' ? x.function : typeShort(x.type)}</span></span></label>))}</div>
         {!started && <NotStarted startsAt={m.startsAt} what="Anwesenheit speichern ist" />}
         <button className="secondary" disabled={busy || !started} onClick={() => run(() => api.put(`/api/meetings/${m.id}/attendance`, present))}>Anwesenheit speichern</button>
-        <MeetingResolutionForm meetingId={m.id} startsAt={m.startsAt} body={m.body} votingTypes={m.votingTypes} onSaved={() => setVersion(v => v + 1)} />
+        <MeetingResolutionForm meetingId={m.id} startsAt={m.startsAt} body={m.body} votingTypes={m.votingTypes} detail={detail} onSaved={() => setVersion(v => v + 1)} />
       </>}
       {m.body === 'GeneralAssembly' && <Motions meetingId={m.id} closed={m.closedAt != null} />}
       {m.invitationSentAt && <MeetingRecord meetingId={m.id} startsAt={m.startsAt} version={version} onClosed={onDone} />}
       {m.invitationSentAt && <MeetingTasks meetingId={m.id} agenda={m.agenda} version={version} />}
-      <ErrorBox error={error} />
+      <ErrorBox error={error ?? detailError} />
     </Card>
   )
 }

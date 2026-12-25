@@ -69,7 +69,7 @@ function Contact({ member, onSaved }: { member: MyData; onSaved: () => void }) {
         {member.number != null && <><dt>Mitgliedsnummer</dt><dd>{member.number}</dd></>}
         <dt>Status</dt><dd><Badge tone={member.status === 'Active' ? 'ok' : 'neutral'}>{member.status === 'Active' ? typeLabel(member.type) : 'ausgetreten'}</Badge></dd>
         {(member.status === 'Active' || member.status === 'Left') && <><dt>Eintritt</dt><dd>{date(member.entryDate) || 'unbekannt'}</dd></>}
-        {member.exitDate && <><dt>Austritt</dt><dd>{date(member.exitDate)}</dd></>}
+        {member.exitDate && <><dt>Austritt</dt><dd>{date(member.exitDate)}{member.status === 'Active' && ' (geplant, bis dahin bist du Mitglied mit allen Rechten und Pflichten)'}</dd></>}
         {member.callSign && <><dt>Rufzeichen</dt><dd>{member.callSign}</dd></>}
         <dt>E-Mail</dt><dd>{member.email}</dd>
       </dl>

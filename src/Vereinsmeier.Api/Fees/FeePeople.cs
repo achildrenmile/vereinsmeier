@@ -45,18 +45,22 @@ public sealed class FeePeopleService(VereinsDb db, FeeService fees, TimeProvider
     }
 
     /// <summary>Per year what still has to be sent. No reminder goes out for these claims and no period runs (UC-F-03).</summary>
-    public async Task<List<UnsentNoticesDto>> UnsentAsync(CancellationToken ct = default) =>
-        (await (from c in db.FeeClaims.AsNoTracking() join m in db.Members.AsNoTracking() on c.MemberId equals m.Id
-            where c.Status == ClaimStatus.Open && m.Status != MemberStatus.Left && c.NotifiedOn == null && c.Amount > c.PaidAmount select new { c, Letter = m.Email.Trim() == "" }).ToListAsync(ct))
+    public async Task<List<UnsentNoticesDto>> UnsentAsync(CancellationToken ct = default)
+    {
+        var today = Today;
+        return (await (from c in db.FeeClaims.AsNoTracking() join m in db.Members.AsNoTracking() on c.MemberId equals m.Id
+            where c.Status == ClaimStatus.Open && m.Status != MemberStatus.Left && (m.ExitDate == null || m.ExitDate > today) && c.NotifiedOn == null && c.Amount > c.PaidAmount select new { c, Letter = m.Email.Trim() == "" }).ToListAsync(ct))
         .GroupBy(x => x.c.Year).OrderBy(g => g.Key).Select(g => new UnsentNoticesDto(g.Key, g.Count(x => !x.Letter), g.Count(x => x.Letter), g.Sum(x => x.c.Outstanding))).ToList();
+    }
 
     /// <summary>The letters of everybody with an open claim and no e-mail address, as one PDF to print (UC-F-01).</summary>
     public async Task<byte[]> LettersAsync(int year, CancellationToken ct = default)
     {
+        var today = Today;
         var letters = (await (
             from c in db.FeeClaims.AsNoTracking()
             join m in db.Members.AsNoTracking() on c.MemberId equals m.Id
-            where c.Year == year && c.Status == ClaimStatus.Open && m.Status == MemberStatus.Active
+            where c.Year == year && c.Status == ClaimStatus.Open && m.Status == MemberStatus.Active && (m.ExitDate == null || m.ExitDate > today)
             orderby m.Number
             select new { m, c }).ToListAsync(ct)).Where(x => string.IsNullOrWhiteSpace(x.m.Email)).Select(x => (x.m, x.c)).ToList();
         if (letters.Count == 0) throw new DomainException($"Für {year} gibt es keine offene Vorschreibung an ein Mitglied ohne E-Mail-Adresse.");

@@ -45,12 +45,11 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         return m;
     }
 
-    /// <summary>Who is invited: GA = all active members of every type, also those without a vote; Präsidium = members with a Präsidium function on the day of the meeting.</summary>
+    /// <summary>Who is invited: GA = all members on that day (<see cref="Membership.On"/>) of every type, also those without a vote; Präsidium = members with a Präsidium function on the day of the meeting.</summary>
     public async Task<List<Member>> InviteesAsync(Meeting m, CancellationToken ct = default)
     {
-        var active = db.Members.Where(x => x.Status == MemberStatus.Active);
         return m.Body == ResolutionBody.GeneralAssembly
-            ? await active.OrderBy(x => x.Number).ToListAsync(ct)
+            ? await db.Members.Where(Membership.On(ClubTime.Date(m.StartsAt))).OrderBy(x => x.Number).ToListAsync(ct)
             : await Offices.OfficeDirectory.PraesidiumAsync(db, Club.Offices, DayOf(m), ct);
     }
 
@@ -215,6 +214,8 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         if (string.IsNullOrWhiteSpace(title)) throw new DomainException("Titel ist Pflicht.");
         var now = clock.GetUtcNow();
         if (now > MotionDeadline(m)) throw new DomainException("Die Antragsfrist ist abgelaufen.");
+        if (memberId is { } id && !await db.Members.AnyAsync(x => x.Id == id && x.Status == MemberStatus.Active, ct))
+            throw new DomainException("Dieses Mitglied gibt es nicht, oder es ist nicht mehr aktiv. Bitte die Seite neu laden.");
         var motion = new Motion { MeetingId = m.Id, MemberId = memberId, Title = title.Trim(), Text = text, SubmittedAt = now };
         db.Motions.Add(motion);
         await db.SaveChangesAsync(ct);
@@ -240,7 +241,9 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     /// </summary>
     public async Task<Resolution> ResolveAsync(Guid meetingId, MeetingResolutionInput input, ResolutionService resolutions, CancellationToken ct = default)
     {
-        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Closing the meeting waits here, so the closed minutes know every resolution.
+        var m = await LockedAsync(meetingId, ct);
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist abgeschlossen.");
         RequireStarted(m);
         var conflicted = (input.ConflictedMemberIds ?? []).Distinct().ToList();
@@ -255,6 +258,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         var presentEligible = present.Where(x => !conflicted.Contains(x.Id)).ToList();
         var votes = input.Yes + input.No + input.Abstain;
         string? quorumNote = null;
+        var voters = presentEligible.Select(x => x.Id).ToList();
 
         if (m.Body == ResolutionBody.Praesidium)
         {
@@ -280,19 +284,29 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
         {
             var voting = Club.VotingTypes(m);
             var types = await TypesAtAsync(db, m, presentEligible, ct);
-            var eligible = types.Values.Count(voting.Contains);
-            if (votes > eligible) throw new DomainException($"Mehr Stimmen als stimmberechtigte Mitglieder anwesend ({eligible}; stimmberechtigt: {MemberTypes.PluralLabels(voting)}).");
+            voters = types.Where(t => voting.Contains(t.Value)).Select(t => t.Key).ToList();
+            if (votes > voters.Count) throw new DomainException($"Mehr Stimmen als stimmberechtigte Mitglieder anwesend ({voters.Count}; stimmberechtigt: {MemberTypes.PluralLabels(voting)}).");
             m.VotingTypes = voting;
         }
 
         var r = await resolutions.RecordAsync(new ResolutionInput(m.Body, input.Title, input.Text, input.Yes, input.No, input.Abstain, input.ChairVotedYes,
-            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.Kind, m.Body == ResolutionBody.Praesidium ? presentEligible.Count : null), ct, DayOf(m));
-        r.MeetingId = m.Id;
-        r.QuorumNote = quorumNote;
-        if (m.Body == ResolutionBody.Praesidium) r.PresentMemberIds = present.Select(x => x.Id).ToList();
-        await db.SaveChangesAsync(ct);
+            input.RequiresAllPraesidium, conflicted, input.MemberIds, input.CashEntryIds, input.Kind), ct,
+            new MeetingDecision(m, DayOf(m), present.Select(x => x.Id).ToList(), voters, quorumNote));
+        await tx.CommitAsync(ct);
         return r;
     }
+
+    private async Task<Meeting> LockedAsync(Guid meetingId, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM meetings WHERE id = {meetingId} FOR UPDATE", ct);
+        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        await db.Entry(m).ReloadAsync(ct);
+        return m;
+    }
+
+    /// <summary>Who has the function whose vote decides a tie in this meeting; more than one or nobody: there is no casting vote.</summary>
+    public async Task<List<Member>> ChairsAsync(Meeting m, ResolutionService resolutions, CancellationToken ct = default) =>
+        resolutions.Chairs(await resolutions.PraesidiumAsync(ct, DayOf(m)));
 
     /// <summary>Member types at the start of the meeting, so a later change alters neither the votes nor old minutes.</summary>
     public static async Task<Dictionary<Guid, MemberType>> TypesAtAsync(VereinsDb db, Meeting m, IReadOnlyCollection<Member> present, CancellationToken ct)
@@ -325,7 +339,7 @@ public sealed partial class GovernanceService(VereinsDb db, TimeProvider clock, 
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await TakeoverModel.LockAsync(db, ct);
-        var m = await db.Meetings.FindAsync([meetingId], ct) ?? throw new DomainException("Sitzung nicht gefunden.");
+        var m = await LockedAsync(meetingId, ct);
         if (m.ClosedAt is not null) throw new DomainException("Die Sitzung ist bereits abgeschlossen.");
         RequireStarted(m);
         if (string.IsNullOrWhiteSpace(minutes)) throw new DomainException("Das Protokoll fehlt.");
