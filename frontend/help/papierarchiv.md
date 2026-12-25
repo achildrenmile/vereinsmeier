@@ -7,6 +7,8 @@ order: 95
 
 Hier legst du gescannte Unterlagen aus dem Vereinsordner ab: Beschlüsse, Protokolle, Belege, Anträge, Verträge und Briefe. Die App liest die Scans auf dem eigenen Server und macht Vorschläge. Abgelegt wird erst, wenn eine Person bestätigt.
 
+![Die Seite Papierarchiv mit den Reitern, dem Formular für einen neuen Stapel und einem angelegten Stapel.](img/papierarchiv.webp)
+
 ## So geht's
 
 ### Scans hochladen

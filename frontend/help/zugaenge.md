@@ -7,6 +7,8 @@ order: 260
 
 Auf dieser Seite bestätigst du, dass ein Zugang zu einem Mitglied gehört, und entscheidest über Änderungen der E-Mail-Adresse. Außerdem siehst du, welche Daten bald aus Datenschutzgründen anonymisiert werden.
 
+![Die Seite Zugänge mit einer offenen Anfrage, der Auswahl des Mitglieds und den Knöpfen Bestätigen und Ablehnen.](img/zugaenge.webp)
+
 ## So geht's
 
 ### Einen Zugang bestätigen

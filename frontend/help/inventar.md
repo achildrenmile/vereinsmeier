@@ -7,6 +7,8 @@ order: 250
 
 Hier führst du die Liste der Dinge, die dem Verein gehören: mit Foto, Standort und Zustand. Du kannst sie an Mitglieder verleihen und Wartungen eintragen.
 
+![Die Seite Inventar mit Suchfeld, zwei Gegenständen mit Nummer, Ort und Zustand und dem Knopf Neuer Gegenstand.](img/inventar.webp)
+
 ## So geht's
 
 ### Gegenstand anlegen

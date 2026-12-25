@@ -7,6 +7,8 @@ order: 6
 
 Kurze Videos zeigen eine Aufgabe in ein bis zwei Minuten. Du siehst nur die Videos, die zu deiner Funktion passen. Gibt es in deinem Verein noch keine Videos, fehlt der Menüpunkt **Videos**; die Hilfetexte gelten trotzdem.
 
+![Die Seite Videos mit der Liste der kurzen Einführungsvideos, ihrer Dauer und dem passenden Hilfetext.](img/videos.webp)
+
 ## So geht's
 
 1. Klicke im Menü auf **Videos**.

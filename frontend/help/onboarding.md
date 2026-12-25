@@ -7,6 +7,8 @@ order: 50
 
 Nach der Aufnahme gibt es noch Dinge, die von Hand zu erledigen sind, zum Beispiel die Aufnahme in eine Telegram-Gruppe. Die Seite **Onboarding** ist die Checkliste dafür. Für jedes neue Mitglied gibt es eine eigene Karte.
 
+![Die Seite Onboarding mit den offenen Schritten für ein neues Mitglied und den Knöpfen Erledigt und Einladen.](img/onboarding.webp)
+
 ## So geht's
 
 1. Öffne im Menü **Onboarding**. Du siehst die Mitglieder, bei denen noch etwas offen ist.

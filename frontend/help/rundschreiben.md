@@ -7,6 +7,8 @@ order: 245
 
 Hier schreibt das Präsidium eine E-Mail an alle oder ausgewählte Mitglieder. Jede Person bekommt eine eigene E-Mail und sieht keine anderen Adressen.
 
+![Die Seite Rundschreiben mit dem Knopf Neues Rundschreiben und einem Entwurf in der Liste.](img/rundschreiben.webp)
+
 ## So geht's
 
 ### Rundschreiben verschicken

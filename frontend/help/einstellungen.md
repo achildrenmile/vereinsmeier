@@ -7,6 +7,8 @@ order: 270
 
 Hier stellst du ein, wie die App für euren Verein arbeitet: Name, Bankverbindung, Beitragsarten, Mahnungen, Online-Antrag und Mailtexte. Ganz unten siehst du den Postausgang.
 
+![Die Seite Einstellungen mit den Angaben zum Verein und den Beitragskategorien.](img/einstellungen.webp)
+
 ## So geht's
 
 1. Öffne im Menü **Einstellungen**.

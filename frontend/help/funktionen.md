@@ -7,6 +7,8 @@ order: 210
 
 Hier hältst du fest, wer im Präsidium welche Funktion hat und von wann bis wann. Außerdem bereitet die App die Meldungen an die Vereinsbehörde vor. Die Seite hat zwei Reiter: **Funktionen** und **Meldungen**.
 
+![Die Seite Funktionen mit dem Präsidium, Hinweisen zu unbesetzten Funktionen und dem Termin der nächsten Generalversammlung.](img/funktionen.webp)
+
 ## So geht's
 
 ### Eine Funktionsperiode erfassen

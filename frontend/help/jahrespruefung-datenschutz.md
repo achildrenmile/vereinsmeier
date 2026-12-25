@@ -7,6 +7,8 @@ order: 152
 
 Einmal im Jahr prüft der Verein mit einer Checkliste, ob der Datenschutz noch stimmt. Die App zeigt, was sie weiß. Abhaken und entscheiden muss eine Person.
 
+![Der Reiter Jahresprüfung mit dem Hinweis, dass noch nie geprüft wurde, und dem Knopf Neue Prüfung beginnen.](img/jahrespruefung-datenschutz.webp)
+
 ## So geht's
 
 1. Öffne im Menü **Datenschutz** und wechsle in den Reiter **Jahresprüfung**.

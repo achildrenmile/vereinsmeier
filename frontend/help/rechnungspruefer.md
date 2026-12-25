@@ -7,6 +7,8 @@ order: 220
 
 Hier erfasst du, wer die Rechnungsprüfung macht und für welche Rechnungsjahre. Die App zeigt auch, bis wann Abschluss und Prüfung fällig sind.
 
+![Die Seite Rechnungsprüfer/innen mit dem Hinweis, dass zwei nötig sind, und einer laufenden Funktionsperiode.](img/rechnungspruefer.webp)
+
 ## So geht's
 
 ### Eine Person eintragen

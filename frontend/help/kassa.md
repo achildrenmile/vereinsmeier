@@ -7,6 +7,8 @@ order: 130
 
 Das Kassabuch zeigt alle Einnahmen und Ausgaben eines Jahres, getrennt nach Konten (Handkassa und Bank). Kassier und Präsidium tragen hier Buchungen ein. Rechnungsprüfer/innen können alles ansehen, aber nichts ändern.
 
+![Die Seite Kassa mit dem Kassabuch eines Jahres: Einnahmen, Ausgaben, Ergebnis und die Stände der Konten.](img/kassa.webp)
+
 ## So geht's
 
 ### Überblick
