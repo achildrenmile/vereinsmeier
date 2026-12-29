@@ -4,7 +4,7 @@
 # The runtime image is chiseled (no shell, no apt), so the binary, its data and the shared libraries
 # it needs are collected here and copied over. Libraries the runtime image already has are skipped.
 # Must match the Ubuntu release of the runtime image (noble = 24.04): the libraries are copied over.
-FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS ocr
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS ocr
 COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e /usr/lib/ /runtime/usr/lib/
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng poppler-utils fonts-dejavu-core \
